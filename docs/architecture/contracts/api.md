@@ -43,6 +43,7 @@ interface TokenResponse {
 type CurveResponse = Curves & { iceHoldsUsd: number | null };
 interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
 type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
+  // curveUsd — из curveSui, leftUsd — из leftSui, курс один: amountUsd / buyMist; null при ok: false (ADR-0017)
 ~~~
 
 ## Карточка

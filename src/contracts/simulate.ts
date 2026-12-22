@@ -8,5 +8,5 @@ export interface ProofInput {
   sellTokens: bigint;           // не больше, чем есть в выбранных монетах
 }
 export type Proof =
-  | { ok: true; pool: string; soldTokens: string; leftSui: string; checkpoint: number }
+  | { ok: true; pool: string; soldTokens: string; leftSui: string; curveSui: string; checkpoint: number }
   | { ok: false; reason: string };
