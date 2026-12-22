@@ -1,5 +1,5 @@
 // GET /api/wallet?address= (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
-import { isValidSuiAddress } from "@mysten/sui/utils";
+import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 import { cached, type Store } from "../../../lib/cache.ts";
 import { entryTiming } from "../../../lib/liquidity.ts";
@@ -10,7 +10,7 @@ import type { SuiReader } from "../../../src/contracts/sui.ts";
 
 export const schema = z.object({
   address: z.string().refine(isValidSuiAddress, "Expected a Sui address")
-    .transform((address) => address.toLowerCase()),
+    .transform((address) => normalizeSuiAddress(address)),
 });
 
 export const walletHandler = (deps: { sui: SuiReader; quoter: Quoter; market: MarketData }) =>

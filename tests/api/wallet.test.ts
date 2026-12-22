@@ -94,3 +94,13 @@ test("отказ источника — UPSTREAM_UNAVAILABLE", async () => {
 test.each(["", "0x2", "lofi", `0x${"g".repeat(64)}`])("неверный адрес %j — INVALID_INPUT", async (address) => {
   expect(await handle(downSui)(address)).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
 });
+
+test("адрес без 0x и в другом регистре — тот же отчёт и тот же ключ кэша", async () => {
+  const sui = recordedSui();
+  const query = vi.spyOn(sui, "query");
+  const get = handle(sui);
+  const first = await get();
+  const calls = query.mock.calls.length;
+  expect(await get(recorded.address.slice(2).toUpperCase())).toEqual(first);
+  expect(query.mock.calls.length).toBe(calls);
+});
