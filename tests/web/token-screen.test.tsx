@@ -21,21 +21,22 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const noDecimals = (): TokenResponse => {
   const t = token();
   return { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
 };
 
-test('порядок блоков §12; мест под «Share» и объяснение нет', () => {
+test('порядок блоков §12', () => {
   const markup = render();
   const order = ['Token, wallet or post', 'aria-label="Verdict"', 'aria-label="Your exit"', 'aria-label="Your amount"',
-    'Fix this trade', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
-    'aria-label="Pools"', 'aria-label="Entry timing"'].map((part) => markup.indexOf(part));
+    'Fix this trade', '>Share<', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
+    'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
-  expect(markup).not.toMatch(/>Share<|aria-label="Explanation"/);
+  // Открыт по ссылке: обещаний нет.
+  expect(markup).not.toContain('Claims in the post');
 });
 
 describe('«Fix this trade»', () => {

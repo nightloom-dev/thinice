@@ -1,14 +1,17 @@
 // Экран токена сверху вниз (SPEC §12). Всё приходит аргументом.
+import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { QueueSource } from '../../src/contracts';
+import { Claims } from '../claims';
 import { ClusterGraph } from '../cluster-graph';
 import { ClusterList } from '../clusters';
 import { Entry } from '../entry';
+import { Explain } from '../explain';
 import { VerdictFigures } from '../figures';
 import { Pools } from '../pools';
 import { LiveProof } from '../proof';
 import { TokenRights } from '../rights';
 import { AmountSlider } from '../slider';
-import { SmartInput } from '../smart-input';
+import { SmartInput, UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
 import { Button, Notice } from '../ui';
 import { model, sameRequest, type ScreenState } from './model';
@@ -21,12 +24,18 @@ export interface ViewProps {
   onSource: (source: QueueSource) => void;
   onCheck: () => void;
   onFix: () => void;
+  onShare: () => void;
 }
 
-export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix }: ViewProps) {
+export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix, onShare }: ViewProps) {
   const m = model(state);
   const { token, curve, clusters, stress, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
+  // Объяснение другой суммы не показываем: в тексте её цифры.
+  const explained = state.explain?.amountUsd === amountUsd ? state.explain : undefined;
+  const post = state.explain?.post;
+  const checkedAt = token.data?.rights.stamp.at;
+  const sharing = !!state.share && !state.share.error;
   const curveError = m.noMarket ? undefined : curve.error?.message;
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const quoteError = stress && sameRequest(stress, amountUsd, m.x) && stress.error?.code !== 'INVALID_INPUT'
@@ -61,7 +70,14 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         onAmount={onAmount}
         onSettled={onSettled}
       />
-      <Button primary aria-expanded={state.fixUsd !== undefined} onClick={onFix}>Fix this trade</Button>
+      <div className="examples">
+        <Button primary aria-expanded={state.fixUsd !== undefined} onClick={onFix}>Fix this trade</Button>
+        <Button disabled={sharing} onClick={onShare}>Share</Button>
+        {sharing && <span role="status">Making the card…</span>}
+      </div>
+      {state.share?.error && (
+        <Notice kind={UNKNOWN.includes(state.share.error.code) ? 'unknown' : 'error'} reason={state.share.error.message} />
+      )}
       {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
       {state.fixUsd !== undefined && (
         <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
@@ -82,6 +98,16 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
       <Pools report={token.data?.liquidity} error={token.error?.message}
         curves={m.noMarket ? null : m.curves} curvesError={curveError} />
       <Entry report={token.data?.liquidity} error={token.error?.message} />
+      <Explain data={explained?.data} error={explained?.error?.message} checkedAt={checkedAt} />
+      {post && (
+        <>
+          {post.truncated && (
+            <p role="status">The post is longer than {AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.</p>
+          )}
+          <Claims data={explained?.data?.claims} error={explained?.error?.message}
+            stamp={checkedAt ? { source: 'Checks on this screen', at: checkedAt } : undefined} />
+        </>
+      )}
     </>
   );
 }

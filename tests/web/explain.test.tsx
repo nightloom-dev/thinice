@@ -21,10 +21,10 @@ describe('объяснение', () => {
     ['ai', 'written by AI'],
     ['template', 'template'],
   ] as const)('AC-7: автор %s помечен, строки, источник и время', (by, label) => {
-    const markup = html(<Explain data={sample(by)} stamp={STAMP} />);
+    const markup = html(<Explain data={sample(by)} checkedAt={STAMP.at} />);
     expect(markup).toContain('aria-label="Explanation"');
     expect(text(markup)).toBe(
-      `Explanation THINICE · 2026-12-22 12:00 UTC Cracking: read the risks. You keep: $954.64. Text: ${label}`,
+      `Explanation Cracking: read the risks. You keep: $954.64. Text: ${label} Numbers come from the checks on this screen · 2026-12-22 12:00 UTC`,
     );
   });
 
