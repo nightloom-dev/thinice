@@ -1,0 +1,105 @@
+import { describe, expect, test } from 'vitest';
+import {
+  bestUsd, breakevenPct, buy, depthUsd, iceHoldsUsd, queueBestUsd, queueUsd, returnedUsd, sell, splitPlan,
+} from '../../lib/curve.ts';
+import { pool } from './pool.ts';
+
+// $1M per side: the largest trade moves the pool by a few percent, so log-q interpolation stays within 0.1%.
+const deep = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 0.25, xMax: 100_000 });
+const c = deep.curves;
+const g = 1 - 0.25 / 100;
+const exactBack = (a: number) => deep.sell(deep.buy(a));
+// S(B(A)) = 0.97·A solved for A.
+const exactIce = (1_000_000 * (g ** 2 / 0.97 - 1)) / (g + g ** 2);
+
+function close(actual: number | null, expected: number, tolerance = 0.001) {
+  expect(actual).not.toBeNull();
+  expect(Math.abs(actual! / expected - 1)).toBeLessThanOrEqual(tolerance);
+}
+
+describe('AC-11: constant-product pool matches analytics within 0.1%', () => {
+  test.each([50, 100, 500, 1_000, 2_000, 5_000, 10_000, 20_000])('entry $%d', (a) => {
+    close(buy(c, a), deep.buy(a));
+    close(sell(c, deep.buy(a)), exactBack(a));
+    close(bestUsd(c, a), a * g ** 2);
+    close(returnedUsd(c, a), exactBack(a));
+    // Compared as A / S(Q): a percent close to zero has no meaningful relative error.
+    close(1 + breakevenPct(c, a)! / 100, a / exactBack(a));
+  });
+
+  test.each([
+    [500, 20_000], [2_000, 30_000], [2_000, 50_000], [10_000, 50_000],
+  ])('queue: entry $%d behind %d tokens', (a, x) => {
+    const q = deep.buy(a);
+    close(queueUsd(c, a, x), deep.sell(x + q) - deep.sell(x));
+    if (x >= q) close(queueBestUsd(c, a, x), deep.sell(x) - deep.sell(x - q));
+  });
+
+  // Near the threshold the ratio barely changes with the amount, so the ratio is held to 0.1%
+  // and the amount itself only to 5%.
+  test('ice holds up to the amount that gets exactly 97% back', () => {
+    const ice = iceHoldsUsd(c)!;
+    close(exactBack(ice) / ice, 0.97);
+    close(ice, exactIce, 0.05);
+  });
+
+  test('split plan', () => {
+    const plan = splitPlan(c, 20_000)!;
+    expect(plan.steps).toBe(2);
+    expect(plan.stepUsd).toBe(10_000);
+    // The saving is a small difference of two big numbers: compare the totals.
+    close(plan.savingUsd + returnedUsd(c, 20_000)!, 2 * exactBack(10_000));
+    expect(plan.savingUsd).toBeGreaterThan(0);
+  });
+
+  // Depth is §5.5, not §6.2: the slope is estimated from 12 points, so the tolerance is looser.
+  test.each([2, 10] as const)('depth at %d%% drop', (dropPct) => {
+    const thin = pool({ tokens: 1_000_000, usd: 100_000, feePct: 0.25, xMax: 100_000 });
+    const q = (1_000_000 / g) * (1 / Math.sqrt(1 - dropPct / 100) - 1);
+    close(depthUsd(thin.curves, dropPct), thin.sell(q), 0.03);
+  });
+});
+
+describe('edges', () => {
+  test('grid points are returned as is, zero trade gives zero', () => {
+    for (const p of c.sell) close(sell(c, p.tokens), p.usd, 1e-12);
+    expect(sell(c, 0)).toBe(0);
+    close(queueUsd(c, 1_000, 0), exactBack(1_000));
+  });
+
+  test('outside the grid: null, no extrapolation', () => {
+    for (const a of [49, 20_001, -1, NaN]) {
+      expect(buy(c, a)).toBeNull();
+      expect(returnedUsd(c, a)).toBeNull();
+      expect(breakevenPct(c, a)).toBeNull();
+    }
+    const last = c.sell.at(-1)!.tokens;
+    expect(sell(c, last * 1.001)).toBeNull();
+    expect(sell(c, c.sell[0]!.tokens / 2)).toBeNull();
+    expect(queueUsd(c, 1_000, last)).toBeNull();
+    expect(queueBestUsd(c, 1_000, last * 1.001)).toBeNull();
+    expect(depthUsd(c, 10)).toBeNull();
+  });
+
+  test('best queue case needs x >= Q', () => {
+    const q = buy(c, 1_000)!;
+    expect(queueBestUsd(c, 1_000, q * 0.99)).toBeNull();
+    close(queueBestUsd(c, 1_000, q), returnedUsd(c, 1_000)!, 1e-9);
+  });
+
+  test("ice doesn't hold when the pool fee alone eats more than 3%", () => {
+    const pricey = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 2, xMax: 100_000 }).curves;
+    expect(iceHoldsUsd(pricey)).toBeNull();
+    expect(splitPlan(pricey, 1_000)).toBeNull();
+  });
+
+  test('ice holds over the whole grid: capped at the largest point', () => {
+    expect(iceHoldsUsd(pool({ tokens: 1e9, usd: 1e8, feePct: 0.25, xMax: 1e5 }).curves)).toBe(20_000);
+  });
+
+  test('split plan: none below the ice, at most 5 steps', () => {
+    expect(splitPlan(c, 1_000)).toBeNull();
+    const thin = pool({ tokens: 1_000_000, usd: 100_000, feePct: 0.25, xMax: 10_000 }).curves;
+    expect(splitPlan(thin, 20_000)).toMatchObject({ steps: 5, stepUsd: 4_000 });
+  });
+});
