@@ -2,6 +2,8 @@
 # Формат: <модуль> <машина> <путь> [<путь>...]   (каталог — с / на конце)
 # Ветка воркера <модуль>/<id> может менять только пути своей машины и общие (не указанные здесь).
 # Общие файлы, которые меняет только лид, — docs/architecture/ARCHITECTURE.md, «Общие файлы».
+# Две машины с 22.12: naezo — данные, расчёты, контракт, AI; artem (unwinned) — маршруты, экраны, кошелёк.
+# Общие файлы меняет лид naezo; лиду artem нужна правка — задача с machine:naezo. Контракты — с peer_approve соседа.
 sui        naezo  lib/sui.ts lib/sui/ tests/sui/
 market     naezo  lib/market.ts lib/market/ tests/market/
 curve      naezo  lib/curve.ts lib/curve/ tests/curve/
@@ -10,10 +12,10 @@ clusters   naezo  lib/clusters.ts lib/clusters/ tests/clusters/
 liquidity  naezo  lib/liquidity.ts tests/liquidity/
 simulate   naezo  lib/simulate.ts lib/simulate/ tests/simulate/
 verdict    naezo  lib/verdict.ts tests/verdict/
-wallet     naezo  lib/wallet.ts lib/wallet/ tests/wallet/
+wallet     artem  lib/wallet.ts lib/wallet/ tests/wallet/
 ai         naezo  lib/ai.ts lib/ai/ tests/ai/
 swap       naezo  lib/swap.ts lib/swap/ tests/swap/
 guard      naezo  move/thinice/
-api        naezo  app/api/ lib/cache.ts lib/http.ts lib/resolve.ts lib/card.ts tests/api/
-web        naezo  app/page.tsx app/globals.css app/t/ app/w/ app/v/ components/ tests/web/
+api        artem  app/api/ lib/cache.ts lib/http.ts lib/resolve.ts lib/card.ts tests/api/
+web        artem  app/page.tsx app/globals.css app/t/ app/w/ app/v/ components/ tests/web/
 tools      naezo  tools/ tests/tools/

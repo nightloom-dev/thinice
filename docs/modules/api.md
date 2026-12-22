@@ -1,6 +1,6 @@
 # Модуль api
 
-- Владелец: naezo (см. OWNERS)
+- Владелец: artem (см. OWNERS)
 - Пути: `app/api/`, `lib/cache.ts`, `lib/http.ts`, `lib/resolve.ts`, `lib/card.ts`, `tests/api/`
 - Контракты: `contracts/api.md`
 - Связанные ADR: ADR-0003, ADR-0009
