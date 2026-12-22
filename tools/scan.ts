@@ -1,12 +1,16 @@
 // `npm run scan`: 100 пулов Sui по объёму → монеты → кластеры и потеря за ними (AC-19).
 // Прогресс — в .longhaul/tmp/scan.json: повторный запуск продолжает, `-- --fresh` начинает заново.
+// `npm run scan -- --holders <coinType>`: полный обход держателей одной монеты (ADR-0024).
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { isValidStructTag, normalizeStructTag } from '@mysten/sui/utils';
 import { cached, createStore } from '../lib/cache.ts';
 import { createMarketData, createQuoter } from '../lib/market.ts';
 import { createSuiReader } from '../lib/sui.ts';
 import { CLUSTERS_CACHE_TTL_SEC } from '../lib/thresholds.ts';
+import { newHolderState, publishHolders, scanHolders, type HolderState } from './holders.ts';
 import { scan, scanToken, table, TOP_POOLS, topTokens, type State, type TopPools } from './scan-core.ts';
 
 const DIR = '.longhaul/tmp';
@@ -36,12 +40,29 @@ const deps = {
     signer: `0x${'0'.repeat(64)}`,
   }),
 };
-// Без Redis писать некуда: память процесса никто не прочитает.
-const store = process.env.REDIS_URL ? createStore(process.env) : null;
+// Без Redis писать некуда: память процесса никто не прочитает. Без токена createStore отдаёт память.
+const store = process.env.REDIS_URL && process.env.REDIS_TOKEN ? createStore(process.env) : null;
 
-function save(state: State): void {
-  writeFileSync(`${FILE}.new`, `${JSON.stringify(state, null, 1)}\n`);
-  renameSync(`${FILE}.new`, FILE);
+function writeJson(file: string, value: unknown): void {
+  writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 1)}\n`);
+  renameSync(`${file}.new`, file);
+}
+const save = (state: State) => writeJson(FILE, state);
+
+async function holders(arg: string | undefined): Promise<void> {
+  if (!arg || !isValidStructTag(arg)) throw new Error('нужен тип монеты: npm run scan -- --holders 0x…::модуль::ТИП');
+  const coinType = normalizeStructTag(arg);
+  const file = `${DIR}/holders-${createHash('sha256').update(coinType).digest('hex').slice(0, 16)}.json`;
+  const state = existsSync(file) && !process.argv.includes('--fresh')
+    ? (JSON.parse(readFileSync(file, 'utf8')) as HolderState)
+    : newHolderState(coinType);
+  if (state.stamp) console.log(`Обход уже пройден ${state.stamp.at}; новый — с --fresh`);
+  const result = await scanHolders(deps.sui, state, {
+    sleep, save: (s) => writeJson(file, s), gapMs: nodeGapMs, log: console.log,
+  });
+  console.log(result.top.map((h, i) => `${i + 1}. ${h.address} ${h.supplyPct}% (${h.tokens})`).join('\n'));
+  console.log(`\nОбъектов Coin: ${result.objects}. JSON: ${file}`);
+  console.log(await publishHolders(store, coinType, result));
 }
 
 async function topPage(page: number): Promise<TopPools> {
@@ -55,6 +76,11 @@ async function topPage(page: number): Promise<TopPools> {
 }
 
 mkdirSync(DIR, { recursive: true });
+const holdersAt = process.argv.indexOf('--holders');
+if (holdersAt !== -1) {
+  await holders(process.argv[holdersAt + 1]);
+  process.exit(0);
+}
 let state: State;
 if (existsSync(FILE) && !process.argv.includes('--fresh')) {
   state = JSON.parse(readFileSync(FILE, 'utf8')) as State;
