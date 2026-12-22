@@ -1,0 +1,20 @@
+{
+  "request": {
+    "query": "query ($coin: String!) { coinMetadata(coinType: $coin) { address name symbol decimals supply } }",
+    "variables": {
+      "coin": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+    }
+  },
+  "status": 200,
+  "response": {
+    "data": {
+      "coinMetadata": {
+        "address": "0xb086a132ceb30230182851b8d36715d2409d531f61785a2d6b67312f420116bb",
+        "name": "LOFI",
+        "symbol": "LOFI",
+        "decimals": 9,
+        "supply": "1000000000000000000"
+      }
+    }
+  }
+}

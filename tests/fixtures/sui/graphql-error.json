@@ -1,0 +1,23 @@
+{
+  "request": {
+    "query": "{ nope }"
+  },
+  "status": 200,
+  "response": {
+    "data": null,
+    "errors": [
+      {
+        "message": "Unknown field \"nope\" on type \"Query\". Did you mean \"node\"?",
+        "locations": [
+          {
+            "line": 1,
+            "column": 3
+          }
+        ],
+        "extensions": {
+          "code": "GRAPHQL_VALIDATION_FAILED"
+        }
+      }
+    ]
+  }
+}
