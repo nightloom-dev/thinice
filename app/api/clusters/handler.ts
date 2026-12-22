@@ -23,12 +23,18 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
     const source = sourceWatch();
     return (await cached<ClusterReport>(store, "clusters", type, CLUSTERS_CACHE_TTL_SEC, async () => {
       const pools: MarketData["pools"] = (coinType) => market.pools(coinType).catch(source.fail);
-      const [rights, liquidity] = await Promise.all([readRights(sui, type), readLiquidity({ ...market, pools }, type)]);
+      // Из отчёта берём только firstPool и stamp: свечи не запрашиваем, их отказ readLiquidity переводит в unknown.
+      const candles: MarketData["candles"] = () => Promise.reject(new Error("candles are not requested"));
+      const watched = source.watch(sui);
+      // sui — даты пулов из сети (ADR-0020); через watched: отказ сети не затрёт хороший отчёт.
+      const [rights, liquidity] = await Promise.all([
+        readRights(sui, type), readLiquidity({ ...market, pools, candles }, type, watched),
+      ]);
       if (!rights) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
       const supply = BigInt(rights.token.supply ?? 0);
       const report = !liquidity.firstPool ? notSearched("The first pool of the coin is unknown", liquidity.stamp)
         : supply === 0n ? notSearched("The supply of the coin is unknown", rights.stamp)
-        : await findClusters(source.watch(sui), { coinType: type, firstPool: liquidity.firstPool, supply, creator: rights.creator });
+        : await findClusters(watched, { coinType: type, firstPool: liquidity.firstPool, supply, creator: rights.creator });
       // Без создателя группы creator нет: detail говорит об этом, а не молчит.
       if (liquidity.firstPool && supply !== 0n && rights.creator === null)
         report.check.detail = `${report.check.detail.replace(/\.?$/, ".")} The creator is not identified, so there is no creator group.`;

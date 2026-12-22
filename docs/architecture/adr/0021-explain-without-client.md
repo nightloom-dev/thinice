@@ -1,6 +1,6 @@
 # ADR-0021: explain() без клиента — шаблон, stamp в Explanation не нужен
 
-- Статус: proposed
+- Статус: accepted
 - Дата: 2026-12-22
 - Машина/автор: naezo
 - Задача: thinice-dfn.19

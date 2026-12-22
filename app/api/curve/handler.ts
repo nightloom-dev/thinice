@@ -16,9 +16,9 @@ export const schema = z.object({
 });
 
 // Только то, что нужно кривой: readRights читает ещё права и публикацию, это секунды на холодном запросе (SPEC §9).
-const METADATA = "query($coin: String!) { coinMetadata(coinType: $coin) { decimals supply } }";
+export const METADATA = "query($coin: String!) { coinMetadata(coinType: $coin) { decimals supply } }";
 
-interface Metadata { coinMetadata: { decimals: number | null; supply: string | null } | null }
+export interface Metadata { coinMetadata: { decimals: number | null; supply: string | null } | null }
 
 export const curveHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }) =>
   async ({ type }: z.output<typeof schema>, { store }: { store: Store }) => {

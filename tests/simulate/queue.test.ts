@@ -53,10 +53,23 @@ test("записанная симуляция — остаток в SUI, про�
     ok: true,
     pool: POOL,
     soldTokens: "1500000000000000",
-    leftSui: "170734389362",
+    leftSui: "170721863383",
     // S(sold) − S(sold − bought) по этому же пулу: 0.01% от симуляции (SPEC §1.1).
-    curveSui: "170718061355",
+    curveSui: "170705541537",
     checkpoint: recorded()[SIMULATE]!.response.data.checkpoint.sequenceNumber,
+  });
+  expect(exchanges).toEqual([]);
+});
+
+// Живой пул, $1000 = 1813.6 SUI, впереди группа linked-1 (390 адресов, 6.69% выпуска): X намного больше Q.
+test("впереди продают намного больше, чем мы купили, — симуляция проходит и сходится с кривой", async () => {
+  const { sellers, sellTokens, exchanges } = JSON.parse(readFileSync("tests/fixtures/sui/queue-lofi-deep.json", "utf8"));
+  replay(exchanges);
+  expect(await run({ buyMist: 1_813_600_000_000n, sellers, sellTokens: BigInt(sellTokens) })).toMatchObject({
+    ok: true,
+    soldTokens: sellTokens,
+    leftSui: "1158557311",
+    curveSui: "1158540318",
   });
   expect(exchanges).toEqual([]);
 });
