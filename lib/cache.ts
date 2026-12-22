@@ -128,6 +128,17 @@ export function cached<T>(
   return flight;
 }
 
+/** "late" — не дождались за `ms`. Сам поиск идёт дальше. */
+export async function within<T>(promise: Promise<T>, ms: number): Promise<T | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => { timer = setTimeout(resolve, ms, "late"); });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Одновременные `pools` по одной монете — один запрос, и ответ или отказ общий: экран зовёт /api/token и
  * /api/clusters разом, и раздельные запросы к GeckoTerminal расходились — один получал пулы, другой 429.

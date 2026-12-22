@@ -3,7 +3,7 @@ import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fullCalc } from "../../app/api/full.ts";
 import { memoryStore } from "../../lib/cache.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 interface Exchange { request: { query: string }; response: { data: unknown } }
@@ -44,7 +44,7 @@ test("кластеры не успели — вердикт предварите
       return [];
     },
     candles: async () => [],
-  } as unknown as MarketData;
+  } as unknown as MarketData & TradeFeed;
 
   const pending = fullCalc(
     { sui, quoter, market, aggregator: {} as AggregatorClient }, { coinType: lofi.coinType, amountUsd: 1000 }, memoryStore(), 10_000,

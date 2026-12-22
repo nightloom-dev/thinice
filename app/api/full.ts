@@ -1,5 +1,5 @@
 // Полный расчёт для маршрутов: token, clusters и curve с их кэшем, потом decide(). От клиента — монета и сумма.
-import type { Store } from "../../lib/cache.ts";
+import { within, type Store } from "../../lib/cache.ts";
 import { queueUsd, returnedUsd } from "../../lib/curve.ts";
 import { decide } from "../../lib/verdict.ts";
 import type { Check } from "../../src/contracts/common.ts";
@@ -11,17 +11,6 @@ export type { Deps };
 
 const noClusters = (detail: string): Check =>
   ({ id: "clusters", status: "unknown", title: "Linked wallets", detail, source: "Sui GraphQL" });
-
-/** "late" — не дождались за `ms`. Сам поиск идёт дальше. */
-async function within<T>(promise: Promise<T>, ms: number): Promise<T | "late"> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"late">((resolve) => { timer = setTimeout(resolve, ms, "late"); });
-  try {
-    return await Promise.race([promise, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * `clustersBudgetMs` — сколько ждём кластеры; без него — до конца. Не дождались — вердикт предварительный (A-27),
