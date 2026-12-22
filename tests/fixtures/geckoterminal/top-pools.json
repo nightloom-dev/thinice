@@ -1,0 +1,203 @@
+{
+ "data": [
+  {
+   "attributes": {
+    "address": "0xe672f3fe0c6c0bee46db41d2fd00916596a2d2384e001d4e1d4a89f98799d94a",
+    "name": "MAGMA / USDC",
+    "pool_created_at": "2025-12-14T10:31:22Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "magma-finance",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "attributes": {
+    "address": "0x0df4f02d0e210169cb6d5aabd03c3058328c06f2c4dbb0804faa041159c78443",
+    "name": "USDC / SUI",
+    "pool_created_at": "1970-01-01T00:00:00Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0x2::sui::SUI",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "turbos-finance",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "attributes": {
+    "address": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+    "name": "USDC / SUI 0.05%",
+    "pool_created_at": "1970-01-01T00:00:00Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0x2::sui::SUI",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "cetus",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "attributes": {
+    "address": "0xb8d7d9e66a60c239e7a60110efcf8de6c705580ed924d0dde141f4a0e2c90105",
+    "name": "USDC / SUI 0.25%",
+    "pool_created_at": "1970-01-01T00:00:00Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0x2::sui::SUI",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "cetus",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "attributes": {
+    "address": "0x3fe620cd2b94ed7bc333f46e984cdea6cf42cfd9ddd54f15016d61c2f8149a90",
+    "name": "USDSUI / USDC 0.01%",
+    "pool_created_at": "1970-01-01T00:00:00Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "bluefin",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "attributes": {
+    "address": "0xd978d331772a5b90d5a4781e1232d18afd12019d0c35db79e3674beeda8f9126",
+    "name": "DEEP / SUI 0.05%",
+    "pool_created_at": "1970-01-01T00:00:00Z"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "sui-network_0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "sui-network_0x2::sui::SUI",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "cetus",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "id": "sui-network_0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+   "attributes": {
+    "address": "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+    "symbol": "MAGMA"
+   }
+  },
+  {
+   "id": "sui-network_0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+   "attributes": {
+    "address": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+    "symbol": "USDC"
+   }
+  },
+  {
+   "id": "sui-network_0x2::sui::SUI",
+   "attributes": {
+    "address": "0x2::sui::SUI",
+    "symbol": "SUI"
+   }
+  },
+  {
+   "id": "sui-network_0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+   "attributes": {
+    "address": "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+    "symbol": "USDSUI"
+   }
+  },
+  {
+   "id": "sui-network_0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+   "attributes": {
+    "address": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+    "symbol": "DEEP"
+   }
+  }
+ ]
+}
