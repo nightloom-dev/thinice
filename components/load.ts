@@ -27,5 +27,8 @@ export async function loadClusters(
 ): Promise<Remote<ClusterReport>> {
   const first = await load<ClusterReport>(url, undefined, request);
   if (first.data && first.data.check.status !== 'unknown') return first;
-  return (await token).data ? load<ClusterReport>(url, undefined, request) : first;
+  if (!(await token).data) return first;
+  const second = await load<ClusterReport>(url, undefined, request);
+  // ошибка повтора не затирает отчёт unknown: в нём могут быть группы и largestHolder
+  return second.error && first.data ? first : second;
 }
