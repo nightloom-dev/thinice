@@ -92,7 +92,9 @@ export function ClusterList({ report, error, decimals, valueLoading = false, val
       )}
       {largestHolder && (
         <p>
-          Largest among analysed wallets: <Address address={largestHolder.address} /> holds {pct(largestHolder.supplyPct)} of supply.
+          {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}: <Address address={largestHolder.address} /> holds{' '}
+          {pct(largestHolder.supplyPct)} of supply.{' '}
+          {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
         </p>
       )}
       {!unknown && <p className="stamp">Wallets analysed: {analysedWallets}</p>}
