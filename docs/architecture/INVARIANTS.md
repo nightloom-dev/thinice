@@ -18,15 +18,15 @@
 - **INV-11** Одна копия `@mysten/sui`, 3.2.0. check: test:tests/arch/single-sui.test.ts
 - **INV-12** Пороги — только в `lib/thresholds.ts`. check: test:tests/arch/thresholds.test.ts
 - **INV-13** Ключи только на сервере: `NEXT_PUBLIC_` лишь у `GUARD_PACKAGE_ID`. check: test:tests/arch/env.test.ts
+- **INV-14** `unknown` никогда не зелёный: `unknown` в правах или продаваемости не даёт `solid`. check: test:tests/verdict/unknown.test.ts
+- **INV-15** Числа считает код: цифра вне метки в ответе AI — ответ отброшен; без AI вердикт тот же. check: test:tests/ai/no-digits.test.ts
+- **INV-16** Имя, символ, иконка токена и текст поста — недоверенный ввод: выводим как текст, иконки через прокси, в AI — отдельным блоком данных. check: test:tests/web/untrusted.test.ts и test:tests/ai/untrusted.test.ts
+- **INV-17** Каждый вход маршрута проверен `zod`. check: test:tests/api/validation.test.ts
+- **INV-19** Подпись не запрашиваем, если симуляция с `checksEnabled: true` не прошла. check: test:tests/swap/simulate-first.test.ts
 - **INV-20** `web` не импортирует серверные модули. check: depcruise:web-no-server
 
 ## Обязательны сразу, проверка появится с кодом
 
 Нарушать нельзя уже сейчас, ревьюер отклоняет. Появился файл проверки — лид переносит строку выше в формате `check:`.
 
-- INV-14 (M2) `unknown` никогда не зелёный: `unknown` в правах или продаваемости не даёт `solid`. Проверка: `tests/verdict/unknown.test.ts`
-- INV-15 (M5) Числа считает код: цифра вне метки в ответе AI — ответ отброшен; без AI вердикт тот же. Проверка: `tests/ai/no-digits.test.ts`
-- INV-16 (M2) Имя, символ, иконка токена и текст поста — недоверенный ввод: выводим как текст, иконки через прокси, в AI — отдельным блоком данных. Проверка: `tests/web/untrusted.test.ts`, `tests/ai/untrusted.test.ts`
-- INV-17 (M2) Каждый вход маршрута проверен `zod`. Проверка: `tests/api/validation.test.ts`
 - INV-18 (M5) Числа карточки считает сервер, от клиента не принимает. Проверка: `tests/api/card.test.ts`
-- INV-19 (M3) Подпись не запрашиваем, если симуляция с `checksEnabled: true` не прошла. Проверка: `tests/swap/simulate-first.test.ts`
