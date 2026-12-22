@@ -16,4 +16,4 @@ export const swapSchema = z.object({
 export const swapHandler = (guardPackageId: string | undefined, clients: () => Omit<SwapDeps, 'guardPackageId'>) =>
   async (input: SwapInput): Promise<SwapResult> => guardPackageId
     ? buildSwap({ ...clients(), guardPackageId }, input)
-    : { ok: false, reason: 'Своп пока недоступен: не задан ID пакета guard' };
+    : { ok: false, reason: 'Swaps are not available yet: the guard package ID is not set' };
