@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockApi, tokenUrl } from "./mocks";
 
-test.fixme("AC-1: у $LOFI права в порядке, UpgradeCap — справка, а не предупреждение", async ({ page }) => {
+test("AC-1: у $LOFI права в порядке, UpgradeCap — справка, а не предупреждение", async ({ page }) => {
   await mockApi(page);
   await page.goto(tokenUrl());
   const rights = page.getByRole("region", { name: "Token rights" });

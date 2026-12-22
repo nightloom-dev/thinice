@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockApi, tokenUrl } from "./mocks";
 
-test.fixme("AC-4: ползунок считает без сети, точные котировки — один раз после остановки", async ({ page }) => {
+test("AC-4: ползунок считает без сети, точные котировки — один раз после остановки", async ({ page }) => {
   const requests = await mockApi(page);
   await page.clock.install();
   await page.goto(tokenUrl(100));
