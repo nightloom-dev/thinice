@@ -1,12 +1,12 @@
 // История кошелька в сделки с ценой пула до и после (SPEC §11.2). Цена — только из CLMM-пулов Cetus.
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import { GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS } from "../thresholds.ts";
+import {
+  GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_DETAILS_BATCH, HISTORY_MAX_TRANSACTIONS, HISTORY_METADATA_BATCH,
+} from "../thresholds.ts";
 
 const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<";
-const DETAILS_BATCH = 10; // транзакций с objectChanges в одном запросе: ответ весит мегабайты
-const METADATA_BATCH = 10; // на 20 монетах нода отказывает: больше 21 чтения из хранилища в запросе
 
 interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
 
@@ -120,7 +120,7 @@ async function movedPools(sui: SuiReader, digest: string, first: Details): Promi
 
 export async function readTrades(sui: SuiReader, address: string): Promise<Trade[]> {
   const list = await swaps(sui, address.toLowerCase());
-  const changes = await sui.batch<Swap, Details>(list, (s) => details(s.digest, null), DETAILS_BATCH);
+  const changes = await sui.batch<Swap, Details>(list, (s) => details(s.digest, null), HISTORY_DETAILS_BATCH);
 
   const parsed = await Promise.all(list.map(async (swap, i) => {
     const { spent, received } = swap;
@@ -137,7 +137,7 @@ export async function readTrades(sui: SuiReader, address: string): Promise<Trade
 
   const types = [...new Set(parsed.flatMap((p) => [p.token[0], p.quote[0], ...(p.pool?.coins ?? [])]))];
   const metadata = await sui.batch<string, { symbol: string | null; decimals: number | null }>(
-    types, (type) => `coinMetadata(coinType: "${type}") { symbol decimals }`, METADATA_BATCH);
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol decimals }`, HISTORY_METADATA_BATCH);
   const coins = new Map(types.map((type, i) => [type, metadata[i]]));
 
   return parsed.flatMap(({ swap, side, token, quote, pool }) => {
