@@ -4,7 +4,6 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import { z } from "zod";
 import { explain } from "../../../lib/ai.ts";
-import { explanation } from "../../../lib/ai/render.ts";
 import type { Store } from "../../../lib/cache.ts";
 import { queueUsd, returnedUsd } from "../../../lib/curve.ts";
 import { rateLimit } from "../../../lib/http.ts";
@@ -76,5 +75,5 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps) =>
     const request: ExplainInput = { verdict, facts, claims, checks };
     // Лимит AI исчерпан — не ошибка, а шаблон (AC-7).
     const allowed = await rateLimit(store, "ai", ip).then(() => true, () => false);
-    return allowed ? explain(request, ai()) : explanation(request, null);
+    return explain(request, allowed ? ai() : null);
   };
