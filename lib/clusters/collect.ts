@@ -4,7 +4,8 @@ import type { ClusterInput } from '../../src/contracts/clusters.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import {
   ADDRESS_BATCH, EARLY_BUYERS_MAX, EARLY_TRANSACTIONS, FIRST_TRANSACTIONS_PER_ADDRESS, GAS_NOISE_SUI,
-  HUB_RECIPIENTS, TRANSFER_HOPS_MAX,
+  GRAPHQL_PAGE, HUB_CHECKS,
+  HUB_RECIPIENTS, HUB_TRANSACTIONS, SENT_PER_WALLET, TRANSFER_HOPS_MAX,
 } from '../thresholds.ts';
 import type { Buyer, CollectedData, Transfer } from './types.ts';
 
@@ -17,10 +18,6 @@ interface Tx {
   };
 }
 
-const PAGE = 50;                 // потолок страницы GraphQL
-const SENT_PER_WALLET = 20;      // столько первых отправленных транзакций смотрим в поиске пересылок
-const HUB_PAGES = 4;             // 4 × PAGE = «последние 200 транзакций» из SPEC §5.3, шаг 6
-const HUB_CHECKS = 40;           // столько адресов проверяем на хаб: на сто с лишним не хватит ни лимита ноды, ни 12 с
 const TX = 'nodes{sender{address} effects{checkpoint{sequenceNumber} balanceChanges(first:50){nodes{owner{address} amount coinType{repr}}}}}';
 const SUI = normalizeStructTag('0x2::sui::SUI');
 const GAS_NOISE_MIST = BigInt(GAS_NOISE_SUI * 1e9);
@@ -37,13 +34,13 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
   const buyers = new Map<string, Buyer>();
   let launchpad = false;
   let after: string | null = null;
-  for (let page = 0; page < EARLY_TRANSACTIONS / PAGE; page++) {
+  for (let page = 0; page < EARLY_TRANSACTIONS / GRAPHQL_PAGE; page++) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
       transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Tx[] };
     } = await sui.query(
       `query($pool: SuiAddress!, $after: String) { ${page ? '' : 'object(address: $pool) { asMoveObject { contents { type { repr } } } }'}
-        transactions(first: ${PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } ${TX} } }`,
+        transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } ${TX} } }`,
       { pool, after },
     );
     const type = data.object?.asMoveObject?.contents.type.repr;
@@ -129,10 +126,10 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
 async function recipients(sui: Reader, addresses: string[]): Promise<Map<string, string[]>> {
   const found = new Map(addresses.map((a) => [a, new Set<string>()]));
   let open: { address: string; before: string | null }[] = addresses.map((address) => ({ address, before: null }));
-  for (let page = 0; page < HUB_PAGES && open.length; page++) {
+  for (let page = 0; page < HUB_TRANSACTIONS / GRAPHQL_PAGE && open.length; page++) {
     const pages = await sui.batch<(typeof open)[number], { transactions: { pageInfo: { hasPreviousPage: boolean; startCursor: string }; nodes: Tx[] } }>(
       open,
-      ({ address, before }) => `${at(address)}{transactions(last:${PAGE},relation:SENT${before ? `,before:${JSON.stringify(before)}` : ''}){pageInfo{hasPreviousPage startCursor} ${TX}}}`,
+      ({ address, before }) => `${at(address)}{transactions(last:${GRAPHQL_PAGE},relation:SENT${before ? `,before:${JSON.stringify(before)}` : ''}){pageInfo{hasPreviousPage startCursor} ${TX}}}`,
       ADDRESS_BATCH,
     );
     open = open.flatMap(({ address }, i) => {
