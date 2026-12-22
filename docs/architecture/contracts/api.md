@@ -16,7 +16,7 @@
 | `GET /api/wallet?address=` | – | `WalletReport` | wallet |
 | `GET /api/trade?digest=` (P1, ADR-0010) | – | `TradeReport` | wallet |
 | `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `Explanation` | ai, расчёт сервера |
-| `POST /api/verdict` | `{ coinType, amountUsd, x: QueueSource }` | `{ id }` | полный расчёт |
+| `POST /api/verdict` | `{ coinType, amountUsd }` | `{ id }` | полный расчёт |
 | `POST /api/v1/check` | `{ coinType, amountUsd }` | `CheckResult` | полный расчёт |
 | `/api/mcp` (P1, ADR-0011) | инструмент `check_token` | `CheckResult` | полный расчёт |
 
@@ -51,7 +51,8 @@ type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | nul
 ~~~ts
 interface CardSnapshot {              // SPEC §11.3
   id: string; coinType: string; symbol: string; amountUsd: number;
-  verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number; queueUsd: number | null;
+  verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number;
+  queueUsd: number | null;            // первой выходит крупнейшая linked; нет её — null (ADR-0025)
   checkpoint: number; createdAt: string;
   pricesAt: string;                   // stamp.at кривой: из кэша она бывает старше карточки (ADR-0023)
 }
