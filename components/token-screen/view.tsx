@@ -14,7 +14,7 @@ import { AmountSlider } from '../slider';
 import { SmartInput, UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
 import { Button, Card, Notice } from '../ui';
-import { model, sameRequest, type ScreenState } from './model';
+import { answerFor, model, sameRequest, type ScreenState } from './model';
 
 export interface ViewProps {
   coinType: string;
@@ -30,7 +30,7 @@ export interface ViewProps {
 
 export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix, onShare, onExplain }: ViewProps) {
   const m = model(state);
-  const { token, curve, clusters, stress, amountUsd } = state;
+  const { token, curve, clusters, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
   // Объяснение другой суммы не показываем: в тексте её цифры. Статусы обещаний от суммы не зависят (ADR-0012).
   const stale = !!state.explain && state.explain.amountUsd !== amountUsd;
@@ -39,8 +39,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
   const sharing = !!state.share && !state.share.error;
   const curveError = m.noMarket ? undefined : curve.error?.message;
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
-  const quoteError = stress && sameRequest(stress, amountUsd, m.x) && stress.error?.code !== 'INVALID_INPUT'
-    ? stress.error?.message : undefined;
+  const failed = answerFor(state, amountUsd, m.x)?.error;
+  const quoteError = failed?.code !== 'INVALID_INPUT' ? failed?.message : undefined;
   return (
     <>
       <SmartInput />
@@ -68,6 +68,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         clusterTokens={m.clusterTokens}
         clustersSupplyPct={m.clustersSupplyPct}
         exact={m.exact}
+        judged={m.judged}
         amountUsd={amountUsd}
         onAmount={onAmount}
         onSettled={onSettled}

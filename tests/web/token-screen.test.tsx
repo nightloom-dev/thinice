@@ -4,7 +4,7 @@ import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
-import type { ClusterReport, TokenResponse } from '../../src/contracts';
+import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -184,6 +184,27 @@ test('точная очередь из /api/stress идёт в ползунок 
   expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
 });
 
+test('значок ползунка совпадает с верхним вердиктом при любом выборе очереди', () => {
+  const stamp = { source: 'Cetus Aggregator', at };
+  const tiny = { ...report(coins(1)), largestHolder: { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 } };
+  const group = { source: 'cluster', clusterId: 'g1' } as const;
+  const linked = { amountUsd: 1_000, x: group, data: { returnedUsd: 990, queueUsd: 985, stamp } };
+  const badges = (choice: QueueSource, part: Partial<ScreenState>) => {
+    // Котировка выбранного источника расходится с котировкой группы.
+    const stress = choice.source === 'cluster' ? undefined : { amountUsd: 1_000, x: choice, data: { returnedUsd: 400, queueUsd: 300, stamp } };
+    const markup = render({ clusters: { data: tiny }, choice, stress, ...part });
+    // Сверху — от блока Verdict до цифр, снизу — блок ползунка.
+    return [/aria-label="Verdict".*?(?=aria-label="Your exit")/, /aria-label="Your amount".*?<\/section>/].map((block) =>
+      text(markup.match(block)![0]).match(/Solid ice|Cracking ice|Broken ice/)?.[0]);
+  };
+  for (const choice of [group, { source: 'holder' }, { source: 'preset', supplyPct: 0.2 }] as const) {
+    expect(badges(choice, { linked })).toEqual(['Solid ice', 'Solid ice']);
+    const [top, slider] = badges(choice, {});
+    expect(top).toBeDefined();
+    expect(slider).toBe(top);
+  }
+});
+
 describe('число и время — одного источника', () => {
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
@@ -304,5 +325,49 @@ describe('один повтор /api/clusters после /api/token', () => {
     const failed = server(unknown);
     expect(await loadClusters('/c', Promise.resolve(down), failed)).toEqual({ data: unknown });
     expect([request.mock.calls.length, failed.mock.calls.length]).toEqual([1, 1]);
+  });
+});
+
+describe('вердикт не зависит от переключателя «кто продаёт первым»', () => {
+  const clusters = { data: { ...report(coins(1_000_000)), largestHolder: { address: '0xd9', tokens: coins(2_000_000), supplyPct: 0.2 } } };
+  const x = { source: 'cluster', clusterId: 'g1' } as const;
+  const choices = [x, { source: 'holder' }, { source: 'preset', supplyPct: 0.2 }] as const;
+  const answer = { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } };
+  const linked = { amountUsd: 1_000, x, data: answer };
+
+  test('ответы получены: вердикт и причина одинаковы, цифры — выбранного источника', () => {
+    const seen = choices.map((choice) => {
+      const stress = choice.source === 'cluster' ? undefined : { amountUsd: 1_000, x: choice, data: { ...answer, queueUsd: 955 } };
+      const m = model(state({ clusters, choice, linked, stress }));
+      expect(m.exit!.queueUsd).toBe(stress ? 955 : 400);
+      return m.verdict;
+    });
+    expect(seen[1]).toEqual(seen[0]);
+    expect(seen[2]).toEqual(seen[0]);
+    expect(seen[0]).not.toEqual(model(state({ clusters })).verdict);
+  });
+
+  test('ответа по группе нет — вердикт как до остановки; NaN не даёт solid', () => {
+    const choice = choices[2];
+    const stress = { amountUsd: 1_000, x: choice, data: { ...answer, returnedUsd: 500 } };
+    const before = model(state({ clusters, choice })).verdict;
+    expect(model(state({ clusters, choice, stress })).verdict).toEqual(before);
+    expect(model(state({ clusters, choice, stress, linked: { amountUsd: 1_000, x, ...down } })).verdict).toEqual(before);
+    const blank = { ...linked, data: { ...answer, queueUsd: null } };
+    expect(model(state({ clusters, choice, linked: blank })).verdict!.level).not.toBe('solid');
+  });
+
+  test('на сумму и группу — один лишний запрос', () => {
+    const choice = choices[2];
+    const at1000 = { clusters, choice, settled: 1_000 };
+    const first = dueQuote(state(at1000))!;
+    expect(first.x).toEqual(choice);
+    const second = dueQuote(state({ ...at1000, stress: first }))!;
+    expect(second).toEqual({ amountUsd: 1_000, x });
+    expect(dueQuote(state({ ...at1000, stress: first, linked: second }))).toBeUndefined();
+    // Переключились на группу: её ответ уже есть или в пути.
+    expect(dueQuote(state({ ...at1000, choice: x, stress: first, linked: second }))).toBeUndefined();
+    // Групп нет — лишнего запроса нет.
+    expect(dueQuote(state({ ...at1000, clusters: { data: NONE }, stress: first }))).toBeUndefined();
   });
 });

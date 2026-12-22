@@ -50,12 +50,14 @@ interface Props {
   clustersSupplyPct: number | null;     // сумма по linked
   // /api/stress и сумма запроса. Нет поля — берём кривую; null — точный ответ «посчитать нельзя».
   exact?: { amountUsd: number; returnedUsd?: number | null; queueUsd?: number | null; stamp?: Stamp };
+  // Цифры для вердикта и очереди, когда они не от выбранного источника; пустой объект — кривая. Нет поля — exact.
+  judged?: { returnedUsd?: number | null; queueUsd?: number | null };
   amountUsd: number;                    // состояние экрана: из него же считаются вердикт и три цифры
   onAmount: (amountUsd: number) => void;    // каждое движение
   onSettled: (amountUsd: number) => void;   // один раз, когда ползунок простоял EXACT_QUOTE_DELAY_MS
 }
 
-export function AmountSlider({ curves, error, checks, clusterTokens, clustersSupplyPct, exact, amountUsd, onAmount, onSettled }: Props) {
+export function AmountSlider({ curves, error, checks, clusterTokens, clustersSupplyPct, exact, judged, amountUsd, onAmount, onSettled }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // За время паузы экран мог перерисоваться (пришли кластеры) — зовём свежий обработчик.
   const settled = useRef(onSettled);
@@ -73,12 +75,14 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
 
   const answer = exact?.amountUsd === amountUsd ? exact : undefined;
   const returned = !curves ? null : answer?.returnedUsd !== undefined ? answer.returnedUsd : returnedUsd(curves, amountUsd);
+  const basis = judged ?? answer;
+  const judgedReturned = !curves ? null : basis?.returnedUsd !== undefined ? basis.returnedUsd : returnedUsd(curves, amountUsd);
   // Для decide() null — «кластера нет». Кластер есть, но кривая его не покрывает — NaN: лёд не зелёный.
   // Точная котировка своей суммы важнее кривой: кривая молчит, например, о кластере мельче первой точки сетки.
   const queue = curves && clusterTokens !== null
-    ? (answer?.queueUsd !== undefined ? answer.queueUsd : queueUsd(curves, amountUsd, clusterTokens)) ?? NaN : null;
+    ? (basis?.queueUsd !== undefined ? basis.queueUsd : queueUsd(curves, amountUsd, clusterTokens)) ?? NaN : null;
   const verdict = returned === null ? null : decide({
-    checks, entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: queue, clustersSupplyPct,
+    checks, entryUsd: amountUsd, returnedUsd: judgedReturned, clusterQueueUsd: queue, clustersSupplyPct,
   });
   const lossUsd = Math.max(0, amountUsd - (returned ?? 0));
   const lossPct = (lossUsd * 100) / amountUsd;
@@ -97,7 +101,7 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
         {verdict.preliminary && <p className="stamp">Preliminary: still checking linked wallets</p>}
         <p>If price returns to where it was before you bought, you lose {lossUsd < 1 ? 'less than $1' : `about ${usd(lossUsd)}`} ({lossPct.toFixed(1)}%).</p>
       </div>
-      {Number.isNaN(queue) && <Notice kind="unknown" reason={answer?.queueUsd === null ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
+      {Number.isNaN(queue) && <Notice kind="unknown" reason={basis?.queueUsd === null ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
     </>
   );
 

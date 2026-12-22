@@ -20,7 +20,8 @@ export interface ScreenState {
   choice?: QueueSource;                     // выбор пользователя; нет — по умолчанию
   settled?: number;                         // сумма, на которой ползунок остановили
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
-  stress?: Asked<StressResponse>;
+  stress?: Asked<StressResponse>;           // котировка очереди preset / holder
+  linked?: Asked<StressResponse>;           // котировка за крупнейшим linked: по ней вердикт при любом выборе
   proof?: Asked<SimulateResponse & { at: string }>;
   explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
   explain?: Remote<Explanation> & { amountUsd: number; post?: Post };
@@ -50,14 +51,25 @@ function queueSource(choice: QueueSource | undefined, report?: ClusterReport): Q
 export const sameRequest = (a: Asked<unknown>, amountUsd: number, x: QueueSource) =>
   a.amountUsd === amountUsd && JSON.stringify(a.x) === JSON.stringify(x);
 
+export const answerFor = (s: ScreenState, amountUsd: number, x: QueueSource) =>
+  [s.stress, s.linked].find((a) => a && sameRequest(a, amountUsd, x));
+
+/** Крупнейший linked как источник очереди; группы нет или отчёт не пришёл — undefined. */
+function linkedSource(report?: ClusterReport): QueueSource | undefined {
+  const id = largestLinked(report)?.id;
+  return id === undefined ? undefined : { source: 'cluster', clusterId: id };
+}
+
 /**
  * Точная котировка, которую пора запросить. Пока кластеры не пришли и не отказали, источник cluster / holder
  * не определён (id неизвестен, отчёта нет в кэше сервера) — остановленная сумма ждёт.
  */
 export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } | undefined {
   const { x, queueReady } = model(s);
-  const due = queueReady && s.settled === s.amountUsd && !(s.stress && sameRequest(s.stress, s.amountUsd, x));
-  return due ? { amountUsd: s.amountUsd, x } : undefined;
+  if (!queueReady || s.settled !== s.amountUsd) return undefined;
+  // Сначала выбранный источник, затем, если это не группа, — группа для вердикта.
+  const due = [x, linkedSource(s.clusters.data)].find((q) => q && !answerFor(s, s.amountUsd, q));
+  return due && { amountUsd: s.amountUsd, x: due };
 }
 
 /** На экране снова ввели пост или тикер с суммой открытия: ползунок возвращается на неё, план «Fix this trade» — за ним. */
@@ -82,8 +94,8 @@ export function model(s: ScreenState) {
   // Отчёт, по которому уже можно считать: без decimals и пока едет широкая кривая — «ещё считаем».
   const counted = tokenSettled && !(recurve && !s.wider) ? clusters.data : undefined;
   const source = queueSource(s.choice, clusters.data);
-  const linkedId = largestLinked(clusters.data)?.id;
-  const x: QueueSource = source.source === 'cluster' && linkedId !== undefined ? { source: 'cluster', clusterId: linkedId } : source;
+  const linkedX = linkedSource(clusters.data);
+  const x: QueueSource = source.source === 'cluster' && linkedX ? linkedX : source;
 
   const queueReady = source.source === 'preset' || !!clusters.data || !!clusters.error;
 
@@ -108,7 +120,7 @@ export function model(s: ScreenState) {
   else if (clusters.error) checks.push({ id: 'clusters', status: 'unknown', title: 'Linked wallets', detail: clusters.error.message, source: '/api/clusters' });
 
   const curves = curve.data;
-  const quoted = s.stress && sameRequest(s.stress, amountUsd, x) ? s.stress.data : undefined;
+  const quoted = answerFor(s, amountUsd, x)?.data;
   const fromCurve = curves ? returnedUsd(curves, amountUsd) : null;
   // Пришла точная котировка — цифры и их время только из неё: null значит «посчитать нельзя», кривая не подставляется.
   const exit = curves && (quoted ?? {
@@ -116,16 +128,17 @@ export function model(s: ScreenState) {
     queueUsd: ahead === null ? null : queueUsd(curves, amountUsd, ahead),
     stamp: curves.stamp,
   });
-  // Вердикт считаем так же, как ползунок: очередь — всегда за крупнейшим linked.
-  const clusterQuoted = source.source === 'cluster' ? quoted : undefined;
+  // Вердикт от переключателя не зависит: есть крупнейший linked — только его котировка, пока её нет — кривая.
+  const linkedQuote = linkedX && answerFor(s, amountUsd, linkedX)?.data;
+  const judged = linkedX ? linkedQuote : quoted;
   let verdict: Verdict | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
     verdict = decide({
       checks,
       entryUsd: amountUsd,
-      returnedUsd: quoted ? quoted.returnedUsd : fromCurve,
+      returnedUsd: judged ? judged.returnedUsd : fromCurve,
       clusterQueueUsd: clusterTokens === null ? null
-        : (clusterQuoted ? clusterQuoted.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
+        : (judged ? judged.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
       clustersSupplyPct,
     });
   }
@@ -144,7 +157,9 @@ export function model(s: ScreenState) {
     counted, report, noMarket,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
+    // Ползунок судит по тем же цифрам, что и verdict: {} — котировки группы ещё нет, берёт кривую.
+    judged: linkedX ? linkedQuote ?? {} : undefined,
     // queueUsd: undefined — котировка не про крупнейшую группу, ползунок берёт кривую.
-    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: clusterQuoted?.queueUsd, stamp: quoted.stamp },
+    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: source.source === 'cluster' ? quoted?.queueUsd : undefined, stamp: quoted.stamp },
   };
 }

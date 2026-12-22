@@ -35,10 +35,11 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   useEffect(() => {
     if (!dueKey) return;
     const { amountUsd, x } = JSON.parse(dueKey) as NonNullable<typeof due>;
-    setState((s) => ({ ...s, stress: { amountUsd, x } }));
+    const slot = x.source === 'cluster' ? 'linked' : 'stress';
+    setState((s) => ({ ...s, [slot]: { amountUsd, x } }));
     void load<StressResponse>('/api/stress', { coinType, amountUsd, x }).then((answer) =>
       // Ответ на уже заменённый запрос выбрасываем.
-      setState((s) => (s.stress && sameRequest(s.stress, amountUsd, x) ? { ...s, stress: { ...s.stress, ...answer } } : s)));
+      setState((s) => (s[slot] && sameRequest(s[slot], amountUsd, x) ? { ...s, [slot]: { ...s[slot], ...answer } } : s)));
   }, [dueKey, coinType]);
 
   // Объяснение — на сумму, на которой открыли; другую — по кнопке: после остановки ползунка идёт только котировка (AC-4).
@@ -87,6 +88,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onSettled={(settled) => patch({
         settled,
         ...(state.stress?.error && { stress: undefined }),
+        ...(state.linked?.error && { linked: undefined }),
         ...(state.fixUsd !== undefined && { fixUsd: settled }),
       })}
       onFix={() => patch({ fixUsd: state.amountUsd })}
