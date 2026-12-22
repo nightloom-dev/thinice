@@ -18,7 +18,7 @@
 
 ## Зависит от
 
-`src/contracts/`, `lib/thresholds.ts`. Сеть — `MarketData`, даты пулов — `SuiReader`.
+`src/contracts/`, `lib/thresholds.ts`. Сеть — `MarketData`; даты пулов и позиции LP — `SuiReader`.
 
 ## Заметки для воркера
 

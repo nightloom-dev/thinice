@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `app/page.tsx`, `app/globals.css`, `app/t/`, `app/w/`, `app/v/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018
+- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0023
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
 
 ## Назначение
@@ -21,6 +21,7 @@
 ## Заметки для воркера
 
 - Каждый блок экрана — свой каталог в `components/` и своя задача: ползунок, три цифры, кластеры и граф, права, пулы, момент входа, своп, кошелёк, карточка.
+- Экран токена — `components/token-screen/`: `index.tsx` загружает, `model.ts` собирает данные блоков без сети и React, `view.tsx` рисует. Запрос к маршруту с разбором ошибки — `load` из `components/load.ts`.
 - Ползунок в сеть не ходит: считает `curve` в браузере, точные котировки — через 300 мс после остановки (AC-4).
 - Подпись главной цифры — «If price returns to where it was before you bought». «Immediate exit» не писать.
 - Цвет всегда вместе со словом и иконкой. Ползунок с клавиатуры, контраст от 4.5:1, `prefers-reduced-motion`, ширина от 375 px.

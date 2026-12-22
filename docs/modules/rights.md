@@ -17,7 +17,7 @@
 
 ## Зависит от
 
-`src/contracts/`, `@mysten/sui` (утилиты). Сеть — `SuiReader`.
+`src/contracts/`, `lib/thresholds.ts`, `@mysten/sui` (утилиты). Сеть — `SuiReader`.
 
 ## Заметки для воркера
 
