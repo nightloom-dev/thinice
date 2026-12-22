@@ -239,9 +239,11 @@ test("выпуск монеты неизвестен — unknown, кластер
   expect(body.analysedWallets).toBe(0);
 });
 
-test("coinMetadata.supply пуст — доли считаем от выпуска из readRights (ADR-0022)", async () => {
+/** coinMetadata.supply пуст, выпуск лежит в объекте из публикации; `down` — источник отказывает на поиске (ADR-0022). */
+function wrappedSupply() {
+  const state = { down: false, searches: 0 };
   const reader = loom();
-  const sui = {
+  const sui: SuiReader = {
     ...reader,
     query: async <T>(document: string, variables?: Record<string, unknown>) => {
       if (document.includes("coinMetadata")) {
@@ -258,12 +260,41 @@ test("coinMetadata.supply пуст — доли считаем от выпуск
           objectChanges: { pageInfo: { hasNextPage: false }, nodes: [{ address: "0xcap", outputState: holder }] },
         } } } } as T;
       }
-      if (variables?.id === "0xcap") return { object: holder, transactions: { nodes: [] } } as T;
+      if (variables?.id === "0xcap") {
+        state.searches += 1;
+        if (state.down) throw new Error("429");
+        return { object: holder, transactions: { nodes: [] } } as T;
+      }
       return reader.query<T>(document, variables);
     },
   };
-  const { body } = await handle({ sui })();
+  return { sui, state };
+}
+
+test("coinMetadata.supply пуст — доли считаем от выпуска из readRights (ADR-0022)", async () => {
+  const { body } = await handle(wrappedSupply())();
   expect(body.clusters[0]).toMatchObject({ supplyPct: 0.1119 });
+});
+
+test("поиск выпуска отказал: хороший отчёт не затирается", async () => {
+  const recordedAt = (await handle()()).body.stamp.at;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(recordedAt) });
+  const { sui, state } = wrappedSupply();
+  const get = handle({ sui });
+  const good = (await get()).body;
+  state.down = true;
+  vi.advanceTimersByTime(601_000);
+  expect((await get()).body).toEqual(good);
+});
+
+test("поиск выпуска отказал на холодном кэше: unknown не держим, следующий запрос ищет заново", async () => {
+  const { sui, state } = wrappedSupply();
+  state.down = true;
+  const get = handle({ sui });
+  expect((await get()).body.check).toMatchObject({ status: "unknown", detail: expect.stringContaining("supply") });
+  state.down = false;
+  expect((await get()).body.clusters[0]).toMatchObject({ supplyPct: 0.1119 });
+  expect(state.searches).toBe(2);
 });
 
 test("монеты нет — TOKEN_NOT_FOUND", async () => {

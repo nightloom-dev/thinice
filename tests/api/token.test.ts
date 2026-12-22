@@ -151,3 +151,36 @@ test("отказал один запрос прав, а свежая прове�
   vi.advanceTimersByTime(61_000);
   expect((await get()).body.rights.checks.map((check) => check.status)).toEqual(["ok", "danger", "unknown"]);
 });
+
+test("отказал поиск выпуска — прежний выпуск сохраняется (ADR-0022)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  let down = false;
+  const live = recordedSui("lofi");
+  const holder = { asMoveObject: { contents: { json: { total: { value: "1000" } } } } };
+  const query = async (document: string) => {
+    // Выпуска в метаданных нет, он в объекте из публикации.
+    if (document.includes("coinMetadata(")) {
+      const meta = (await live.query(document)) as { coinMetadata: object };
+      return { ...meta, coinMetadata: { ...meta.coinMetadata, supply: null } };
+    }
+    if (document.includes("previousTransaction { sender")) {
+      return { object: { previousTransaction: { sender: null, effects: {
+        objectChanges: { pageInfo: { hasNextPage: false }, nodes: [{ address: "0xcap", outputState: holder }] },
+      } } } };
+    }
+    if (document.includes("extract(")) {
+      const field = { type: { repr: `0x2::balance::Supply<${read("lofi").coinType}>` }, json: { value: "1000" } };
+      return { object: { asMoveObject: { contents: { p0: field } } } };
+    }
+    if (document.includes("outputState")) {
+      if (down) throw new Error("429");
+      return { object: holder, transactions: { nodes: [] } };
+    }
+    return live.query(document);
+  };
+  const get = handle({ sui: { query } as unknown as SuiReader });
+  expect((await get()).body.rights.token.supply).toBe("1000");
+  down = true;
+  vi.advanceTimersByTime(61_000);
+  expect((await get()).body.rights.token.supply).toBe("1000");
+});
