@@ -6,12 +6,11 @@ import { cached } from "../../../lib/cache.ts";
 import { rateLimit, route } from "../../../lib/http.ts";
 import { createMarketData } from "../../../lib/market.ts";
 import { resolveInput } from "../../../lib/resolve.ts";
-import { createSuiReader } from "../../../lib/sui.ts";
 import { RESOLVE_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
+import { sui } from "../clients.ts";
 
 const GECKO_URL = "https://api.geckoterminal.com/api/v2";
 
-const sui = createSuiReader({ url: process.env.SUI_GRAPHQL_URL || "https://graphql.mainnet.sui.io/graphql" });
 const market = createMarketData({ baseUrl: GECKO_URL });
 
 // Потолок только защищает сервер: длинный пост обрезает AI-разбор.
