@@ -2,7 +2,7 @@
 import { bcs } from "@mysten/sui/bcs";
 import { Transaction, type TransactionResult } from "@mysten/sui/transactions";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import { queueOnCurve, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
+import { queueOnCurve, sellerCoin, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
 
 /** Первая версия пакета: по ней называются типы. */
 const PACKAGE = "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1";
@@ -75,10 +75,7 @@ function queue(pool: Pool, { coin, buyMist, ids, sold }: Trade, bought: bigint) 
 
   const [paid] = tx.splitCoins(tx.gas, [buyMist]);
   const ourCoin = swapCoin(tx, pool, SUI, paid as unknown as TransactionResult);
-  const [first, ...rest] = ids.map((id) => tx.object(id));
-  if (rest.length) tx.mergeCoins(first!, rest);
-  const [part] = tx.splitCoins(first!, [sold]);
-  const theirs = swapCoin(tx, pool, coin, part as unknown as TransactionResult);
+  const theirs = swapCoin(tx, pool, coin, sellerCoin(tx, ids, sold) as unknown as TransactionResult);
   const ours = swapCoin(tx, pool, coin, ourCoin);
   const result = tx.getData().commands.length;
   tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI], arguments: [ours] });

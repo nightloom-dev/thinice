@@ -2,7 +2,7 @@
 import { Transaction, type TransactionArgument, type TransactionResult } from "@mysten/sui/transactions";
 import { bcs } from "@mysten/sui/bcs";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import { queueOnCurve, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
+import { queueOnCurve, sellerCoin, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
 
 const PACKAGE = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
 const GLOBAL_CONFIG = "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f";
@@ -68,10 +68,7 @@ function queue(pool: Pool, { coin, buyMist, ids, sold }: Trade) {
   const spend = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [SUI], arguments: [paid!] });
   const bought = swapBalance(tx, pool, SUI, spend);
 
-  const [first, ...rest] = ids.map((id) => tx.object(id));
-  if (rest.length) tx.mergeCoins(first!, rest);
-  const [part] = tx.splitCoins(first!, [sold]);
-  const dumped = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [coin], arguments: [part!] });
+  const dumped = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [coin], arguments: [sellerCoin(tx, ids, sold)] });
   const theirs = swapBalance(tx, pool, coin, dumped);
 
   const ours = swapBalance(tx, pool, coin, bought);

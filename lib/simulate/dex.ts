@@ -1,4 +1,5 @@
 // Общее для сборщиков очереди: что каждый DEX получает и что отдаёт. Новый DEX — файл и строка в queue.ts.
+import type { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress, SUI_TYPE_ARG } from "@mysten/sui/utils";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
@@ -9,7 +10,7 @@ export const SENDER = normalizeSuiAddress("0x7417");
 /** package — последняя версия: старые пул отклоняет. types — все параметры типа пула, первые два — монеты. */
 export interface Pool { package: string; id: string; a: string; b: string; types: string[] }
 export interface Trade { coin: string; buyMist: bigint; ids: string[]; sold: bigint }
-export type Left =
+type Left =
   | { ok: true; leftSui: string; curveSui: bigint; checkpoint: number }
   | { ok: false; error: string | null };
 
@@ -26,4 +27,11 @@ export interface Dex {
  */
 export function queueOnCurve(sold: bigint, [bought, all, deeper, cost, fee]: bigint[]) {
   return sold >= bought! ? all! - deeper! : all! + (cost! * cost!) / (cost! + fee!);
+}
+
+/** Монеты продавцов, слитые в одну: от неё отделяем ровно то, что продаём впереди себя. */
+export function sellerCoin(tx: Transaction, ids: string[], sold: bigint) {
+  const [first, ...rest] = ids.map((id) => tx.object(id));
+  if (rest.length) tx.mergeCoins(first!, rest);
+  return tx.splitCoins(first!, [sold])[0]!;
 }
