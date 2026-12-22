@@ -3,7 +3,6 @@
   "entry": [
     "src/contracts/index.ts",
     "lib/*.ts",
-    "lib/*/index.ts",
     "components/*/index.tsx",
     "tools/*.ts"
   ],
@@ -12,12 +11,6 @@
   ],
   "ignoreDependencies": [
     "jscpd",
-    "@anthropic-ai/sdk",
-    "@cetusprotocol/aggregator-sdk",
-    "@modelcontextprotocol/server",
-    "@mysten/dapp-kit-react",
-    "@upstash/redis",
-    "d3-force",
-    "@types/d3-force"
+    "@modelcontextprotocol/server"
   ]
 }
