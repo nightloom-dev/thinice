@@ -118,7 +118,7 @@ export function Wallet({ report, error }: Answer) {
         )}
         {pricesMissing > 0 && (
           <p>
-            Prices were not found for {pricesMissing} {pricesMissing === 1 ? 'trade' : 'trades'}, so the check is incomplete.{' '}
+            {pricesMissing} {pricesMissing === 1 ? 'trade was' : 'trades were'} only partly checked: price data was missing.{' '}
             {diagnoses.length === 0 ? 'There may be mistakes we did not see.' : 'The real total may be higher.'}
           </p>
         )}
