@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `tools/`, `tests/tools/`
 - Контракты: своего нет, читает и пишет ключи Redis из `contracts/api.md`
-- Связанные ADR: ADR-0006, ADR-0008, ADR-0009
+- Связанные ADR: ADR-0006, ADR-0008, ADR-0009, ADR-0014, ADR-0017
 - Для карточки: `read: docs/spec/SPEC.md#5.4, docs/spec/SPEC.md#7.4, docs/spec/SPEC.md#13. Нефункциональные, docs/spec/SPEC.md#15. Риски, docs/spec/ACCEPTANCE.md#AC-19` и контракты вызываемых модулей
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`npm run scan` → список токенов; `npm run check` → код выхода 0 или 1 и таблица расхождений; `node --env-file=.env tools/abort.ts --sender 0x… [--ok] [--usd 1]` → байты и команда `sui` CLI; digest печатает CLI.
+`npm run scan` → список токенов (`tools/scan.ts` ещё нет — thinice-yve.6); `npm run check` → код выхода 0 или 1 и таблица расхождений; `node --env-file=.env tools/abort.ts --sender 0x… [--ok] [--usd 1]` → байты и команда `sui` CLI; digest печатает CLI.
 
 ## Зависит от
 

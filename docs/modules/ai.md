@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/ai.ts`, `lib/ai/`, `tests/ai/`
 - Контракты: `contracts/ai.md`
-- Связанные ADR: ADR-0007
+- Связанные ADR: ADR-0007, ADR-0012, ADR-0014
 - Для карточки: `read: docs/spec/SPEC.md#8. AI, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/common.md#Контракт, docs/spec/ACCEPTANCE.md#AC-15`
 
 ## Назначение
@@ -12,11 +12,11 @@
 
 ## Публичный API
 
-`parseInput(text)` → тикер, сумма, обещания или `null`. `explain(facts)` → текст и статусы обещаний, при сбое — шаблон.
+`parseInput(text, client)` → тикер, сумма, обещания или `null`. `explain(input, client)` → текст и статусы обещаний, при сбое — шаблон.
 
 ## Зависит от
 
-`src/contracts/`, `lib/thresholds.ts`, `@anthropic-ai/sdk`, `zod`. Env: `ANTHROPIC_API_KEY`.
+`src/contracts/`, `lib/thresholds.ts`, `@anthropic-ai/sdk`, `zod`. Клиент `Anthropic` приходит аргументом, ключ `ANTHROPIC_API_KEY` читает `api`.
 
 ## Заметки для воркера
 

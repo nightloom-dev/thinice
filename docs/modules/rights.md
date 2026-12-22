@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/rights.ts`, `tests/rights/`
 - Контракты: `contracts/rights.md`
-- Связанные ADR: ADR-0004
+- Связанные ADR: ADR-0004, ADR-0018
 - Для карточки: `read: docs/spec/SPEC.md#5.1, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/ACCEPTANCE.md#AC-1`
 
 ## Назначение
@@ -16,7 +16,7 @@
 
 ## Зависит от
 
-`src/contracts/`. Сеть — `SuiReader`.
+`src/contracts/`, `@mysten/sui` (утилиты). Сеть — `SuiReader`.
 
 ## Заметки для воркера
 
