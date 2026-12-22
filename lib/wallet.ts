@@ -91,8 +91,17 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
   // Поэтому mistakesUsd — нижняя граница.
   const unpriced = new Set<string>();
 
-  /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. */
-  async function value({ digest, price, token, quote, at }: Trade) {
+  // Кэш windows держит одно окно на пул и монету: повторная оценка старой сделки запросила бы свечи заново.
+  const values = new Map<Trade, Awaited<ReturnType<typeof evaluate>>>();
+
+  /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. Считаем один раз на сделку. */
+  async function value(trade: Trade) {
+    let known = values.get(trade);
+    if (known === undefined) values.set(trade, (known = await evaluate(trade)));
+    return known;
+  }
+
+  async function evaluate({ digest, price, token, quote, at }: Trade) {
     // Cetus: цены в монете пула, в доллары — по свечам (курс SUI — из главного пула SUI). Иначе — только суммы сделки.
     const average = price && Math.sqrt(price.before * price.after);
     const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;

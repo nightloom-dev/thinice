@@ -4,6 +4,7 @@ import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
 import { readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../lib/wallet/portfolio.ts';
+import { CANDLES_MAX } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import balances from '../fixtures/sui/balances.json' with { type: 'json' };
@@ -230,6 +231,35 @@ test('две сделки в разных пулах TOK/SUI — свечи SUI 
     },
   });
   expect(asked).toEqual(['main']);
+});
+
+test('второй проход не оценивает сделку заново — старое окно свечей не заставляет запрашивать новое повторно', async () => {
+  // Две покупки за SUI, между ними больше окна свечей: окно старой вытесняет окно новой.
+  const reader = bought([SUI, 10], 40, [0.25, 0.2525], 2);
+  const apart: SuiReader = {
+    ...reader,
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      const data = await reader.query<{ transactions?: { nodes: { effects: { timestamp: string } }[] } }>(document, variables);
+      const older = data.transactions?.nodes[0];
+      if (older) older.effects.timestamp = new Date(TRADE_HOUR - (CANDLES_MAX + 48) * HOUR).toISOString();
+      return data as T;
+    },
+  };
+  const source = market(() => SUI_USD);
+  let asked = 0;
+  const report = await costs(apart, {
+    ...source,
+    pools: async () => [
+      ...['cetus-synthetic0', 'cetus-synthetic1'].map((address) => ({ address, feePct: 1, pair: 'TOK / SUI', tvlUsd: 100 })),
+      { address: 'cheap', feePct: 0.25, pair: 'TOK / SUI', tvlUsd: 50 },
+    ] as Pool[],
+    candles: (pool, o) => {
+      if (o.coinType === SUI) asked++;
+      return source.candles(pool, o);
+    },
+  });
+  expect(report.diagnoses.filter((d) => d.kind === 'overpaid_pool')).toHaveLength(2);
+  expect(asked).toBe(2);
 });
 
 test('отказ pools — переплата не проверена: сделки в pricesMissing, второго запроса нет', async () => {
