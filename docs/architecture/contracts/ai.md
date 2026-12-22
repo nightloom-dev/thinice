@@ -7,7 +7,7 @@
 Тип результата — дословно SPEC §8.1.
 
 ~~~ts
-function parseInput(text: string): Promise<ParsedInput & { truncated: boolean } | null>;  // null — AI недоступен
+function parseInput(text: string, client: Anthropic): Promise<ParsedInput & { truncated: boolean } | null>;  // null — AI недоступен
 ~~~
 
 `truncated` — вход длиннее 4,000 символов, экран об этом сообщает. `quote`, которой нет во входе, выброшена до возврата.
@@ -23,7 +23,7 @@ interface Explanation {
   by: "ai" | "template";
   claims: { quote: string; status: "supported" | "contradicted" | "not checkable" }[];
 }
-function explain(i: ExplainInput): Promise<Explanation>;       // не бросает: при сбое — шаблон
+function explain(i: ExplainInput, client: Anthropic): Promise<Explanation>;   // не бросает: при сбое — шаблон
 ~~~
 
 - Модель видит `id` и `about`, пишет `{{id}}`. Значение подставляет код.

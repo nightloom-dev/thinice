@@ -14,7 +14,8 @@ type SwapResult =
       route: { dex: string; pool: string; feePct: number }[];
       quotedAt: string }                    // старше 15 с — запросить заново
   | { ok: false; reason: string };          // симуляция не прошла: подпись не запрашиваем
-function buildSwap(d: { sui: SuiReader; quoter: Quoter }, i: SwapInput): Promise<SwapResult>;
+function buildSwap(d: { sui: SuiReader; quoter: Quoter;
+  aggregator: AggregatorClient; guardPackageId: string }, i: SwapInput): Promise<SwapResult>;   // ADR-0014
 ~~~
 
 - Монета оплаты — USDC (A-28).
