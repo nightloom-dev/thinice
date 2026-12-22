@@ -54,7 +54,9 @@ test('нет ID пакета — маршрут отвечает отказом,
   const { POST } = await import('../../app/api/swap/route.ts');
   const response = await POST(post(INPUT));
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: false, reason: expect.stringContaining('ID пакета guard') });
+  const body = await response.json();
+  expect(body).toEqual({ ok: false, reason: expect.stringContaining('guard package ID') });
+  expect(body.reason).not.toMatch(/\p{Script=Cyrillic}/u);
 });
 
 test.each([

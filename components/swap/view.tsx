@@ -80,7 +80,7 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
       return (
         <div className="notice" role="status">
           <Badge kind="danger" />
-          <p>The simulation failed, so we do not ask you to sign: {state.reason}</p>
+          <p>We do not ask you to sign: {state.reason}</p>
           {retry}
         </div>
       );

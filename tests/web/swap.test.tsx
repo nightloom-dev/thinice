@@ -76,7 +76,8 @@ describe('план без кошелька', () => {
 describe('подпись', () => {
   test('отказ симуляции: причина показана, кнопки подписи нет', async () => {
     const state = await build(INPUT, answer({ ok: false, reason: 'Pool fee above the cap' }));
-    expect(text(step(state))).toContain('we do not ask you to sign: Pool fee above the cap');
+    expect(text(step(state))).toContain('We do not ask you to sign: Pool fee above the cap');
+    expect(text(step(state))).not.toMatch(/simulation/i);
     expect(text(step(state))).not.toContain('Sign swap');
   });
 

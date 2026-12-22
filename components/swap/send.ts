@@ -9,7 +9,7 @@ export type Quote = Extract<SwapResult, { ok: true }>;
 export type SwapState =
   | { status: 'building' }
   | { status: 'error'; reason: string }                  // /api/swap не ответил
-  | { status: 'refused'; reason: string }                // симуляция не прошла
+  | { status: 'refused'; reason: string }                // buildSwap отказал, причина — в reason
   | { status: 'ready'; quote: Quote; refreshed?: boolean }
   | { status: 'signing'; quote: Quote }
   | { status: 'sent'; digest: string }
