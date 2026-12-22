@@ -1,0 +1,147 @@
+// Вердикт одной фразой и три цифры (SPEC §12, §6.2, §6.3). Только показывает: считают lib/verdict и lib/curve.
+import type { ReactNode } from 'react';
+import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
+import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
+import { Badge, Card, Notice, Skeleton, StampLabel } from '../ui';
+
+const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
+  mint: 'Mint rights',
+  freeze: 'Freeze rights',
+  upgrade: 'Upgrade rights',
+  sellable: 'Selling',
+  clusters: 'Linked wallets',
+  entry: 'Entry timing',
+  pool_fee: 'Pool fee',
+  lp: 'Liquidity ownership',
+  volume: 'Trading volume',
+  exit: 'Exit price',
+  queue: 'Exit queue',
+};
+
+const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+
+/** Значение <option> обратно в источник очереди; кластер без id — крупнейший. */
+export function toQueueSource(value: string): QueueSource {
+  if (value === 'holder') return { source: 'holder' };
+  const supplyPct = QUEUE_PRESETS_PCT.find((pct) => String(pct) === value);
+  return supplyPct === undefined ? { source: 'cluster' } : { source: 'preset', supplyPct };
+}
+
+interface Props {
+  verdict?: Verdict;                                        // нет — загрузка
+  curve?: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>;     // нет — загрузка
+  exit?: StressResponse;                                    // расчёт по кривой или /api/stress; нет — загрузка
+  error?: string;                                           // источник цен не ответил
+  clusters?: ClusterReport;                                 // нет ни отчёта, ни ошибки — считаются
+  clustersError?: string;
+  source: QueueSource;
+  onSourceChange: (source: QueueSource) => void;
+}
+
+function Figure({ label, stamp, children }: { label: string; stamp: CurveResponse['stamp']; children: ReactNode }) {
+  return (
+    <div className="figure" role="group" aria-label={label}>
+      <p>{label}</p>
+      {children}
+      <StampLabel stamp={stamp} />
+    </div>
+  );
+}
+
+function queueReason({ source, clusters, clustersError }: Props) {
+  if (source.source !== 'preset') {
+    if (clustersError !== undefined) return clustersError;
+    if (!clusters) return 'Still checking linked wallets.';
+    if (source.source === 'holder' && !clusters.largestHolder) return 'No largest holder is known.';
+    if (source.source === 'cluster' && !clusters.clusters.some((c) => c.kind === 'linked')) {
+      return clusters.check.status === 'unknown' ? clusters.check.detail : 'No linked wallet group found.';
+    }
+  }
+  return 'The price curve does not cover this amount.';
+}
+
+export function VerdictFigures(props: Props) {
+  const { verdict, curve, exit, error, clusters, clustersError, source, onSourceChange } = props;
+  const linked = !clusters || clusters.clusters.some((c) => c.kind === 'linked');
+  const holder = !clusters || clusters.largestHolder !== null;
+  return (
+    <>
+      {verdict ? (
+        <div className="card" role="status" aria-label="Verdict">
+          <div>
+            <Badge kind={verdict.level} />
+          </div>
+          <p>
+            <strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}
+          </p>
+          {verdict.preliminary && (
+            <p className="stamp">
+              Preliminary verdict: {clustersError === undefined ? 'still checking linked wallets.' : 'linked wallets were not checked.'}
+            </p>
+          )}
+        </div>
+      ) : (
+        error === undefined && <Skeleton label="verdict" />
+      )}
+      <Card title="Your exit">
+        {error !== undefined ? (
+          <Notice kind="error" reason={error} />
+        ) : (
+          <>
+            {curve ? (
+              <Figure label="Ice holds up to" stamp={curve.stamp}>
+                {curve.iceHoldsUsd === null ? (
+                  <>
+                    <strong>Ice doesn&apos;t hold</strong>
+                    <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>
+                  </>
+                ) : (
+                  <strong>{usd(curve.iceHoldsUsd)}</strong>
+                )}
+              </Figure>
+            ) : (
+              <Skeleton label="ice limit" />
+            )}
+            {exit ? (
+              <Figure label="You keep if price returns" stamp={exit.stamp}>
+                {exit.returnedUsd === null ? (
+                  <Notice kind="unknown" reason="The price curve does not cover this amount." />
+                ) : (
+                  <strong>{usd(exit.returnedUsd)}</strong>
+                )}
+                <p>If price returns to where it was before you bought</p>
+              </Figure>
+            ) : (
+              <Skeleton label="your exit value" />
+            )}
+            <label>
+              Who sells before you{' '}
+              <select
+                className="button"
+                value={source.source === 'preset' ? String(source.supplyPct) : source.source}
+                onChange={(event) => onSourceChange(toQueueSource(event.target.value))}
+              >
+                <option value="cluster" disabled={!linked}>Largest linked group</option>
+                <option value="holder" disabled={!holder}>Largest known holder</option>
+                {QUEUE_PRESETS_PCT.map((pct) => (
+                  <option key={pct} value={String(pct)}>{`${pct}% of supply`}</option>
+                ))}
+              </select>
+            </label>
+            {exit ? (
+              <Figure label="You keep if linked wallets exit first" stamp={exit.stamp}>
+                {exit.queueUsd === null ? (
+                  <Notice kind="unknown" reason={queueReason(props)} />
+                ) : (
+                  <strong>{usd(exit.queueUsd)}</strong>
+                )}
+              </Figure>
+            ) : (
+              <Skeleton label="exit queue" />
+            )}
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
