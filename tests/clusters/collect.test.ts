@@ -10,15 +10,27 @@ afterEach(() => vi.unstubAllGlobals());
 const COIN = '0x0000000000000000000000000000000000000000000000000000000000000abc::meme::MEME';
 const SUI = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
 
-test('записанный LOOM: покупатели, источники денег, пересылки, балансы', async () => {
-  const { input, exchanges } = JSON.parse(readFileSync('tests/fixtures/sui/clusters/loom.json', 'utf8'));
-  // Отвечает только на записанные запросы: лишний или изменённый запрос роняет тест.
+/** Отвечает только на записанные запросы: лишний или изменённый запрос роняет тест. */
+function replay(exchanges: Record<string, unknown>) {
   vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
     const body = exchanges[String(init?.body)];
     if (!body) throw new Error(`no recorded answer: ${String(init?.body).slice(0, 200)}`);
     return new Response(JSON.stringify(body));
   });
-  const data = await collectClusterData(createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 }), input);
+  return createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 });
+}
+
+const migrated: { input: typeof input; exchanges: Record<string, unknown> }[] =
+  JSON.parse(readFileSync('tests/fixtures/sui/clusters/migrated.json', 'utf8'));
+
+test.each(migrated)('записанная миграция с лаунчпада: $input.coinType', async (recorded) => {
+  const data = await collectClusterData(replay(recorded.exchanges), recorded.input);
+  expect(data).toMatchObject({ launchpad: true, buyers: [], transfers: [] });
+});
+
+test('записанный LOOM: покупатели, источники денег, пересылки, балансы', async () => {
+  const { input, exchanges } = JSON.parse(readFileSync('tests/fixtures/sui/clusters/loom.json', 'utf8'));
+  const data = await collectClusterData(replay(exchanges), input);
 
   const buyer = '0x01e1736f26a3b257d2fd189e4577c582661475b6e9357bfc0c760549472e6b50';
   expect(data.launchpad).toBe(false);
@@ -53,12 +65,18 @@ const names = (prefix: string, length: number) => Array.from({ length }, (_, i) 
 
 /** Сеть из памяти: пул, отправленные и первые входящие транзакции адресов. `asked` — фрагменты пачек. */
 function network(o: {
+  opening?: { modules: (string | null)[]; cut?: boolean; system?: boolean };
   poolType?: string; pool?: ReturnType<typeof tx>[];
   sent?: Record<string, ReturnType<typeof tx>[]>; received?: Record<string, ReturnType<typeof tx>[]>;
 }) {
   const asked: string[] = [];
   const sui: Pick<SuiReader, 'query' | 'batch'> = {
-    query: async <T>() => ({
+    query: async <T>(text: string) => (text.includes('commands(') ? { transactions: { nodes: o.pool?.length ? [{ kind: { commands: {
+      pageInfo: { hasNextPage: o.opening?.cut ?? false },
+      nodes: (o.opening?.modules ?? ['pool_creator_v3']).map((name) => (name === null ? {} : {
+        function: { module: { name, package: { address: `0x${(o.opening?.system ? '2' : 'd').padStart(64, '0')}` } } },
+      })),
+    } } }] : [] } } : {
       object: o.poolType ? { asMoveObject: { contents: { type: { repr: o.poolType } } } } : null,
       transactions: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: o.pool ?? [] },
     }) as T,
@@ -96,6 +114,21 @@ test.each([
   ['0x2::dynamic_field::Field<u64, 0x1::pair::PairMetadata<0x2::sui::SUI, 0xabc::meme::MEME>>', false],
 ])('лаунчпад вместо пула распознан по типу объекта: %s', async (poolType, launchpad) => {
   const { sui } = network({ poolType, pool: [tx('0xa', [['0xa', 5]])] });
+  const data = await collectClusterData(sui, input);
+  expect(data.launchpad).toBe(launchpad);
+  expect(data.buyers).toHaveLength(launchpad ? 0 : 1);
+});
+
+test.each([
+  [{ modules: ['pool_creator_v3', null, 'utils', 'liquidity_lock'] }, false],
+  [{ modules: ['pool_script_v2'] }, false],
+  [{ modules: ['coin'], system: true }, false],
+  [{ modules: ['blast_presale', 'cetus'] }, true],
+  [{ modules: ['curve_mainnet_3'] }, true],
+  [{ modules: ['pool_creator', 'bundle'] }, true],
+  [{ modules: ['pool_creator'], cut: true }, true],
+])('миграция распознана по командам первой транзакции пула: %j', async (opening, launchpad) => {
+  const { sui } = network({ opening, poolType: '0x1::pool::Pool<0xabc::meme::MEME, 0x2::sui::SUI>', pool: [tx('0xa', [['0xa', 5]])] });
   const data = await collectClusterData(sui, input);
   expect(data.launchpad).toBe(launchpad);
   expect(data.buyers).toHaveLength(launchpad ? 0 : 1);
