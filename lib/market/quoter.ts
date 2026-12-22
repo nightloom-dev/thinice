@@ -35,16 +35,26 @@ async function limit<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * Комиссия маршрута в процентах: feeRate каждого пула, взвешенный долей входа, которая через него идёт.
- * Сплиты усредняются, хопы складываются.
+ * Сплиты усредняются, хопы складываются. Доля идёт по маршруту хоп за хопом. В маршруте бывает цикл
+ * (DEEP -> SUI -> DEEP): по нему с каждым кругом идёт всё меньше, и остаток после paths.length² хопов ничтожен.
  */
 function routeFeePct(paths: Path[]): number {
-  const share = (path: Path): number => {
-    const total = paths.filter((p) => p.from === path.from).reduce((sum, p) => sum + Number(p.amountIn), 0);
-    const incoming = paths.filter((p) => p.target === path.from);
-    const inflow = incoming.length ? incoming.reduce((sum, p) => sum + share(p), 0) : 1;
-    return (inflow * Number(path.amountIn)) / total;
-  };
-  return paths.reduce((fee, path) => fee + share(path) * Number(path.feeRate), 0) * 100;
+  const spent = new Map<string, number>();
+  for (const p of paths) spent.set(p.from, (spent.get(p.from) ?? 0) + Number(p.amountIn));
+
+  let fee = 0;
+  let shares = new Map([[paths[0]!.from, 1]]); // первый путь начинается с монеты входа
+  for (let hop = 0; hop < paths.length ** 2 && shares.size; hop++) {
+    const next = new Map<string, number>();
+    for (const p of paths) {
+      const share = ((shares.get(p.from) ?? 0) * Number(p.amountIn)) / spent.get(p.from)!;
+      if (!share) continue;
+      fee += share * Number(p.feeRate);
+      next.set(p.target, (next.get(p.target) ?? 0) + share);
+    }
+    shares = next;
+  }
+  return fee * 100;
 }
 
 type Deps = Pick<ConstructorParameters<typeof AggregatorClient>[0], 'client' | 'signer'> & {
