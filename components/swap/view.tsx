@@ -1,0 +1,145 @@
+// Разметка «Fix this trade» (SPEC §7.1, §7.2, §12): только аргументы, без сети и кошелька.
+import type { ReactNode } from 'react';
+import type { CurveResponse } from '../../src/contracts';
+import { splitPlan } from '../../lib/curve';
+import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
+import { Badge, Button, Card, Notice, Skeleton, StampLabel } from '../ui';
+import type { Quote, SwapState } from './send';
+
+const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+export interface Token { symbol: string; decimals: number | null }
+
+/** Сколько подписывать за раз: A, а при A > N — один шаг, но не больше N. null: безопасной суммы нет. */
+export function swapAmountUsd(curve: CurveResponse, amountUsd: number): number | null {
+  const ice = curve.iceHoldsUsd;
+  if (ice === null) return null;
+  const step = splitPlan(curve, amountUsd)?.stepUsd ?? amountUsd;
+  return Math.floor(Math.min(step, ice) * 100) / 100;
+}
+
+function Plan({ curve, amountUsd }: { curve: CurveResponse; amountUsd: number }) {
+  const ice = curve.iceHoldsUsd;
+  if (ice === null) {
+    return (
+      <div className="notice">
+        <Badge kind="broken" />
+        <p>The ice does not hold even the smallest entry. We recommend no amount.</p>
+      </div>
+    );
+  }
+  const plan = splitPlan(curve, amountUsd);
+  return (
+    <div className="notice">
+      <Badge kind={amountUsd > ice ? 'cracking' : 'solid'} />
+      <p><strong>Ice holds up to {usd(Math.floor(ice))}</strong></p>
+      {plan ? (
+        <p>
+          Split {usd(amountUsd)} into {plan.steps} steps of {usd(plan.stepUsd)}: you save about{' '}
+          {usd(plan.savingUsd)} if price recovers between steps.
+          {plan.stepUsd > ice && ' Each step is still above what the ice holds.'}
+        </p>
+      ) : (
+        amountUsd <= ice && <p>Your {usd(amountUsd)} fits: no split needed.</p>
+      )}
+    </div>
+  );
+}
+
+function tokens(raw: string, { symbol, decimals }: Token) {
+  if (decimals === null) return `${raw} smallest units of ${symbol}`;
+  return `${(Number(raw) / 10 ** decimals).toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${symbol}`;
+}
+
+function QuoteDetails({ quote, token }: { quote: Quote; token: Token }) {
+  return (
+    <>
+      <p>You get about {tokens(quote.expectedOut, token)}, at least {tokens(quote.minOut, token)}.</p>
+      <p>Route: {quote.route.map((hop) => `${hop.dex} (pool fee ${hop.feePct}%)`).join(', ')}</p>
+      <StampLabel stamp={{ source: 'Swap simulation', at: quote.quotedAt }} />
+    </>
+  );
+}
+
+function TxLink({ digest }: { digest: string }) {
+  return (
+    <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">
+      {digest}
+    </a>
+  );
+}
+
+interface SwapProps { state: SwapState; token: Token; amountUsd: number; onSign: () => void; onRetry: () => void }
+
+export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps) {
+  const retry = <Button onClick={onRetry}>Get a new quote</Button>;
+  switch (state.status) {
+    case 'building':
+      return <Skeleton label="swap quote" />;
+    case 'error':
+      return <Notice kind="error" reason={state.reason}>{retry}</Notice>;
+    case 'refused':
+      return (
+        <div className="notice" role="status">
+          <Badge kind="danger" />
+          <p>The simulation failed, so we do not ask you to sign: {state.reason}</p>
+          {retry}
+        </div>
+      );
+    case 'ready':
+    case 'signing':
+      return (
+        <div className="notice">
+          {state.status === 'ready' && state.refreshed && (
+            <p role="status">The quote was older than 15 seconds. Check the new numbers and sign again.</p>
+          )}
+          <QuoteDetails quote={state.quote} token={token} />
+          <Button primary disabled={state.status === 'signing'} onClick={onSign}>Sign swap of {usd(amountUsd)}</Button>
+        </div>
+      );
+    case 'sent':
+      return (
+        <div className="notice" role="status">
+          <Badge kind="ok" />
+          <p>Swap sent. Transaction: <TxLink digest={state.digest} /></p>
+          {retry}
+        </div>
+      );
+    case 'failed':
+      return (
+        <div className="notice" role="status">
+          <Badge kind="danger" />
+          <p>The swap did not go through: {state.reason}</p>
+          {state.digest && <p>Transaction: <TxLink digest={state.digest} /></p>}
+          {retry}
+        </div>
+      );
+  }
+}
+
+export interface PlanProps {
+  curve?: CurveResponse;               // нет ни кривой, ни ошибки — загрузка
+  error?: string;                      // источник не ответил
+  amountUsd: number;
+}
+
+/** `children` — кошелёк и подпись: всё выше них видно без кошелька. */
+export function SwapPlan({ curve, error, amountUsd, children }: PlanProps & { children?: ReactNode }) {
+  const title = 'Fix this trade';
+  if (error !== undefined) return <Card title={title}><Notice kind="error" reason={error} /></Card>;
+  if (!curve) return <Card title={title}><Skeleton label="trade plan" /></Card>;
+  if (curve.buy.length === 0 || curve.sell.length === 0) {
+    return (
+      <Card title={title} stamp={curve.stamp}>
+        <Notice kind="unknown" reason="No quotes for this token, so there is no plan." />
+      </Card>
+    );
+  }
+  return (
+    <Card title={title} stamp={curve.stamp}>
+      <Plan curve={curve} amountUsd={amountUsd} />
+      <p>Slippage: {SLIPPAGE_PCT}% · Pool fee cap: {MAX_POOL_FEE_PCT}%</p>
+      {children}
+    </Card>
+  );
+}
