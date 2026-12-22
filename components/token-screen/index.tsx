@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CurveResponse, Explanation, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
 import { load, loadClusters } from '../load';
 import { onPost, readPost } from '../post-memo';
-import { dueQuote, model, sameRequest, type ScreenState } from './model';
+import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
 import { TokenView } from './view';
 
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
@@ -50,7 +50,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   const [postVersion, setPostVersion] = useState(0);
   useEffect(() => onPost((coin, amountUsd) => {
     if (coin !== coinType || amountUsd !== initialAmountUsd) return;
-    setState((s) => ({ ...s, explainUsd: undefined }));
+    setState((s) => reopened(s, initialAmountUsd));
     setPostVersion((v) => v + 1);
   }), [coinType, initialAmountUsd]);
   useEffect(() => {

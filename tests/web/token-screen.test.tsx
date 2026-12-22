@@ -1,7 +1,7 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
-import { dueQuote, model, type ScreenState } from '../../components/token-screen/model';
+import { dueQuote, model, reopened, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, TokenResponse } from '../../src/contracts';
@@ -56,6 +56,19 @@ describe('«Fix this trade»', () => {
     expect(block(render({ fixUsd: 500, curve: noMarket }))).toContain('Unknown No market for this coin');
     expect(block(render({ fixUsd: 500, curve: {} }))).toContain('Loading trade plan');
   });
+});
+
+test('пост с суммой открытия возвращает на неё ползунок, план и объяснение', () => {
+  const moved = state({ amountUsd: 900, settled: 900, fixUsd: 900, explainUsd: 900, explain: { amountUsd: 500 } });
+  const back = reopened(moved, 500);
+  expect(back).toMatchObject({ amountUsd: 500, fixUsd: 500 });
+  expect(back.explainUsd).toBeUndefined();
+  expect(back.settled).toBeUndefined();
+  expect(text(render(back))).not.toContain('Explain this amount');
+  // Ползунок не двигали: ждущая котировка остаётся; закрытый план не открывается.
+  const same = reopened(state({ amountUsd: 500, settled: 500 }), 500);
+  expect(same.settled).toBe(500);
+  expect(same.fixUsd).toBeUndefined();
 });
 
 test('кластеры ещё грузятся: цифры и предварительный вердикт уже есть', () => {

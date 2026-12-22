@@ -60,6 +60,18 @@ export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } 
   return due ? { amountUsd: s.amountUsd, x } : undefined;
 }
 
+/** На экране снова ввели пост или тикер с суммой открытия: ползунок возвращается на неё, план «Fix this trade» — за ним. */
+export function reopened(s: ScreenState, amountUsd: number): ScreenState {
+  return {
+    ...s,
+    amountUsd,
+    explainUsd: undefined,
+    // Остановка на другой сумме забыта; на той же — котировка, ждущая кластеров, не теряется.
+    ...(s.amountUsd !== amountUsd && { settled: undefined }),
+    ...(s.fixUsd !== undefined && { fixUsd: amountUsd }),
+  };
+}
+
 export function model(s: ScreenState) {
   const { token, clusters, amountUsd } = s;
   const curve = s.wider?.data ? s.wider : s.curve;
