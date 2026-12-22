@@ -20,6 +20,10 @@ export const EXACT_QUOTE_DELAY_MS = 300;
 export const QUEUE_PRESETS_PCT = [0.2, 0.5, 1] as const;
 export const MAX_SPLIT_STEPS = 5;              // §7.1
 
+// Поиск выпуска монеты с обёрнутым TreasuryCap, ADR-0022. Живьём хватало 2 объектов
+export const SUPPLY_SEARCH_OBJECTS = 6;
+export const SUPPLY_SEARCH_PATHS = 20;    // полей одного объекта: запрос не должен превысить 5000 байт
+
 // Строка ввода и ползунок, §4, §12
 export const DEFAULT_AMOUNT_USD = 1_000;
 export const SLIDER_MIN_USD = 100;

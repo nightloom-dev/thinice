@@ -1,7 +1,7 @@
 // AC-1, AC-2. Фикстуры — записанные ответы mainnet: запросы readRights по порядку и ответы на них.
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { readRights } from "../../lib/rights.ts";
+import { readRights, readSupply } from "../../lib/rights.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- сырые ответы GraphQL из фикстур
@@ -215,4 +215,31 @@ test.each([
 
 test("подделка с символом USDC и другим адресом — danger", async () => {
   expect(await regulatedFreeze("0xbad::usdc::USDC", "USDC")).toBe("danger");
+});
+
+const isExtract = (query: string) => query.includes("extract(");
+
+test("AC-14: выпуск мостовой монеты — из поля Supply<T> объекта, куда спрятан TreasuryCap (ADR-0022)", async () => {
+  const report = await read("wormhole-wbtc");
+  // GeckoTerminal для этой монеты даёт 11748462297102: выпуск во всех сетях, а не в Sui.
+  expect(report?.token).toMatchObject({ symbol: "WBTC", decimals: 8, supply: "1198185449" });
+  expect(report?.checks[0].status).toBe("unknown");
+});
+
+test("Supply другой монеты и баланс этой за выпуск не принимаем", async () => {
+  const { coinType } = recording("wormhole-wbtc");
+  for (const type of ["0x2::balance::Supply<0x1::coin::COIN>", `0x2::balance::Balance<${coinType}>`]) {
+    const report = await read("wormhole-wbtc", (data, query) => {
+      if (isExtract(query)) for (const field of Object.values<Json>(data.object.asMoveObject.contents)) if (field) field.type.repr = type;
+      return data;
+    });
+    expect(report?.token.supply).toBeNull();
+  }
+});
+
+test("отказ источника при поиске выпуска: readRights отдаёт null, readSupply — UPSTREAM_UNAVAILABLE", async () => {
+  const report = await read("wormhole-wbtc", (data, query) => (isExtract(query) ? null : data));
+  expect(report?.token.supply).toBeNull();
+  await expect(readSupply(createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql" }), report!.token.coinType))
+    .rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
 });
