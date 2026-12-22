@@ -82,7 +82,7 @@ const wallet: WalletReport = {
   ],
   unpriced: [],
   diagnoses: [{ kind: "fomo", digest: "9xYz", at, symbol: "LOFI", costUsd: 420, estimate: false }],
-  mistakesUsd: 420, thinIceNotMeasured: 0, stamp,
+  mistakesUsd: 420, thinIceNotMeasured: 0, pricesMissing: 0, stamp,
 };
 
 export const CLAIMS = [

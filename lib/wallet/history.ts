@@ -5,7 +5,7 @@ import {
 } from "../thresholds.ts";
 import { USDC } from "./portfolio.ts";
 
-const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
+export const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
 const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<";
 
 interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
@@ -37,7 +37,7 @@ interface ListData {
   };
 }
 
-interface PoolState { asMoveObject: { contents: { type: { repr: string }; json: { current_sqrt_price?: string } } | null } | null }
+interface PoolState { asMoveObject: { contents: { type: { repr: string }; price: { json: string } | null } | null } | null }
 type Changes = Page<{ address: string; inputState: PoolState | null; outputState: PoolState | null }>;
 interface Details { effects: { objectChanges: Changes } }
 
@@ -50,7 +50,8 @@ const LIST = `query ($address: SuiAddress!, $last: Int!, $before: String) {
   }
 }`;
 
-const STATE = "{ asMoveObject { contents { type { repr } json } } }";
+// Только цена: объекты целиком — 11 МБ на 105 сделок вместо 0,9 (замер 2026-12-22).
+const STATE = '{ asMoveObject { contents { type { repr } price: extract(path: "current_sqrt_price") { json } } } }';
 const details = (digest: string, after: string | null) => `transaction(digest: "${digest}") { effects {
   objectChanges(first: ${GRAPHQL_PAGE}${after ? `, after: "${after}"` : ""}) {
     pageInfo { hasNextPage endCursor } nodes { address inputState ${STATE} outputState ${STATE} }
@@ -107,8 +108,8 @@ async function movedPools(sui: SuiReader, digest: string, first: Details): Promi
     for (const { address, inputState, outputState } of page.nodes) {
       const input = inputState?.asMoveObject?.contents;
       if (!input?.type.repr.startsWith(CETUS_POOL)) continue;
-      const before = input.json.current_sqrt_price;
-      const after = outputState?.asMoveObject?.contents?.json.current_sqrt_price;
+      const before = input.price?.json;
+      const after = outputState?.asMoveObject?.contents?.price?.json;
       const [a, b] = input.type.repr.slice(CETUS_POOL.length, -1).split(",");
       if (before && after && before !== after && a && b) pools.push({ address, coins: [a, b], before: BigInt(before), after: BigInt(after) });
     }
