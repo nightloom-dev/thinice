@@ -3,7 +3,8 @@ import { entryTiming } from '../../lib/liquidity.ts';
 import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
 import { readWallet } from '../../lib/wallet.ts';
-import type { Candle, MarketData, Quoter } from '../../src/contracts/market.ts';
+import { USDC } from '../../lib/wallet/portfolio.ts';
+import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import balances from '../fixtures/sui/balances.json' with { type: 'json' };
 import recorded from '../fixtures/sui/wallet/history.json' with { type: 'json' };
@@ -106,4 +107,84 @@ test('лимит источника кончился после первого �
   };
   const report = await readWallet({ sui: reader(), quoter, market: limited, entryTiming }, recorded.address);
   expect(report.diagnoses.map((d) => [d.kind, d.digest])).toEqual([['thin_ice', DIGEST]]);
+});
+
+// Синтетические сделки: ветки денег, которых нет в записанной истории. Одна покупка TOK трое суток назад.
+const ME = '0xabc';
+const SUI = `0x${'2'.padStart(64, '0')}::sui::SUI`;
+const TOK = '0x7::tok::TOK';
+const MID = '0x8::mid::MID';
+const CETUS = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool';
+const DECIMALS: Record<string, number> = { [SUI]: 9, [USDC.type]: 6, [TOK]: 6, [MID]: 6 };
+const TRADE_HOUR = Date.parse(recorded.recordedAt) - (Date.parse(recorded.recordedAt) % HOUR) - 72 * HOUR;
+
+/** sqrt Q64.64 для пула TOK/SUI по цене целого TOK в SUI. */
+const sqrtOf = (price: number) => BigInt(Math.round(Math.sqrt(price * 10 ** (9 - 6)) * 2 ** 64)).toString();
+
+/** Кошелёк без монет с одним обменом; pool — цены пула TOK/SUI в SUI до и после, без него пул не Cetus. */
+function bought(spent: [string, number], received: number, pool?: [number, number]): SuiReader {
+  const change = (coin: string, units: number) =>
+    ({ owner: { address: ME }, coinType: { repr: coin }, amount: String(units * 10 ** DECIMALS[coin]!) });
+  const state = (price: number) => ({ asMoveObject: { contents: {
+    type: { repr: `${CETUS}<${TOK},${SUI}>` }, json: { current_sqrt_price: sqrtOf(price) },
+  } } });
+  const transaction = {
+    digest: 'synthetic',
+    effects: {
+      status: 'SUCCESS',
+      timestamp: new Date(TRADE_HOUR + HOUR / 2).toISOString(),
+      balanceChanges: { pageInfo: { hasNextPage: false }, nodes: [change(spent[0], -spent[1]), change(TOK, received)] },
+    },
+  };
+  const details = { effects: { objectChanges: {
+    pageInfo: { hasNextPage: false },
+    nodes: pool ? [{ address: 'cetus', inputState: state(pool[0]), outputState: state(pool[1]) }] : [],
+  } } };
+  return {
+    query: async (document: string) => document.includes('balances(')
+      ? { checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt }, address: null }
+      : { transactions: { pageInfo: { hasPreviousPage: false }, nodes: [transaction] } },
+    batch: async (items: unknown[]) =>
+      items.map((item) => (typeof item === 'string' ? { symbol: 'X', decimals: DECIMALS[item] } : details)),
+  } as unknown as SuiReader;
+}
+
+/** Покупка на пике: до сделки на 30% дешевле цены входа `before`, после — вдвое дешевле исполнения `exec`. */
+const peak = (before: number, exec: number) => market((hour) => (hour < TRADE_HOUR ? before / 1.3 : exec / 2));
+
+const costs = async (sui: SuiReader, source: MarketData) => {
+  const report = await readWallet({ sui, quoter, market: source, entryTiming }, ME);
+  return { ...report, byKind: Object.fromEntries(report.diagnoses.map((d) => [d.kind, d.costUsd])) };
+};
+
+test('не Cetus: FOMO по суммам сделки и свечам главного пула', async () => {
+  // 10 SUI ($20) за 40 TOK — цена исполнения $0.5.
+  const source = peak(0.5, 0.5);
+  const asked: string[] = [];
+  const report = await costs(bought([SUI, 10], 40), {
+    ...source,
+    pools: async () => [{ address: 'small', tvlUsd: 1 }, { address: 'main', tvlUsd: 100 }] as Pool[],
+    candles: (pool, o) => {
+      if (o.coinType === TOK) asked.push(pool);
+      return source.candles(pool, o);
+    },
+  });
+  expect(Object.keys(report.byKind)).toEqual(['fomo']);
+  expect(report.byKind.fomo).toBeCloseTo(20 / 2, 6);
+  expect(report.thinIceNotMeasured).toBe(1);
+  expect(asked).toEqual(['main']);
+});
+
+test('покупка за USDC через пул с SUI: сумма в USDC, цена пула — по курсу SUI', async () => {
+  // Пул сдвинулся с 1 до 1.21 SUI: исполнение 1.1 SUI = $2.2.
+  const report = await costs(bought([USDC.type, 220], 100, [1, 1.21]), peak(SUI_USD, 1.1 * SUI_USD));
+  expect(report.byKind.thin_ice).toBeCloseTo(220 * (1 - 1 / 1.1), 6);
+  expect(report.byKind.fomo).toBeCloseTo(220 / 2, 6);
+});
+
+test('маршрут через третью монету: сумма — по полученному и цене пула, а не по потраченному', async () => {
+  const report = await costs(bought([MID, 999_999], 100, [1, 1.21]), peak(SUI_USD, 1.1 * SUI_USD));
+  const amountUsd = 100 * 1.1 * SUI_USD;
+  expect(report.byKind.thin_ice).toBeCloseTo(amountUsd * (1 - 1 / 1.1), 6);
+  expect(report.byKind.fomo).toBeCloseTo(amountUsd / 2, 6);
 });
