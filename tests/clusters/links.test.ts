@@ -70,6 +70,12 @@ describe('пересылки', () => {
     expect(wallets(d(50))[0]?.[1]).toHaveLength(52);
     expect(wallets(d(51))).toEqual([]);
   });
+  test('покупатель с 51 получателем даёт ту же группу, что и с 50: он не хаб', () => {
+    for (const n of [50, 51]) {
+      const [group] = wallets(data(['a'], { transfers: many('a', n) }));
+      expect([group?.[0], group?.[1]?.length]).toEqual(['linked', n + 1]);
+    }
+  });
   test('двух адресов для группы мало', () => {
     expect(wallets(data(['a'], { transfers: [send('a', 'b')] }))).toEqual([]);
   });
@@ -110,6 +116,18 @@ describe('группа creator', () => {
   test('биржа на пути раздачи не собирает своих клиентов в creator', () => {
     const transfers = [send('dev', 'cex'), ...Array.from({ length: 51 }, (_, i) => send('cex', `r${i}`))];
     expect(wallets(data([], { transfers }), 'dev')).toEqual([['creator', ['dev']]]);
+  });
+  test('создатель с 51 получателем монеты и денег даёт те же группы, что и с 50', () => {
+    for (const n of [50, 51]) {
+      const transfers = Array.from({ length: n }, (_, i) => send('dev', `w${i}`));
+      const groups = linkWallets(data(abc, { ...fundedBy('dev', abc, n), transfers }), 'dev');
+      expect(groups.map((g) => [g.kind, g.wallets.length])).toEqual([['creator', n + 1], ['linked', 3]]);
+    }
+  });
+  test('покупатель-источник денег с 51 получателем склеивает, как с 50', () => {
+    for (const n of [50, 51]) {
+      expect(wallets(data(abc, fundedBy('a', ['b', 'c'], n)))).toEqual([['linked', abc]]);
+    }
   });
   test('создатель без раздачи — группа из него одного', () => {
     expect(wallets(data([]), 'dev')).toEqual([['creator', ['dev']]]);

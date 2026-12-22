@@ -46,16 +46,20 @@ function funding(data: RawClusterData, buyers: Buyer[], isHub: (a: string) => bo
   });
 }
 
-/** Хаб: адрес из списка либо больше HUB_RECIPIENTS разных получателей денег или монеты. */
-function hubs(data: RawClusterData, knownHubs: ReadonlyMap<string, string>): (a: string) => boolean {
+/**
+ * Хаб: адрес из списка либо посторонний с больше чем HUB_RECIPIENTS разных получателей денег или монеты.
+ * Ранние покупатели и создатель — предмет проверки (SPEC §5.3, шаг 6): по числу получателей их не отсеиваем.
+ */
+function hubs(data: RawClusterData, creator: string | null, knownHubs: ReadonlyMap<string, string>): (a: string) => boolean {
+  const checked = new Set([creator, ...data.buyers.map((b) => b.address)]);
   const sent = new Map<string, Set<string>>();
   for (const { from, to } of data.transfers) {
     if (from !== to) sent.set(from, (sent.get(from) ?? new Set()).add(to));
   }
   return (a) =>
     knownHubs.has(a) ||
-    new Set(data.funderRecipients.get(a)).size > HUB_RECIPIENTS ||
-    (sent.get(a)?.size ?? 0) > HUB_RECIPIENTS;
+    (!checked.has(a) &&
+      (new Set(data.funderRecipients.get(a)).size > HUB_RECIPIENTS || (sent.get(a)?.size ?? 0) > HUB_RECIPIENTS));
 }
 
 /** Слабые связи: засчитываются только вдвоём — один чекпоинт и размер в пределах CLOSE_SIZE_PCT от меньшего. */
@@ -96,9 +100,8 @@ function components(links: Link[]): { wallets: string[]; links: Link[] }[] {
  * Адреса группы creator в linked не попадают.
  */
 export function linkWallets(data: RawClusterData, creator: string | null, knownHubs = KNOWN_HUBS): Group[] {
-  const isHub = hubs(data, knownHubs);
-  // Самого создателя по числу получателей не отсеиваем: широкая раздача — это и есть группа creator.
-  const given = creator === null ? [] : walk([creator], data.transfers, (a) => a !== creator && isHub(a));
+  const isHub = hubs(data, creator, knownHubs);
+  const given = creator === null ? [] : walk([creator], data.transfers, isHub);
   const team = new Set(creator === null ? [] : [creator, ...given.map((l) => l.to)]);
   const buyers = data.buyers.filter((b) => !team.has(b.address) && !knownHubs.has(b.address));
   const links = [
