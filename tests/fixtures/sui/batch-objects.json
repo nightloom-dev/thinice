@@ -1,0 +1,19 @@
+{
+  "request": {
+    "query": "{ q0: object(address: \"0x5\") { address version } q1: object(address: \"0xdeadbeef00000000000000000000000000000000000000000000000000000001\") { address version } q2: object(address: \"0x6\") { address version } }"
+  },
+  "status": 200,
+  "response": {
+    "data": {
+      "q0": {
+        "address": "0x0000000000000000000000000000000000000000000000000000000000000005",
+        "version": 1155394829
+      },
+      "q1": null,
+      "q2": {
+        "address": "0x0000000000000000000000000000000000000000000000000000000000000006",
+        "version": 1082016702
+      }
+    }
+  }
+}
