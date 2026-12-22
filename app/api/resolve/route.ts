@@ -4,14 +4,9 @@ import { z } from "zod";
 import { parseInput } from "../../../lib/ai.ts";
 import { cached } from "../../../lib/cache.ts";
 import { rateLimit, route } from "../../../lib/http.ts";
-import { createMarketData } from "../../../lib/market.ts";
 import { resolveInput } from "../../../lib/resolve.ts";
 import { RESOLVE_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
-import { sui } from "../clients.ts";
-
-const GECKO_URL = "https://api.geckoterminal.com/api/v2";
-
-const market = createMarketData({ baseUrl: GECKO_URL });
+import { market, sui } from "../clients.ts";
 
 // Потолок только защищает сервер: длинный пост обрезает AI-разбор.
 const schema = z.object({ text: z.string().trim().min(1).max(20_000) });
