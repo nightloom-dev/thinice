@@ -31,8 +31,8 @@ const report: ClusterReport = {
 
 const pool = (address: string, dex: string, pair: string, tvlUsd: number): Pool =>
   ({ address, dex, pair, feePct: 0.25, tvlUsd, volume24hUsd: 1, createdAt: null });
-// Крупнее, но не Cetus/Turbos или не против SUI — не берём.
-const POOLS = [pool("0x1", "bluefin", "LOFI / SUI", 900), pool("0x2", "cetus", "LOFI / USDC", 800), pool(POOL, "cetus", "LOFI / SUI", 100)];
+// Крупнее, но DEX не поддержан или пул не против SUI — не берём.
+const POOLS = [pool("0x1", "steamm", "LOFI / SUI", 900), pool("0x2", "cetus", "LOFI / USDC", 800), pool(POOL, "cetus", "LOFI / SUI", 100)];
 
 const fetchMock = vi.fn<typeof fetch>();
 /** Записанные ответы по порядку; strict — запросы обязаны совпасть с записанными. */
@@ -118,9 +118,9 @@ test("AC-5: оба числа по одному курсу и чекпоинт",
   expect(quote).toHaveBeenCalledWith(expect.stringContaining("::usdc::USDC"), "0x2::sui::SUI", 1_000_000_000n);
 });
 
-test("пул turbos-finance против SUI проходит фильтр", async () => {
+test.each(["turbos-finance", "bluefin", "momentum"])("пул %s против SUI проходит фильтр", async (dex) => {
   replay();
-  const { body } = await call({}, { pools: [POOLS[0]!, pool(POOL, "turbos-finance", "LOFI / SUI", 100)] });
+  const { body } = await call({}, { pools: [POOLS[0]!, pool(POOL, dex, "LOFI / SUI", 100)] });
   expect(body).toMatchObject({ ok: true, pool: POOL });
 });
 
@@ -174,7 +174,7 @@ test.each([
   [{ x: { source: "holder" } }, {}, "No holder"],
   [{ x: { source: "cluster", clusterId: "linked-9" } }, {}, "No such linked group"],
   [{}, { report: { ...report, clusters: [creator] } }, "No such linked group"],
-  [{}, { pools: [POOLS[0]!] }, "Only Cetus and Turbos pools"],
+  [{}, { pools: [POOLS[0]!] }, "Only Cetus, Turbos, Bluefin and Momentum pools"],
 ])("продавать нечего или негде (%j) — 200 и ok:false с причиной", async (body, options, reason) => {
   const response = await call(body, options);
   expect(response.status).toBe(200);
