@@ -9,8 +9,11 @@ export async function load<T>(url: string, body?: unknown, request: typeof fetch
     const response = await request(url, body === undefined ? undefined
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const json: unknown = await response.json();
-    return response.ok ? { data: json as T } : { error: (json as ApiError).error };
+    if (response.ok) return { data: json as T };
+    const { error } = json as ApiError;
+    if (error) return { error };
   } catch {
-    return { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
+    // сеть или не JSON — ниже тот же ответ, что и на тело без { error }
   }
+  return { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
 }
