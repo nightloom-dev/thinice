@@ -1,19 +1,18 @@
 // Продаваемость: купить и сразу продать одной симуляцией (SPEC §5.2).
 import { Transaction } from "@mysten/sui/transactions";
-import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { MIST_PER_SUI, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { Check, Status } from "../../src/contracts/common.ts";
 import type { Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import { findSuiPool, SUI, swapBalance, type CetusPool } from "./cetus.ts";
 
-// Размер пробы, а не порог из ТЗ: 1 SUI не двигает цену и не упирается в пыль.
-const PROBE_MIST = 1_000_000_000n;
 /** Отправитель без баланса: SUI на покупку берётся из GasCoin (SPEC §1.2). */
 const SENDER = normalizeSuiAddress("0x7417");
 
+/** Проба — 1 SUI: не двигает цену и не упирается в пыль. */
 function roundTrip(pool: CetusPool): Transaction {
   const tx = new Transaction();
-  const [coin] = tx.splitCoins(tx.gas, [PROBE_MIST]);
+  const [coin] = tx.splitCoins(tx.gas, [MIST_PER_SUI]);
   const paid = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [SUI], arguments: [coin!] });
   const token = pool.a === SUI ? pool.b : pool.a;
   const back = swapBalance(tx, pool, token, swapBalance(tx, pool, SUI, paid));
@@ -28,7 +27,7 @@ export async function checkSellable(sui: SuiReader, q: Quoter, coinType: string)
   let source = "Cetus Aggregator";
   try {
     const coin = normalizeStructTag(coinType);
-    const buy = await q.quote(SUI, coin, PROBE_MIST);
+    const buy = await q.quote(SUI, coin, MIST_PER_SUI);
     const sell = buy && (await q.quote(coin, SUI, buy.amountOut));
     if (!sell) return check("danger", "No market to sell this coin", source);
 

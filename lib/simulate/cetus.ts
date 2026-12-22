@@ -6,9 +6,6 @@ import type { SuiReader } from "../../src/contracts/sui.ts";
 /** Первая версия пакета: по ней называются типы. Вызывать надо последнюю — старые пул отклоняет. */
 const PACKAGE = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
 const GLOBAL_CONFIG = "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f";
-// Границы цены CLMM: шаг идёт без ограничения по цене.
-const MIN_SQRT_PRICE = 4295048016n;
-const MAX_SQRT_PRICE = 79226673515401279992447579055n;
 
 export const SUI = normalizeStructTag(SUI_TYPE_ARG);
 
@@ -49,7 +46,8 @@ export function swapBalance(tx: Transaction, pool: CetusPool, from: string, bala
     target: `${pool.package}::pool::flash_swap`,
     typeArguments: [pool.a, pool.b],
     arguments: [...shared(), tx.pure.bool(a2b), tx.pure.bool(true), amount,
-      tx.pure.u128(a2b ? MIN_SQRT_PRICE : MAX_SQRT_PRICE), tx.object.clock()],
+      // Крайние sqrt_price протокола CLMM: шаг идёт без ограничения по цене.
+      tx.pure.u128(a2b ? 4295048016n : 79226673515401279992447579055n), tx.object.clock()],
   });
   const [outA, outB, receipt] = [swap[0]!, swap[1]!, swap[2]!];
   // Со стороны входа пул отдаёт пустой balance, а за выход ждёт пустой в repay.
