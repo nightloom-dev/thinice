@@ -253,3 +253,61 @@ test("отказал поиск выпуска — прежний выпуск �
   vi.advanceTimersByTime(43_200_000);
   expect((await get()).body.rights.token.supply).toBeNull();
 });
+
+test("пулы не прочитались — detail lp и volume говорит об отказе, а не «пулов нет»", async () => {
+  const { body } = await handle({ market: downMarket })();
+  for (const check of [body.lp!, body.volume!]) {
+    expect(check).toMatchObject({ status: "unknown", detail: "Could not read the pools: GeckoTerminal is unavailable" });
+  }
+});
+
+test.each(["пулы", "сделки и LP"])("отказали %s после хорошего ответа — прежние lp и volume, не старше суток", async (what) => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T10:00:00Z"), toFake: ["Date"] });
+  let down = false;
+  const fail = () => Promise.reject(new Error("429"));
+  const live = lpSui();
+  const sui = {
+    query: (document: string, variables?: Record<string, unknown>) =>
+      down && variables && "pool" in variables ? fail() : live.query(document, variables),
+    batch: live.batch,
+  } as unknown as SuiReader;
+  const get = handle({
+    sui,
+    market: {
+      ...market,
+      pools: async () => (down && what === "пулы" ? fail() : [lpPool]),
+      trades: async () => (down ? fail() : trades),
+    },
+  });
+  const good = (await get()).body;
+  expect(good).not.toHaveProperty("lpAt");
+  down = true;
+  const kept = (check: TokenResponse["lp"]) => ({ ...check, detail: `${check!.detail}; as of 2026-12-22T10:00:00.000Z` });
+  // Дважды: перенесённое переносится дальше с тем же временем чтения.
+  for (let i = 0; i < 2; i++) {
+    vi.advanceTimersByTime(61_000);
+    const { body } = await get();
+    expect(body.lp).toEqual(kept(good.lp));
+    expect(body.volume).toEqual(kept(good.volume));
+    expect(body).not.toHaveProperty("volumeAt");
+  }
+  vi.advanceTimersByTime(86_400_000);
+  const { body } = await get();
+  expect([body.lp!.status, body.volume!.status]).toEqual(["unknown", "unknown"]);
+});
+
+test("главный пул сменился — прежние lp и volume не переносим", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  let down = false;
+  const get = handle({
+    market: {
+      ...market,
+      pools: async () => [down ? { ...pool, address: "0x2" } : pool],
+      trades: async () => (down ? Promise.reject(new Error("429")) : trades),
+    },
+  });
+  await get();
+  down = true;
+  vi.advanceTimersByTime(61_000);
+  expect((await get()).body.volume).toMatchObject({ status: "unknown" });
+});
