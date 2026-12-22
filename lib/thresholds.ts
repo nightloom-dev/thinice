@@ -44,6 +44,10 @@ export const TRANSFER_HOPS_MAX = 2;
 export const CLOSE_SIZE_PCT = 10;
 export const HUB_RECIPIENTS = 50;
 export const CLUSTER_MIN_ADDRESSES = 3;
+export const GRAPHQL_PAGE = 50;         // потолок страницы GraphQL
+export const SENT_PER_WALLET = 20;      // первые отправленные транзакции адреса, где ищем пересылки
+export const HUB_TRANSACTIONS = 200;    // «последние 200 транзакций», шаг 6
+export const HUB_CHECKS = 40;           // сколько адресов проверяем на хаб: больше не успеть за 12 с
 
 // Своп, §7.2
 export const SLIPPAGE_PCT = 1;
