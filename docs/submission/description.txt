@@ -1,0 +1,7 @@
+THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet or an X post, and see in dollars what comes back from your own position size before you buy.
+
+It checks the token's rights, whether it can be sold, groups of linked wallets and pool depth. Then it stress-tests your trade: how much the ice holds, and what is left if a linked group sells before you. That exit queue is replayed on live chain state in one simulated transaction, with its checkpoint number.
+
+If the size is too big, THINICE suggests a safer one and sends the swap through thinice::guard, a Move package that cancels the whole transaction when the output, the pool fee or the deadline breaks your limits.
+
+AI reads posts and explains the result, but every number and verdict is computed by code. No wallet is needed to check a token, and trading agents can call the same check over an API.

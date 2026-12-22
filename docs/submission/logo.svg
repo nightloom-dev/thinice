@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="THINICE">
+  <defs>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8f3fb"/><stop offset="1" stop-color="#8fd3ff"/>
+    </linearGradient>
+    <linearGradient id="deep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b3f5e"/><stop offset="1" stop-color="#07111c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#07111c"/>
+  <!-- вода подо льдом -->
+  <rect y="560" width="1024" height="464" fill="url(#deep)"/>
+  <!-- монета -->
+  <circle cx="512" cy="362" r="190" fill="#8fd3ff"/>
+  <circle cx="512" cy="362" r="146" fill="none" stroke="#07111c" stroke-width="20"/>
+  <!-- трещина идёт изо льда в монету -->
+  <path d="M506 556l30-62-44-44 34-66-30-42" fill="none" stroke="#07111c" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- тонкий лёд: две плиты, разлом под монетой -->
+  <path d="M0 552H486L520 596L494 640H0Z" fill="url(#ice)"/>
+  <path d="M1024 552H526L560 596L534 640H1024Z" fill="url(#ice)"/>
+  <!-- трещины -->
+  <g fill="none" stroke="#07111c" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M430 552l-34 40 22 48M396 592l-86 18"/>
+    <path d="M612 552l30 46-18 42M642 598l92 10"/>
+  </g>
+  <!-- осколки -->
+  <g fill="#8fd3ff">
+    <path d="M500 700l44 14-30 40z" opacity=".75"/>
+    <path d="M572 784l28 26-38 12z" opacity=".5"/>
+    <path d="M462 822l30-10-4 34z" opacity=".35"/>
+  </g>
+</svg>
