@@ -48,7 +48,7 @@ export const CLUSTER_MIN_ADDRESSES = 3;
 export const GRAPHQL_PAGE = 50;         // потолок страницы GraphQL
 export const SENT_PER_WALLET = 20;      // первые отправленные транзакции адреса, где ищем пересылки
 export const HUB_TRANSACTIONS = 200;    // «последние 200 транзакций», шаг 6
-export const HUB_CHECKS = 40;           // сколько адресов проверяем на хаб: больше не успеть за 12 с
+export const HUB_CHECKS = 120;          // сколько адресов проверяем на хаб: у LOFI их 97, вся проверка кластеров — 10 с из 12
 
 // Своп, §7.2
 export const SLIPPAGE_PCT = 1;

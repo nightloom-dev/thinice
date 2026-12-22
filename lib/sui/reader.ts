@@ -12,7 +12,7 @@ interface Options {
   pauseMs?: number;
   /**
    * Сколько запросов идёт к ноде одновременно. SPEC §13 даёт около 100 за 30 с, но 2026-12-22 mainnet ответил
-   * без 429 на 250 запросов за 13 с (parallel 4), поэтому счётчика окна и разбора Retry-After нет.
+   * без 429 трижды по 128 запросов за 10 с (parallel 8), поэтому счётчика окна и разбора Retry-After нет.
    */
   parallel?: number;
 }
@@ -41,7 +41,7 @@ interface SimulateData {
   };
 }
 
-export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, parallel = 4 }: Options): SuiReader {
+export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, parallel = 8 }: Options): SuiReader {
   let free = parallel;
   const waiting: (() => void)[] = [];
 
