@@ -58,7 +58,7 @@ async function setup(sui: SuiReader = lofi, clusters: object = report) {
   const post = route(schema, verdictHandler({ sui, quoter: amm, market, aggregator: {} as AggregatorClient }), { store });
   const send = async (body: object = {}) => {
     const response = await post(new Request("http://t/api/verdict", {
-      method: "POST", body: JSON.stringify({ coinType, amountUsd: 1000, x: { source: "cluster" }, ...body }),
+      method: "POST", body: JSON.stringify({ coinType, amountUsd: 1000, ...body }),
     }));
     return { status: response.status, body: (await response.json()) as { id: string; error?: { code: string } } };
   };
@@ -95,29 +95,22 @@ test("снимок с числами сервера лежит 90 дней и н
   expect(await readCard(body.id, store)).toBeNull();
 });
 
-test("источник X меняет только очередь: вердикт считается по крупнейшему linked", async () => {
-  const { store, send } = await setup();
-  const card = async (x: object) => (await readCard((await send({ x })).body.id, store))!;
-  const largest = await card({ source: "cluster" });
-  const smaller = await card({ source: "cluster", clusterId: "b" });
-  const preset = await card({ source: "preset", supplyPct: 0.2 });   // 2M монет из 1B
-  expect(smaller.queueUsd).toBeGreaterThan(largest.queueUsd!);
-  expect(preset.queueUsd).toBeGreaterThan(largest.queueUsd!);
-  expect(preset.queueUsd).toBeLessThan(smaller.queueUsd!);
-  expect(smaller.verdict).toEqual(largest.verdict);
-  expect((await card({ source: "holder" })).queueUsd).toBeNull();
+test("x в запросе — INVALID_INPUT, источник очереди не выбирают", async () => {
+  const { send } = await setup();
+  for (const x of [{ source: "cluster" }, { source: "holder" }, { source: "preset", supplyPct: 0.2 }, null]) {
+    expect(await send({ x })).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
+  }
 });
 
-test("без id — крупнейший linked, даже если creator больше; один creator — очереди нет", async () => {
+test("очередь — по крупнейшему linked, даже если creator больше; один creator — очереди нет", async () => {
   const creator = { ...cluster("team", 9, 9_000_000n), kind: "creator" };
-  const queueOf = async (clusters: object[], x: object = { source: "cluster" }) => {
+  const queueOf = async (clusters: object[]) => {
     const { store, send } = await setup(lofi, { ...report, clusters });
-    return (await readCard((await send({ x })).body.id, store))!.queueUsd;
+    return (await readCard((await send()).body.id, store))!.queueUsd;
   };
-  const mixed = [creator, ...report.clusters];
-  const linked = await queueOf(mixed, { source: "cluster", clusterId: "a" });
-  expect(await queueOf(mixed)).toBe(linked);
-  expect(await queueOf(mixed, { source: "cluster", clusterId: "team" })).toBeLessThan(linked!);
+  // Верх сетки кривой зависит от крупнейшей группы (ADR-0023), поэтому сравнение не до цента.
+  const linked = await queueOf(report.clusters);
+  expect(await queueOf([creator, ...report.clusters])).toBeCloseTo(linked!, 0);
   expect(await queueOf([creator])).toBeNull();
 });
 
@@ -139,11 +132,8 @@ test("нет карточки — null", async () => {
 
 test.each([
   ["число от клиента", { returnedUsd: 999 }],
-  ["число в источнике", { x: { source: "cluster", tokens: "1" } }],
   ["сумма ниже сетки", { amountUsd: 1 }],
   ["сумма выше сетки", { amountUsd: 50_000 }],
-  ["чужой кластер", { x: { source: "cluster", clusterId: "zzz" } }],
-  ["чужая доля", { x: { source: "preset", supplyPct: 5 } }],
   ["не тип монеты", { coinType: "LOFI" }],
 ])("%s — INVALID_INPUT", async (_name, body) => {
   const { send } = await setup();
