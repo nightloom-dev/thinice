@@ -17,19 +17,39 @@ const grid = (from: number, to: number) =>
   Array.from({ length: GRID_POINTS }, (_, i) =>
     i === 0 ? from : i === GRID_POINTS - 1 ? to : from * (to / from) ** (i / (GRID_POINTS - 1)));
 
-// The average price y/x must not grow with x. A pair that breaks this is quoted again. A point that still
-// breaks it by up to CURVE_RISE_MAX_PCT is capped at the previous average, so the user is never promised more
-// than a smaller trade gets; a bigger rise means a wrong quote and the point is dropped.
+// The longest run of points where the average price y/x never grows by more than CURVE_RISE_MAX_PCT from the
+// previous kept one, so that the fewest points are dropped. Of equally long runs the one with the lower prices
+// wins: it promises less.
+function longestRun(points: Point[]): Point[] {
+  type Run = { run: Point[]; sum: number };
+  const better = (a: Run, b: Run) => a.run.length > b.run.length || (a.run.length === b.run.length && a.sum < b.sum);
+  const average = (p: Point) => p.y / p.x;
+  let longest: Run = { run: [], sum: 0 };
+  const endingAt: Run[] = [];
+  for (const p of points) {
+    let head: Run = { run: [], sum: 0 };
+    for (const r of endingAt) {
+      if (average(p) <= average(r.run.at(-1)!) * (1 + CURVE_RISE_MAX_PCT / 100) && better(r, head)) head = r;
+    }
+    const next = { run: [...head.run, p], sum: head.sum + average(p) };
+    endingAt.push(next);
+    if (better(next, longest)) longest = next;
+  }
+  return longest.run;
+}
+
+// The average price y/x must not grow with x. A pair that breaks this is quoted again. Points that still rise
+// by more than CURVE_RISE_MAX_PCT are wrong quotes and are dropped (longestRun). A smaller rise is capped at
+// the previous average, so the user is never promised more than a smaller trade gets.
 async function sample(inputs: Input[], ask: (i: Input) => Promise<Point | null>): Promise<Point[]> {
   const points = (await Promise.all(inputs.map(ask))).filter((p) => p !== null);
   const grows = (i: number) => i > 0 && i < points.length && points[i]!.y / points[i]!.x > points[i - 1]!.y / points[i - 1]!.x;
   const fresh = await Promise.all(points.map(async (p, i) => (grows(i) || grows(i + 1) ? ((await ask(p)) ?? p) : p)));
   let average = Infinity;
-  return fresh.flatMap((p) => {
-    if (p.y / p.x > average * (1 + CURVE_RISE_MAX_PCT / 100)) return [];
+  return longestRun(fresh).map((p) => {
     const y = Math.min(p.y, p.x * average);
     average = y / p.x;
-    return [{ ...p, y }];
+    return { ...p, y };
   });
 }
 
