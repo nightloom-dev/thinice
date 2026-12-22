@@ -75,6 +75,21 @@ test("отчёт по первому пулу: valueUsd всегда null, stamp
   expect(body.stamp.source).toBe("Sui GraphQL");
 });
 
+test("создатель не определён — detail говорит, что группы creator нет", async () => {
+  const live = loom();
+  const sui: SuiReader = {
+    query: <T>(document: string, variables?: Record<string, unknown>) =>
+      document.includes("previousTransaction { sender")
+        ? Promise.resolve({ object: { previousTransaction: null } } as T)
+        : live.query<T>(document, variables),
+    batch: (items, fragment, size) => live.batch(items, fragment, size),
+    simulate: (tx, options) => live.simulate(tx, options),
+  };
+  const { body } = await handle({ sui })();
+  expect(body.check.detail).toContain(". The creator is not identified, so there is no creator group.");
+  expect((await handle()()).body.check.detail).not.toContain("not identified");
+});
+
 test("лаунчпад — unknown", async () => {
   const sui = {
     query: async (document: string) => rightsAnswer(document) ?? (document.startsWith("{ checkpoint")
