@@ -66,6 +66,7 @@ export function queueBestUsd(c: Curves, a: number, x: number): number | null {
 }
 
 // SPEC §5.5, A-30: dollars sold before the marginal price (slope of S) falls by dropPct from the start.
+// 0: it falls that far before the first grid point. null: deeper than the grid, or no curve (ADR-0012).
 export function depthUsd(c: Curves, dropPct: 2 | 10): number | null {
   const first = c.sell[0];
   if (!first) return null;
@@ -79,7 +80,8 @@ export function depthUsd(c: Curves, dropPct: 2 | 10): number | null {
     const next = { tokens: (left.tokens + right.tokens) / 2, price: (right.usd - left.usd) / (right.tokens - left.tokens) };
     if (next.price <= target) {
       const t = (prev.price - target) / (prev.price - next.price);
-      return sell(c, prev.tokens + t * (next.tokens - prev.tokens));
+      const tokens = prev.tokens + t * (next.tokens - prev.tokens);
+      return tokens < first.tokens ? 0 : sell(c, tokens);
     }
     prev = next;
   }
