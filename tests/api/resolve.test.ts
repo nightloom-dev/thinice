@@ -201,6 +201,15 @@ test.each([
     .rejects.toMatchObject({ code: "TOKEN_NOT_FOUND", message });
 });
 
+test("монеты первой страницы без пулов, а страницы есть ещё — не утверждаем, что рынка нет", async () => {
+  const types = { pageInfo: { hasNextPage: false }, nodes: [{ name: "A" }, { name: "B" }] };
+  const modules = { pageInfo: { hasNextPage: true }, nodes: [{ name: "m", datatypes: types }] };
+  const sui = { query: async () => ({ object: { asMovePackage: { modules } } }), batch: async () => [{ symbol: "A" }, { symbol: "B" }] };
+  const market = { pools: async () => [] };
+  await expect(resolveInput(PACKAGE, { sui, market } as unknown as ResolveDeps))
+    .rejects.toMatchObject({ code: "TOKEN_NOT_FOUND", message: "This package is too large to scan. Paste the coin type." });
+});
+
 const call = (text: unknown) =>
   POST(new Request("http://t/api/resolve", { method: "POST", body: JSON.stringify({ text }) }));
 
