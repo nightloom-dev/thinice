@@ -60,14 +60,14 @@ export async function fullCalc(
     if (!entry || entry.amountOut === 0n) return null;
     return queueQuoteUsd(sellUsd(quoter, coinType), BigInt(tokens), entry.amountOut);
   };
-  const queue = curves && linked[0]
-    ? queueAt(linked[0].tokens)
-      ?? await quotedQueue(linked[0].tokens).catch((error: unknown) => {
-        console.error(error);
-        return null;
-      })
-      ?? NaN
-    : null;
+  /** queueAt, а вне сетки — котировка; null — не посчиталось. */
+  const leftAt = async (tokens: string) =>
+    queueAt(tokens)
+    ?? await quotedQueue(tokens).catch((error: unknown) => {
+      console.error(error);
+      return null;
+    });
+  const queue = curves && linked[0] ? await leftAt(linked[0].tokens) ?? NaN : null;
   const verdict = decide({
     // A-27: пока кластеры ищутся, decide() их проверку не получает — отсюда verdict.preliminary.
     checks: found === "late" ? checks.filter((check) => check !== clustersCheck) : checks,
@@ -75,5 +75,5 @@ export async function fullCalc(
     clustersSupplyPct: clusters ? supplyPct : null,
   });
 
-  return { token, clusters, search, curves, curveError, checks, linked, supplyPct, returned, queue, queueAt, verdict };
+  return { token, clusters, search, curves, curveError, checks, linked, supplyPct, returned, queue, queueAt, leftAt, verdict };
 }
