@@ -11,8 +11,8 @@
 - Skills: `plan-milestone`, `take-task`, `write-adr`, `review`.
 - Диспетчер `scripts/dispatch` (фоном, Bash `run_in_background`) ведёт цикл задач: воркер и ревьюер —
   headless `claude -p --agent worker|reviewer` в worktree задачи; лида будит событием только по делу.
-- Окно автокомпакта — 120K (`autoCompactWindow` в `.claude/settings.json`): контекст лида не раздувается; агентам
-  диспетчер ставит 200K.
+- Окно автокомпакта — 200K (`autoCompactWindow` в `.claude/settings.json`), сжатие — около 167K: контекст лида не
+  раздувается.
 - Пробуждение простаивающего лида: в CLI —
   `claude --dangerously-load-development-channels server:longhaul-wake`; в десктопе и без канала —
   `scripts/hydrate wait` фоновой командой (Bash `run_in_background`): она завершится на первом
