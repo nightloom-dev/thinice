@@ -4,6 +4,7 @@ import type { SuiReader } from '../../src/contracts/sui.ts';
 import { collectClusterData } from '../../lib/clusters/collect.ts';
 import { linkWallets } from '../../lib/clusters/links.ts';
 import { createSuiReader } from '../../lib/sui.ts';
+import { EARLY_BUYERS_MAX, HUB_CHECKS } from '../../lib/thresholds.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -161,19 +162,16 @@ test('пересылка — не продажа и не комиссия мон
 });
 
 test('пересылки в адреса, не проверенные на хаб из-за лимита, отброшены', async () => {
-  // 41 получатель, каждый пересылает дальше: все подозрительны, проверок — 40.
-  const middle = Array.from({ length: 41 }, (_, i) => `0xm${i}`);
+  // Каждый получил от двух покупателей: все подозрительны, на одного больше, чем проверок.
+  const middle = names('m', HUB_CHECKS + 1);
   const { sui } = network({
-    pool: [tx('0xa', [['0xa', 100]])],
-    sent: {
-      '0xa': [tx('0xa', [['0xa', -41], ...middle.map((m): Change => [m, 1])])],
-      ...Object.fromEntries(middle.map((m) => [m, [tx(m, [[m, -1], [`${m}end`, 1]])]])),
-    },
+    pool: [tx('0xa', [['0xa', 100]]), tx('0xb', [['0xb', 300]], 11)],
+    sent: { '0xa': airdrop('0xa', middle, 12), '0xb': airdrop('0xb', middle, 12) },
   });
   const data = await collectClusterData(sui, input);
-  expect(data.funderRecipients.size).toBe(40);
-  expect(data.transfers.filter((t) => t.from === '0xa')).toHaveLength(40);
-  expect(data.dropped).toEqual({ recipients: 0, unchecked: 1, truncated: 0 });
+  expect(data.funderRecipients.size).toBe(HUB_CHECKS);
+  expect(data.transfers.filter((t) => t.from === '0xa')).toHaveLength(HUB_CHECKS);
+  expect(data.dropped).toEqual({ recipients: middle.length - EARLY_BUYERS_MAX, unchecked: 1, truncated: 0 });
 });
 
 test('раздача создателя найдена, даже если до неё у него 20+ старых транзакций', async () => {
@@ -254,7 +252,7 @@ test('посторонний источник с обрезанной разда
 });
 
 test('хаб виден и тогда, когда часть его получателей не проверена', async () => {
-  const many = names('r', 60);   // получили от хаба и от покупателя: все подозрительны, проверок — 40
+  const many = names('r', HUB_CHECKS + 20);   // получили от хаба и от покупателя: все подозрительны
   const { sui } = network({
     pool: [tx('0xa', [['0xa', 100]], 10), tx('0xb', [['0xb', 300]], 11)],
     sent: {
@@ -266,7 +264,7 @@ test('хаб виден и тогда, когда часть его получа
   const data = await collectClusterData(sui, input);
   expect(data.dropped.unchecked).toBe(20);
   const groups = linkWallets(data, null);
-  expect(groups.map((g) => g.wallets.length)).toEqual([41]);
+  expect(groups.map((g) => g.wallets.length)).toEqual([HUB_CHECKS + 1]);
   expect(groups[0]!.wallets).toContain('0xb');
 });
 
