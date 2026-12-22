@@ -1,0 +1,124 @@
+[
+  {
+    "request": {
+      "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+      "variables": {
+        "transaction": {
+          "version": 1,
+          "kind": {
+            "programmableTransaction": {
+              "inputs": [
+                {
+                  "objectId": "0x0000000020119106c5b3975355506a23a10162c37ffc21060b4674a15ee2bc08"
+                }
+              ],
+              "commands": [
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "value",
+                    "typeArguments": [
+                      "0x2::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 0
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "sender": "0x1111111111111111111111111111111111111111111111111111111111111111",
+          "gasPayment": {
+            "owner": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "doGasSelection": false,
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "simulateTransaction": {
+          "effects": {
+            "transaction": {
+              "transactionBcs": "AAABAQAAAAAAIBGRBsWzl1NVUGojoQFiw3/8IQYLRnShXuK8CBuYGwAAAAAAIFC+X/JcWdSHiEJxlLKbdMsYJd8CSgZGdNm/NPHmbVSEAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgRjb2luBXZhbHVlAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAEBAAAREREREREREREREREREREREREREREREREREREREREREQAREREREREREREREREREREREREREREREREREREREREREWQAAAAAAAAAACA9iHktAAAA",
+              "effects": {
+                "epoch": {
+                  "epochId": 1349
+                },
+                "status": "SUCCESS",
+                "executionError": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "epoch": {
+          "referenceGasPrice": "100"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: false) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+      "variables": {
+        "transaction": {
+          "bcs": {
+            "value": "AAABAQAAAAAAIBGRBsWzl1NVUGojoQFiw3/8IQYLRnShXuK8CBuYGwAAAAAAIFC+X/JcWdSHiEJxlLKbdMsYJd8CSgZGdNm/NPHmbVSEAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgRjb2luBXZhbHVlAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAEBAAAREREREREREREREREREREREREREREREREREREREREREQAREREREREREREREREREREREREREREREREREREREREREWQAAAAAAAAAAHQ7pAsAAAAA"
+          }
+        },
+        "checksEnabled": true
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": null,
+      "errors": [
+        {
+          "message": "Invalid argument: Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0000000020119106c5b3975355506a23a10162c37ffc21060b4674a15ee2bc08 is owned by account address 0xc69be1643c03894535d653664282da5ef18ecce0c996c634d2cf012f0c66eb6f, but given owner/signer address is 0x1111111111111111111111111111111111111111111111111111111111111111",
+          "locations": [
+            {
+              "line": 3,
+              "column": 3
+            }
+          ],
+          "path": [
+            "simulateTransaction"
+          ],
+          "extensions": {
+            "code": "BAD_USER_INPUT"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "query": "{ checkpoint { sequenceNumber } }"
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358738333
+        }
+      }
+    }
+  }
+]

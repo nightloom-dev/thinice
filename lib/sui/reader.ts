@@ -1,6 +1,8 @@
 // Чтение Sui через GraphQL (ADR-0004): повторы, ограничение параллельности, пачки через алиасы.
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
-import type { SuiReader } from "../../src/contracts/sui.ts";
+import { Transaction } from "@mysten/sui/transactions";
+import { fromBase64, toBase64 } from "@mysten/sui/utils";
+import type { Simulation, SuiReader } from "../../src/contracts/sui.ts";
 import { RETRIES_ON_429 } from "../thresholds.ts";
 
 interface Options {
@@ -15,8 +17,26 @@ interface Options {
 const unavailable = (message: string, cause?: unknown) =>
   Object.assign(new Error(message, { cause }), { code: "UPSTREAM_UNAVAILABLE" as const });
 
-// simulate добавляет следующая задача, поэтому пока не весь SuiReader.
-export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, parallel = 4 }: Options): Pick<SuiReader, "query" | "batch"> {
+// Так начинаются отказы самой сети по транзакции; всё остальное — отказ источника.
+const REJECTED = /^(Invalid argument|Insufficient )/;
+
+const SIMULATE = `query ($transaction: JSON!, $checksEnabled: Boolean!) {
+  checkpoint { sequenceNumber }
+  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: false) {
+    effects { status executionError { message } }
+    outputs { returnValues { value { bcs } } }
+  }
+}`;
+
+interface SimulateData {
+  checkpoint: { sequenceNumber: number };
+  simulateTransaction: {
+    effects: { status: "SUCCESS" | "FAILURE"; executionError: { message: string } | null };
+    outputs: { returnValues: { value: { bcs: string } }[] | null }[] | null;
+  };
+}
+
+export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, parallel = 4 }: Options): SuiReader {
   let free = parallel;
   const waiting: (() => void)[] = [];
 
@@ -77,5 +97,42 @@ export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, para
     return results.flat();
   }
 
-  return { query, batch };
+  /** Байты без монеты газа: объекты разрешаются без проверки владельца, иначе чужие монеты не пройдут. */
+  async function bytes(tx: Transaction, sender: string): Promise<Uint8Array> {
+    const draft = Transaction.from(tx); // транзакцию вызывающего не меняем: её ещё подписывать
+    draft.setSender(sender);
+    const full = Transaction.fromKind(await draft.build({ client, onlyTransactionKind: true }));
+    full.setSender(sender);
+    full.setGasPrice((await client.core.getReferenceGasPrice()).referenceGasPrice);
+    full.setGasBudget(50_000_000_000n); // максимум протокола
+    full.setGasPayment([]);
+    full.setExpiration({ None: true });
+    return full.build();
+  }
+
+  async function simulate(tx: Transaction, { sender, checksEnabled }: { sender: string; checksEnabled: boolean }): Promise<Simulation> {
+    try {
+      const transaction = { bcs: { value: toBase64(await bytes(tx, sender)) } };
+      const { checkpoint, simulateTransaction } = await query<SimulateData>(SIMULATE, { transaction, checksEnabled });
+      const { effects, outputs } = simulateTransaction;
+      const ok = effects.status === "SUCCESS";
+      return {
+        ok,
+        error: ok ? null : (effects.executionError?.message ?? "Transaction failed"),
+        checkpoint: checkpoint.sequenceNumber,
+        returnValues: (outputs ?? []).map((o) => (o.returnValues ?? []).map((r) => fromBase64(r.value.bcs))),
+      };
+    } catch (cause) {
+      // query кладёт ошибки GraphQL в cause; SDK при сборке бросает только текст.
+      const error = cause as Error & { code?: string; cause?: { message?: string }[] };
+      const text = error.cause?.[0]?.message ?? error.message;
+      if (!REJECTED.test(text)) {
+        throw error.code === "UPSTREAM_UNAVAILABLE" ? error : unavailable(`Sui simulation failed: ${text}`, error);
+      }
+      const { checkpoint } = await query<Pick<SimulateData, "checkpoint">>("{ checkpoint { sequenceNumber } }");
+      return { ok: false, error: text, checkpoint: checkpoint.sequenceNumber, returnValues: [] };
+    }
+  }
+
+  return { query, batch, simulate };
 }
