@@ -45,6 +45,7 @@ export const TRANSFER_HOPS_MAX = 2;
 export const CLOSE_SIZE_PCT = 10;
 export const HUB_RECIPIENTS = 50;
 export const CLUSTER_MIN_ADDRESSES = 3;
+export const GRAPH_MAX_NODES = 100;     // узлов в графе кластеров, §3
 export const GRAPHQL_PAGE = 50;         // потолок страницы GraphQL
 export const SENT_PER_WALLET = 20;      // первые отправленные транзакции адреса, где ищем пересылки
 export const HUB_TRANSACTIONS = 200;    // «последние 200 транзакций», шаг 6
