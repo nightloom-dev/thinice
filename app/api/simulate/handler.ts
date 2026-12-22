@@ -1,9 +1,9 @@
 // POST /api/simulate (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
 import type { z } from "zod";
-import { peek, type Store } from "../../../lib/cache.ts";
+import type { Store } from "../../../lib/cache.ts";
 import { proveQueue } from "../../../lib/simulate.ts";
 import { USDC } from "../../../lib/wallet.ts";
-import type { QueueSource, SimulateResponse, TokenResponse } from "../../../src/contracts/api.ts";
+import type { QueueSource, SimulateResponse } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
@@ -11,6 +11,7 @@ import { clustersHandler } from "../clusters/handler.ts";
 import { METADATA, type Metadata } from "../curve/handler.ts";
 import { pickCluster, type schema } from "../stress/handler.ts";
 import { supplyOf } from "../supply.ts";
+import { seenPools } from "../token/handler.ts";
 
 const SUI = "0x2::sui::SUI";
 
@@ -47,11 +48,10 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
     const queue = await queueOf(sui, context.store, coinType, x, report);
     if (typeof queue === "string") return refuse(queue);
 
-    // Пулы уже прочитал экран токена: на клик в GeckoTerminal не ходим, он быстро отвечает 429 (SPEC §13).
-    // Пустой список — отказ readLiquidity, тогда спрашиваем сами.
-    const seen = (await peek<TokenResponse>(context.store, "token", coinType))?.liquidity.pools;
+    // Пулы уже прочитал экран токена: на клик в GeckoTerminal не ходим; их нет — спрашиваем сами.
+    const seen = await seenPools(context.store, coinType);
     const [pools, quote] = await Promise.all([
-      seen?.length ? seen : market.pools(coinType),
+      seen ?? market.pools(coinType),
       quoter.quote(USDC.type, SUI, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
     ]);
     const pool = pools

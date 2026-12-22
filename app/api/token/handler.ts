@@ -30,6 +30,15 @@ function unknownRights(coinType: string): RightsReport {
   };
 }
 
+/**
+ * Пулы, уже прочитанные экраном токена: повторный запрос в GeckoTerminal быстро отвечает 429 (SPEC §13).
+ * Пустой список — отказ readLiquidity, такой ответ не годится.
+ */
+export async function seenPools(store: Store, coinType: string) {
+  const pools = (await peek<TokenResponse>(store, "token", coinType))?.liquidity.pools;
+  return pools?.length ? pools : null;
+}
+
 export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
   async ({ type }: z.output<typeof schema>, { store }: { store: Store }) =>
     (await cached<TokenResponse>(store, "token", type, TOKEN_CACHE_TTL_SEC, async () => {

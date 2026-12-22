@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clustersHandler } from "../../app/api/clusters/handler.ts";
 import { schema } from "../../app/api/curve/handler.ts";
-import { memoryStore } from "../../lib/cache.ts";
+import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import type { ClusterReport } from "../../src/contracts/clusters.ts";
@@ -67,8 +67,8 @@ const market = {
   candles: async () => [],
 } as unknown as MarketData;
 
-const handle = (deps: { sui?: SuiReader; market?: MarketData } = {}) => {
-  const get = route(schema, clustersHandler({ sui: deps.sui ?? loom(), market: deps.market ?? market }), { store: memoryStore() });
+const handle = (deps: { sui?: SuiReader; market?: MarketData; store?: Store } = {}) => {
+  const get = route(schema, clustersHandler({ sui: deps.sui ?? loom(), market: deps.market ?? market }), { store: deps.store ?? memoryStore() });
   return async (type: string = input.coinType) => {
     const response = await get(new Request(`http://t/api/clusters?type=${encodeURIComponent(type)}`));
     return { status: response.status, body: (await response.json()) as ClusterReport };
@@ -191,6 +191,22 @@ test("отказ источника на холодном кэше: unknown не
   expect((await get()).body.clusters).toHaveLength(32);
   await get();
   expect(pools).toHaveBeenCalledTimes(2);
+});
+
+test("GeckoTerminal отказал — пулы из кэша /api/token, отчёт полный и кэшируется на обычный срок", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const store = memoryStore();
+  const value = { liquidity: { pools: await market.pools(input.coinType) } };
+  await store.set(`cache:token:${input.coinType}`, JSON.stringify({ value, at: new Date().toISOString() }), 600);
+  const pools = vi.fn(async (): Promise<Pool[]> => {
+    throw new Error("429");
+  });
+  const get = handle({ market: { ...market, pools }, store });
+  const first = (await get()).body;
+  expect(first.clusters).toHaveLength(32);
+  vi.advanceTimersByTime(599_000);
+  expect((await get()).body).toEqual(first);
+  expect(pools).toHaveBeenCalledTimes(1);
 });
 
 // У первого пула источник даты не знает.
