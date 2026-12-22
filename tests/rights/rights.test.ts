@@ -142,3 +142,26 @@ test("UpgradeCap чужого пакета из той же транзакции
   });
   expect(patched?.[2]).toBe("unknown");
 });
+
+/** Регулируемая монета с произвольными типом и символом; остальные запросы отказывают — на заморозку они не влияют. */
+async function regulatedFreeze(coinType: string, symbol: string) {
+  const { data } = recording("usdc").exchanges[0]!.response;
+  const sui = {
+    query: async (query: string) => {
+      if (!isMetadata(query)) throw new Error("boom");
+      return { ...data, coinMetadata: { ...data.coinMetadata, symbol, regulatedState: "REGULATED" } };
+    },
+  };
+  return (await readRights(sui as never, coinType))?.checks[1].status;
+}
+
+test.each([
+  ["USDY", "0x960b531667636f39e85867775f52f6b1f220a058c4de786905bdf761e06a56bb::usdy::USDY"],
+  ["FDUSD", "0xf16e6b723f242ec745dfd7634ad072c42d5c1d9ac9d62a39c381303eaa57693a::fdusd::FDUSD"],
+])("%s в белом списке — warn", async (symbol, coinType) => {
+  expect(await regulatedFreeze(coinType, symbol)).toBe("warn");
+});
+
+test("подделка с символом USDC и другим адресом — danger", async () => {
+  expect(await regulatedFreeze("0xbad::usdc::USDC", "USDC")).toBe("danger");
+});
