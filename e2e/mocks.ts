@@ -24,7 +24,9 @@ const TOKENS = 60_000_000;
 const buy = (usd: number) => (TOKENS * usd) / (USD + usd);
 const sell = (tokens: number) => (USD * tokens) / (TOKENS + tokens);
 const grid = (from: number, to: number) => Array.from({ length: 12 }, (_, i) => from * (to / from) ** (i / 11));
-const CLUSTER_TOKENS = 8_000_000;
+// Целые монеты. С 8M вход на $100 уже не solid: очередь съедает больше 15%.
+const CLUSTER_TOKENS = 4_000_000;
+const raw = (tokens: number) => String(BigInt(Math.round(tokens)) * 10n ** 9n);
 
 export const curve: CurveResponse = {
   coinType: LOFI,
@@ -60,17 +62,17 @@ export const token = (mint: Status = "ok"): TokenResponse => ({
 });
 
 const clusters: ClusterReport = {
-  check: check("clusters", "ok", "Linked wallets", "0.8% of supply"),
+  check: check("clusters", "ok", "Linked wallets", "0.4% of supply"),
   clusters: [{
     id: "1", kind: "linked", wallets: ["0x" + "d1".repeat(32), "0x" + "d2".repeat(32), "0x" + "d3".repeat(32)],
     links: [{ from: "0x" + "d1".repeat(32), to: "0x" + "d2".repeat(32), type: "funding" }],
-    tokens: String(CLUSTER_TOKENS), supplyPct: 0.8, netChange24h: "0", valueUsd: 8_000,
+    tokens: raw(CLUSTER_TOKENS), supplyPct: 0.4, netChange24h: "0", valueUsd: null,
   }],
   largestHolder: null, analysedWallets: 100, stamp,
 };
 
 export const simulation: SimulateResponse = {
-  ok: true, pool: POOL, soldTokens: String(Math.round(buy(1_000))), leftSui: "967000000000", curveSui: "967040000000", checkpoint: CHECKPOINT,
+  ok: true, pool: POOL, soldTokens: raw(buy(1_000)), leftSui: "967000000000", curveSui: "967040000000", checkpoint: CHECKPOINT,
   curveUsd: 967.74, leftUsd: 967.7,
 };
 
@@ -105,7 +107,7 @@ interface Options { mint?: Status; ai?: Explanation["by"]; resolve?: ResolveResu
 /** Подменяет все маршруты и возвращает журнал запросов: AC-4 считает по нему. */
 export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
   const requests: Request[] = [];
-  const stress: StressResponse = { returnedUsd: 967.74, queueUsd: 760, stamp };
+  const stress: StressResponse = { returnedUsd: 967.74, queueUsd: 851, stamp };
   const answers: Record<string, unknown> = {
     "/api/resolve": o.resolve ?? { kind: "token", coinType: LOFI, amountUsd: 1_000 },
     "/api/token": token(o.mint), "/api/curve": curve, "/api/clusters": clusters, "/api/stress": stress,
