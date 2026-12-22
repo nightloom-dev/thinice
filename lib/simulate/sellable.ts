@@ -1,48 +1,46 @@
-// Продаваемость: купить и сразу продать одной симуляцией (SPEC §5.2).
+// Продаваемость: купить и сразу продать одной симуляцией маршрутом агрегатора (SPEC §5.2, ADR-0014).
+import type { AggregatorClient, RouterDataV3 } from "@cetusprotocol/aggregator-sdk";
 import { Transaction } from "@mysten/sui/transactions";
-import { MIST_PER_SUI, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { MIST_PER_SUI, normalizeStructTag, normalizeSuiAddress, SUI_TYPE_ARG } from "@mysten/sui/utils";
 import type { Check, Status } from "../../src/contracts/common.ts";
-import type { Quoter } from "../../src/contracts/market.ts";
+import type { Quote, Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import { findSuiPool, SUI, swapBalance, type CetusPool } from "./cetus.ts";
 
 /** Отправитель без баланса: SUI на покупку берётся из GasCoin (SPEC §1.2). */
 const SENDER = normalizeSuiAddress("0x7417");
 
-/** Проба — 1 SUI: не двигает цену и не упирается в пыль. */
-function roundTrip(pool: CetusPool): Transaction {
-  const tx = new Transaction();
-  const [coin] = tx.splitCoins(tx.gas, [MIST_PER_SUI]);
-  const paid = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [SUI], arguments: [coin!] });
-  const token = pool.a === SUI ? pool.b : pool.a;
-  const back = swapBalance(tx, pool, token, swapBalance(tx, pool, SUI, paid));
-  tx.mergeCoins(tx.gas, [tx.moveCall({ target: "0x2::coin::from_balance", typeArguments: [SUI], arguments: [back] })]);
-  return tx;
+/** Купить на пробу и продать всё купленное. */
+async function roundTrip(aggregator: AggregatorClient, buy: Quote, sell: Quote): Promise<Transaction> {
+  const txb = new Transaction();
+  // Проверяем, разрешена ли продажа, а не цену: проскальзывание почти любое (1 SDK отвергает).
+  const swap = (quote: Quote, inputCoin: Parameters<AggregatorClient["routerSwap"]>[0]["inputCoin"]) =>
+    aggregator.routerSwap({ router: quote.router as RouterDataV3, inputCoin, slippage: 0.99, txb });
+  const [paid] = txb.splitCoins(txb.gas, [buy.amountIn]);
+  txb.mergeCoins(txb.gas, [await swap(sell, await swap(buy, paid!))]);
+  return txb;
 }
 
 const check = (status: Status, detail: string, source: string): Check =>
   ({ id: "sellable", status, title: "Sellability", detail, source });
 
-export async function checkSellable(sui: SuiReader, q: Quoter, coinType: string): Promise<Check> {
+export async function checkSellable(sui: SuiReader, q: Quoter, coinType: string, aggregator: AggregatorClient): Promise<Check> {
   let source = "Cetus Aggregator";
   try {
     const coin = normalizeStructTag(coinType);
-    if (coin === SUI) return check("unknown", "SUI is the quote currency: a sale into SUI cannot be simulated", "Sellability check");
-    const buy = await q.quote(SUI, coin, MIST_PER_SUI);
-    const sell = buy && (await q.quote(coin, SUI, buy.amountOut));
+    if (coin === normalizeStructTag(SUI_TYPE_ARG)) return check("ok", "SUI is the quote currency: there is no sale to check", "Sellability check");
+    // Проба — 1 SUI: не двигает цену и не упирается в пыль.
+    const buy = await q.quote(SUI_TYPE_ARG, coin, MIST_PER_SUI);
+    const sell = buy && (await q.quote(coin, SUI_TYPE_ARG, buy.amountOut));
     if (!sell) return check("danger", "No market to sell this coin", source);
 
+    const tx = await roundTrip(aggregator, buy, sell);
     source = "Sui GraphQL";
-    const pool = await findSuiPool(sui, coin);
-    // A-29: не собрали симуляцию по нашей вине — это не «продать нельзя».
-    if (!pool) return check("unknown", "Could not simulate a sale: the coin has no Cetus pool against SUI", source);
-    const result = await sui.simulate(roundTrip(pool), { sender: SENDER, checksEnabled: false });
-    if (result.ok) return check("ok", `A buy and an immediate sale pass in simulation at checkpoint ${result.checkpoint}`, source);
-    // Отказал код самого Cetus (пробе не хватило ликвидности, устарела версия) — это не запрет продавать монету.
-    return result.error?.includes(pool.package)
-      ? check("unknown", `Could not simulate a sale: the Cetus pool cannot take the probe: ${result.error}`, source)
+    const result = await sui.simulate(tx, { sender: SENDER, checksEnabled: false });
+    return result.ok
+      ? check("ok", `A buy and an immediate sale pass in simulation at checkpoint ${result.checkpoint}`, source)
       : check("danger", `The network rejects a buy and an immediate sale: ${result.error}`, source);
   } catch {
-    return check("unknown", "Could not check sellability: the data source failed", source);
+    // A-29: не собрали симуляцию или источник не ответил — это не «продать нельзя».
+    return check("unknown", "Could not check sellability: the probe was not built or a data source did not answer", source);
   }
 }
