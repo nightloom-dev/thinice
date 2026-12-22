@@ -31,7 +31,7 @@ const report: ClusterReport = {
 
 const pool = (address: string, dex: string, pair: string, tvlUsd: number): Pool =>
   ({ address, dex, pair, feePct: 0.25, tvlUsd, volume24hUsd: 1, createdAt: null });
-// Крупнее, но не Cetus или не против SUI — не берём.
+// Крупнее, но не Cetus/Turbos или не против SUI — не берём.
 const POOLS = [pool("0x1", "bluefin", "LOFI / SUI", 900), pool("0x2", "cetus", "LOFI / USDC", 800), pool(POOL, "cetus", "LOFI / SUI", 100)];
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -118,6 +118,12 @@ test("AC-5: оба числа по одному курсу и чекпоинт",
   expect(quote).toHaveBeenCalledWith(expect.stringContaining("::usdc::USDC"), "0x2::sui::SUI", 1_000_000_000n);
 });
 
+test("пул turbos-finance против SUI проходит фильтр", async () => {
+  replay();
+  const { body } = await call({}, { pools: [POOLS[0]!, pool(POOL, "turbos-finance", "LOFI / SUI", 100)] });
+  expect(body).toMatchObject({ ok: true, pool: POOL });
+});
+
 // creator крупнее linked и стоит в отчёте первым (ADR-0023).
 const creator: ClusterReport["clusters"][number] =
   { ...report.clusters[0]!, id: "creator-1", kind: "creator", wallets: ["0xc"], tokens: "9000000000000000", supplyPct: 3 };
@@ -168,7 +174,7 @@ test.each([
   [{ x: { source: "holder" } }, {}, "No holder"],
   [{ x: { source: "cluster", clusterId: "linked-9" } }, {}, "No such linked group"],
   [{}, { report: { ...report, clusters: [creator] } }, "No such linked group"],
-  [{}, { pools: [POOLS[0]!] }, "Cetus"],
+  [{}, { pools: [POOLS[0]!] }, "Only Cetus and Turbos pools"],
 ])("продавать нечего или негде (%j) — 200 и ok:false с причиной", async (body, options, reason) => {
   const response = await call(body, options);
   expect(response.status).toBe(200);
