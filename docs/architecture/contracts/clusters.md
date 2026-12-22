@@ -19,13 +19,20 @@ interface Cluster {
 interface ClusterReport {
   check: Check;                         // id = "clusters"; лаунчпад — unknown (SPEC §5.3, шаг 1)
   clusters: Cluster[];                  // по убыванию supplyPct
-  largestHolder: { address: string; tokens: string; supplyPct: number } | null;
+  largestHolder: { address: string; tokens: string; supplyPct: number;
+                   scannedAt?: string } | null;   // есть — из полного обхода (ADR-0024)
   analysedWallets: number;
+  stamp: Stamp;
+}
+// Полный обход держателей: `holders:<coinType>` в Redis (SPEC §5.4, ADR-0024).
+interface HolderScan {
+  top: { address: string; tokens: string; supplyPct: number }[];   // до 10, по убыванию
+  objects: number;                      // прочитано объектов Coin
   stamp: Stamp;
 }
 function findClusters(sui: SuiReader, input: ClusterInput): Promise<ClusterReport>;
 ~~~
 
 - `firstPool` — самый старый пул; его находит `liquidity`, передаёт `api`.
-- `largestHolder` подписываем «largest among analysed wallets».
+- `largestHolder` подписываем «largest among analysed wallets»; с `scannedAt` — «Largest holder» и время обхода.
 - Для графа `web` берёт `wallets` и `links`, до 100 узлов.

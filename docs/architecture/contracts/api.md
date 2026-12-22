@@ -9,7 +9,7 @@
 | `POST /api/resolve` | `{ text }` | `ResolveResult` | regexp, `market.search`, `ai.parseInput` |
 | `GET /api/token?type=` | – | `TokenResponse` | rights, simulate, liquidity |
 | `GET /api/curve?type=` | – | `CurveResponse` | curve |
-| `GET /api/clusters?type=` | – | `ClusterReport`, `valueUsd` — `null` (ADR-0015) | clusters, liquidity |
+| `GET /api/clusters?type=` | – | `ClusterReport`, `valueUsd` — `null` (ADR-0015) | clusters, liquidity, rights, `holders:` |
 | `POST /api/stress` | `{ coinType, amountUsd, x: QueueSource }` | `StressResponse` | точные котировки |
 | `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `SimulateResponse` | simulate |
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |
@@ -66,10 +66,13 @@ interface CardSnapshot {              // SPEC §11.3
   параметров свопа, не принимаем.
 - Отказ одного источника не роняет ответ: его часть — `unknown`.
 - В каждом ответе с цифрами есть `stamp`, кроме `Explanation`: он повторяет цифры `token`, `curve` и `clusters`
-  (ADR-0021). Откуда пришёл пост, в `/api/explain` не передаём. `checkpoint` — только там, где читали сеть: у `CheckResult` и
-  `CardSnapshot` он из запроса прав или симуляции.
+  (ADR-0021), и `SimulateResponse`: он не кэшируется, момент задаёт `checkpoint` (ADR-0024). Откуда пришёл пост, в
+  `/api/explain` не передаём. `checkpoint` — только там, где читали сеть: у `CheckResult` и `CardSnapshot` он из запроса
+  прав или симуляции.
 - `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «лёд не держит». Внутри и в `/api/curve` — `null`.
 - `liquidity.firstPool = null` — кластеры не ищем, их проверка `unknown`.
+- `/api/stress` с `cluster` или `holder` берёт отчёт `/api/clusters` из кэша; отчёта ещё нет — `INVALID_INPUT` с просьбой
+  сначала запросить `/api/clusters`.
 
 ## Ключи Redis
 
@@ -78,4 +81,4 @@ interface CardSnapshot {              // SPEC §11.3
 | `cache:<маршрут>:<вход>` | ответ маршрута | SPEC §9 |
 | `rate:<вид>:<ip>` | счётчик, вид — `check` или `ai` | 60 с |
 | `card:<id>` | `CardSnapshot` | 90 дней |
-| `holders:<coinType>` | полный обход из `npm run scan` | до следующего прогона |
+| `holders:<coinType>` | `HolderScan` из `npm run scan -- --holders <coinType>` (ADR-0024) | до следующего прогона |
