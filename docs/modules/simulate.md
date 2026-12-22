@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/simulate.ts`, `lib/simulate/`, `tests/simulate/`
 - Контракты: `contracts/simulate.md`
-- Связанные ADR: ADR-0004, ADR-0006
+- Связанные ADR: ADR-0004, ADR-0006, ADR-0017
 - Для карточки: `read: docs/spec/SPEC.md#1.2, docs/spec/SPEC.md#5.2, docs/spec/SPEC.md#6.4, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/spec/ACCEPTANCE.md#AC-12, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`checkSellable` → `Check`. `proveQueue` → остаток в SUI и номер чекпоинта.
+`checkSellable` → `Check`. `proveQueue` → остаток в SUI, он же по кривой того же пула (`curveSui`), и номер чекпоинта.
 
 ## Зависит от
 
