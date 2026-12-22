@@ -30,6 +30,9 @@ const ICONS: Record<Tone, ReactNode> = {
   ),
 };
 
+/** Доллары без центов: «$20,000». */
+export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+
 export function Badge({ kind }: { kind: BadgeKind }) {
   const { tone, word } = BADGES[kind];
   return (

@@ -1,0 +1,178 @@
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { AmountSlider, STOPS } from '../../components/slider';
+import { returnedUsd } from '../../lib/curve.ts';
+import type { Check } from '../../src/contracts';
+import { pool } from '../curve/pool.ts';
+import { input as clean } from '../verdict/helpers.ts';
+
+type Props = ComponentProps<typeof AmountSlider>;
+
+// $30k в пуле: $100 — solid, $1,000 — cracking, $20,000 — broken.
+const { curves } = pool({ tokens: 300_000, usd: 30_000, feePct: 0.25, xMax: 100_000 });
+const CHECKS: Check[] = clean().checks;
+const props = (over: Partial<Props> = {}): Props => ({
+  curves, checks: CHECKS, clusterTokens: null, clustersSupplyPct: null, amountUsd: 1_000,
+  onAmount: () => {}, onSettled: () => {}, ...over,
+});
+const render = (over?: Partial<Props>) => html(<AmountSlider {...props(over)} />);
+const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const valueText = (markup: string) => markup.match(/aria-valuetext="([^"]*)"/)?.[1];
+
+// Настоящий компонент без DOM: серверный рендер выполняет хуки, а мы берём из дерева живой <input>.
+function rangeInput(over: Partial<Props>) {
+  let found: ReactElement<ComponentProps<'input'>> | undefined;
+  const visit = (node: ReactNode): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object' || !('props' in node)) return;
+    const element = node as ReactElement<{ children?: ReactNode }>;
+    if (element.type === 'input') found = element as typeof found;
+    visit(element.props.children);
+  };
+  function Probe() {
+    const tree = AmountSlider(props(over));
+    visit(tree);
+    return tree;
+  }
+  html(<Probe />);
+  const { value, onChange } = found!.props;
+  return {
+    value: Number(value),
+    moveTo: (stop: number) => onChange!({ target: { value: String(stop) } } as Parameters<NonNullable<typeof onChange>>[0]),
+  };
+}
+
+describe('AC-4: движение и остановка', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  test('движение не вызывает onSettled, остановка вызывает один раз с последней суммой', () => {
+    const onAmount = vi.fn();
+    const onSettled = vi.fn();
+    const slider = rangeInput({ amountUsd: 100, onAmount, onSettled });
+    // Дольше 300 мс в сумме, но без паузы в 300 мс.
+    for (const stop of [1, 2, 3, STOPS.length - 1]) {
+      slider.moveTo(stop);
+      vi.advanceTimersByTime(299);
+    }
+    expect(onAmount.mock.calls).toEqual([[110], [120], [130], [20_000]]);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(onSettled.mock.calls).toEqual([[20_000]]);
+    vi.advanceTimersByTime(60_000);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  test('следующее движение после остановки — ещё один вызов', () => {
+    const onSettled = vi.fn();
+    const slider = rangeInput({ onSettled });
+    slider.moveTo(0);
+    vi.advanceTimersByTime(300);
+    slider.moveTo(1);
+    vi.advanceTimersByTime(300);
+    expect(onSettled.mock.calls).toEqual([[100], [110]]);
+  });
+
+  test('без движения не зовёт', () => {
+    const onSettled = vi.fn();
+    rangeInput({ onSettled });
+    vi.advanceTimersByTime(60_000);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  test('шаг с клавиатуры: стрелка меняет сумму на соседнюю', () => {
+    // Стрелки двигает сам браузер на step, поэтому проверяем нативный range с шагом 1.
+    expect(render()).toMatch(/<input type="range" min="0" max="80" step="1"/);
+    const onAmount = vi.fn();
+    const slider = rangeInput({ amountUsd: 1_000, onAmount });
+    slider.moveTo(slider.value + 1);
+    slider.moveTo(slider.value - 1);
+    expect(onAmount.mock.calls).toEqual([[1_100], [950]]);
+  });
+});
+
+describe('шкала', () => {
+  test('от $100 до $20,000, суммы круглые и растут', () => {
+    expect(STOPS[0]).toBe(100);
+    expect(STOPS.at(-1)).toBe(20_000);
+    expect(STOPS).toEqual(expect.arrayContaining([500, 1_000, 2_000, 5_000, 10_000]));
+    expect(STOPS.every((sum, i) => sum % 10 === 0 && (i === 0 || sum > STOPS[i - 1]!))).toBe(true);
+  });
+
+  test('логарифмическая: положение отличается от точного логарифма меньше чем на 2% шкалы', () => {
+    const last = STOPS.length - 1;
+    for (const [i, sum] of STOPS.entries()) {
+      expect(Math.abs(i / last - Math.log(sum / 100) / Math.log(200)), `$${sum}`).toBeLessThan(0.02);
+    }
+  });
+
+  test.each([[1_234, '$1,234', 1_300], [50, '$50', 100], [90_000, '$90,000', 20_000]])('сумма из ссылки $%d показана как есть', (amountUsd, shown, near) => {
+    expect(valueText(render({ amountUsd }))).toContain(shown);
+    expect(STOPS[rangeInput({ amountUsd }).value]).toBe(near);
+  });
+});
+
+describe('лёд', () => {
+  test.each([
+    [100, 'solid', 'Solid ice'],
+    [1_000, 'cracking', 'Cracking ice'],
+    [20_000, 'broken', 'Broken ice'],
+  ] as const)('$%d — %s: слово, цвет, потеря и aria-valuetext', (amountUsd, level, word) => {
+    const markup = render({ amountUsd });
+    const lost = amountUsd - returnedUsd(curves, amountUsd)!;
+    expect(text(markup)).toContain(` ${word} `);
+    expect(markup).toContain(`class="ice tone-${level}"`);
+    expect(text(markup)).toContain(`you lose about $${Math.round(lost).toLocaleString('en-US')} (${((lost * 100) / amountUsd).toFixed(1)}%)`);
+    expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${level} ice`);
+    expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
+  });
+
+  test('трещина растёт с потерей, у solid её нет', () => {
+    const left = (amountUsd: number) => Number(render({ amountUsd }).match(/stroke-dashoffset="([^"]+)"/)?.[1]);
+    expect(left(100)).toBe(1);
+    expect(left(1_400)).toBeLessThan(1);
+    expect(left(2_000)).toBeLessThan(left(1_400));
+    expect(left(20_000)).toBe(0);
+  });
+
+  test('очередь за кластером ломает лёд и при малой потере', () => {
+    expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, cracking ice');
+  });
+
+  test('опасные права — broken при любой сумме', () => {
+    expect(valueText(render({ amountUsd: 100, checks: clean({}, { mint: 'danger' }).checks }))).toBe('$100, broken ice');
+  });
+
+  test('кластеры ещё считаются — пометка и не solid', () => {
+    const markup = render({ amountUsd: 100, checks: clean({}, { clusters: null }).checks });
+    expect(text(markup)).toContain('Preliminary: still checking linked wallets');
+    expect(valueText(markup)).toBe('$100, cracking ice');
+    expect(text(render())).not.toContain('Preliminary');
+  });
+});
+
+test('потеря меньше доллара — не «$0»', () => {
+  const deep = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 0.25, xMax: 100_000 }).curves;
+  expect(text(render({ curves: deep, amountUsd: 100 }))).toContain('you lose less than $1 (0.5%)');
+});
+
+describe('без кривых сумму всё равно можно выбрать', () => {
+  test.each([
+    ['загрузка', { curves: undefined }, 'Loading exit prices…'],
+    ['рынка нет', { curves: null }, 'Unknown No market found'],
+    ['сумма вне сетки', { amountUsd: 90_000 }, 'Unknown This amount is outside the measured range'],
+    ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, 'Source error &lt;b&gt;Router timed out'],
+    ['ошибка при старых кривых', { error: 'Router timed out' }, 'Source error Router timed out'],
+  ])('%s', (_, over: Partial<Props>, reason) => {
+    const markup = render(over);
+    expect(text(markup)).toContain(reason);
+    expect(markup.match(/type="range"/g)).toHaveLength(1);
+    expect(markup).not.toMatch(/class="ice|you lose| ice"/);
+  });
+});
+
+test('движение льда — только CSS, его выключает prefers-reduced-motion в globals.css', () => {
+  expect(render({ amountUsd: 20_000 })).not.toMatch(/<animate|transition|animation/);
+});
