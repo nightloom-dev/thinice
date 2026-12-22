@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { CLAIMS, LOFI, mockApi } from "./mocks";
 
-test.fixme("AC-6: из поста найдены токен и сумма, у каждого обещания есть статус", async ({ page }) => {
+test("AC-6: из поста найдены токен и сумма, у каждого обещания есть статус", async ({ page }) => {
   await mockApi(page, { resolve: { kind: "post", coinType: LOFI, amountUsd: 500, claims: [...CLAIMS], truncated: false } });
   await page.goto("/");
   const input = page.getByRole("textbox");

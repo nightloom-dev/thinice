@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockApi, tokenUrl, WALLET } from "./mocks";
 
-test.fixme("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
+test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockApi(page);
   for (const url of ["/", tokenUrl(), `/w/${WALLET}`]) {
