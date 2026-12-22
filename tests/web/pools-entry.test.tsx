@@ -2,7 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Entry } from '../../components/entry';
 import { Pools } from '../../components/pools';
-import type { Curves, LiquidityReport, Pool } from '../../src/contracts';
+import type { Check, Curves, LiquidityReport, Pool, Status } from '../../src/contracts';
 import { text } from './text';
 
 const POOL: Pool = {
@@ -52,6 +52,26 @@ describe('пулы', () => {
 
   test('имя пула — только текст', () => {
     expect(html(<Pools report={{ ...REPORT, pools: [{ ...POOL, pair: '<img src=x>' }] }} />)).not.toContain('<img');
+  });
+});
+
+describe('концентрация LP и объём', () => {
+  const check = (id: 'lp' | 'volume', status: Status): Check =>
+    ({ id, status, title: `title ${id}`, detail: `detail ${id}`, source: `source ${id}` });
+
+  test.each([['ok', 'OK', 'solid'], ['warn', 'Warning', 'cracking'], ['unknown', 'Unknown', 'unknown']] as const)(
+    '%s: обе строки со словом, цветом и источником', (status, word, tone) => {
+      const out = html(<Pools report={REPORT} lp={check('lp', status)} volume={check('volume', status)} />);
+      for (const id of ['lp', 'volume']) {
+        expect(text(out)).toContain(`title ${id} ${word} detail ${id} Source: source ${id}`);
+      }
+      // Значок комиссии пула — ok, поэтому считаем только значки строк.
+      const rows = out.slice(out.indexOf('title lp'));
+      expect(rows.match(/tone-\w+/g)).toEqual([`tone-${tone}`, `tone-${tone}`]);
+    });
+
+  test('маршрут не прислал проверки: строк нет', () => {
+    expect(html(<Pools report={REPORT} />)).not.toContain('<ul');
   });
 });
 

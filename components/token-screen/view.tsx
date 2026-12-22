@@ -97,7 +97,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         valueStamp={m.curves?.stamp} />
       <TokenRights data={token.data} error={token.error?.message} />
       <Pools report={token.data?.liquidity} error={token.error?.message}
-        curves={m.noMarket ? null : m.curves} curvesError={curveError} />
+        curves={m.noMarket ? null : m.curves} curvesError={curveError}
+        lp={token.data?.lp} volume={token.data?.volume} />
       <Entry report={token.data?.liquidity} error={token.error?.message} />
       {stale ? (
         <Card title="Explanation">

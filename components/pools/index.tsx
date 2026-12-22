@@ -1,7 +1,8 @@
 // Блок «Pools»: SPEC §5.5. report и error пустые — идёт загрузка.
 import { depthUsd } from '../../lib/curve.ts';
 import { GRID_MIN_USD } from '../../lib/thresholds.ts';
-import type { Curves, LiquidityReport } from '../../src/contracts';
+import type { Check, Curves, LiquidityReport } from '../../src/contracts';
+import { LiquidityChecks } from '../liquidity';
 import { Badge, Card, Notice, Skeleton, StampLabel, usd } from '../ui';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -34,9 +35,11 @@ interface Props {
   error?: string;
   curves?: Curves | null;               // нет ни кривых, ни ошибки — загрузка; null — рынка нет
   curvesError?: string;
+  lp?: Check;
+  volume?: Check;
 }
 
-export function Pools({ report, error, curves, curvesError }: Props) {
+export function Pools({ report, error, curves, curvesError, lp, volume }: Props) {
   return (
     <Card title="Pools" stamp={report?.stamp}>
       {error !== undefined ? (
@@ -79,6 +82,7 @@ export function Pools({ report, error, curves, curvesError }: Props) {
           </div>
         </>
       )}
+      <LiquidityChecks lp={lp} volume={volume} />
     </Card>
   );
 }
