@@ -1,0 +1,43 @@
+{
+ "package": {
+  "data": {
+   "object": {
+    "asMovePackage": {
+     "modules": {
+      "nodes": [
+       {
+        "name": "LOFI",
+        "datatypes": {
+         "nodes": [
+          {
+           "name": "LOFI"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "coins": {
+  "data": {
+   "q0": {
+    "symbol": "LOFI"
+   }
+  }
+ },
+ "wallet": {
+  "data": {
+   "object": null
+  }
+ },
+ "object": {
+  "data": {
+   "object": {
+    "asMovePackage": null
+   }
+  }
+ }
+}

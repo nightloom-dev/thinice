@@ -1,0 +1,99 @@
+// Умная строка (SPEC §4): тип ввода — регулярными выражениями; свободный текст уходит в `freeText`.
+import { isValidStructTag, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import type { ResolveResult } from "../src/contracts/api.ts";
+import type { MarketData, TokenHit } from "../src/contracts/market.ts";
+import type { SuiReader } from "../src/contracts/sui.ts";
+import { ApiFailure } from "./http.ts";
+import { DEFAULT_AMOUNT_USD, TICKER_LIQUIDITY_LEAD, TICKER_MAX_OPTIONS } from "./thresholds.ts";
+
+export interface ResolveDeps {
+  sui: SuiReader;
+  market: MarketData;
+  /** Единственный вход для свободного текста: сюда встанет AI-разбор (SPEC §8.1). Без него — unclear. */
+  freeText?: (text: string) => Promise<ResolveResult>;
+}
+
+// `500`, `$500`, `1,500`, `1.5k`
+const AMOUNT = String.raw`\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?k?`;
+// Тикер — одно слово с буквой, с `$` или без, и необязательная сумма.
+const TICKER = new RegExp(String.raw`^\$?(?=[^\s$]*\p{L})([\p{L}\p{N}_]{1,20})(?:\s+(${AMOUNT}))?$`, "iu");
+const COIN_TYPE = new RegExp(String.raw`^(0x[0-9a-f]{1,64}::\w+::\w+)(?:\s+(${AMOUNT}))?$`, "i");
+const ADDRESS = /^0x[0-9a-f]{64}$/i;
+const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
+const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/\w+\/status\/\d+(?:[/?#]\S*)?$/i;
+
+function parseAmount(text: string | undefined): number {
+  if (!text) return DEFAULT_AMOUNT_USD;
+  const value = Number(text.replace(/[$,k]/gi, "")) * (/k$/i.test(text) ? 1_000 : 1);
+  if (!(value > 0 && Number.isFinite(value))) throw new ApiFailure("INVALID_INPUT", "Amount must be above zero");
+  return value;
+}
+
+/** Тикер не уникален: первую монету берём сами только при большом отрыве по ликвидности. Список — по убыванию. */
+function pick(hits: TokenHit[], amountUsd: number): ResolveResult {
+  const [first, second] = hits;
+  const leads = first && (!second ||
+    (first.liquidityUsd > 0 && first.liquidityUsd >= TICKER_LIQUIDITY_LEAD * second.liquidityUsd));
+  return leads
+    ? { kind: "token", coinType: normalizeStructTag(first.coinType), amountUsd }
+    : { kind: "choose", options: hits.slice(0, TICKER_MAX_OPTIONS), amountUsd };
+}
+
+interface Package {
+  object: { asMovePackage: {
+    modules: { nodes: { name: string; datatypes: { nodes: { name: string }[] } }[] };
+  } | null } | null;
+}
+
+// ponytail: первые 50 модулей и по 50 типов в каждом; пакету крупнее понадобятся страницы.
+const PACKAGE = `query ($address: SuiAddress!) {
+  object(address: $address) { asMovePackage { modules(first: 50) { nodes { name datatypes(first: 50) { nodes { name } } } } } }
+}`;
+
+/** Объекта нет — это кошелёк; пакет — ищем в нём монеты: типы, у которых есть CoinMetadata. */
+async function resolveAddress(address: string, { sui, market }: ResolveDeps): Promise<ResolveResult> {
+  const { object } = await sui.query<Package>(PACKAGE, { address });
+  if (!object) return { kind: "wallet", address };
+  if (!object.asMovePackage) return { kind: "unclear" };
+  const types = object.asMovePackage.modules.nodes.flatMap((module) =>
+    module.datatypes.nodes.map((type) => `${address}::${module.name}::${type.name}`));
+  const metadata = await sui.batch<string, { symbol: string | null }>(
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, 20);
+  const coins = types.flatMap((coinType, i) => (metadata[i] ? [{ coinType, symbol: metadata[i].symbol ?? "" }] : []));
+  const [only] = coins;
+  if (!only) throw new ApiFailure("TOKEN_NOT_FOUND", "This package has no coin");
+  if (coins.length === 1) return { kind: "token", coinType: only.coinType, amountUsd: DEFAULT_AMOUNT_USD };
+
+  // Монет несколько — то же правило, что для тикера, по их пулам.
+  const hits: TokenHit[] = [];
+  // Пулы спрашиваем по очереди: лимит запросов у источника жёсткий.
+  for (const coin of coins) {
+    const pools = await market.pools(coin.coinType);
+    if (!pools.length) continue;
+    hits.push({
+      ...coin,
+      liquidityUsd: pools.reduce((sum, pool) => sum + pool.tvlUsd, 0),
+      createdAt: pools.map((pool) => pool.createdAt).sort()[0]!,
+    });
+  }
+  if (!hits.length) throw new ApiFailure("NO_MARKET", "No coin of this package has a market. Paste the coin type.");
+  return pick(hits.sort((a, b) => b.liquidityUsd - a.liquidityUsd), DEFAULT_AMOUNT_USD);
+}
+
+export async function resolveInput(input: string, deps: ResolveDeps): Promise<ResolveResult> {
+  const text = input.trim();
+  if (X_LINK.test(text)) return { kind: "paste_text" };
+
+  const coin = COIN_TYPE.exec(text);
+  if (coin && isValidStructTag(coin[1]!)) {
+    return { kind: "token", coinType: normalizeStructTag(coin[1]!), amountUsd: parseAmount(coin[2]) };
+  }
+  if (ADDRESS.test(text)) return resolveAddress(normalizeSuiAddress(text), deps);
+  // Разбор сделки — P1: kind "trade" пока не отдаём, подсказку показывает экран для unclear.
+  if (DIGEST.test(text)) return { kind: "unclear" };
+
+  const ticker = TICKER.exec(text);
+  if (ticker) return pick(await deps.market.search(ticker[1]!), parseAmount(ticker[2]));
+
+  return deps.freeText ? deps.freeText(text) : { kind: "unclear" };
+}
