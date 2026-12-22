@@ -25,5 +25,5 @@ d3-force ADR-0003
 @cetusprotocol/aggregator-sdk ADR-0005
 # AI
 @anthropic-ai/sdk ADR-0007
-# Redis: клиент в ТЗ не назван (ASSUMPTIONS A-31). Лид раскомментирует, когда подтвердит:
-# @upstash/redis ADR-0009
+# Redis: клиент в ТЗ не назван, выбран по A-31
+@upstash/redis ADR-0009

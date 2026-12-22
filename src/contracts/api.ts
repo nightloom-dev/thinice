@@ -1,0 +1,44 @@
+// Контракт api: docs/architecture/contracts/api.md. Меняет только лид.
+import type { ParsedInput } from "./ai";
+import type { Check, Stamp } from "./common";
+import type { Curves } from "./curve";
+import type { LiquidityReport } from "./liquidity";
+import type { TokenHit } from "./market";
+import type { RightsReport } from "./rights";
+import type { Proof } from "./simulate";
+import type { Verdict } from "./verdict";
+
+export type QueueSource =
+  | { source: "cluster"; clusterId?: string }   // без id — крупнейший
+  | { source: "holder" }
+  | { source: "preset"; supplyPct: 0.2 | 0.5 | 1 };
+
+export type ResolveResult =
+  | { kind: "token"; coinType: string; amountUsd: number }
+  | { kind: "choose"; options: TokenHit[]; amountUsd: number }        // до 5
+  | { kind: "wallet"; address: string }
+  | { kind: "post"; coinType: string | null; amountUsd: number; claims: ParsedInput["claims"]; truncated: boolean }
+  | { kind: "paste_text" }                                             // ссылка на X
+  | { kind: "unclear" };
+
+export interface TokenResponse { rights: RightsReport; sellable: Check; liquidity: LiquidityReport }
+export type CurveResponse = Curves & { iceHoldsUsd: number | null };
+export interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
+export type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
+
+export interface CardSnapshot {              // SPEC §11.3
+  id: string; coinType: string; symbol: string; amountUsd: number;
+  verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number; queueUsd: number | null;
+  checkpoint: number; createdAt: string;
+}
+
+export interface CheckResult {        // SPEC §9
+  verdict: Verdict["level"];
+  coinType: string; symbol: string; amountUsd: number;
+  exit: { bestUsd: number; expectedUsd: number; breakevenPct: number };
+  iceHoldsUsd: number;                // 0 — лёд не держит (A-35)
+  queue: { source: "cluster" | "holder" | "preset"; supplyPct: number; leftUsd: number } | null;
+  checks: Check[];
+  checkpoint: number;
+  generatedAt: string;
+}

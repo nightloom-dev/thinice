@@ -1,0 +1,24 @@
+// Контракт market: docs/architecture/contracts/market.md. Меняет только лид.
+
+export interface Quoter {
+  /** null — маршрута нет. CETUS_TIDE исключён всегда. */
+  quote(from: string, to: string, amountIn: bigint): Promise<Quote | null>;
+}
+export interface Quote {
+  amountIn: bigint; amountOut: bigint;
+  feePct: number;            // f из SPEC §6.2: комиссия маршрута за одну сторону
+  dexes: string[];
+  router: unknown;           // ответ findRouters (V3), нужен только swap
+  at: string;
+}
+
+export interface MarketData {
+  pools(coinType: string): Promise<Pool[]>;
+  candles(pool: string, o: { before?: string; limit: number }): Promise<Candle[]>;  // часовые
+  search(ticker: string): Promise<TokenHit[]>;                                      // A-22
+  priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
+}
+export interface Pool { address: string; dex: string; pair: string; feePct: number | null;
+                 tvlUsd: number; volume24hUsd: number; createdAt: string }
+export interface Candle { at: string; open: number; high: number; low: number; close: number }
+export interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string }

@@ -4,12 +4,12 @@
 # `needs_env` — шаг без этой переменной не запускается и попадает в «не прогнано». Env шагов:
 # $LONGHAUL_BASE_SHA, $LONGHAUL_MODULE, $LONGHAUL_PATHS (пути модуля ветки воркера из OWNERS).
 # Пути, которые ветка воркера не меняет (в дополнение к базовым из scripts/lhlib.py).
-worker_protected = ["src/contracts/", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts", "knip.json", ".gitleaks.toml", ".gitleaksignore"]
+worker_protected = ["src/contracts/", "lib/thresholds.ts", "app/layout.tsx", "next.config.ts", "package.json", "package-lock.json", ".env.example", "tests/arch/", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts", "knip.json", ".gitleaks.toml", ".gitleaksignore"]
 
 [[step]]
 name = "build"
 run = "npm run -s build"
-fast = true
+fast = "npm run -s typecheck"
 
 [[step]]
 name = "lint"
@@ -28,7 +28,7 @@ fast = "npx vitest run --passWithNoTests $LONGHAUL_PATHS"
 # Дубли кода (L27): новый клон в строках ветки — красный.
 [[step]]
 name = "duplicates"
-run = "npx jscpd --silent --absolute --reporters json --output .longhaul/tmp/jscpd src"
+run = "npx jscpd --silent --absolute --reporters json --output .longhaul/tmp/jscpd src lib app components tools"
 report = ".longhaul/tmp/jscpd/jscpd-report.json"
 format = "jscpd"
 
@@ -44,6 +44,12 @@ format = "knip"
 name = "secrets"
 run = "if command -v gitleaks >/dev/null; then gitleaks git --no-banner --redact --log-opts=\"${LONGHAUL_BASE_SHA:+$LONGHAUL_BASE_SHA..}HEAD\" .; elif [ -n \"$CI\" ]; then echo 'gitleaks не установлен'; exit 1; else echo 'longhaul:skip gitleaks не установлен — проверит CI'; fi"
 fast = true
+
+# Move: пакет thinice::guard. Без sui локально — «не прогнано», в CI обязателен.
+[[step]]
+name = "move"
+run = "if command -v sui >/dev/null; then sui move test --path move/thinice --build-env testnet; elif [ -n \"$CI\" ]; then echo 'sui не установлен'; exit 1; else echo 'longhaul:skip sui не установлен — проверит CI'; fi"
+when = "move/thinice/Move.toml"
 
 [[step]]
 name = "e2e"

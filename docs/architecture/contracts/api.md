@@ -7,11 +7,11 @@
 | Маршрут | Вход | Ответ | Собирает из |
 | --- | --- | --- | --- |
 | `POST /api/resolve` | `{ text }` | `ResolveResult` | regexp, `market.search`, `ai.parseInput` |
-| `GET /api/token?type=` | – | `{ rights: RightsReport, sellable: Check, liquidity: LiquidityReport }` | rights, simulate, liquidity |
-| `GET /api/curve?type=` | – | `Curves & { iceHoldsUsd: number \| null }` | curve |
+| `GET /api/token?type=` | – | `TokenResponse` | rights, simulate, liquidity |
+| `GET /api/curve?type=` | – | `CurveResponse` | curve |
 | `GET /api/clusters?type=` | – | `ClusterReport` с `valueUsd` | clusters, curve |
-| `POST /api/stress` | `{ coinType, amountUsd, x: QueueSource }` | `{ returnedUsd, queueUsd, stamp }` | точные котировки |
-| `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `Proof & { curveUsd, leftUsd }` | simulate |
+| `POST /api/stress` | `{ coinType, amountUsd, x: QueueSource }` | `StressResponse` | точные котировки |
+| `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `SimulateResponse` | simulate |
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |
 | `GET /api/wallet?address=` | – | `WalletReport` | wallet |
 | `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `Explanation` | ai, расчёт сервера |
@@ -31,6 +31,11 @@ type ResolveResult =
   | { kind: "post"; coinType: string | null; amountUsd: number; claims: ParsedInput["claims"]; truncated: boolean }
   | { kind: "paste_text" }                                             // ссылка на X
   | { kind: "unclear" };
+
+interface TokenResponse { rights: RightsReport; sellable: Check; liquidity: LiquidityReport }
+type CurveResponse = Curves & { iceHoldsUsd: number | null };
+interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
+type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
 ~~~
 
 ## Карточка
@@ -51,7 +56,10 @@ interface CardSnapshot {              // SPEC §11.3
 - Вход — `zod`, иначе `INVALID_INPUT`. Лимит на IP — `RATE_LIMITED`. Числа в запросах, кроме `amountUsd` и
   параметров свопа, не принимаем.
 - Отказ одного источника не роняет ответ: его часть — `unknown`.
-- `checkpoint` и `generatedAt` — в каждом ответе с цифрами.
+- В каждом ответе с цифрами есть `stamp`. `checkpoint` — только там, где читали сеть: у `CheckResult` и
+  `CardSnapshot` он из запроса прав или симуляции.
+- `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «лёд не держит». Внутри и в `/api/curve` — `null`.
+- `liquidity.firstPool = null` — кластеры не ищем, их проверка `unknown`.
 
 ## Ключи Redis
 

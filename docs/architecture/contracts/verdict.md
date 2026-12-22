@@ -9,7 +9,7 @@ interface VerdictInput {
   checks: Check[];
   entryUsd: number;                       // A
   returnedUsd: number | null;             // S(Q); null — кривой нет
-  clusterQueueUsd: number | null;         // только за найденным кластером, не за 0.2 / 0.5 / 1%
+  clusterQueueUsd: number | null;         // сколько ОСТАЁТСЯ за крупнейшим linked: S(X+Q) − S(X); не за 0.2 / 0.5 / 1%
   clustersSupplyPct: number | null;       // сумма по linked
 }
 interface Verdict {
