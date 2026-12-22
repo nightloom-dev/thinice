@@ -3,13 +3,13 @@ import { z } from "zod";
 import { peek, type Store } from "../../../lib/cache.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { QUEUE_PRESETS_PCT } from "../../../lib/thresholds.ts";
-import { USDC } from "../../../lib/wallet/portfolio.ts";
+import { USDC } from "../../../lib/wallet.ts";
 import type { QueueSource, StressResponse } from "../../../src/contracts/api.ts";
 import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { schema as coin } from "../curve/handler.ts";
-import { supplyOf } from "../supply.ts";
+import { presetTokens, supplyOf } from "../supply.ts";
 
 /** Источник X, общий с /api/simulate и /api/verdict. strictObject: лишних чисел от клиента не берём. */
 export const xSchema = z.discriminatedUnion("source", [
@@ -37,8 +37,7 @@ async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: Qu
     const { coinMetadata } = await sui.query<{ coinMetadata: { supply: string | null } | null }>(SUPPLY, { coin: coinType });
     if (!coinMetadata) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
     const supply = await supplyOf(sui, store, coinType, coinMetadata.supply);
-    // Десятые доли процента: 0.2 — это 2 из 1000.
-    return supply === null ? null : (BigInt(supply) * BigInt(x.supplyPct * 10)) / 1000n;
+    return supply === null ? null : presetTokens(supply, x.supplyPct);
   }
   // Кластеры за 2 с не найти (SPEC §9): берём отчёт /api/clusters из кэша.
   const report = await peek<ClusterReport>(store, "clusters", coinType);

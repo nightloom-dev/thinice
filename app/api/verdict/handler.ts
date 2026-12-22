@@ -10,6 +10,7 @@ import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import { schema as coin } from "../curve/handler.ts";
 import { fullCalc, type Deps } from "../full.ts";
 import { pickCluster, xSchema } from "../stress/handler.ts";
+import { presetTokens } from "../supply.ts";
 
 // strictObject: число, которого нет в контракте, отклоняется (INV-18).
 export const schema = z.strictObject({
@@ -21,7 +22,7 @@ export const schema = z.strictObject({
 
 /** X в минимальных единицах монеты. null — такого источника не нашли или выпуск неизвестен. */
 function ahead(x: QueueSource, clusters: ClusterReport | null, supply: string | null): number | null {
-  if (x.source === "preset") return supply === null ? null : (Number(supply) * x.supplyPct) / 100;
+  if (x.source === "preset") return supply === null ? null : Number(presetTokens(supply, x.supplyPct));
   if (x.source === "holder") return clusters?.largestHolder ? Number(clusters.largestHolder.tokens) : null;
   const cluster = clusters && pickCluster(clusters.clusters, x.clusterId);
   if (clusters && !cluster && x.clusterId !== undefined) throw new ApiFailure("INVALID_INPUT", "No such cluster for this coin");

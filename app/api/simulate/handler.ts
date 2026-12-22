@@ -10,7 +10,7 @@ import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { clustersHandler } from "../clusters/handler.ts";
 import { METADATA, type Metadata } from "../curve/handler.ts";
 import { pickCluster, type schema } from "../stress/handler.ts";
-import { supplyOf } from "../supply.ts";
+import { presetTokens, supplyOf } from "../supply.ts";
 import { seenPools } from "../token/handler.ts";
 
 const SUI = "0x2::sui::SUI";
@@ -37,7 +37,7 @@ async function queueOf(sui: SuiReader, store: Store, coinType: string, x: QueueS
   // Отказ поиска выпуска — тот же «неизвестен», маршрут не падает.
   const supply = coinMetadata && await supplyOf(sui, store, coinType, coinMetadata.supply).catch(() => null);
   if (!supply) return "The supply of the coin is unknown";
-  return { sellers, sellTokens: (BigInt(supply) * BigInt(x.supplyPct * 10)) / 1000n };
+  return { sellers, sellTokens: presetTokens(supply, x.supplyPct) };
 }
 
 export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quoter: Quoter; market: MarketData }) => {
