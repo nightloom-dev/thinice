@@ -58,8 +58,11 @@ export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
         readLiquidity(watchedMarket, type),
       ]);
       const old = await peek<TokenResponse>(store, "token", type);
+      const kept = orPrevious(rights, old?.rights, rightsSource.failed(), (part) => part.checks);
+      // Отказ поиска выпуска (ADR-0022) проверки не меняет: прежний выпуск переносим отдельно.
+      const supply = kept.token.supply ?? (rightsSource.failed() ? old?.rights.token.supply ?? null : null);
       return {
-        rights: orPrevious(rights, old?.rights, rightsSource.failed(), (part) => part.checks),
+        rights: { ...kept, token: { ...kept.token, supply } },
         sellable,
         liquidity: orPrevious(liquidity, old?.liquidity, marketSource.failed(), (part) => [part.feeCheck, part.entry.check]),
       };

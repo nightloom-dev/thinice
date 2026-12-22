@@ -52,7 +52,22 @@ const replay = (strict = true) => {
   });
 };
 
-async function call(body: object, o: { report?: ClusterReport; supply?: string; pools?: Pool[]; cachedPools?: Pool[]; marketDown?: boolean } = {}) {
+/** Поиск выпуска (ADR-0022): объект из публикации с полем Supply<LOFI>; прочие запросы — undefined. */
+function supplySearch(search: string, document: string, variables?: Record<string, unknown>) {
+  if (!document.includes("previousTransaction { sender") && variables?.id !== "0xcap") return undefined;
+  if (search === "down") throw new Error("429");
+  const holder = { asMoveObject: { contents: { json: { total: { value: search } } } } };
+  if (document.includes("extract(")) {
+    const field = { type: { repr: `0x2::balance::Supply<${LOFI}>` }, json: { value: search } };
+    return { object: { asMoveObject: { contents: { p0: field } } } };
+  }
+  if (variables?.id === "0xcap") return { object: holder, transactions: { nodes: [] } };
+  return { object: { previousTransaction: { sender: null, effects: {
+    objectChanges: { pageInfo: { hasNextPage: false }, nodes: [{ address: "0xcap", outputState: holder }] },
+  } } } };
+}
+
+async function call(body: object, o: { report?: ClusterReport; supply?: string | null; search?: string | "down"; pools?: Pool[]; cachedPools?: Pool[]; marketDown?: boolean } = {}) {
   const store = memoryStore();
   await store.set(`cache:clusters:${LOFI}`, JSON.stringify({ value: o.report ?? report, at: new Date().toISOString() }), 600);
   if (o.cachedPools) {
@@ -62,10 +77,10 @@ async function call(body: object, o: { report?: ClusterReport; supply?: string; 
   const reader = createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql", pauseMs: 1 });
   const sui = {
     ...reader,
-    query: async <T>(document: string, variables?: Record<string, unknown>) =>
-      document.includes("coinMetadata")
-        ? ({ coinMetadata: { decimals: 6, supply: o.supply } } as T)
-        : reader.query<T>(document, variables),
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      if (document.includes("coinMetadata")) return { coinMetadata: { decimals: 6, supply: o.supply } } as T;
+      return (o.search ? supplySearch(o.search, document, variables) : undefined) as T ?? reader.query<T>(document, variables);
+    },
   };
   // 500 SUI — вход записанного прогона; здесь они стоят $1000.
   const quote = vi.fn(async () => ({ amountOut: 500_000_000_000n }));
@@ -118,6 +133,19 @@ test("доля выпуска: продаём монеты известных к
   // 0.5% от этого выпуска — ровно записанные 1.5M LOFI.
   const { body } = await call({ x: { source: "preset", supplyPct: 0.5 } }, { supply: "300000000000000000" });
   expect(body).toMatchObject({ ok: true, soldTokens: SOLD });
+});
+
+test("coinMetadata.supply пуст — продаём долю найденного выпуска (ADR-0022)", async () => {
+  replay();
+  const { body } = await call({ x: { source: "preset", supplyPct: 0.5 } }, { supply: null, search: "300000000000000000" });
+  expect(body).toMatchObject({ ok: true, soldTokens: SOLD });
+});
+
+test("поиск выпуска отказал — 200 и ok:false, выпуск неизвестен", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { status, body } = await call({ x: { source: "preset", supplyPct: 0.5 } }, { supply: null, search: "down" });
+  expect(status).toBe(200);
+  expect(body).toEqual({ ok: false, reason: "The supply of the coin is unknown", curveUsd: null, leftUsd: null });
 });
 
 test("у известных кошельков меньше заданной доли — ok:false, а не продажа поменьше", async () => {

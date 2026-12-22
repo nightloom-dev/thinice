@@ -32,6 +32,7 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
     // readRights отказ публикации глотает (creator = null): отмечаем его отдельно от «создатель не найден».
     const rightsSource = sourceWatch();
     let creatorLost = false;
+    let supplyLost = false; // то же для выпуска (ADR-0022): readRights отдаёт null и при отказе поиска
     return (await cached<ClusterReport>(store, "clusters", type, CLUSTERS_CACHE_TTL_SEC, async () => {
       const pools: MarketData["pools"] = (coinType) => market.pools(coinType).catch(source.fail);
       // Из отчёта берём только firstPool и stamp: свечи не запрашиваем, их отказ readLiquidity переводит в unknown.
@@ -44,6 +45,7 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
       if (!rights) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
       creatorLost = rightsSource.failed() && rights.creator === null;
       const supply = BigInt(rights.token.supply ?? 0);
+      supplyLost = rightsSource.failed() && supply === 0n;
       const report = !liquidity.firstPool ? notSearched("The first pool of the coin is unknown", liquidity.stamp)
         : supply === 0n ? notSearched("The supply of the coin is unknown", rights.stamp)
         : await findClusters(watched, { coinType: type, firstPool: liquidity.firstPool, supply, creator: rights.creator });
@@ -53,7 +55,7 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
           ? "The creator could not be looked up: the data source failed" : "The creator is not identified"}, so ${NO_CREATOR}`;
       // Отказ GeckoTerminal или GraphQL не затирает хороший отчёт (SPEC §13): из этого кэша читает и /api/curve.
       const old = await peek<ClusterReport>(store, "clusters", type);
-      return orPrevious<ClusterReport>(report, old ?? undefined, source.failed() || creatorLost, withCreatorGroup);
-    // unknown и отчёт без создателя из-за отказа источника свежими не считаем: следующий запрос спросит заново.
-    }, (report) => (creatorLost || (source.failed() && report.check.status === "unknown") ? 0 : CLUSTERS_CACHE_TTL_SEC))).value;
+      return orPrevious<ClusterReport>(report, old ?? undefined, source.failed() || creatorLost || supplyLost, withCreatorGroup);
+    // unknown и отчёт без создателя или выпуска из-за отказа источника свежими не считаем: следующий запрос спросит заново.
+    }, (report) => (creatorLost || supplyLost || (source.failed() && report.check.status === "unknown") ? 0 : CLUSTERS_CACHE_TTL_SEC))).value;
   };

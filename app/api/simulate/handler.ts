@@ -10,13 +10,14 @@ import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { clustersHandler } from "../clusters/handler.ts";
 import { METADATA, type Metadata } from "../curve/handler.ts";
 import { pickCluster, type schema } from "../stress/handler.ts";
+import { supplyOf } from "../supply.ts";
 
 const SUI = "0x2::sui::SUI";
 
 const refuse = (reason: string): SimulateResponse => ({ ok: false, reason, curveUsd: null, leftUsd: null });
 
 /** Чьи монеты продаём впереди и сколько; строка — почему продавать нечего. */
-async function queueOf(sui: SuiReader, coinType: string, x: QueueSource, report: ClusterReport) {
+async function queueOf(sui: SuiReader, store: Store, coinType: string, x: QueueSource, report: ClusterReport) {
   const { clusters, largestHolder, check } = report;
   if (x.source === "holder") {
     return largestHolder
@@ -32,8 +33,10 @@ async function queueOf(sui: SuiReader, coinType: string, x: QueueSource, report:
   const sellers = [...clusters.flatMap((c) => c.wallets), ...(largestHolder ? [largestHolder.address] : [])];
   if (!sellers.length) return "No analysed wallets to simulate the sale with";
   const { coinMetadata } = await sui.query<Metadata>(METADATA, { coin: coinType });
-  if (!coinMetadata?.supply) return "The supply of the coin is unknown";
-  return { sellers, sellTokens: (BigInt(coinMetadata.supply) * BigInt(x.supplyPct * 10)) / 1000n };
+  // Отказ поиска выпуска — тот же «неизвестен», маршрут не падает.
+  const supply = coinMetadata && await supplyOf(sui, store, coinType, coinMetadata.supply).catch(() => null);
+  if (!supply) return "The supply of the coin is unknown";
+  return { sellers, sellTokens: (BigInt(supply) * BigInt(x.supplyPct * 10)) / 1000n };
 }
 
 export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quoter: Quoter; market: MarketData }) => {
@@ -41,7 +44,7 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
   return async ({ coinType, amountUsd, x }: z.output<typeof schema>, context: { store: Store }): Promise<SimulateResponse> => {
     // Тот же отчёт и из того же кэша, что на экране: id групп совпадают.
     const report = await clusters({ type: coinType }, context);
-    const queue = await queueOf(sui, coinType, x, report);
+    const queue = await queueOf(sui, context.store, coinType, x, report);
     if (typeof queue === "string") return refuse(queue);
 
     // Пулы уже прочитал экран токена: на клик в GeckoTerminal не ходим, он быстро отвечает 429 (SPEC §13).
