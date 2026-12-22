@@ -9,6 +9,9 @@ const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
 // Имена и типы монет бывают любой длины: лишнее обрезаем, чтобы цифры не уехали.
 const clip: CSSProperties = { display: 'block', lineClamp: 1, wordBreak: 'break-all' };
 
+// Эмодзи next/og рисует картинками с чужого CDN и без него падает целиком: символ монеты пишем без них.
+const EMOJI = /\p{Extended_Pictographic}|\p{RI}|\p{EMod}|[\u{E0020}-\u{E007F}]|\u200D|\uFE0F|\u20E3/gu;
+
 function Tile({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div style={{ ...column, flex: 1, gap: 12, padding: 24, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 16 }}>
@@ -30,7 +33,7 @@ export function SnapshotImage({ card, colors }: { card: CardSnapshot; colors: Re
       </div>
       <div style={{ ...column, gap: 4 }}>
         <div style={{ ...row, fontSize: 68, lineHeight: 1.2 }}>
-          <div style={{ ...clip, flex: 1 }}>{symbolOf(card)}</div>
+          <div style={{ ...clip, flex: 1 }}>{symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}</div>
           <div style={{ flexShrink: 0 }}>{`${usd(card.amountUsd)} in`}</div>
         </div>
         <div style={{ ...clip, color: 'var(--muted)', fontSize: 20 }}>{card.coinType}</div>

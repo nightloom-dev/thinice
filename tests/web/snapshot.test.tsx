@@ -1,6 +1,6 @@
 // Карточка /v/[id] и её картинка (SPEC §11.3, ADR-0023).
 import { renderToStaticMarkup as html } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Image from '../../app/v/[id]/opengraph-image';
 import Loading from '../../app/v/[id]/loading';
 import { Snapshot, summary } from '../../components/snapshot';
@@ -58,7 +58,7 @@ describe('страница', () => {
   test('null вместо цифры: лёд не держит, очередь unknown с причиной', () => {
     const seen = text(page(NO_FIGURES));
     expect(seen).toContain('Ice doesn&#x27;t hold');
-    expect(seen).toContain('exit first Unknown No linked wallets were found, or the price curve does not cover them.');
+    expect(seen).toContain('exit first Unknown Linked wallets were not found or could not be checked, or the price curve does not cover them.');
     expect(seen).not.toContain('$0');
   });
 
@@ -105,6 +105,20 @@ describe('картинка', () => {
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 675]);
   });
 
+  test('эмодзи в символе: картинка собирается без сети, символ — без эмодзи', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    try {
+      const response = await image({ ...CARD, symbol: '🐶 LOFI1️⃣ 👨‍👩‍👧🇺🇸❤️👍🏽' });
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      fetched.mockRestore();
+    }
+    const seen = (symbol: string) => text(html(<SnapshotImage card={{ ...CARD, symbol }} colors={{}} />));
+    expect(seen('🐶 LOFI1️⃣ 👍🏽')).toContain(' LOFI1 $1,000 in');
+    expect(seen('🐶')).toContain(' Token $1,000 in');
+  });
+
   test('на картинке всё из §11.3', () => {
     const seen = text(html(<SnapshotImage card={CARD} colors={{}} />));
     for (const part of ['LOFI', '$1,000 in', 'Cracking ice', '$928', '$968', '$812', '2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', '2026-12-22 09:10 UTC']) {
@@ -112,7 +126,7 @@ describe('картинка', () => {
     }
     const none = text(html(<SnapshotImage card={NO_FIGURES} colors={{}} />));
     expect(none).toContain('Doesn&#x27;t hold');
-    expect(none).toContain('Unknown No linked wallets were found');
+    expect(none).toContain('Unknown Linked wallets were not found or could not be checked, or the price curve does not cover them.');
   });
 
   test('карточки нет — 404; отказ хранилища — ошибка, а не «не найдена»', async () => {

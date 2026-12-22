@@ -11,10 +11,10 @@ export const symbolOf = (card: CardSnapshot) => card.symbol || 'Token';
 export const summary = (card: CardSnapshot) =>
   `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${BADGES[card.verdict.level].word}. You keep ${usd(card.returnedUsd)} if price returns.`;
 
-/** Причину пустой очереди снимок не хранит: называем обе возможные. */
+/** Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков. */
 export const queueReason = ({ verdict }: CardSnapshot) => verdict.preliminary
   ? 'Linked wallets were not checked.'
-  : 'No linked wallets were found, or the price curve does not cover them.';
+  : 'Linked wallets were not found or could not be checked, or the price curve does not cover them.';
 
 const postHref = (card: CardSnapshot, url: string) =>
   `https://x.com/intent/post?${new URLSearchParams({ text: summary(card), url })}`;
