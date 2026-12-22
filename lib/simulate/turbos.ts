@@ -2,14 +2,11 @@
 import { bcs } from "@mysten/sui/bcs";
 import { Transaction, type TransactionResult } from "@mysten/sui/transactions";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import { queueOnCurve, sellerCoin, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
+import { queueOnCurve, sellerCoin, SENDER, sqrtPriceLimit, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
 
 /** Первая версия пакета: по ней называются типы. */
 const PACKAGE = "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1";
 const VERSIONED = "0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f";
-
-/** Крайние sqrt_price протокола CLMM: шаг идёт без ограничения по цене. */
-const limit = (a2b: boolean) => (a2b ? 4295048016n : 79226673515401279992447579055n);
 
 /** Что возвращает pool_fetcher::compute_swap_result. Читается только из ответа: из PTB поля не достать. */
 const SwapState = bcs.struct("ComputeSwapState", {
@@ -33,7 +30,7 @@ function quote(tx: Transaction, pool: Pool, from: string, byInput: boolean, amou
     target: `${pool.package}::pool_fetcher::compute_swap_result`,
     typeArguments: pool.types,
     arguments: [tx.object(pool.id), tx.pure.bool(a2b), tx.pure.u128(amount), tx.pure.bool(byInput),
-      tx.pure.u128(limit(a2b)), tx.object.clock(), tx.object(VERSIONED)],
+      tx.pure.u128(sqrtPriceLimit(a2b)), tx.object.clock(), tx.object(VERSIONED)],
   });
   return command;
 }
@@ -48,7 +45,7 @@ function swapCoin(tx: Transaction, pool: Pool, from: string, coin: TransactionRe
     target: `${pool.package}::pool::flash_swap`,
     typeArguments: pool.types,
     arguments: [tx.object(pool.id), tx.pure.address(SENDER), tx.pure.bool(a2b), amount, tx.pure.bool(true),
-      tx.pure.u128(limit(a2b)), tx.object.clock(), tx.object(VERSIONED)],
+      tx.pure.u128(sqrtPriceLimit(a2b)), tx.object.clock(), tx.object(VERSIONED)],
   });
   const [outA, outB, receipt] = [swap[0]!, swap[1]!, swap[2]!];
   // Со стороны входа пул отдаёт пустую монету, а за выход ждёт пустую в repay.
