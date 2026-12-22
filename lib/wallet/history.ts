@@ -41,14 +41,41 @@ interface PoolState { asMoveObject: { contents: { type: { repr: string }; price:
 type Changes = Page<{ address: string; inputState: PoolState | null; outputState: PoolState | null }>;
 interface Details { effects: { objectChanges: Changes } }
 
-const LIST = `query ($address: SuiAddress!, $last: Int!, $before: String) {
-  transactions(last: $last, before: $before, filter: { sentAddress: $address }) {
-    pageInfo { hasPreviousPage startCursor }
-    nodes { digest effects { status timestamp balanceChanges(first: ${GRAPHQL_PAGE}) {
+const EFFECTS = `status timestamp balanceChanges(first: ${GRAPHQL_PAGE}) {
       pageInfo { hasNextPage endCursor } nodes { owner { address } coinType { repr } amount }
-    } } }
+    }`;
+
+/** `bounded` — только до чекпоинта $checkpoint (не включая его). */
+const list = (bounded: boolean) => `query ($address: SuiAddress!, $last: Int!, $before: String${bounded ? ", $checkpoint: UInt53" : ""}) {
+  transactions(last: $last, before: $before, filter: { sentAddress: $address${bounded ? ", beforeCheckpoint: $checkpoint" : ""} }) {
+    pageInfo { hasPreviousPage startCursor }
+    nodes { digest effects { ${EFFECTS} } }
   }
 }`;
+
+const ONE = `query ($digest: String!) {
+  checkpoint { sequenceNumber timestamp }
+  transaction(digest: $digest) { digest sender { address } effects { checkpoint { sequenceNumber } ${EFFECTS} } }
+}`;
+
+type Node = ListData["transactions"]["nodes"][number];
+interface One {
+  checkpoint: { sequenceNumber: number; timestamp: string };
+  transaction: (Node & { sender: { address: string } | null; effects: { checkpoint: { sequenceNumber: number } } }) | null;
+}
+
+/** Конец истории: транзакция, после которой ничего не читаем. */
+export interface Until { digest: string; checkpoint: number; at: string }
+
+/** Одна транзакция по digest; isSwap — обмен в том же смысле, что и в истории. null — такой нет. */
+export async function readTransaction(sui: SuiReader, digest: string) {
+  const { checkpoint: read, transaction } = await sui.query<One>(ONE, { digest });
+  if (!transaction) return null;
+  const { sender, effects } = transaction;
+  const address = sender?.address ?? "";
+  const until: Until = { digest, checkpoint: effects.checkpoint.sequenceNumber, at: effects.timestamp };
+  return { read, sender: address, at: effects.timestamp, isSwap: asSwap(address, transaction) !== null, until };
+}
 
 // Только цена: объекты целиком — 11 МБ на 105 сделок вместо 0,9 (замер 2026-12-22).
 const STATE = '{ asMoveObject { contents { type { repr } price: extract(path: "current_sqrt_price") { json } } } }';
@@ -61,7 +88,7 @@ const details = (digest: string, after: string | null) => `transaction(digest: "
 interface Swap { digest: string; at: string; spent: [string, bigint]; received: [string, bigint] }
 
 /** Своп — ровно одна монета ушла и одна пришла; изменение SUI меньше порога — газ. */
-function asSwap(address: string, { digest, effects }: ListData["transactions"]["nodes"][number]): Swap | null {
+function asSwap(address: string, { digest, effects }: Node): Swap | null {
   const { status, timestamp, balanceChanges } = effects;
   // Больше страницы изменений — это рассылка, а не обмен.
   if (status !== "SUCCESS" || balanceChanges.pageInfo.hasNextPage) return null;
@@ -78,16 +105,24 @@ function asSwap(address: string, { digest, effects }: ListData["transactions"]["
   return { digest, at: timestamp, spent: spent[0]!, received: received[0]! };
 }
 
-/** Успешные обмены за 90 дней среди последних 300 отправленных транзакций, старые впереди. */
-async function swaps(sui: SuiReader, address: string): Promise<Swap[]> {
-  const since = Date.now() - HISTORY_DAYS * 86_400_000;
+/**
+ * Успешные обмены за 90 дней среди последних 300 отправленных транзакций, старые впереди.
+ * С `until` окно отсчитывается от этой транзакции и кончается ею.
+ */
+async function swaps(sui: SuiReader, address: string, until?: Until): Promise<Swap[]> {
+  const since = (until ? Date.parse(until.at) : Date.now()) - HISTORY_DAYS * 86_400_000;
+  // Чекпоинт самой транзакции включаем, а соседей по нему, шедших после неё, пропускаем.
+  const bound = until && { checkpoint: until.checkpoint + 1 };
+  let reached = !until;
   const found: Swap[] = [];
   let before: string | null = null;
   let left = HISTORY_MAX_TRANSACTIONS;
   while (left > 0) {
-    const { transactions }: ListData = await sui.query<ListData>(LIST, { address, last: Math.min(left, GRAPHQL_PAGE), before });
+    const { transactions }: ListData = await sui.query<ListData>(list(!!until), { address, last: Math.min(left, GRAPHQL_PAGE), before, ...bound });
     for (const node of [...transactions.nodes].reverse()) {
       if (Date.parse(node.effects.timestamp) < since) return found.reverse();
+      reached ||= node.digest === until?.digest;
+      if (!reached) continue;
       const swap = asSwap(address, node);
       if (swap) found.push(swap);
       left--;
@@ -119,8 +154,8 @@ async function movedPools(sui: SuiReader, digest: string, first: Details): Promi
   }
 }
 
-export async function readTrades(sui: SuiReader, address: string): Promise<Trade[]> {
-  const list = await swaps(sui, address.toLowerCase());
+export async function readTrades(sui: SuiReader, address: string, until?: Until): Promise<Trade[]> {
+  const list = await swaps(sui, address.toLowerCase(), until);
   const changes = await sui.batch<Swap, Details>(list, (s) => details(s.digest, null), HISTORY_DETAILS_BATCH);
 
   const parsed = await Promise.all(list.map(async (swap, i) => {
