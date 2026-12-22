@@ -16,6 +16,8 @@ type Left =
 
 /** Крайние sqrt_price протокола CLMM: шаг идёт без ограничения по цене. */
 export const sqrtPriceLimit = (a2b: boolean) => (a2b ? 4295048016n : 79226673515401279992447579055n);
+/** Те же края на единицу внутрь: для DEX, которые сами крайние значения не принимают (Bluefin — abort 1009). */
+export const innerSqrtPriceLimit = (a2b: boolean) => sqrtPriceLimit(a2b) + (a2b ? 1n : -1n);
 
 export interface Dex {
   name: string;
