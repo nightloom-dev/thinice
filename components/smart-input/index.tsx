@@ -25,6 +25,7 @@ export function hrefFor(result: ResolveResult): string | null {
   if (result.kind === 'token') return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'post' && result.coinType) return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'wallet') return `/w/${encodeURIComponent(result.address)}`;
+  if (result.kind === 'trade') return `/w/tx/${encodeURIComponent(result.digest)}`;
   return null;
 }
 
@@ -73,7 +74,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
 
   const href = hrefFor(result);
   if (href) {
-    const address = result.kind === 'wallet' ? result.address : 'coinType' in result ? result.coinType : null;
+    const address = result.kind === 'wallet' ? result.address : result.kind === 'trade' ? result.digest : 'coinType' in result ? result.coinType : null;
     return (
       <p role="status">
         Opening <Link href={href}><code>{address}</code></Link>
