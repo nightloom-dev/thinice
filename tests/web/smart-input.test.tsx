@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import HomePage from '../../app/page';
 import { ask, hrefFor, ResolveAnswer } from '../../components/smart-input';
 import type { ErrorCode, ResolveResult } from '../../src/contracts';
+import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -10,7 +11,6 @@ afterEach(() => vi.useRealTimers());
 
 const COIN = '0xabc::lofi::LOFI';
 const AT = '2026-12-22T12:00:00.000Z';
-const text = (markup: string) => markup.replace(/<[^>]+>/g, '');
 const done = (result: ResolveResult) => html(<ResolveAnswer answer={{ status: 'done', result, at: AT }} />);
 const hit = (i: number) => ({ coinType: `0x${i}::lofi::LOFI`, symbol: 'LOFI', liquidityUsd: 120_000.4, createdAt: '2026-11-01T00:00:00Z' });
 const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: false };

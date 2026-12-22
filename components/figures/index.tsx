@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton, StampLabel } from '../ui';
+import { Badge, Card, Notice, Skeleton, StampLabel, usd } from '../ui';
 
 const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -17,8 +17,6 @@ const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   exit: 'Exit price',
   queue: 'Exit queue',
 };
-
-const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
 /** Значение <option> обратно в источник очереди; кластер без id — крупнейший. */
 export function toQueueSource(value: string): QueueSource {

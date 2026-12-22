@@ -3,8 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Entry } from '../../components/entry';
 import { Pools } from '../../components/pools';
 import type { LiquidityReport, Pool } from '../../src/contracts';
-
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+import { text } from './text';
 
 const POOL: Pool = {
   address: '0x1', dex: 'Cetus', pair: 'LOFI / SUI', feePct: 0.25,

@@ -3,10 +3,8 @@ import type { ReactNode } from 'react';
 import type { CurveResponse } from '../../src/contracts';
 import { splitPlan } from '../../lib/curve';
 import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
-import { Badge, Button, Card, Notice, Skeleton, StampLabel } from '../ui';
+import { Badge, Button, Card, Notice, Skeleton, StampLabel, usdCents as usd } from '../ui';
 import type { Quote, SwapState } from './send';
-
-const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
 export interface Token { symbol: string; decimals: number | null }
 

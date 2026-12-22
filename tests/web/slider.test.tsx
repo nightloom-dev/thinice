@@ -6,6 +6,7 @@ import { returnedUsd } from '../../lib/curve.ts';
 import type { Check } from '../../src/contracts';
 import { pool } from '../curve/pool.ts';
 import { input as clean } from '../verdict/helpers.ts';
+import { text } from './text';
 
 type Props = ComponentProps<typeof AmountSlider>;
 
@@ -17,7 +18,6 @@ const props = (over: Partial<Props> = {}): Props => ({
   onAmount: () => {}, onSettled: () => {}, ...over,
 });
 const render = (over?: Partial<Props>) => html(<AmountSlider {...props(over)} />);
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const valueText = (markup: string) => markup.match(/aria-valuetext="([^"]*)"/)?.[1];
 
 // Настоящий компонент без DOM: серверный рендер выполняет хуки, а мы берём из дерева живой <input>.

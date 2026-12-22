@@ -1,6 +1,6 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
 import type { Cluster, ClusterReport } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton } from '../ui';
+import { Badge, Card, Notice, Skeleton, usd } from '../ui';
 
 const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   funding: 'shared funding source',
@@ -12,10 +12,10 @@ const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
 // Три значащие цифры: ранние группы держат и 0.002% выпуска, это не ноль.
 const pct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 
-function usd(n: number | null) {
+function value(n: number | null) {
   if (n === null) return 'unknown';
   if (n > 0 && n < 1) return 'under $1';
-  return `$${Math.round(n).toLocaleString('en-US')}`;
+  return usd(n);
 }
 
 function change24h(raw: string, decimals: number | null) {
@@ -41,7 +41,7 @@ function Group({ cluster, title, decimals }: { cluster: Cluster; title: string; 
     <li>
       <h3>{title}</h3>
       <p>Share of supply: {pct(cluster.supplyPct)}</p>
-      <p>Value: {usd(cluster.valueUsd)}</p>
+      <p>Value: {value(cluster.valueUsd)}</p>
       <p>Change in 24 h: {change24h(cluster.netChange24h, decimals)}</p>
       {links.length > 0 && <p>Connected by: {links.join(', ')}</p>}
       <details>

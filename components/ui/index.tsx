@@ -33,6 +33,9 @@ const ICONS: Record<Tone, ReactNode> = {
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
+/** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
+export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
 export function Badge({ kind, word = BADGES[kind].word }: { kind: BadgeKind; word?: string }) {
   const { tone } = BADGES[kind];
