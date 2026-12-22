@@ -1,7 +1,8 @@
 // Контракт rights: docs/architecture/contracts/rights.md. Меняет только лид.
 import type { Check, Stamp } from "./common";
 
-export interface TokenInfo { coinType: string; name: string; symbol: string; decimals: number;
+export interface TokenInfo { coinType: string; name: string; symbol: string;
+                      decimals: number | null;     // null — метаданные не прочитались (ADR-0018)
                       iconUrl: string | null; supply: string | null }
 export interface RightsReport {
   token: TokenInfo;

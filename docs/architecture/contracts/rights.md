@@ -3,7 +3,8 @@
 Поставщик `rights`. Потребители: `api`, `verdict` (через `Check`). SPEC §5.1.
 
 ~~~ts
-interface TokenInfo { coinType: string; name: string; symbol: string; decimals: number;
+interface TokenInfo { coinType: string; name: string; symbol: string;
+                      decimals: number | null;     // null — метаданные не прочитались (ADR-0018)
                       iconUrl: string | null; supply: string | null }
 interface RightsReport {
   token: TokenInfo;
