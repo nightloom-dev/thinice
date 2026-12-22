@@ -1,0 +1,89 @@
+import type { Curves } from '../../src/contracts/curve.ts';
+import { sell, soldAtMostUsd } from './formulas.ts';
+import { linear, type Node, snapToTop } from './interpolate.ts';
+
+// A chord's slope is the price near its middle. The last point gets p² / p_left, exact for constant
+// liquidity; edge keeps it from crossing the start price on uneven quotes.
+function priceNodes(
+  points: Node[], price: (dx: number, dy: number) => number, edge: (end: number, start: number) => number,
+): Node[] {
+  const nodes: Node[] = [];
+  let [x0, y0] = [0, 0];
+  let p = NaN;
+  for (const [x, y] of points) {
+    p = price(x - x0, y - y0);
+    if (Number.isFinite(p)) nodes.push([(x0 + x) / 2, p]);
+    [x0, y0] = [x, y];
+  }
+  const start = nodes[0]?.[1];
+  if (start !== undefined && Number.isFinite(p)) {
+    // p = 0 is the flat tail of S, where p_left may be 0 too.
+    const end = p === 0 ? 0 : (p * p) / linear(nodes, points.at(-2)?.[0] ?? 0)!;
+    nodes.push([x0, edge(end, start)]);
+  }
+  return nodes;
+}
+
+const sellNodes = (c: Curves) => priceNodes(c.sell.map((p) => [p.tokens, p.usd]), (tokens, usd) => usd / tokens, Math.min);
+const buyNodes = (c: Curves) => priceNodes(c.buy.map((p) => [p.usd, p.tokens]), (usd, tokens) => usd / tokens, Math.max);
+
+function priceRatio(nodes: Node[], x: number): number | null {
+  if (x === 0) return 1;
+  if (!(x > 0)) return null;
+  const price = linear(nodes, snapToTop(x, nodes.at(-1)?.[0] ?? 0));
+  return price === null ? null : price / nodes[0]![1];
+}
+
+export function priceDropPct(c: Curves, tokens: number): number | null {
+  const ratio = priceRatio(sellNodes(c), tokens);
+  return ratio === null ? null : (1 - ratio) * 100;
+}
+
+// A lower bound past the grid. The price at the last point is modelled and may be below the real one, so it
+// proves nothing and is not used. null: inside the grid, or the amount is unknown.
+export function priceDropAtLeastPct(c: Curves, tokens: number, tvlUsd: number): number | null {
+  const nodes = sellNodes(c);
+  const [chord, top] = nodes.slice(-2);
+  if (!chord || !top || !(tokens > top[0])) return null;
+  const start = nodes[0]![1];
+  // On uneven quotes both may be above the start price, but a sale never raises it.
+  return (1 - Math.min(chord[1], soldAtMostUsd(c, tokens, tvlUsd)! / tokens, start) / start) * 100;
+}
+
+export function priceRisePct(c: Curves, usd: number): number | null {
+  const ratio = priceRatio(buyNodes(c), usd);
+  return ratio === null ? null : (ratio - 1) * 100;
+}
+
+function tokensAtDrop(nodes: Node[], dropPct: number): number | null {
+  const target = (nodes[0]?.[1] ?? 0) * (1 - dropPct / 100);
+  const i = nodes.findIndex(([, price]) => price <= target);
+  const left = nodes[i - 1];
+  const right = nodes[i];
+  if (!left || !right) return null;
+  return left[0] + ((left[1] - target) / (left[1] - right[1])) * (right[0] - left[0]);
+}
+
+// 0: the price falls that far before the first grid point. null: deeper than the grid.
+export function depthUsd(c: Curves, dropPct: 2 | 10): number | null {
+  const tokens = tokensAtDrop(sellNodes(c), dropPct);
+  if (tokens === null) return null;
+  return tokens < c.sell[0]!.tokens ? 0 : sell(c, tokens);
+}
+
+// Dollars the pool pays within each band. The last band ends at the last grid point.
+export function priceBands(c: Curves, stepPct: number): { fromPct: number; toPct: number; usd: number }[] {
+  const nodes = sellNodes(c);
+  const last = c.sell.at(-1);
+  if (!last) return [];
+  const end = priceDropPct(c, last.tokens)!;
+  const bands = [];
+  let paid = 0;
+  for (let i = 0; i * stepPct < end; i++) {
+    const toPct = Math.min((i + 1) * stepPct, end);
+    const total = toPct < end ? sell(c, tokensAtDrop(nodes, toPct)!)! : last.usd;
+    bands.push({ fromPct: i * stepPct, toPct, usd: total - paid });
+    paid = total;
+  }
+  return bands;
+}
