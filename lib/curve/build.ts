@@ -1,7 +1,7 @@
 // Samples B(usd) and S(q) from the router: SPEC §6.1, ADR-0006. The Quoter limits the concurrency.
 import type { Curves } from '../../src/contracts/curve.ts';
 import type { Quote, Quoter } from '../../src/contracts/market.ts';
-import { GRID_MAX_USD, GRID_MIN_USD, GRID_POINTS } from '../thresholds.ts';
+import { CURVE_RISE_MAX_PCT, GRID_MAX_USD, GRID_MIN_USD, GRID_POINTS } from '../thresholds.ts';
 
 // A-28: both curves are measured in USDC.
 const USDC = { decimals: 6, type: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC' };
@@ -17,17 +17,19 @@ const grid = (from: number, to: number) =>
   Array.from({ length: GRID_POINTS }, (_, i) =>
     i === 0 ? from : i === GRID_POINTS - 1 ? to : from * (to / from) ** (i / (GRID_POINTS - 1)));
 
-// The average price y/x must not grow with x. A pair that breaks this is quoted again; what still breaks it
-// is capped at the previous average, so the user is never promised more than a smaller trade gets.
+// The average price y/x must not grow with x. A pair that breaks this is quoted again. A point that still
+// breaks it by up to CURVE_RISE_MAX_PCT is capped at the previous average, so the user is never promised more
+// than a smaller trade gets; a bigger rise means a wrong quote and the point is dropped.
 async function sample(inputs: Input[], ask: (i: Input) => Promise<Point | null>): Promise<Point[]> {
   const points = (await Promise.all(inputs.map(ask))).filter((p) => p !== null);
   const grows = (i: number) => i > 0 && i < points.length && points[i]!.y / points[i]!.x > points[i - 1]!.y / points[i - 1]!.x;
   const fresh = await Promise.all(points.map(async (p, i) => (grows(i) || grows(i + 1) ? ((await ask(p)) ?? p) : p)));
   let average = Infinity;
-  return fresh.map((p) => {
+  return fresh.flatMap((p) => {
+    if (p.y / p.x > average * (1 + CURVE_RISE_MAX_PCT / 100)) return [];
     const y = Math.min(p.y, p.x * average);
     average = y / p.x;
-    return { ...p, y };
+    return [{ ...p, y }];
   });
 }
 
