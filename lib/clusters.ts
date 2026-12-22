@@ -7,7 +7,7 @@ import { collectClusterData, pageBack, recipients } from './clusters/collect.ts'
 import { hubs, linkWallets } from './clusters/links.ts';
 import type { CollectedData } from './clusters/types.ts';
 import {
-  CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE, HUB_TRANSACTIONS, SENT_PER_WALLET,
+  CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE, HOUR_MS, HUB_TRANSACTIONS, SENT_PER_WALLET,
 } from './thresholds.ts';
 
 type Reader = Pick<SuiReader, 'query' | 'batch'>;
@@ -51,7 +51,7 @@ async function dayChanges(sui: Reader, addresses: string[], coin: string, now: C
   const changed = new Map<string, bigint>();
   const partial = new Set<string>();
   if (!addresses.length) return { changed, partial };
-  const day = 24 * 60 * 60 * 1000;
+  const day = 24 * HOUR_MS;
   const since = Date.parse(now.timestamp) - day;
   const perMs = (now.sequenceNumber - old.sequenceNumber) / (Date.parse(now.timestamp) - Date.parse(old.timestamp));
   // Окно с запасом в четверть на неровный темп чекпоинтов; точную границу режет время транзакции.

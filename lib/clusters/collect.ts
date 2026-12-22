@@ -34,7 +34,7 @@ const changes = (tx: Tx) => tx.effects.balanceChanges.nodes.flatMap((c) =>
 // ponytail: изменения баланса сверх страницы не дочитываем, а считаем (dropped.truncated).
 const isCut = (tx: Tx) => tx.effects.balanceChanges.pageInfo.hasNextPage;
 
-export const at = (address: string) => `address(address:${JSON.stringify(address)})`;
+const at = (address: string) => `address(address:${JSON.stringify(address)})`;
 
 /** Пул открыт вызовом чужого модуля — миграция с лаунчпада. Команды не видны целиком — тоже считаем миграцией. */
 async function openedByLaunchpad(sui: Reader, pool: string) {
