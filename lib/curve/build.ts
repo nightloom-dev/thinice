@@ -40,15 +40,19 @@ function longestRun(points: Point[]): Point[] {
 
 // The average price y/x must not grow with x. A pair that breaks this is quoted again. Points that still rise
 // by more than CURVE_RISE_MAX_PCT are wrong quotes and are dropped (longestRun). A smaller rise is capped at
-// the previous average, so the user is never promised more than a smaller trade gets.
+// the previous average, so the user is never promised more than a smaller trade gets. The total y must not fall
+// either (a flat tail of router quotes does): such a point is raised to the previous one, since selling only the
+// smaller amount already gets that much.
 async function sample(inputs: Input[], ask: (i: Input) => Promise<Point | null>): Promise<Point[]> {
   const points = (await Promise.all(inputs.map(ask))).filter((p) => p !== null);
   const grows = (i: number) => i > 0 && i < points.length && points[i]!.y / points[i]!.x > points[i - 1]!.y / points[i - 1]!.x;
   const fresh = await Promise.all(points.map(async (p, i) => (grows(i) || grows(i + 1) ? ((await ask(p)) ?? p) : p)));
   let average = Infinity;
+  let total = 0;
   return longestRun(fresh).map((p) => {
-    const y = Math.min(p.y, p.x * average);
+    const y = Math.max(total, Math.min(p.y, p.x * average));
     average = y / p.x;
+    total = y;
     return { ...p, y };
   });
 }
