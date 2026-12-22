@@ -89,3 +89,40 @@ test("повтор берётся из кэша, через 60 с считает
 test("неверный вход — INVALID_INPUT", async () => {
   expect(await handle()("SUI")).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
 });
+
+test("источник отказал после хорошего ответа — прошлые права и ликвидность с их stamp, но не старше суток", async () => {
+  // Время прав — время чекпоинта из записи.
+  const recorded = (await handle()()).body.rights.stamp.at;
+  vi.useFakeTimers({ now: new Date(recorded) });
+  let down = false;
+  const fail = () => Promise.reject(new Error("down"));
+  const live = recordedSui("lofi");
+  const get = handle({
+    sui: { query: (document: string) => (down ? fail() : live.query(document)) } as unknown as SuiReader,
+    market: { ...market, pools: () => (down ? fail() : market.pools("")) },
+  });
+  const good = (await get()).body;
+  down = true;
+  vi.advanceTimersByTime(61_000);
+  const { body } = await get();
+  expect(body.rights).toEqual(good.rights);
+  expect(body.liquidity).toEqual(good.liquidity);
+  vi.advanceTimersByTime(86_400_000);
+  expect(statuses((await get()).body)).toEqual(["unknown", "unknown", "unknown", "danger", "unknown"]);
+});
+
+test("отказал один запрос прав — прошлые права целиком, свежая ликвидность", async () => {
+  const recorded = (await handle()()).body.rights.stamp.at;
+  vi.useFakeTimers({ now: new Date(recorded) });
+  let down = false;
+  const live = recordedSui("lofi");
+  const query = (document: string) =>
+    down && document.includes("objects(first: 1") ? Promise.reject(new Error("429")) : live.query(document);
+  const get = handle({ sui: { query } as unknown as SuiReader });
+  const good = (await get()).body;
+  down = true;
+  vi.advanceTimersByTime(61_000);
+  const { body } = await get();
+  expect(body.rights).toEqual(good.rights);
+  expect(body.liquidity.stamp.at).not.toBe(good.liquidity.stamp.at);
+});

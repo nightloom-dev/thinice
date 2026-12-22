@@ -81,6 +81,9 @@ export interface Cached<T> {
 // Ошибки, в которых источник не виноват: старыми данными их не подменяем.
 const FINAL_CODES: unknown[] = ["INVALID_INPUT", "TOKEN_NOT_FOUND", "NO_MARKET", "RATE_LIMITED"];
 
+/** Сколько просроченный ответ ещё годится при отказе источника. */
+export const STALE_TTL_SEC = 86_400;
+
 // ponytail: общий расчёт — в пределах одного инстанса; между инстансами понадобится блокировка в Redis.
 const flights = new WeakMap<Store, Map<string, Promise<unknown>>>();
 
@@ -92,7 +95,7 @@ async function load<T>(store: Store, key: string, ttlSec: number, compute: () =>
   try {
     const entry = { value: JSON.parse(toJson(await compute())) as Json<T>, at: new Date().toISOString() };
     // Ключ живёт на сутки дольше срока свежести, чтобы было что отдать при отказе источника.
-    await store.set(key, toJson(entry), ttlSec + 86_400).catch(() => {});
+    await store.set(key, toJson(entry), ttlSec + STALE_TTL_SEC).catch(() => {});
     return { ...entry, stale: false };
   } catch (error) {
     if (!old || FINAL_CODES.includes((error as { code?: unknown }).code)) throw error;
