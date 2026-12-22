@@ -2,12 +2,9 @@
 import type { Check, Status } from '../src/contracts/common.ts';
 import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool } from '../src/contracts/market.ts';
-import { PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT } from './thresholds.ts';
+import { HOUR_MS, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT, WEEK_HOURS } from './thresholds.ts';
 
 const SOURCE = 'GeckoTerminal';
-// Единицы и окна из названий полей контракта (24h, 7d, 4h), не пороги INV-12.
-const hourMs = 3_600_000;
-const weekHours = 7 * 24;
 
 const entryCheck = (status: Status, detail: string): Check =>
   ({ id: 'entry', status, title: 'Entry timing', detail, source: SOURCE });
@@ -35,13 +32,13 @@ export function entryTiming(candles: Candle[], at: string): EntryTiming {
     .sort((a, b) => a.time - b.time);
   // Часы без сделок GeckoTerminal пропускает, поэтому возраст считаем по первой свече, а не по их числу.
   const first = past[0];
-  if (!first || first.time > now - 23 * hourMs) return unknownEntry('Less than 24 hours of price history');
+  if (!first || first.time > now - 23 * HOUR_MS) return unknownEntry('Less than 24 hours of price history');
   const last = past[past.length - 1]!;
-  const day = past.filter((c) => c.time > now - 24 * hourMs);
+  const day = past.filter((c) => c.time > now - 24 * HOUR_MS);
   if (day.length === 0) return unknownEntry('No trades in the last 24 hours');
 
   // Пустые часы цену не меняют: берём последнюю свечу не позже чем за 4 часа до текущей.
-  const before = past.findLast((c) => c.time <= now - (now % hourMs) - 4 * hourMs)!;
+  const before = past.findLast((c) => c.time <= now - (now % HOUR_MS) - 4 * HOUR_MS)!;
   const change4hPct = ((last.close - before.close) * 100) / before.close;
   const range24hPct = rangePct(day, last.close);
   const peak =
@@ -51,7 +48,7 @@ export function entryTiming(candles: Candle[], at: string): EntryTiming {
   return {
     check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1)}% in 4h`),
     range24hPct,
-    range7dPct: rangePct(past.filter((c) => c.time > now - weekHours * hourMs), last.close),
+    range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_HOURS * HOUR_MS), last.close),
     change4hPct,
   };
 }
@@ -77,10 +74,13 @@ export async function readLiquidity(market: MarketData, coinType: string): Promi
   }
 
   const main = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
-  const first = [...pools].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
+  // Пул без даты может быть самым старым: первую площадку не угадываем (ADR-0013).
+  const first = pools.every((p) => p.createdAt)
+    ? [...pools].sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!))[0]
+    : undefined;
   const entry = !main
     ? unknownEntry('No pools found')
-    : await market.candles(main.address, { limit: weekHours }).then(
+    : await market.candles(main.address, { coinType, limit: WEEK_HOURS }).then(
         (candles) => entryTiming(candles, at),
         () => unknownEntry(`${SOURCE} candles are unavailable`),
       );

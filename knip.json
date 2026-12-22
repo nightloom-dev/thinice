@@ -18,7 +18,6 @@
     "@mysten/dapp-kit-react",
     "@upstash/redis",
     "d3-force",
-    "@types/d3-force",
-    "zod"
+    "@types/d3-force"
   ]
 }

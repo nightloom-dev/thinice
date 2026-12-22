@@ -71,7 +71,12 @@ test('главный пул — самый глубокий, первый — с
   expect(report).toMatchObject({ mainPool: 'deep', firstPool: 'old', tvlUsd: 5110, stamp: { at: NOW } });
   expect(report.pools).toHaveLength(3);
   expect(report.entry.check.status).toBe('ok');
-  expect(m.candles).toHaveBeenCalledWith('deep', { limit: 168 });
+  expect(m.candles).toHaveBeenCalledWith('deep', { coinType: '0x1::a::A', limit: 168 });
+});
+
+test('у одного из пулов нет даты — первый пул неизвестен', async () => {
+  const m = market([pool('dated'), pool('undated', { createdAt: null })]);
+  expect((await readLiquidity(m, '0x1::a::A')).firstPool).toBeNull();
 });
 
 test.each([

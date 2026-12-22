@@ -62,7 +62,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
                 <strong>{option.symbol}</strong> <code>{option.coinType}</code>
               </Link>
               <span className="stamp">
-                Liquidity ${Math.round(option.liquidityUsd).toLocaleString('en-US')} · created {option.createdAt.slice(0, 10)}
+                Liquidity ${Math.round(option.liquidityUsd).toLocaleString('en-US')}{option.createdAt && ` · created ${option.createdAt.slice(0, 10)}`}
               </span>
             </li>
           ))}

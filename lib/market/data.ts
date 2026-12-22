@@ -10,7 +10,7 @@ interface GtPool {
   attributes: {
     address: string;
     name: string;
-    pool_created_at: string;
+    pool_created_at: string | null;
     reserve_in_usd: string | null;
     volume_usd: { h24: string | null };
   };
@@ -25,6 +25,9 @@ interface GtToken {
 // Комиссия есть только хвостом имени («LOFI / SUI 0.25%»): поле pool_fee_percentage в списках не приходит.
 const FEE_SUFFIX = / (\d+(?:\.\d+)?)%$/;
 
+/** Самая ранняя дата; хоть одна неизвестна — неизвестна и она (ADR-0013). */
+const oldest = (a: string | null, b: string | null) => (a && b ? (a < b ? a : b) : null);
+
 /** Тип монеты в форме источника: системные адреса короткие (0x2::sui::SUI), у остальных ведущие нули на месте. */
 const sourceForm = (coinType: string) => normalizeStructTag(coinType).replace(/0x0{32,}(?=[0-9a-f])/g, '0x');
 
@@ -37,7 +40,8 @@ function toPool({ attributes: a, relationships }: GtPool): Pool {
     feePct: fee ? Number(fee[1]) : null,
     tvlUsd: Number(a.reserve_in_usd ?? 0),
     volume24hUsd: Number(a.volume_usd.h24 ?? 0),
-    createdAt: a.pool_created_at,
+    // 1970-01-01 у источника — дата неизвестна (ADR-0013).
+    createdAt: a.pool_created_at && Date.parse(a.pool_created_at) > 0 ? a.pool_created_at : null,
   };
 }
 
@@ -69,8 +73,9 @@ export function createMarketData({ baseUrl, timeoutMs = 10_000 }: { baseUrl: str
       return body?.data.map(toPool) ?? [];
     },
 
-    async candles(pool, { before, limit }) {
-      const query = new URLSearchParams({ limit: String(limit) });
+    async candles(pool, { coinType, before, limit }) {
+      // Без token источник отдаёт цену base-монеты пула, даже если наша вторая (ADR-0013).
+      const query = new URLSearchParams({ limit: String(limit), token: sourceForm(coinType) });
       // before_timestamp у источника включает границу, а нам нужны свечи строго раньше.
       if (before) query.set('before_timestamp', String(Math.ceil(Date.parse(before) / 1000) - 1));
       const body = await get<{ data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } } }>(
@@ -102,7 +107,7 @@ export function createMarketData({ baseUrl, timeoutMs = 10_000 }: { baseUrl: str
             coinType: token.address,
             symbol: token.symbol,
             liquidityUsd: (hit?.liquidityUsd ?? 0) + pool.tvlUsd,
-            createdAt: hit && hit.createdAt < pool.createdAt ? hit.createdAt : pool.createdAt,
+            createdAt: hit ? oldest(hit.createdAt, pool.createdAt) : pool.createdAt,
           });
         }
       }

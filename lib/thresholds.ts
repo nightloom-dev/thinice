@@ -86,3 +86,5 @@ export const RATE_CHECKS_PER_MIN = 30;
 export const RATE_AI_PER_MIN = 10;
 export const RETRIES_ON_429 = 2;
 export const GECKO_PRICE_BATCH = 30;   // адресов в одном запросе token_price, лимит GeckoTerminal
+export const HOUR_MS = 3_600_000;
+export const WEEK_HOURS = 168;         // окно range7dPct и число свечей в запросе
