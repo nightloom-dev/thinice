@@ -1,4 +1,5 @@
 // Пулы, свечи, поиск и цены GeckoTerminal. SPEC §4, §5.5, §5.6; A-22, A-23.
+import { normalizeStructTag } from '@mysten/sui/utils';
 import type { Candle, MarketData, Pool, TokenHit } from '../../src/contracts/market.ts';
 import { GECKO_PRICE_BATCH } from '../thresholds.ts';
 import { retry429, UpstreamError } from './retry.ts';
@@ -24,6 +25,9 @@ interface GtToken {
 // Комиссия есть только хвостом имени («LOFI / SUI 0.25%»): поле pool_fee_percentage в списках не приходит.
 const FEE_SUFFIX = / (\d+(?:\.\d+)?)%$/;
 
+/** Тип монеты в форме источника: системные адреса короткие (0x2::sui::SUI), у остальных ведущие нули на месте. */
+const sourceForm = (coinType: string) => normalizeStructTag(coinType).replace(/0x0{32,}(?=[0-9a-f])/g, '0x');
+
 function toPool({ attributes: a, relationships }: GtPool): Pool {
   const fee = FEE_SUFFIX.exec(a.name);
   return {
@@ -37,12 +41,17 @@ function toPool({ attributes: a, relationships }: GtPool): Pool {
   };
 }
 
-export function createMarketData({ baseUrl }: { baseUrl: string }): MarketData {
+// timeoutMs — не порог из ТЗ, а защита маршрута от зависшего запроса (как в quoter.ts и lib/sui/reader.ts).
+export function createMarketData({ baseUrl, timeoutMs = 10_000 }: { baseUrl: string; timeoutMs?: number }): MarketData {
   /** null — 404: такой монеты или пула у источника нет. */
   async function get<T>(path: string): Promise<T | null> {
     try {
       const response = await retry429(
-        () => fetch(`${baseUrl}${path}`, { headers: { accept: 'application/json' } }),
+        () =>
+          fetch(`${baseUrl}${path}`, {
+            headers: { accept: 'application/json' },
+            signal: AbortSignal.timeout(timeoutMs),
+          }),
         (r) => r.status === 429,
       );
       if (response.status === 404) return null;
@@ -56,7 +65,7 @@ export function createMarketData({ baseUrl }: { baseUrl: string }): MarketData {
 
   return {
     async pools(coinType) {
-      const body = await get<{ data: GtPool[] }>(`/networks/${NETWORK}/tokens/${encodeURIComponent(coinType)}/pools`);
+      const body = await get<{ data: GtPool[] }>(`/networks/${NETWORK}/tokens/${encodeURIComponent(sourceForm(coinType))}/pools`);
       return body?.data.map(toPool) ?? [];
     },
 
@@ -102,14 +111,22 @@ export function createMarketData({ baseUrl }: { baseUrl: string }): MarketData {
 
     async priceUsd(coinTypes) {
       const prices: Record<string, number | null> = {};
+      // Цену возвращаем под тем ключом, который передал вызывающий: источник пишет адрес по-своему.
+      const asked = new Map<string, string[]>();
+      for (const coinType of coinTypes) {
+        const form = sourceForm(coinType);
+        asked.set(form, [...(asked.get(form) ?? []), coinType]);
+      }
+      const forms = [...asked.keys()];
       // Пачки идут по очереди: лимит запросов у источника жёсткий.
-      for (let i = 0; i < coinTypes.length; i += GECKO_PRICE_BATCH) {
-        const batch = coinTypes.slice(i, i + GECKO_PRICE_BATCH).map(encodeURIComponent).join(',');
+      for (let i = 0; i < forms.length; i += GECKO_PRICE_BATCH) {
+        const batch = forms.slice(i, i + GECKO_PRICE_BATCH).map(encodeURIComponent).join(',');
         const body = await get<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
           `/simple/networks/${NETWORK}/token_price/${batch}`,
         );
-        for (const [coinType, price] of Object.entries(body?.data.attributes.token_prices ?? {})) {
-          if (price !== null) prices[coinType] = Number(price);
+        for (const [key, price] of Object.entries(body?.data.attributes.token_prices ?? {})) {
+          if (price === null) continue;
+          for (const coinType of asked.get(sourceForm(key)) ?? []) prices[coinType] = Number(price);
         }
       }
       return prices;

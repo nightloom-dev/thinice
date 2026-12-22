@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMarketData } from '../../lib/market.ts';
 
 const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
+const SUI_LONG = `0x${'2'.padStart(64, '0')}::sui::SUI`;
 const BASE = 'https://gt.test/api/v2';
 const recorded = (name: string) =>
   readFileSync(new URL(`../fixtures/geckoterminal/${name}.json`, import.meta.url), 'utf8');
@@ -83,13 +84,38 @@ describe('MarketData', () => {
   it('не включает в цены монету без цены', async () => {
     reply('price');
     const nope = '0x1::nope::NOPE';
-    expect(await market.priceUsd([LOFI, nope])).toEqual({
+    expect(await market.priceUsd([LOFI, SUI_LONG, nope])).toEqual({
       [LOFI]: 0.00468061662527641,
-      '0x2::sui::SUI': 0.553751,
+      [SUI_LONG]: 0.553751,
     });
 
-    reply('price-null');
+    reply('price-missing');
     expect(await market.priceUsd([nope])).toEqual({});
+    // null вместо отсутствующего ключа — тоже «без цены», а не 0.
+    fetchMock.mockResolvedValueOnce(Response.json({ data: { attributes: { token_prices: { [nope]: null } } } }));
+    expect(await market.priceUsd([nope])).toEqual({});
+  });
+
+  it('спрашивает SUI в форме источника, а цену отдаёт под ключом вызывающего', async () => {
+    reply('price');
+    expect(await market.priceUsd([SUI_LONG])).toEqual({ [SUI_LONG]: 0.553751 });
+    expect(decodeURIComponent(requested().pathname).split('/').at(-1)).toBe('0x2::sui::SUI');
+  });
+
+  it('сохраняет ведущие нули обычного адреса и сопоставляет ключ ответа', async () => {
+    const tail = `41f9${'a'.repeat(58)}`; // 62 знака: полный адрес начинается с 00
+    const short = `0x${tail}::wbtc::WBTC`;
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ data: { attributes: { token_prices: { [`0x00${tail}::wbtc::WBTC`]: '2' } } } }),
+    );
+    expect(await market.priceUsd([short])).toEqual({ [short]: 2 });
+    expect(decodeURIComponent(requested().pathname)).toContain(`/0x00${tail}::wbtc::WBTC`);
+  });
+
+  it('пулы для длинной формы SUI запрашивает по короткой', async () => {
+    reply('pools');
+    await market.pools(SUI_LONG);
+    expect(requested().pathname).toContain(`/tokens/${encodeURIComponent('0x2::sui::SUI')}/pools`);
   });
 
   it('спрашивает цены пачками по 30', async () => {
@@ -110,6 +136,17 @@ describe('MarketData', () => {
     await vi.runAllTimersAsync();
     await failed;
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('зависший запрос обрывает по таймауту — UPSTREAM_UNAVAILABLE', async () => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+        }),
+    );
+    const hung = createMarketData({ baseUrl: BASE, timeoutMs: 1 });
+    await expect(hung.pools(LOFI)).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
   });
 
   it('сбой сети и 500 — тоже UPSTREAM_UNAVAILABLE', async () => {
