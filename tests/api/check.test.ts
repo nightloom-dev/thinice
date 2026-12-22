@@ -1,5 +1,6 @@
 import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { stressHandler } from "../../app/api/stress/handler.ts";
 import { tokenHandler } from "../../app/api/token/handler.ts";
 import { checkHandler, schema } from "../../app/api/v1/check/handler.ts";
 import { memoryStore, type Store } from "../../lib/cache.ts";
@@ -69,6 +70,15 @@ test("linked нет — очередь за крупнейшим держате�
   const { body } = await handle({}, await withCluster({ clusters: [], largestHolder: PART }))();
   expect(body.queue).toMatchObject({ source: "holder", supplyPct: 0.1 });
   expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
+});
+
+test("держатель дешевле первой точки сетки — та же котировка, что у /api/stress", async () => {
+  const store = await withCluster({ clusters: [], largestHolder: { tokens: String(300n * 10n ** 9n), supplyPct: 0.001 } });
+  const stress = await stressHandler({ sui, quoter })(
+    { coinType: lofi.coinType, amountUsd: 1000, x: { source: "holder" } }, { store });
+  const { body } = await handle({}, store)();
+  expect(stress.queueUsd).not.toBeNull();
+  expect(body.queue).toEqual({ source: "holder", supplyPct: 0.001, leftUsd: stress.queueUsd });
 });
 
 test("кластеры не успели — ответ предварительный, без очереди", async () => {

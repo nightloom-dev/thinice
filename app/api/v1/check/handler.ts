@@ -17,7 +17,7 @@ export const schema = z.object({
 /** `keep` — after() из next/server: без него на Vercel поиск кластеров замрёт вместе с ответом и не дойдёт до кэша. */
 export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search: Promise<unknown>) => void) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }): Promise<CheckResult> => {
-    const { token, clusters, search, curves, curveError, checks, linked, returned, queue, queueAt, verdict } =
+    const { token, clusters, search, curves, curveError, checks, linked, returned, queue, leftAt, verdict } =
       await fullCalc(deps, { coinType, amountUsd }, store, clustersBudgetMs);
     keep(search);
     const { checkpoint } = token.rights.stamp;
@@ -33,7 +33,7 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search
       : holder ? { source: "holder" as const, ...holder }
       : null;
     // У linked число уже посчитано для вердикта; NaN — не посчиталось.
-    const leftUsd = linked[0] ? (Number.isFinite(queue) ? queue : null) : ahead ? queueAt(ahead.tokens) : null;
+    const leftUsd = linked[0] ? (Number.isFinite(queue) ? queue : null) : ahead ? await leftAt(ahead.tokens) : null;
 
     return {
       verdict: verdict.level,
