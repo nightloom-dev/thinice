@@ -38,7 +38,8 @@ export function iceHoldsUsd(c: Curves): number | null {
   if (holds(largest)) return largest;
   let low: number = smallest;
   let high: number = largest;
-  while (high - low > 0.01) {
+  // 30 halvings shrink any grid span far below a cent.
+  for (let i = 0; i < 30; i++) {
     const middle = (low + high) / 2;
     if (holds(middle)) low = middle;
     else high = middle;
