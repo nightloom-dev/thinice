@@ -27,6 +27,7 @@ export async function checkSellable(sui: SuiReader, q: Quoter, coinType: string)
   let source = "Cetus Aggregator";
   try {
     const coin = normalizeStructTag(coinType);
+    if (coin === SUI) return check("unknown", "SUI is the quote currency: a sale into SUI cannot be simulated", "Sellability check");
     const buy = await q.quote(SUI, coin, MIST_PER_SUI);
     const sell = buy && (await q.quote(coin, SUI, buy.amountOut));
     if (!sell) return check("danger", "No market to sell this coin", source);
@@ -36,8 +37,10 @@ export async function checkSellable(sui: SuiReader, q: Quoter, coinType: string)
     // A-29: не собрали симуляцию по нашей вине — это не «продать нельзя».
     if (!pool) return check("unknown", "Could not simulate a sale: the coin has no Cetus pool against SUI", source);
     const result = await sui.simulate(roundTrip(pool), { sender: SENDER, checksEnabled: false });
-    return result.ok
-      ? check("ok", `A buy and an immediate sale pass in simulation at checkpoint ${result.checkpoint}`, source)
+    if (result.ok) return check("ok", `A buy and an immediate sale pass in simulation at checkpoint ${result.checkpoint}`, source);
+    // Отказал код самого Cetus (пробе не хватило ликвидности, устарела версия) — это не запрет продавать монету.
+    return result.error?.includes(pool.package)
+      ? check("unknown", `Could not simulate a sale: the Cetus pool cannot take the probe: ${result.error}`, source)
       : check("danger", `The network rejects a buy and an immediate sale: ${result.error}`, source);
   } catch {
     return check("unknown", "Could not check sellability: the data source failed", source);

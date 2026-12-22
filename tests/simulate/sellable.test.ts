@@ -26,14 +26,14 @@ const replay = (exchanges: Exchange[]) =>
     return new Response(JSON.stringify(next?.response), { status: next?.status });
   });
 
-const run = () =>
+const run = (coinType = LOFI) =>
   checkSellable(
     createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql", pauseMs: 1 }),
     createQuoter({
       client: new SuiGrpcClient({ network: "mainnet", baseUrl: "https://grpc.invalid" }),
       signer: `0x${"0".repeat(64)}`,
     }),
-    LOFI,
+    coinType,
   );
 
 beforeEach(() => {
@@ -59,6 +59,18 @@ test("сеть отклоняет перевод — danger с текстом о
   replay(exchanges);
   const result = await run();
   expect(result).toMatchObject({ status: "danger", detail: expect.stringContaining("abort code: 0") });
+});
+
+test("отказ самого пула Cetus — unknown, а не danger", async () => {
+  // Живая запись 2026-12-22: в лучшем пуле Cetus монеты HOPCAT пробе в 1 SUI не хватает ликвидности.
+  replay(read("sui/sellable/hopcat-cetus-abort"));
+  const result = await run("0x0af5c10e828852ed8f5cdcc824a80dbe11693be84284aee5dea47d6c2810b4a1::hopcat::HOPCAT");
+  expect(result).toMatchObject({ status: "unknown", detail: expect.stringContaining("::pool::swap_in_pool") });
+});
+
+test("сам SUI — unknown без запросов и без жалобы на источник", async () => {
+  expect(await run("0x2::sui::SUI")).toMatchObject({ status: "unknown", detail: expect.stringContaining("quote currency") });
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test("нет маршрута продажи — danger «нет рынка»", async () => {
