@@ -143,31 +143,31 @@ const TRADE_HOUR = Date.parse(recorded.recordedAt) - (Date.parse(recorded.record
 /** sqrt Q64.64 для пула TOK/SUI по цене целого TOK в SUI. */
 const sqrtOf = (price: number) => BigInt(Math.round(Math.sqrt(price * 10 ** (9 - 6)) * 2 ** 64)).toString();
 
-/** Кошелёк без монет с одним обменом; pool — цены пула TOK/SUI в SUI до и после, без него пул не Cetus. */
-function bought(spent: [string, number], received: number, pool?: [number, number]): SuiReader {
+/** Кошелёк без монет с одним обменом; pool — цены пула TOK/SUI в SUI до и после, без него пул не Cetus. `trades` — столько одинаковых обменов, каждый в своём пуле. */
+function bought(spent: [string, number], received: number, pool?: [number, number], trades = 1): SuiReader {
   const change = (coin: string, units: number) =>
     ({ owner: { address: ME }, coinType: { repr: coin }, amount: String(units * 10 ** DECIMALS[coin]!) });
   const state = (price: number) => ({ asMoveObject: { contents: {
     type: { repr: `${CETUS}<${TOK},${SUI}>` }, price: { json: sqrtOf(price) },
   } } });
-  const transaction = {
-    digest: 'synthetic',
+  const transactions = Array.from({ length: trades }, (_, i) => ({
+    digest: `synthetic${i}`,
     effects: {
       status: 'SUCCESS',
       timestamp: new Date(TRADE_HOUR + HOUR / 2).toISOString(),
       balanceChanges: { pageInfo: { hasNextPage: false }, nodes: [change(spent[0], -spent[1]), change(TOK, received)] },
     },
-  };
-  const details = { effects: { objectChanges: {
+  }));
+  const details = (digest: string) => ({ effects: { objectChanges: {
     pageInfo: { hasNextPage: false },
-    nodes: pool ? [{ address: 'cetus', inputState: state(pool[0]), outputState: state(pool[1]) }] : [],
-  } } };
+    nodes: pool ? [{ address: `cetus-${digest}`, inputState: state(pool[0]), outputState: state(pool[1]) }] : [],
+  } } });
   return {
     query: async (document: string) => document.includes('balances(')
       ? { checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt }, address: null }
-      : { transactions: { pageInfo: { hasPreviousPage: false }, nodes: [transaction] } },
+      : { transactions: { pageInfo: { hasPreviousPage: false }, nodes: transactions } },
     batch: async (items: unknown[]) =>
-      items.map((item) => (typeof item === 'string' ? { symbol: 'X', decimals: DECIMALS[item] } : details)),
+      items.map((item) => (typeof item === 'string' ? { symbol: 'X', decimals: DECIMALS[item] } : details((item as { digest: string }).digest))),
   } as unknown as SuiReader;
 }
 
@@ -212,22 +212,36 @@ test('маршрут через третью монету: сумма — по �
 });
 
 test('переплата за пул: комиссия пула сделки против дешёвого пула пары', async () => {
-  const pools = ([['cetus', 1], ['cheap', 0.25]] as const).map(([address, feePct]) =>
+  const pools = ([['cetus-synthetic0', 1], ['cheap', 0.25]] as const).map(([address, feePct]) =>
     ({ address, feePct, pair: 'TOK / SUI', tvlUsd: 50 }) as Pool);
   const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), { ...market(() => SUI_USD), pools: async () => pools });
   expect(report.byKind).toEqual({ overpaid_pool: (220 * 0.75) / 100 });
 });
 
-test('отказ pools — переплата не проверена: сделка в pricesMissing, второго запроса нет', async () => {
+test('две сделки в разных пулах TOK/SUI — свечи SUI запрошены один раз и у главного пула', async () => {
+  const source = market(() => SUI_USD);
   const asked: string[] = [];
-  const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), {
+  await costs(bought([USDC.type, 220], 100, [1, 1.01], 2), {
+    ...source,
+    pools: async () => [{ address: 'small', tvlUsd: 1 }, { address: 'main', tvlUsd: 100 }] as Pool[],
+    candles: (pool, o) => {
+      if (o.coinType === SUI) asked.push(pool);
+      return source.candles(pool, o);
+    },
+  });
+  expect(asked).toEqual(['main']);
+});
+
+test('отказ pools — переплата не проверена: сделки в pricesMissing, второго запроса нет', async () => {
+  const asked: string[] = [];
+  const report = await costs(bought([USDC.type, 220], 100, [1, 1.01], 2), {
     ...market(() => SUI_USD),
     pools: (coinType) => {
       asked.push(coinType);
       return Promise.reject(new UpstreamError('429'));
     },
   });
-  expect(report.pricesMissing).toBe(1);
+  expect(report.pricesMissing).toBe(2);
   expect(report.byKind).toEqual({});
   // Курс SUI и переплата по TOK — по одному запросу на монету.
   expect(asked).toEqual([SUI, TOK]);
