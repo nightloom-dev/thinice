@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import { findClusters } from '../../lib/clusters.ts';
 import { createSuiReader } from '../../lib/sui.ts';
-import { HUB_CHECKS } from '../../lib/thresholds.ts';
+import { EARLY_BUYERS_MAX, HUB_CHECKS } from '../../lib/thresholds.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -142,6 +142,20 @@ test('получателям сверх лимита на переход бал�
   }), input);
   expect(report.clusters[0]).toMatchObject({ tokens: '600', supplyPct: 6 });
   expect(report.analysedWallets).toBe(151);
+});
+
+test.each([
+  ['ok', 0, false], ['warn', 600, false], ['warn', 600, true], ['unknown', 0, true],
+])('%s (баланс %d, обрезано: %s): получатели, чьи пересылки не искали, названы, статус тот же', async (status, balance, cut) => {
+  const run = async (skipped: number) => {
+    const heirs = names('r', EARLY_BUYERS_MAX + skipped);
+    const sent = { '0xa': [tx('0xa', [['0xa', -heirs.length], ...heirs.map((h): Change => [h, 1])], { cut })] };
+    return (await findClusters(network({ buyers: ['0xa'], sent, balances: { '0xr0': balance } }), input)).check;
+  };
+  const [all, part] = [await run(0), await run(177)];
+  expect([all.status, part.status]).toEqual([status, status]);
+  expect(all.detail).not.toContain('were not searched');
+  expect(part.detail).toBe(`${all.detail} Transfers from 177 recipient wallets were not searched.`);
 });
 
 /** Выплаты SUI клиентам: сбор по пересылкам монеты такую биржу не видит. */

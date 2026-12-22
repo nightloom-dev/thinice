@@ -79,8 +79,9 @@ async function dayChanges(sui: Reader, addresses: string[], coin: string, now: C
 
 /** Статус по доле групп linked (H). Неполный сбор не даёт зелёного, если непроверенное могло изменить ответ. */
 function verdict(data: CollectedData, linkedPct: number, analysedPct: number, creatorPct: number, partial: number): Check {
-  const { unchecked, truncated } = data.dropped;
+  const { recipients: unsearched, unchecked, truncated } = data.dropped;
   const scope = `Checked ${data.buyers.length} early buyers; transfers are searched in each wallet's first ${SENT_PER_WALLET} transactions.`
+    + (unsearched > 0 ? ` Transfers from ${unsearched} recipient wallets were not searched.` : '')
     + (creatorPct > 0 ? ` The creator and the wallets it sent coins to hold ${percent(creatorPct)}.` : '')
     + (partial > 0 ? ` The 24-hour change may be incomplete for ${partial} wallets.` : '');
   const held = `${percent(linkedPct)} of the supply is held by linked wallets`;
