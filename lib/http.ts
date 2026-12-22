@@ -23,7 +23,11 @@ export class ApiFailure extends Error {
 type RateKind = "check" | "ai";
 
 export async function rateLimit(store: Store, kind: RateKind, ip: string): Promise<void> {
-  const count = await store.incr(`rate:${kind}:${ip}`, 60);
+  // Недоступный Redis не роняет маршрут (ADR-0009): считать нечем — запрос пропускаем.
+  const count = await store.incr(`rate:${kind}:${ip}`, 60).catch((error: unknown) => {
+    console.error(error);
+    return 0;
+  });
   if (count > (kind === "ai" ? RATE_AI_PER_MIN : RATE_CHECKS_PER_MIN)) {
     throw new ApiFailure("RATE_LIMITED", "Too many requests, try again in a minute");
   }

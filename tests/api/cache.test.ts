@@ -6,6 +6,7 @@ beforeEach(() => vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const down = () => Promise.reject(new ApiFailure("UPSTREAM_UNAVAILABLE", "нет ответа"));
@@ -59,4 +60,22 @@ test("с REDIS_URL и REDIS_TOKEN ходит в Upstash и ставит срок
     ["set", "card:1", "{}", "ex", 90],
     [["incr", "rate:check:ip"], ["expire", "rate:check:ip", 60, "NX"]],
   ]);
+});
+
+test("зависший Redis прерывается по сроку, без повторов", async () => {
+  // AbortSignal.timeout фейковым таймерам не подчиняется — срок «истекает» вручную.
+  const expired = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(expired.signal);
+  const fetch = vi.fn((_url: string, init: { signal: AbortSignal }) =>
+    new Promise<Response>((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(init.signal.reason));
+    }));
+  vi.stubGlobal("fetch", fetch);
+  const read = createStore({ REDIS_URL: "https://redis.test", REDIS_TOKEN: "t" }).get("card:1");
+  const failed = expect(read).rejects.toThrow("срок вышел");
+  await vi.advanceTimersByTimeAsync(0);
+  expired.abort(new Error("срок вышел"));
+  await failed;
+  expect(timeout).toHaveBeenCalledWith(1000);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

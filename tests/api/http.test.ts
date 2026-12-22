@@ -45,3 +45,11 @@ test("ошибки контракта и непредвиденные", async ()
   expect(JSON.stringify(await crashed.json())).not.toContain("secret");
   expect(log).toHaveBeenCalledOnce();
 });
+
+test("Redis недоступен — маршрут отвечает без лимита, причина в логе", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const broken = () => Promise.reject(new Error("redis down"));
+  const handle = route(z.object({}), async () => ({ ok: true }), { store: { get: broken, set: broken, incr: broken } });
+  expect((await handle(get())).status).toBe(200);
+  expect(log).toHaveBeenCalledOnce();
+});

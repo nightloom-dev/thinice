@@ -43,8 +43,13 @@ export function memoryStore(): Store {
 }
 
 function redisStore(url: string, token: string): Store {
-  // Строки храним и читаем как есть: разбор JSON — наш. Авто-pipeline без десериализации в 1.41 падает.
-  const redis = new Redis({ url, token, automaticDeserialization: false, enableAutoPipelining: false });
+  // Строки храним и читаем как есть: разбор JSON — наш.
+  // Без повторов и со сроком на запрос: отказ Redis не должен съедать время маршрута (SPEC §9).
+  // signal — функцией: с готовым сигналом клиент при отмене отдаёт null вместо ошибки.
+  const redis = new Redis({
+    url, token, automaticDeserialization: false, enableAutoPipelining: false,
+    retry: false, signal: () => AbortSignal.timeout(1000),
+  });
   return {
     get: (key) => redis.get<string>(key),
     async set(key, value, ttlSec) {
