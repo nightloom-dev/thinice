@@ -13,7 +13,7 @@ export type Answer =
 
 const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one can mint more. Aping $500'];
 // Источник ответил, но проверить нечего — unknown. Остальные коды — ошибка источника.
-const UNKNOWN: ErrorCode[] = ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'];
+export const UNKNOWN: ErrorCode[] = ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'];
 const PASTE_TEXT = 'We cannot read X links. Paste the text of the post instead.';
 const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address or the text of a post.';
 

@@ -338,6 +338,18 @@ a {
   font-size: 13px;
 }
 
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+}
+
+.totals strong {
+  display: block;
+  font-size: 40px;
+  line-height: 1.2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
