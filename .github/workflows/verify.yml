@@ -14,6 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       LONGHAUL_BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
@@ -49,5 +50,9 @@ jobs:
           mkdir -p ~/.local/sui && tar -xzf /tmp/sui.tgz -C ~/.local/sui --no-anchored --transform 's|.*/||' sui && rm /tmp/sui.tgz
       - run: echo ~/.local/sui >> "$GITHUB_PATH"
       - name: Playwright browsers (only if e2e specs exist)
-        run: if ls e2e/*.spec.ts >/dev/null 2>&1; then npx playwright install --with-deps chromium; fi
+        # Обычно 20 с, но шаг дважды висел по 18 минут: предел и повтор. Без --with-deps: библиотеки в образе есть.
+        run: |
+          ls e2e/*.spec.ts >/dev/null 2>&1 || exit 0
+          for try in 1 2 3; do timeout -k 5 120 npx playwright install chromium && exit 0; done
+          exit 1
       - run: scripts/verify
