@@ -11,10 +11,11 @@ const fetchMock = vi.fn<(url: string) => Promise<Response>>();
 
 const SUI = '0x2::sui::SUI';
 const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-const quoter = createQuoter({
+const deps = {
   client: new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://grpc.invalid' }),
   signer: `0x${'0'.repeat(64)}`,
-});
+};
+const quoter = createQuoter(deps);
 const quote = () => quoter.quote(SUI, USDC, 1_000_000_000n);
 
 beforeEach(() => {
@@ -51,6 +52,16 @@ test('CETUS_TIDE не попадает в providers', async () => {
   const providers = new URL(fetchMock.mock.calls[0]![0]).searchParams.get('providers')!.split(',');
   expect(providers).toContain('CETUS');
   expect(providers.filter((p) => p.includes('TIDE'))).toEqual([]);
+});
+
+test('providers: маршрут только по заданным DEX, TIDE исключён и тут', async () => {
+  fetchMock.mockImplementation(reply('sui-usdc'));
+  await createQuoter({ ...deps, providers: ['CETUS', 'CETUS_TIDE'] }).quote(SUI, USDC, 1_000_000_000n);
+  expect(new URL(fetchMock.mock.calls[0]![0]).searchParams.get('providers')).toBe('CETUS');
+});
+
+test.each([[[]], [['CETUS_TIDE']]])('providers %j — после фильтра пусто, ошибка', (providers) => {
+  expect(() => createQuoter({ ...deps, providers })).toThrow('пустой список providers');
 });
 
 test.each(['no-route', 'huge'])('нет маршрута (%s) — null', async (name) => {
