@@ -38,7 +38,8 @@ describe('кошелёк', () => {
     const out = text(html(<Wallet report={REPORT} />));
     expect(out).toContain('Danger no exit market');
     expect(out).toContain('Warning This wallet is the market');
-    expect(out).toContain('Not included in the totals. WHO 0x3::who::WHO');
+    expect(out).toContain('Coins not counted');
+    expect(out).toContain('No price or no exit quote right now. Not included in the totals. WHO 0x3::who::WHO');
   });
 
   test('диагнозы: цена ошибки, оценка, ссылка на транзакцию, not measured', () => {
@@ -55,7 +56,7 @@ describe('кошелёк', () => {
     expect(out).toContain('On paper $0');
     expect(out).toContain('No positions worth more than $1 found.');
     expect(out).toContain('No mistakes found');
-    expect(out).not.toContain('Coins without a price');
+    expect(out).not.toContain('Coins not counted');
     expect(out).not.toContain('not measured');
   });
 
