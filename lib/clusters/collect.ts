@@ -23,6 +23,10 @@ const SUI = normalizeStructTag('0x2::sui::SUI');
 const GAS_NOISE_MIST = BigInt(GAS_NOISE_SUI * 1e9);
 // Модули пулов DEX из GeckoTerminal. Всё остальное на месте пула — кривая лаунчпада.
 const DEX_POOL = /::(pool::Pool|spot_dex::Pool|swap::Pool|lb_pair::LBPair|pair::Pair(Metadata)?)\b/;
+// Модули обычного создания пула DEX. Список разрешённых: незнакомый лаунчпад даёт unknown, а не ложный зелёный.
+const POOL_OPENER = /^(pool_creator|pool_script|pool_factory|factory|gateway|create_pool|pool|utils|config|liquidity_lock)/;
+// Системные пакеты 0x1–0x3 о происхождении пула не говорят.
+const SYSTEM_PACKAGE = /^0x0{63}[123]$/;
 
 const changes = (tx: Tx) => tx.effects.balanceChanges.nodes.flatMap((c) =>
   c.owner ? [{ owner: c.owner.address, coin: c.coinType.repr, amount: BigInt(c.amount) }] : []);
@@ -32,14 +36,31 @@ const isCut = (tx: Tx) => tx.effects.balanceChanges.pageInfo.hasNextPage;
 
 const at = (address: string) => `address(address:${JSON.stringify(address)})`;
 
+/** Пул открыт вызовом чужого модуля — миграция с лаунчпада. Команды не видны целиком — тоже считаем миграцией. */
+async function openedByLaunchpad(sui: Reader, pool: string) {
+  const data: { transactions: { nodes: { kind: { commands?: {
+    pageInfo: { hasNextPage: boolean };
+    nodes: { function?: { module: { name: string; package: { address: string } } } | null }[];
+  } } | null }[] } } = await sui.query(
+    `query($pool: SuiAddress!) { transactions(first: 1, filter: { affectedObject: $pool }) { nodes { kind { ... on ProgrammableTransaction {
+      commands(first: ${GRAPHQL_PAGE}) { pageInfo { hasNextPage } nodes { ... on MoveCallCommand { function { module { name package { address } } } } } } } } } } }`,
+    { pool },
+  );
+  const [first] = data.transactions.nodes;
+  if (!first) return false;
+  const commands = first.kind?.commands;
+  return !commands || commands.pageInfo.hasNextPage || commands.nodes.some(({ function: called }) =>
+    called && !SYSTEM_PACKAGE.test(called.module.package.address) && !POOL_OPENER.test(called.module.name));
+}
+
 /** Первые транзакции пула: по одной записи на покупателя, не больше EARLY_BUYERS_MAX. */
 async function earlyBuyers(sui: Reader, pool: string, coin: string) {
   const buyers = new Map<string, Buyer>();
-  let launchpad = false;
+  let launchpad = await openedByLaunchpad(sui, pool);
   let truncated = 0;   // обрезанные транзакции, где покупка отправителя не видна
   let opened: number | null = null;   // чекпоинт первой транзакции пула
   let after: string | null = null;
-  for (let page = 0; page < EARLY_TRANSACTIONS / GRAPHQL_PAGE; page++) {
+  for (let page = 0; !launchpad && page < EARLY_TRANSACTIONS / GRAPHQL_PAGE; page++) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
       transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Tx[] };
