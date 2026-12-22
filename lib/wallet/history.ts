@@ -131,8 +131,8 @@ export async function readTrades(sui: SuiReader, address: string): Promise<Trade
     const [token, quote] = side === "buy" ? [received, spent] : [spent, received];
     const details = changes[i];
     const pools = details ? (await movedPools(sui, swap.digest, details)).filter((p) => p.coins.includes(token[0])) : [];
-    // ponytail: сделка, разложенная по нескольким пулам Cetus, — «not measured»; понадобится — взвешивать по объёму из событий.
-    return { swap, side, token, quote, pool: pools.length === 1 ? pools[0] : undefined };
+    // ponytail: из нескольких пулов берём наименьший сдвиг, цена ошибки — нижняя граница.
+    return { swap, side, token, quote, pool: pools.sort((a, b) => shift(a) - shift(b))[0] };
   }));
 
   const types = [...new Set(parsed.flatMap((p) => [p.token[0], p.quote[0], ...(p.pool?.coins ?? [])]))];
@@ -152,6 +152,9 @@ export async function readTrades(sui: SuiReader, address: string): Promise<Trade
     return [{ digest: swap.digest, at: swap.at, token: tokenLeg, quote: quoteLeg, side, price: pool ? price(pool, token[0], coins) : null }];
   });
 }
+
+/** Модуль логарифма сдвига: не зависит от того, какой по счёту в пуле токен. */
+const shift = (p: Pool) => Math.abs(Math.log(Number(p.after) / Number(p.before)));
 
 /** Квадрат current_sqrt_price (Q64.64) — цена coin_a в coin_b; токен в пуле второй — переворачиваем. */
 function price(pool: Pool, token: string, coins: Map<string, { decimals: number | null } | null | undefined>): Trade["price"] {

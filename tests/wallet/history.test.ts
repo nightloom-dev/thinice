@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("записанная история живого адреса: 300 транзакций, из них обмены, цена только по одному пулу Cetus", async () => {
+test("записанная история живого адреса: 300 транзакций, из них обмены, цена по пулу Cetus с наименьшим сдвигом", async () => {
   vi.stubGlobal("fetch", async (_url: unknown, init: { body: string }) => {
     const { query, variables } = JSON.parse(init.body);
     const hit = recorded.responses.find((r) => r.query === query && JSON.stringify(r.variables) === JSON.stringify(variables));
@@ -21,7 +21,7 @@ test("записанная история живого адреса: 300 тра�
   const trades = await readTrades(createSuiReader({ url: "http://sui.test" }), recorded.address);
 
   expect(trades).toHaveLength(105);
-  expect(trades.filter((t) => t.price)).toHaveLength(40);
+  expect(trades.filter((t) => t.price)).toHaveLength(99);
   expect(trades.map((t) => t.at)).toEqual(trades.map((t) => t.at).sort());
 
   const buy = trades.find((t) => t.digest.startsWith("BJMaov"))!;
@@ -113,13 +113,29 @@ test("токен второй в пуле — цена переворачива�
   expect(trade!.price!.pool).toBe(`${SUI}-${TOKEN}`);
 });
 
-test("не Cetus или несколько пулов Cetus с токеном — цена не измерена", async () => {
+test.each([
+  ["первый", (a: bigint, b: bigint) => [a, b]],
+  ["вторая монета, пулы в обратном порядке", (a: bigint, b: bigint) => [b, a]],
+])("несколько пулов Cetus — берём наименьший сдвиг (токен %s)", async (name, order) => {
+  const flipped = name !== "первый";
+  // Сдвиги цены -0.1% и -2.2%: sqrt меняется вдвое меньше; у второй монеты sqrt растёт, когда цена токена падает.
+  const moved = (permille: number) => (Q64 * BigInt(Math.round(Math.sqrt(1 - permille / 1000) ** (flipped ? -1 : 1) * 1e12))) / 10n ** 12n;
+  const make = (quote: string, permille: number, address: string) =>
+    pool(...(flipped ? [quote, TOKEN] : [TOKEN, quote]) as [string, string], Q64, moved(permille), CETUS, address);
+  const [x, y] = order(1n, 22n);
+  const pools = [x, y].map((p) => (p === 1n ? make(SUI, 1, "shallow") : make(OTHER, 22, "deep")));
+  const { sui } = chain([{ digest: "split", balances: [[SUI, 1_000_000_000n], [TOKEN, -5_000_000n]], pools }]);
+  const [trade] = await readTrades(sui, ME);
+  expect(trade!.price).toMatchObject({ pool: "shallow", quoteType: SUI });
+  expect(trade!.price!.after / trade!.price!.before - 1).toBeCloseTo(-0.001, 9);
+});
+
+test("без пула Cetus цена не измерена", async () => {
   const { sui } = chain([
     { digest: "otherDex", pools: [pool(TOKEN, SUI, Q64, 2n * Q64, "0x99::pool::Pool")] },
-    { digest: "split", pools: [pool(TOKEN, SUI, Q64, 2n * Q64), pool(TOKEN, OTHER, Q64, 2n * Q64)] },
   ]);
   const trades = await readTrades(sui, ME);
-  expect(trades.map((t) => t.price)).toEqual([null, null]);
+  expect(trades.map((t) => t.price)).toEqual([null]);
 });
 
 test("старше 90 дней не берём и дальше не листаем", async () => {
