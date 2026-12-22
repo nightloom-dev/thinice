@@ -70,3 +70,4 @@ export const AI_TIMEOUT_MS = 8_000;
 export const RATE_CHECKS_PER_MIN = 30;
 export const RATE_AI_PER_MIN = 10;
 export const RETRIES_ON_429 = 2;
+export const GECKO_PRICE_BATCH = 30;   // адресов в одном запросе token_price, лимит GeckoTerminal
