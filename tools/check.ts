@@ -5,29 +5,13 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { buildCurves } from '../lib/curve.ts';
 import { createQuoter } from '../lib/market.ts';
 import type { Quoter } from '../src/contracts/market.ts';
+import { withDefaultProviders } from './default-providers.ts';
 import { compare, LOFI } from './lofi.ts';
 
 const quoter = createQuoter({
   client: new SuiGrpcClient({ network: 'mainnet', baseUrl: process.env.SUI_GRPC_URL || 'https://fullnode.mainnet.sui.io:443' }),
   signer: `0x${'0'.repeat(64)}`,
 });
-
-// Quoter всегда исключает CETUS_TIDE (contracts/market.md), а эталон снят с настройками роутера по умолчанию:
-// на время такого замера убираем список providers из запроса. Наборы идут по очереди, не параллельно.
-async function withDefaultProviders<T>(run: () => Promise<T>): Promise<T> {
-  const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (!url.pathname.endsWith('/find_routes')) return original(input, init);
-    url.searchParams.delete('providers');
-    return original(url, init);
-  };
-  try {
-    return await run();
-  } finally {
-    globalThis.fetch = original;
-  }
-}
 
 async function lofi(fixture: string): Promise<{ ok: boolean; report: string }> {
   const dexes = new Set<string>();
