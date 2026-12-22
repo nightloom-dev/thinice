@@ -125,6 +125,17 @@ describe('тильт', () => {
     expect(found[1]!.costUsd).toBeCloseTo(400, 9);
   });
 
+  test('лоты по одной штуке при 0 decimals: каждая продажа делится между ними пополам', () => {
+    const found = tilt([
+      ...story().slice(0, 2),
+      deal('first', 'buy', 'B', 1, 500, 1),
+      deal('second', 'buy', 'B', 2, 500, 1),
+      deal('half', 'sell', 'B', 100, 300, 1),
+      deal('rest', 'sell', 'B', 200, 400, 1),
+    ]);
+    expect(found).toMatchObject([{ digest: 'first', costUsd: 150 }, { digest: 'second', costUsd: 150 }]);
+  });
+
   test('после сделки без цены монета остаётся неизвестной, и новая покупка не начинает позицию с нуля', () => {
     expect(tilt([deal('gap', 'buy', 'A', -90, null), ...story()])).toEqual([]);
   });

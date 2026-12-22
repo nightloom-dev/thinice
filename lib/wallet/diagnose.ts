@@ -97,7 +97,8 @@ export function tiltTokens(trades: Trade[]): Set<string> {
  * ponytail: монета, отданная в обмен на другую монету (без SUI и USDC), продажей не считается.
  */
 export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[] {
-  // Количества — в минимальных единицах: на дробных остаток от округления оставлял покупку «нераспроданной».
+  // Количества — bigint в долях минимальной единицы (1e-18): float оставлял покупку «нераспроданной», а целые
+  // единицы при 0 decimals округляли долю лота до нуля.
   interface Lot { trade: Trade; qty: bigint; pnl: number }
   const positions = new Map<string, { qty: bigint; cost: number; lots: Lot[] }>();
   const lots = new Set<Lot>();
@@ -113,7 +114,7 @@ export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[
     if (usd === null || unknown.has(coin)) continue;
     const position = positions.get(coin) ?? { qty: 0n, cost: 0, lots: [] };
     positions.set(coin, position);
-    const qty = trade.token.amount;
+    const qty = trade.token.amount * 10n ** 18n;
     if (trade.side === 'buy') {
       if (loss && inTiltWindow(loss.at, trade.at) && usd >= loss.size) {
         const lot = { trade, qty, pnl: 0 };
