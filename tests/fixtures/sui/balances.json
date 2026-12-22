@@ -1,0 +1,72 @@
+{
+ "request": {
+  "query": "query ($owner: SuiAddress!, $after: String) { checkpoint { sequenceNumber timestamp } address(address: $owner) { balances(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { coinType { repr } totalBalance } } } }",
+  "variables": {
+   "owner": "0x34729f8dd6d4e9bf5243b327c6462552a2d092808c537b9bbae7ee1a0e080a39",
+   "after": null
+  }
+ },
+ "status": 200,
+ "response": {
+  "data": {
+   "checkpoint": {
+    "sequenceNumber": 358751415,
+    "timestamp": "2026-12-22T13:42:17.095Z"
+   },
+   "address": {
+    "balances": {
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "txxiFQAAAABiNHKfjdbU6b9SQ7MnxkYlUqLQkoCMU3ubuufuGg4ICjkAAAAHzX8NqrBJ818XuPqrdA/wxdeILIORiLTcG0pZ182beNEAAAAAAAAAA2FzdAAAAAAAAAADQVNUAAAAAAAAAAA="
+     },
+     "nodes": [
+      {
+       "coinType": {
+        "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+       },
+       "totalBalance": "6109776712383"
+      },
+      {
+       "coinType": {
+        "repr": "0x0e584833a0713669e519bad3a3c107eeacb1c5541143873b118241e0efa50ea6::npcs::NPCS"
+       },
+       "totalBalance": "5222000000000"
+      },
+      {
+       "coinType": {
+        "repr": "0x37250469c817d37c77e6d9459639c7f71490401219b1969f90dfb97ea4d7e93c::blast::BLAST"
+       },
+       "totalBalance": "6641386353198"
+      },
+      {
+       "coinType": {
+        "repr": "0xcd7f0daab049f35f17b8faab740ff0c5d7882c839188b4dc1b4a59d7cd9b78d1::ast::AST"
+       },
+       "totalBalance": "8377000412"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "metadata": {
+  "data": {
+   "q0": {
+    "symbol": "SUI",
+    "decimals": 9
+   },
+   "q1": {
+    "symbol": "NPCS",
+    "decimals": 9
+   },
+   "q2": {
+    "symbol": "BLAST",
+    "decimals": 9
+   },
+   "q3": {
+    "symbol": "AST",
+    "decimals": 9
+   }
+  }
+ }
+}
