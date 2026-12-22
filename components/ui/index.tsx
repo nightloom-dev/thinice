@@ -1,7 +1,7 @@
 // Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
-import type { Explanation, Stamp, Status, Verdict } from '../../src/contracts';
+import type { Check, Explanation, Stamp, Status, Verdict } from '../../src/contracts';
 
 type Tone = Verdict['level'] | 'unknown';
 type BadgeKind = Status | Verdict['level'] | 'error';
@@ -89,6 +89,17 @@ export function Notice({ kind, reason, children }: { kind: 'unknown' | 'error'; 
       <Badge kind={kind} />
       <p>{reason}</p>
       {children}
+    </div>
+  );
+}
+
+/** Итог проверки: значок со словом и пояснение; `unknown` — причиной. */
+export function CheckNotice({ check }: { check: Pick<Check, 'status' | 'detail'> }) {
+  if (check.status === 'unknown') return <Notice kind="unknown" reason={check.detail} />;
+  return (
+    <div className="notice">
+      <Badge kind={check.status} />
+      <p>{check.detail}</p>
     </div>
   );
 }

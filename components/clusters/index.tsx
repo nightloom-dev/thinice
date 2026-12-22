@@ -1,8 +1,8 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
 import type { Cluster, ClusterReport } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton, usd } from '../ui';
+import { Card, CheckNotice, Notice, Skeleton, usd } from '../ui';
 
-const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
+export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   funding: 'shared funding source',
   transfer: 'direct token transfer',
   checkpoint: 'bought in the same checkpoint',
@@ -74,14 +74,7 @@ export function ClusterList({ report, error, decimals }: Props) {
   let linked = 0;
   return (
     <Card title={title} stamp={stamp}>
-      {check.status === 'unknown' ? (
-        <Notice kind="unknown" reason={check.detail} />
-      ) : (
-        <div className="notice">
-          <Badge kind={check.status} />
-          <p>{check.detail}</p>
-        </div>
-      )}
+      <CheckNotice check={check} />
       {clusters.length > 0 ? (
         <ul>
           {clusters.map((cluster) => (
