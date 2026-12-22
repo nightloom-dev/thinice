@@ -70,7 +70,7 @@ const clusters: ClusterReport = {
 };
 
 export const simulation: SimulateResponse = {
-  ok: true, pool: POOL, soldTokens: String(Math.round(buy(1_000))), leftSui: "967000000000", checkpoint: CHECKPOINT,
+  ok: true, pool: POOL, soldTokens: String(Math.round(buy(1_000))), leftSui: "967000000000", curveSui: "967040000000", checkpoint: CHECKPOINT,
   curveUsd: 967.74, leftUsd: 967.7,
 };
 

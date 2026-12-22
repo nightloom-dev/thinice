@@ -5,7 +5,7 @@ import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mys
 import type { Proof, ProofInput } from "../../src/contracts/simulate.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import { ADDRESS_BATCH, GRAPHQL_PAGE } from "../thresholds.ts";
-import { getPool, SUI, swapBalance, type CetusPool } from "./cetus.ts";
+import { curveQuotes, getPool, queueOnCurve, SUI, swapBalance, type CetusPool } from "./cetus.ts";
 
 /** Отправитель без баланса: SUI на покупку берётся из GasCoin (SPEC §1.2). */
 const SENDER = normalizeSuiAddress("0x7417");
@@ -39,9 +39,10 @@ async function pickCoins(sui: SuiReader, coin: string, sellers: string[], sellTo
   return { ids, sold: have < sellTokens ? have : sellTokens };
 }
 
-/** Транзакция из трёх свопов; result — номер команды, чей возврат равен SUI от нашей продажи. */
+/** Транзакция из трёх свопов; result — номер команды с SUI от нашей продажи, curve — команды котировок до них. */
 function queue(pool: CetusPool, coin: string, buyMist: bigint, ids: string[], sold: bigint) {
   const tx = new Transaction();
+  const curve = curveQuotes(tx, pool, coin, buyMist, sold);
   const [paid] = tx.splitCoins(tx.gas, [buyMist]);
   const spend = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [SUI], arguments: [paid!] });
   const bought = swapBalance(tx, pool, SUI, spend);
@@ -59,7 +60,7 @@ function queue(pool: CetusPool, coin: string, buyMist: bigint, ids: string[], so
     tx.moveCall({ target: "0x2::coin::from_balance", typeArguments: [SUI], arguments: [balance] }),
   );
   tx.mergeCoins(tx.gas, back);
-  return { tx, result };
+  return { tx, result, curve };
 }
 
 const refuse = (reason: string): Proof => ({ ok: false, reason });
@@ -80,14 +81,16 @@ export async function proveQueue(sui: SuiReader, input: ProofInput): Promise<Pro
     }
     const { ids, sold } = await pickCoins(sui, coin, sellers, sellTokens);
     if (!ids.length) return refuse("The sellers hold no coins that can be sold in a simulation");
-    const { tx, result } = queue(pool, coin, buyMist, ids, sold);
+    const { tx, result, curve } = queue(pool, coin, buyMist, ids, sold);
     const simulation = await sui.simulate(tx, { sender: SENDER, checksEnabled: false });
     if (!simulation.ok) return refuse(`The network rejects the simulation: ${simulation.error}`);
+    const u64 = (command: number) => bcs.u64().parse(simulation.returnValues[command]![0]!);
     return {
       ok: true,
       pool: id,
       soldTokens: sold.toString(),
-      leftSui: bcs.u64().parse(simulation.returnValues[result]![0]!),
+      leftSui: u64(result),
+      curveSui: queueOnCurve(sold, curve.map((command) => BigInt(u64(command)))).toString(),
       checkpoint: simulation.checkpoint,
     };
   } catch {

@@ -1,5 +1,5 @@
 // Пулы Cetus CLMM: пул по id и шаг flash_swap → repay_flash_swap (SPEC §6.4).
-import type { Transaction, TransactionResult } from "@mysten/sui/transactions";
+import type { Transaction, TransactionArgument, TransactionResult } from "@mysten/sui/transactions";
 import { normalizeStructTag, parseStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
@@ -53,4 +53,38 @@ export function swapBalance(tx: Transaction, pool: CetusPool, from: string, bala
     arguments: [...shared(), a2b ? balance : zero, a2b ? zero : balance, receipt],
   });
   return (a2b ? outB : outA) as unknown as TransactionResult;
+}
+
+/**
+ * Наш остаток по кривой этого же пула до всех сделок: купили на buyMist, впереди продали sold (ADR-0017).
+ * Возвращает номера команд, чьи возвраты разбирает queueOnCurve.
+ */
+export function curveQuotes(tx: Transaction, pool: CetusPool, coin: string, buyMist: bigint, sold: bigint) {
+  const quote = (from: string, byInput: boolean, amount: TransactionArgument) => tx.moveCall({
+    target: `${pool.package}::pool::calculate_swap_result`,
+    typeArguments: [pool.a, pool.b],
+    arguments: [tx.object(pool.id), tx.pure.bool(from === pool.a), tx.pure.bool(byInput), amount],
+  });
+  const commands: number[] = [];
+  const read = (field: string, of: TransactionResult) => {
+    commands.push(tx.getData().commands.length);
+    return tx.moveCall({ target: `${pool.package}::pool::calculated_swap_result_${field}`, arguments: [of] });
+  };
+  const bought = read("amount_out", quote(SUI, true, tx.pure.u64(buyMist)));
+  const rest = tx.moveCall({ target: "0x1::u64::diff", arguments: [bought, tx.pure.u64(sold)] });
+  read("amount_out", quote(coin, true, tx.pure.u64(sold)));
+  read("amount_out", quote(coin, true, rest));
+  const back = quote(SUI, false, rest);
+  read("amount_in", back);
+  read("fee_amount", back);
+  return commands;
+}
+
+/**
+ * Продажи впереди сначала возвращают цену, поднятую нашей покупкой. Продали больше, чем мы купили, — наша
+ * продажа идёт с глубины sold − bought: S(sold) − S(sold − bought). Меньше — остаток покупки продаём по пути
+ * назад к исходной цене (сколько он стоил, минус комиссия продажи), остальное — S(sold).
+ */
+export function queueOnCurve(sold: bigint, [bought, all, deeper, cost, fee]: bigint[]) {
+  return sold >= bought! ? all! - deeper! : all! + (cost! * cost!) / (cost! + fee!);
 }

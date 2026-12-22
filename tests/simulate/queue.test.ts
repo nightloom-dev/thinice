@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { proveQueue } from "../../lib/simulate.ts";
+import { queueOnCurve } from "../../lib/simulate/cetus.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 
 // Настоящий SuiReader поверх записи живого прогона $LOFI (2026-12-22): 500 SUI, впереди 1.5M LOFI трёх
@@ -53,9 +54,19 @@ test("записанная симуляция — остаток в SUI, про�
     pool: POOL,
     soldTokens: "1500000000000000",
     leftSui: "170734389362",
+    // S(sold) − S(sold − bought) по этому же пулу: 0.01% от симуляции (SPEC §1.1).
+    curveSui: "170718061355",
     checkpoint: recorded()[SIMULATE]!.response.data.checkpoint.sequenceNumber,
   });
   expect(exchanges).toEqual([]);
+});
+
+test("впереди продают меньше, чем мы купили, — остаток по кривой с возвратом цены", () => {
+  // Живой прогон $LOFI 2026-12-22: 2,000 SUI, впереди 100 тысяч LOFI, симуляция вернула 1832.605744952 SUI.
+  const quotes = [218_775_445_163_545n, 801_962_552_981n, 947_061_864_865n, 1_032_612_956_531n, 2_588_002_399n];
+  const curve = queueOnCurve(100_000_000_000_000n, quotes);
+  expect(curve).toBe(1_831_993_977_119n);
+  expect(Math.abs(Number(curve) / 1_832_605_744_952 - 1)).toBeLessThan(0.005);
 });
 
 test("монет меньше, чем просят продать, — продаём сколько есть", async () => {
