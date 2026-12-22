@@ -38,12 +38,46 @@ interface Props {
   onSourceChange: (source: QueueSource) => void;
 }
 
-function Figure({ label, stamp, children }: { label: string; stamp: CurveResponse['stamp']; children: ReactNode }) {
+export function Figure({ label, stamp, children }: { label: string; stamp: CurveResponse['stamp']; children: ReactNode }) {
   return (
     <div className="figure" role="group" aria-label={label}>
       <p>{label}</p>
       {children}
       <StampLabel stamp={stamp} />
+    </div>
+  );
+}
+
+export function IceHolds({ iceHoldsUsd, stamp }: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>) {
+  return (
+    <Figure label="Ice holds up to" stamp={stamp}>
+      {iceHoldsUsd === null ? (
+        <>
+          <strong>Ice doesn&apos;t hold</strong>
+          <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>
+        </>
+      ) : (
+        <strong>{usd(iceHoldsUsd)}</strong>
+      )}
+    </Figure>
+  );
+}
+
+/** `checking` — кластеры ещё считаются; на карточке и при их отказе — уже нет. */
+export function VerdictPhrase({ verdict, checking }: { verdict: Verdict; checking: boolean }) {
+  return (
+    <div className="card" role="status" aria-label="Verdict">
+      <div>
+        <Badge kind={verdict.level} />
+      </div>
+      <p>
+        <strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}
+      </p>
+      {verdict.preliminary && (
+        <p className="stamp">
+          Preliminary verdict: {checking ? 'still checking linked wallets.' : 'linked wallets were not checked.'}
+        </p>
+      )}
     </div>
   );
 }
@@ -73,19 +107,7 @@ export function VerdictFigures(props: Props) {
   return (
     <>
       {verdict ? (
-        <div className="card" role="status" aria-label="Verdict">
-          <div>
-            <Badge kind={verdict.level} />
-          </div>
-          <p>
-            <strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}
-          </p>
-          {verdict.preliminary && (
-            <p className="stamp">
-              Preliminary verdict: {clustersError === undefined ? 'still checking linked wallets.' : 'linked wallets were not checked.'}
-            </p>
-          )}
-        </div>
+        <VerdictPhrase verdict={verdict} checking={clustersError === undefined} />
       ) : (
         error === undefined && <Skeleton label="verdict" />
       )}
@@ -95,16 +117,7 @@ export function VerdictFigures(props: Props) {
         ) : (
           <>
             {curve ? (
-              <Figure label="Ice holds up to" stamp={curve.stamp}>
-                {curve.iceHoldsUsd === null ? (
-                  <>
-                    <strong>Ice doesn&apos;t hold</strong>
-                    <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>
-                  </>
-                ) : (
-                  <strong>{usd(curve.iceHoldsUsd)}</strong>
-                )}
-              </Figure>
+              <IceHolds {...curve} />
             ) : (
               <Skeleton label="ice limit" />
             )}
