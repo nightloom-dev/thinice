@@ -14,6 +14,8 @@ import { presetTokens, supplyOf } from "../supply.ts";
 import { seenPools } from "../token/handler.ts";
 
 const SUI = "0x2::sui::SUI";
+/** id DEX в GeckoTerminal, для которых в lib/simulate есть сборщик. */
+const DEXES = new Set(["cetus", "turbos-finance", "bluefin", "momentum"]);
 
 const refuse = (reason: string): SimulateResponse => ({ ok: false, reason, curveUsd: null, leftUsd: null });
 
@@ -55,9 +57,9 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
       quoter.quote(USDC.type, SUI, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
     ]);
     const pool = pools
-      .filter((p) => (p.dex === "cetus" || p.dex === "turbos-finance") && p.pair.split(" / ").includes("SUI"))
+      .filter((p) => DEXES.has(p.dex) && p.pair.split(" / ").includes("SUI"))
       .sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
-    if (!pool) return refuse("Only Cetus and Turbos pools of this coin against SUI can be simulated, and none was found");
+    if (!pool) return refuse("Only Cetus, Turbos, Bluefin and Momentum pools of this coin against SUI can be simulated, and none was found");
     if (!quote) return refuse("No route to buy SUI for this amount");
 
     const buyMist = quote.amountOut;
