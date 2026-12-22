@@ -8,7 +8,7 @@ const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a356
 const DETAILS_BATCH = 10; // транзакций с objectChanges в одном запросе: ответ весит мегабайты
 const METADATA_BATCH = 10; // на 20 монетах нода отказывает: больше 21 чтения из хранилища в запросе
 
-export interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
+interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
 
 export interface Trade {
   digest: string;
