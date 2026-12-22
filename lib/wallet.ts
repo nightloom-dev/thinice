@@ -1,0 +1,130 @@
+// Отчёт по кошельку: портфель и разбор сделок. SPEC §11.1, §11.2; contracts/wallet.md.
+import type { EntryTimingFn } from '../src/contracts/liquidity.ts';
+import type { Candle, MarketData, Quoter } from '../src/contracts/market.ts';
+import type { SuiReader } from '../src/contracts/sui.ts';
+import type { Diagnosis, WalletReport } from '../src/contracts/wallet.ts';
+import { HOUR_MS, WEEK_HOURS } from './thresholds.ts';
+import { fomo, lastClosed, mistakesUsd, movedThePrice, thinIce } from './wallet/diagnose.ts';
+import { readTrades, type Trade } from './wallet/history.ts';
+import { readPortfolio, USDC } from './wallet/portfolio.ts';
+
+/**
+ * Свечи и пулы для разбора. Окно свечей переиспользуется для соседних сделок той же монеты.
+ * ponytail: запросы идут по одному; на активном кошельке упрёмся в лимит GeckoTerminal и 15 с — нужен кэш свечей.
+ */
+function prices(market: MarketData, now: number) {
+  const windows = new Map<string, { from: number; to: number; candles: Candle[] }>();
+  const mainPools = new Map<string, string | null>();
+  const failures: unknown[] = [];
+  let answered = 0;
+
+  /** null — источник не ответил. */
+  async function ask<T>(call: () => Promise<T>): Promise<T | null> {
+    try {
+      const result = await call();
+      answered++;
+      return result;
+    } catch (error) {
+      failures.push(error);
+      return null;
+    }
+  }
+
+  /** Свечи от суток до `at` (для диапазона) до суток после (для P(+24ч)). */
+  async function candles(pool: string, coinType: string, at: number): Promise<Candle[]> {
+    const key = `${pool} ${coinType}`;
+    const to = Math.min(at + 24 * HOUR_MS, now);
+    const hit = windows.get(key);
+    if (hit && hit.to >= to && hit.from <= at - 24 * HOUR_MS) return hit.candles;
+    const list = await ask(() => market.candles(pool, { coinType, before: new Date(to).toISOString(), limit: WEEK_HOURS }));
+    if (!list) return [];
+    // Отдали меньше, чем просили, — раньше свечей нет.
+    const from = list.length < WEEK_HOURS ? -Infinity : Math.min(...list.map((c) => Date.parse(c.at)));
+    windows.set(key, { from, to, candles: list });
+    return list;
+  }
+
+  async function mainPool(coinType: string): Promise<string | null> {
+    const hit = mainPools.get(coinType);
+    if (hit !== undefined) return hit;
+    const pools = await ask(() => market.pools(coinType));
+    if (!pools) return null;
+    const main = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
+    mainPools.set(coinType, main);
+    return main;
+  }
+
+  /** Цена монеты в USD перед `at`: close последнего закрытого часа. USDC — 1. null — свечей нет. */
+  async function rate(coinType: string, at: number, pool: string | null): Promise<number | null> {
+    if (coinType === USDC.type) return 1;
+    const from = pool ?? (await mainPool(coinType));
+    return from ? (lastClosed(await candles(from, coinType, at), at)?.close ?? null) : null;
+  }
+
+  /** Не ответил ни один запрос — это отказ источника, а не «ошибок нет» (SPEC §13). */
+  function assertAnswered() {
+    if (failures.length > 0 && answered === 0) throw failures[0];
+  }
+
+  return { candles, mainPool, rate, assertAnswered };
+}
+
+async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, trades: Trade[]): Promise<Diagnosis[]> {
+  const now = Date.now();
+  const source = prices(market, now);
+  const diagnoses: Diagnosis[] = [];
+  // Новые впереди: окно свечей, взятое для поздней сделки, накрывает и более ранние.
+  // Сначала тонкий лёд: таких сделок мало, и лимит источника не должен кончиться раньше них.
+  const order = [...trades].reverse().sort((a, b) => Number(movedThePrice(b)) - Number(movedThePrice(a)));
+  for (const trade of order) {
+    const { side, price, token, quote } = trade;
+    const at = Date.parse(trade.at);
+    // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
+    if (side !== 'buy' || (!movedThePrice(trade) && at + 24 * HOUR_MS > now)) continue;
+
+    const units = (leg: Trade['quote']) => Number(leg.amount) / 10 ** leg.decimals;
+    // Cetus: цены в монете пула, в доллары — по свечам того же пула. Иначе — только суммы сделки.
+    const average = price && Math.sqrt(price.before * price.after);
+    const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;
+    const rateCoin = direct ? quote.coinType : price.quoteType;
+    const rate = await source.rate(rateCoin, at, price && rateCoin === price.quoteType ? price.pool : null);
+    if (rate === null) continue;
+    // Маршрут через третью монету: потраченное оцениваем по полученному и цене пула.
+    const amountUsd = (direct ? units(quote) : units(token) * average!) * rate;
+
+    const ice = thinIce(trade, amountUsd);
+    if (ice) diagnoses.push(ice);
+
+    if (at + 24 * HOUR_MS > now) continue;
+    const pool = price?.pool ?? (await source.mainPool(token.coinType));
+    if (!pool) continue;
+    // Курс второй монеты пула: та же, что у quote, или взятый выше.
+    const poolRate = !price ? null : price.quoteType === rateCoin ? rate : await source.rate(price.quoteType, at, price.pool);
+    if (price && poolRate === null) continue;
+    const priceUsd = price ? average! * poolRate! : amountUsd / units(token);
+    const peak = fomo(trade, {
+      amountUsd,
+      priceUsd,
+      priceBeforeUsd: price ? price.before * poolRate! : priceUsd,
+      candles: await source.candles(pool, token.coinType, at),
+    }, entryTiming, now);
+    if (peak) diagnoses.push(peak);
+  }
+  source.assertAnswered();
+  // Старые впереди; у одной сделки порядок диагнозов сохраняется.
+  return diagnoses.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export async function readWallet(
+  d: { sui: SuiReader; quoter: Quoter; market: MarketData; entryTiming: EntryTimingFn },
+  address: string,
+): Promise<WalletReport> {
+  const [portfolio, trades] = await Promise.all([readPortfolio(d, address), readTrades(d.sui, address)]);
+  const diagnoses = await diagnoseTrades(d.market, d.entryTiming, trades);
+  return {
+    ...portfolio,
+    diagnoses,
+    mistakesUsd: mistakesUsd(diagnoses),
+    thinIceNotMeasured: trades.filter((t) => !t.price).length,
+  };
+}
