@@ -50,13 +50,15 @@ const handle = (deps: { market?: MarketData; quoter?: Quoter } = {}, store: Stor
   };
 };
 
-// Отчёт кластеров в кэше: 0.1% выпуска у linked.
-const withCluster = async () => {
+// 0.1% выпуска.
+const PART = { tokens: String(1_000_000n * 10n ** 9n), supplyPct: 0.1 };
+
+// Отчёт кластеров в кэше: по умолчанию PART у linked.
+const withCluster = async (found: object = { clusters: [{ kind: "linked", ...PART }], largestHolder: null }) => {
   const store = memoryStore();
   const report = {
     check: { id: "clusters", status: "ok", title: "Linked wallets", detail: "", source: "Sui GraphQL" },
-    clusters: [{ kind: "linked", tokens: String(1_000_000n * 10n ** 9n), supplyPct: 0.1 }],
-    largestHolder: null, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
+    ...found, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
   };
   await store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({ value: report, at: new Date().toISOString() }), 600);
   return store;
@@ -83,6 +85,12 @@ test("полный ответ", async () => {
   expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
   expect(body.checkpoint).toBeGreaterThan(0);
   expect(Date.parse(body.generatedAt)).not.toBeNaN();
+});
+
+test("linked нет — очередь за крупнейшим держателем", async () => {
+  const { body } = await handle({}, await withCluster({ clusters: [], largestHolder: PART }))();
+  expect(body.queue).toMatchObject({ source: "holder", supplyPct: 0.1 });
+  expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
 });
 
 test("кластеры не успели — ответ предварительный, без очереди", async () => {
