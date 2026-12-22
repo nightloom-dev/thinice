@@ -36,6 +36,21 @@ export async function rateLimit(store: Store, kind: RateKind, ip: string): Promi
 const json = (body: unknown, status = 200) =>
   new Response(toJson(body), { status, headers: { "content-type": "application/json" } });
 
+/** Ошибка в кодах контракта. Всё непредвиденное — отказ источника: наружу только код, причина — в лог. */
+export function failure(error: unknown): { status: number; body: ApiError } {
+  if (!(error instanceof ApiFailure)) console.error(error);
+  const { code, message } = error instanceof ApiFailure ? error
+    : { code: "UPSTREAM_UNAVAILABLE" as const, message: "Data source is unavailable" };
+  return { status: STATUS[code], body: { error: { code, message } } };
+}
+
+export function checkInput<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  throw new ApiFailure("INVALID_INPUT", `${issue?.path.join(".") || "input"}: ${issue?.message}`);
+}
+
 async function readInput(request: Request): Promise<unknown> {
   if (request.method === "GET") return Object.fromEntries(new URL(request.url).searchParams);
   try {
@@ -47,33 +62,28 @@ async function readInput(request: Request): Promise<unknown> {
 
 /**
  * Обработчик маршрута: `export const GET = route(schema, handler)`. GET — вход из query, иначе из JSON-тела.
- * `rate` — какой лимит тратит запрос; AI внутри обработчика считается отдельно: `rateLimit(store, "ai", ip)`.
+ * `rate` — какой лимит тратит запрос, null — обработчик считает сам; AI внутри тоже отдельно: `rateLimit(store, "ai", ip)`.
+ * Обработчик может вернуть готовый Response (MCP) — он уходит как есть.
  */
 export function route<S extends z.ZodType>(
   schema: S,
-  handler: (input: z.output<S>, context: { store: Store; ip: string }) => Promise<unknown>,
-  { rate = "check", store }: { rate?: RateKind; store?: Store } = {},
+  handler: (input: z.output<S>, context: { store: Store; ip: string; request: Request }) => Promise<unknown>,
+  { rate = "check", store }: { rate?: RateKind | null; store?: Store } = {},
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     try {
       const context = {
+        request,
         store: store ?? sharedStore(),
         // Оба заголовка на Vercel выставляет платформа, клиент их не подменит.
         ip: request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local",
       };
-      await rateLimit(context.store, rate, context.ip);
-      const parsed = schema.safeParse(await readInput(request));
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        throw new ApiFailure("INVALID_INPUT", `${issue?.path.join(".") || "input"}: ${issue?.message}`);
-      }
-      return json(await handler(parsed.data, context));
+      if (rate) await rateLimit(context.store, rate, context.ip);
+      const result = await handler(checkInput(schema, await readInput(request)), context);
+      return result instanceof Response ? result : json(result);
     } catch (error) {
-      // Всё непредвиденное — отказ источника: наружу только код контракта, причина — в лог.
-      if (!(error instanceof ApiFailure)) console.error(error);
-      const { code, message } = error instanceof ApiFailure ? error
-        : { code: "UPSTREAM_UNAVAILABLE" as const, message: "Data source is unavailable" };
-      return json({ error: { code, message } } satisfies ApiError, STATUS[code]);
+      const { status, body } = failure(error);
+      return json(body, status);
     }
   };
 }
