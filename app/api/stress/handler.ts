@@ -12,7 +12,7 @@ import { schema as coin } from "../curve/handler.ts";
 import { presetTokens, supplyOf } from "../supply.ts";
 
 /** Источник X, общий с /api/simulate. strictObject: лишних чисел от клиента не берём. */
-export const xSchema = z.discriminatedUnion("source", [
+const xSchema = z.discriminatedUnion("source", [
   z.strictObject({ source: z.literal("cluster"), clusterId: z.string().optional() }),
   z.strictObject({ source: z.literal("holder") }),
   z.strictObject({ source: z.literal("preset"), supplyPct: z.literal(QUEUE_PRESETS_PCT) }),
