@@ -15,6 +15,13 @@ module.exports = {
       to: { path: '^(lib|app|components|tools)/', pathNot: '^lib/(thresholds\\.ts$|$1(\\.ts$|/))' },
     },
     {
+      name: 'no-deep-lib',
+      comment: 'Снаружи модуль виден только через lib/<имя>.ts',
+      severity: 'error',
+      from: { path: ['^(app|components|tools)/', API_LIB] },
+      to: { path: '^lib/[^/]+/' },
+    },
+    {
       name: 'contracts-are-leaves',
       comment: 'Контракты не зависят от модулей',
       severity: 'error',
@@ -26,7 +33,7 @@ module.exports = {
       comment: 'Экраны берут данные через маршруты; напрямую — только чистые модули и readCard на /v/[id]',
       severity: 'error',
       from: { path: '^(components|app)/', pathNot: '^app/api/' },
-      to: { path: '^(lib|app/api|tools)/', pathNot: '^lib/((curve|verdict)(\\.ts$|/)|thresholds\\.ts$|card\\.ts$)' },
+      to: { path: '^(lib|app/api|tools)/', pathNot: '^lib/((curve|verdict)\\.ts$|thresholds\\.ts$|card\\.ts$)' },
     },
     {
       name: 'card-only-on-card-page',
