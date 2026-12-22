@@ -54,9 +54,21 @@ function network(o: { poolType?: string; pool?: ReturnType<typeof tx>[]; sent?: 
       const text = fragment(item);
       asked.push(text);
       const address = /address:"([^"]+)"/.exec(text)![1]!;
+      // Как нода: чекпоинт-фильтры исключающие, first берёт с начала, last — с конца.
+      const window = (field: string) => {
+        const [, side, n, rest] = new RegExp(`${field}transactions\\((first|last):(\\d+),([^)]*)\\)`).exec(text) ?? [];
+        const after = Number(/afterCheckpoint:(\d+)/.exec(rest ?? '')?.[1] ?? -1);
+        const before = Number(/beforeCheckpoint:(\d+)/.exec(rest ?? '')?.[1] ?? Infinity);
+        const all = (o.sent?.[address] ?? []).filter((t) => {
+          const c = t.effects.checkpoint.sequenceNumber;
+          return c > after && c < before;
+        });
+        return side === 'last' ? all.slice(-Number(n)) : all.slice(0, Number(n));
+      };
       return {
         balance: { totalBalance: '1' },
-        ...(text.includes('transactions(') && { transactions: { pageInfo: { hasPreviousPage: false, startCursor: '' }, nodes: text.includes('AFFECTED') ? [] : (o.sent?.[address] ?? []) } }),
+        ...(text.includes('transactions(') && { transactions: { pageInfo: { hasPreviousPage: false, startCursor: '' }, nodes: text.includes('AFFECTED') ? [] : window(' ') } }),
+        ...(text.includes('earlier:') && { earlier: { nodes: window('earlier:') } }),
       } as T;
     }),
   };
@@ -109,11 +121,50 @@ test('пересылки в адреса, не проверенные на ха�
   const { sui } = network({
     pool: [tx('0xa', [['0xa', 100]])],
     sent: {
-      '0xa': middle.map((m) => tx('0xa', [['0xa', -1], [m, 1]])),
+      '0xa': [tx('0xa', [['0xa', -41], ...middle.map((m): Change => [m, 1])])],
       ...Object.fromEntries(middle.map((m) => [m, [tx(m, [[m, -1], [`${m}end`, 1]])]])),
     },
   });
   const data = await collectClusterData(sui, input);
   expect(data.funderRecipients.size).toBe(40);
   expect(data.transfers.filter((t) => t.from === '0xa')).toHaveLength(40);
+  expect(data.dropped).toEqual({ recipients: 0, unchecked: 1 });
+});
+
+test('раздача создателя найдена, даже если до неё у него 20+ старых транзакций', async () => {
+  const old = Array.from({ length: 25 }, () => tx('0xc', [['0xc', -1, SUI]], 1));
+  const { sui } = network({
+    pool: [tx('0xa', [['0xa', 100]])],   // пул открыт в чекпоинте 10
+    sent: {
+      '0xc': [
+        ...old,
+        tx('0xc', [['0xc', -2], ['0xbefore', 1], ['0xbefore2', 1]], 9),
+        tx('0xc', [['0xc', -1], ['0xafter', 1]], 11),
+      ],
+    },
+  });
+  const data = await collectClusterData(sui, { ...input, creator: '0xc' });
+  const [group] = linkWallets(data, '0xc');
+  expect(group).toMatchObject({ kind: 'creator', wallets: ['0xc', '0xbefore', '0xbefore2', '0xafter'] });
+});
+
+test('пересылки между покупателями не упираются в лимит проверок на хаб', async () => {
+  const ring = Array.from({ length: 60 }, (_, i) => `0xb${i}`);
+  const { sui } = network({
+    pool: ring.map((a) => tx(a, [[a, 100]])),
+    sent: Object.fromEntries(ring.map((a, i) => [a, [tx(a, [[a, -1], [ring[(i + 1) % 60]!, 1]])]])),
+  });
+  const data = await collectClusterData(sui, input);
+  expect(data.funderRecipients.size).toBe(0);
+  expect(data.transfers).toHaveLength(60);
+  expect(linkWallets(data, null).map((g) => g.wallets.length)).toEqual([60]);
+});
+
+test('получатели сверх лимита на переход посчитаны как отброшенные', async () => {
+  const many = Array.from({ length: 150 }, (_, i): Change => [`0xr${i}`, 1]);
+  const { sui } = network({ pool: [tx('0xa', [['0xa', 200]])], sent: { '0xa': [tx('0xa', [['0xa', -150], ...many])] } });
+  const data = await collectClusterData(sui, input);
+  expect(data.transfers).toHaveLength(150);
+  expect(data.balances.size).toBe(101);
+  expect(data.dropped.recipients).toBe(50);
 });

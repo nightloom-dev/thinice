@@ -33,6 +33,7 @@ const at = (address: string) => `address(address:${JSON.stringify(address)})`;
 async function earlyBuyers(sui: Reader, pool: string, coin: string) {
   const buyers = new Map<string, Buyer>();
   let launchpad = false;
+  let opened: number | null = null;   // чекпоинт первой транзакции пула
   let after: string | null = null;
   for (let page = 0; page < EARLY_TRANSACTIONS / GRAPHQL_PAGE; page++) {
     const data: {
@@ -46,6 +47,7 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
     const type = data.object?.asMoveObject?.contents.type.repr;
     if (type !== undefined && !DEX_POOL.test(type)) launchpad = true;
     if (launchpad) break;
+    opened ??= data.transactions.nodes[0]?.effects.checkpoint.sequenceNumber ?? null;
     for (const tx of data.transactions.nodes) {
       const address = tx.sender?.address;
       const checkpoint = tx.effects.checkpoint.sequenceNumber;
@@ -57,7 +59,7 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
     if (!hasNextPage || buyers.size >= EARLY_BUYERS_MAX) break;
     after = endCursor;
   }
-  return { buyers: [...buyers.values()], launchpad };
+  return { buyers: [...buyers.values()], launchpad, opened };
 }
 
 /** Покупатель → отправитель его первого входящего SUI. */
@@ -88,7 +90,8 @@ function transfersOf(from: string, tx: Tx, coin: string): Transfer[] {
   return all.filter((c) => c.coin === coin && c.owner !== from && c.amount > kept).map((c) => ({ from, to: c.owner }));
 }
 
-interface Wallet { address: string; after: number | null }   // after — с какого чекпоинта искать пересылки
+/** after — пересылки ищем в отправленном после этого чекпоинта; before — ещё и в последнем перед этим. */
+interface Wallet { address: string; after: number | null; before?: number }
 
 /** Балансы и пересылки покупателей и создателя, затем получателей — до TRANSFER_HOPS_MAX переходов. */
 async function follow(sui: Reader, start: Wallet[], coin: string) {
@@ -96,18 +99,20 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
   const transfers = new Map<string, Transfer>();
   const seen = new Set(start.map((w) => w.address));
   let front = start;
+  let skipped = 0;
   for (let hop = 0; hop <= TRANSFER_HOPS_MAX && front.length; hop++) {
     const last = hop === TRANSFER_HOPS_MAX;   // дальше не идём: нужен только баланс
-    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; transactions?: { nodes: Tx[] } }>(
+    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; transactions?: { nodes: Tx[] }; earlier?: { nodes: Tx[] } }>(
       front,
-      ({ address, after }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance}${last ? '' :
-        ` transactions(first:${SENT_PER_WALLET},relation:SENT${after === null ? '' : `,filter:{afterCheckpoint:${after}}`}){${TX}}`}}`,
+      ({ address, after, before }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance}${last ? '' :
+        ` transactions(first:${SENT_PER_WALLET},relation:SENT${after === null ? '' : `,filter:{afterCheckpoint:${after}}`}){${TX}}`}${before === undefined ? '' :
+        ` earlier:transactions(last:${SENT_PER_WALLET},relation:SENT,filter:{beforeCheckpoint:${before}}){${TX}}`}}`,
       ADDRESS_BATCH,
     );
     const next: Wallet[] = [];
     front.forEach(({ address }, i) => {
       balances.set(address, BigInt(found[i]?.balance?.totalBalance ?? 0));
-      for (const tx of found[i]?.transactions?.nodes ?? []) {
+      for (const tx of [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]) {
         for (const t of transfersOf(address, tx, coin)) {
           transfers.set(`${t.from} ${t.to}`, t);
           if (seen.has(t.to)) continue;
@@ -118,8 +123,9 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
     });
     // ponytail: не больше EARLY_BUYERS_MAX новых кошельков на переход — раздача на тысячи не съест лимит ноды.
     front = next.slice(0, EARLY_BUYERS_MAX);
+    skipped += next.length - front.length;
   }
-  return { balances, transfers: [...transfers.values()] };
+  return { balances, transfers: [...transfers.values()], skipped };
 }
 
 /** Получатели из последних 200 транзакций адреса; хватает первых HUB_RECIPIENTS + 1 разных. */
@@ -148,7 +154,7 @@ async function recipients(sui: Reader, addresses: string[]): Promise<Map<string,
  * Кого проверять на хаб (см. types.ts): общих и покупающих источников денег, узлы пересылок. Первыми — те,
  * кто связывает больше кошельков.
  */
-function hubSuspects(buyers: Buyer[], funders: Map<string, string>, transfers: Transfer[]): string[] {
+function hubSuspects(buyers: Buyer[], ours: Set<string>, funders: Map<string, string>, transfers: Transfer[]): string[] {
   const funded = new Map<string, number>();
   for (const f of funders.values()) funded.set(f, (funded.get(f) ?? 0) + 1);
   const bought = new Set(buyers.map((b) => b.address));
@@ -160,6 +166,8 @@ function hubSuspects(buyers: Buyer[], funders: Map<string, string>, transfers: T
   }
   const weight = new Map([...funded].filter(([f, n]) => n > 1 || bought.has(f)));
   for (const [to, from] of got) {
+    // Покупателя и создателя links.ts по получателям монеты не отсеивает — проверка ничего не даст.
+    if (ours.has(to)) continue;
     if (from.size > 1 || sent.has(to)) weight.set(to, (weight.get(to) ?? 0) + from.size + (sent.get(to)?.size ?? 0));
   }
   // Кто в наших пересылках уже отправил больше HUB_RECIPIENTS адресам, хаб и без проверки.
@@ -169,25 +177,34 @@ function hubSuspects(buyers: Buyer[], funders: Map<string, string>, transfers: T
 
 export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 'supply'>): Promise<CollectedData> {
   const coin = normalizeStructTag(input.coinType);
-  const { buyers, launchpad } = await earlyBuyers(sui, input.firstPool, coin);
+  const { buyers, launchpad, opened } = await earlyBuyers(sui, input.firstPool, coin);
   if (launchpad) {
-    return { launchpad, buyers: [], funders: new Map(), funderRecipients: new Map(), transfers: [], balances: new Map() };
+    return {
+      launchpad, buyers: [], funders: new Map(), funderRecipients: new Map(), transfers: [],
+      balances: new Map(), dropped: { recipients: 0, unchecked: 0 },
+    };
   }
   const wallets: Wallet[] = buyers.map((b) => ({ address: b.address, after: b.checkpoint - 1 }));
   const { creator } = input;
   if (creator !== null) {
     const bought = wallets.findIndex((w) => w.address === creator);
     if (bought >= 0) wallets.splice(bought, 1);
-    // Создатель раздаёт монету и до открытия пула — смотрим с первой его транзакции.
-    wallets.push({ address: creator, after: null });
+    // Создатель раздаёт монету вокруг открытия пула: последнее до него и первое после. Пустой пул — с начала.
+    wallets.push(opened === null ? { address: creator, after: null } : { address: creator, after: opened - 1, before: opened });
   }
-  const [funders, { balances, transfers }] = await Promise.all([
+  const [funders, { balances, transfers, skipped }] = await Promise.all([
     firstFunders(sui, buyers.map((b) => b.address)),
     follow(sui, wallets, coin),
   ]);
-  const suspects = hubSuspects(buyers, funders, transfers);
+  // Ранние покупатели и создатель — не хабы для пересылок (links.ts), на это их не проверяем и переводы в них не режем.
+  const ours = new Set(wallets.map((w) => w.address));
+  const suspects = hubSuspects(buyers, ours, funders, transfers);
   const funderRecipients = await recipients(sui, suspects.slice(0, HUB_CHECKS));
   // Непроверенный адрес может быть биржей: links.ts не свяжет по деньгам без записи, пересылки в него убираем сами.
   const unchecked = new Set(suspects.slice(HUB_CHECKS));
-  return { launchpad, buyers, funders, funderRecipients, transfers: transfers.filter((t) => !unchecked.has(t.to)), balances };
+  const dropped = { recipients: skipped, unchecked: unchecked.size };
+  return {
+    launchpad, buyers, funders, funderRecipients, balances, dropped,
+    transfers: transfers.filter((t) => ours.has(t.to) || !unchecked.has(t.to)),
+  };
 }
