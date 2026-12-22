@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { proveQueue } from "../../lib/simulate.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 
-// Записи живых прогонов на пуле Turbos MAGMA/SUI (2026-12-22), впереди два крупных адресных держателя.
+// Записи живых прогонов на пулах Turbos MAGMA/SUI и SUI/USDC (2026-12-22), впереди два крупных адресных держателя.
 // Порядок: пул (2 запроса), монеты, пробная симуляция покупки (газ, сборка, запуск), основная (так же).
 interface Exchange {
   request: unknown;
@@ -16,6 +16,15 @@ const SELLERS = [
   "0xfa04138996cb4ca0354b560410807f98d2f34779ef6aea8c225b8170a3885b0e",
   "0xeae21f7b87451fd4dac2565b1f380ee701563313193b838c308760f724fccbb4",
 ];
+/** Здесь SUI — первая монета пула. */
+const USDC_POOL = {
+  coinType: "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+  pool: "0x0df4f02d0e210169cb6d5aabd03c3058328c06f2c4dbb0804faa041159c78443",
+  sellers: [
+    "0x37ce504c098bf0cc6593320f4d7c2824cd44ac5cf806f6970f93dcb80b8eedef",
+    "0xf96746ed610bcb76f653d44ad9e7abaf54c437c591a3c1970ba4ad31cce9574e",
+  ],
+};
 const recorded = (name = "queue-turbos"): Exchange[] => JSON.parse(readFileSync(`tests/fixtures/sui/${name}.json`, "utf8"));
 const [PROBE, SIMULATE] = [5, 8];
 const fetchMock = vi.fn<typeof fetch>();
@@ -28,9 +37,9 @@ const replay = (exchanges: Exchange[]) =>
     return new Response(JSON.stringify(next?.response), { status: next?.status });
   });
 
-const run = (buyMist: bigint, sellTokens: bigint) =>
+const run = (buyMist: bigint, sellTokens: bigint, target = { coinType: MAGMA, pool: POOL, sellers: SELLERS }) =>
   proveQueue(createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql", pauseMs: 1 }), {
-    coinType: MAGMA, pool: POOL, buyMist, sellers: SELLERS, sellTokens,
+    ...target, buyMist, sellTokens,
   });
 
 beforeEach(() => {
@@ -46,6 +55,16 @@ test.each([
   const exchanges = recorded(name);
   replay(exchanges);
   expect(await run(buyMist, sold)).toMatchObject({ ok: true, soldTokens: sold.toString(), leftSui, curveSui });
+  expect(exchanges).toEqual([]);
+});
+
+test.each([
+  ["больше, чем купили", "queue-turbos-sui-first", 100_000_000_000n, 4_000_000_000n, "99198920722", "99198918435"],
+  ["меньше, чем купили", "queue-turbos-sui-first-short", 500_000_000_000n, 10_000_000n, "499491166460", "499491101769"],
+])("Turbos, SUI первая монета, впереди продают %s: остаток сходится с кривой пула", async (_, name, buyMist, sold, leftSui, curveSui) => {
+  const exchanges = recorded(name);
+  replay(exchanges);
+  expect(await run(buyMist, sold, USDC_POOL)).toMatchObject({ ok: true, soldTokens: sold.toString(), leftSui, curveSui });
   expect(exchanges).toEqual([]);
 });
 

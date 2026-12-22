@@ -14,6 +14,9 @@ type Left =
   | { ok: true; leftSui: string; curveSui: bigint; checkpoint: number }
   | { ok: false; error: string | null };
 
+/** Крайние sqrt_price протокола CLMM: шаг идёт без ограничения по цене. */
+export const sqrtPriceLimit = (a2b: boolean) => (a2b ? 4295048016n : 79226673515401279992447579055n);
+
 export interface Dex {
   name: string;
   package: string;
