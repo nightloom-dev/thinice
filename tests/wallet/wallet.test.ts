@@ -217,3 +217,18 @@ test('переплата за пул: комиссия пула сделки п�
   const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), { ...market(() => SUI_USD), pools: async () => pools });
   expect(report.byKind).toEqual({ overpaid_pool: (220 * 0.75) / 100 });
 });
+
+test('отказ pools — переплата не проверена: сделка в pricesMissing, второго запроса нет', async () => {
+  const asked: string[] = [];
+  const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), {
+    ...market(() => SUI_USD),
+    pools: (coinType) => {
+      asked.push(coinType);
+      return Promise.reject(new UpstreamError('429'));
+    },
+  });
+  expect(report.pricesMissing).toBe(1);
+  expect(report.byKind).toEqual({});
+  // Курс SUI и переплата по TOK — по одному запросу на монету.
+  expect(asked).toEqual([SUI, TOK]);
+});
