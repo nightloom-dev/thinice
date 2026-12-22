@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `app/api/`, `lib/cache.ts`, `lib/http.ts`, `lib/resolve.ts`, `lib/card.ts`, `tests/api/`
 - Контракты: `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0009, ADR-0012, ADR-0014, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023; P1 — ADR-0010, ADR-0011
+- Связанные ADR: ADR-0003, ADR-0009, ADR-0012, ADR-0014, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026; P1 — ADR-0010, ADR-0011
 - Для карточки: `read: docs/spec/SPEC.md#9. API, docs/spec/SPEC.md#4. Умная строка, docs/spec/SPEC.md#13. Нефункциональные, docs/architecture/contracts/common.md#Контракт` и контракт собираемого модуля
 
 ## Назначение

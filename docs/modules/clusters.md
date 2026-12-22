@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/clusters.ts`, `lib/clusters/`, `tests/clusters/`
 - Контракты: `contracts/clusters.md`
-- Связанные ADR: ADR-0004, ADR-0015, ADR-0020
+- Связанные ADR: ADR-0004, ADR-0015, ADR-0020, ADR-0024
 - Для карточки: `read: docs/spec/SPEC.md#5.3, docs/spec/SPEC.md#5.4, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/spec/ACCEPTANCE.md#AC-14, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение

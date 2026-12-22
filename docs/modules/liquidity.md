@@ -14,7 +14,7 @@
 
 `readLiquidity(market, coinType, sui?)` → таблица пулов, главный и первый пул, проверка комиссии, момент входа. `entryTiming(candles, at, priceUsd?)` — чистая, её же использует `wallet`.
 
-`lpConcentration(sui, pool)` → проверка `lp` по пулу Cetus (ADR-0010); живые ответы — `tests/fixtures/sui/lp/`.
+`volumeQuality(trades)` → проверка `volume` по сделкам главного пула; `lpConcentration(sui, pool)` → проверка `lp` по пулу Cetus (ADR-0010); живые ответы — `tests/fixtures/sui/lp/`.
 
 ## Зависит от
 
