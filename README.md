@@ -1,3 +1,5 @@
+<img src="docs/submission/logo.png" alt="" width="96" height="96">
+
 # THINICE
 
 **See what your trade is really worth before you make it.**
