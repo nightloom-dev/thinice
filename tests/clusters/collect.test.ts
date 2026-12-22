@@ -4,7 +4,7 @@ import type { SuiReader } from '../../src/contracts/sui.ts';
 import { collectClusterData } from '../../lib/clusters/collect.ts';
 import { linkWallets } from '../../lib/clusters/links.ts';
 import { createSuiReader } from '../../lib/sui.ts';
-import { EARLY_BUYERS_MAX, HUB_CHECKS } from '../../lib/thresholds.ts';
+import { EARLY_BUYERS_MAX, EARLY_PAGES_MAX, EARLY_TRANSACTIONS, HUB_CHECKS } from '../../lib/thresholds.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -133,6 +133,27 @@ test.each([
   const data = await collectClusterData(sui, input);
   expect(data.launchpad).toBe(launchpad);
   expect(data.buyers).toHaveLength(launchpad ? 0 : 1);
+});
+
+test('отклонённые покупки до открытия торгов не тратят окно ранних транзакций', async () => {
+  const failed = Array.from({ length: 2 * EARLY_TRANSACTIONS }, () => tx('0xbot', [['0xbot', -1, SUI]]));
+  // Один продавец двигает монету: окно кончается на нём, покупатель следом — уже не ранний.
+  const moved = Array.from({ length: EARLY_TRANSACTIONS - 1 }, () => tx('0xseller', [['0xseller', -1]]));
+  const pool = [...failed, tx('0xa', [['0xa', 5]]), ...moved, tx('0xlate', [['0xlate', 5]])];
+  const { sui } = network({ pool });
+  expect((await collectClusterData(sui, input)).buyers.map((b) => b.address)).toEqual(['0xa']);
+});
+
+test('история из одних отказов: чтение останавливается на EARLY_PAGES_MAX', async () => {
+  let pages = 0;
+  const { sui } = network({});
+  const query = async (text: string) => {
+    if (text.includes('commands(')) return { transactions: { nodes: [] } };
+    pages++;
+    return { object: null, transactions: { pageInfo: { hasNextPage: true, endCursor: 'c' }, nodes: [tx('0xbot', [['0xbot', -1, SUI]])] } };
+  };
+  await collectClusterData({ ...sui, query: query as SuiReader['query'] }, input);
+  expect(pages).toBe(EARLY_PAGES_MAX);
 });
 
 test('пустой пул не падает', async () => {

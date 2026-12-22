@@ -14,7 +14,7 @@ import type { RightsReport } from "../../../src/contracts/rights.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import type { schema } from "../curve/handler.ts"; // вход тот же: `type` монеты
 
-interface Deps { sui: SuiReader; quoter: Quoter; aggregator: AggregatorClient; market: MarketData }
+export interface Deps { sui: SuiReader; quoter: Quoter; aggregator: AggregatorClient; market: MarketData }
 
 /** Права не прочитались: все три unknown, о монете известен только тип (ADR-0018). */
 function unknownRights(coinType: string): RightsReport {

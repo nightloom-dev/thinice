@@ -17,12 +17,12 @@ function run(exchanges: Exchange[]) {
   return compareQueue(createSuiReader({ url: 'https://graphql.mainnet.sui.io/graphql', pauseMs: 1 }), LOFI_QUEUE);
 }
 
-/** Подменяет в записанной симуляции остаток (leftSui) — команду, вернувшую 170734389362 MIST. */
+/** Подменяет в записанной симуляции остаток (leftSui) — команду, вернувшую 170721863383 MIST. */
 function withLeft(mist: bigint) {
   const exchanges = recorded();
   const { outputs } = exchanges[SIMULATE]!.response.data.simulateTransaction;
   const u64 = (value: bigint) => toBase64(bcs.u64().serialize(value).toBytes());
-  const left = outputs.find((o: any) => o.returnValues?.[0]?.value.bcs === u64(170_734_389_362n)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const left = outputs.find((o: any) => o.returnValues?.[0]?.value.bcs === u64(170_721_863_383n)); // eslint-disable-line @typescript-eslint/no-explicit-any
   left.returnValues[0].value.bcs = u64(mist);
   return exchanges;
 }
@@ -35,10 +35,10 @@ test('записанный ответ: расхождение напечатан
   expect(report).toContain('расхождение 0.010% при пороге 0.5%  ok');
 });
 
-// curveSui записи — 170718061355: 0.5% от него — 853590307 MIST.
+// curveSui записи — 170705541537: 0.5% от него — 853527708 MIST.
 test.each([
-  ['выше', 171_571_651_662n],
-  ['ниже', 169_864_471_048n],
+  ['выше', 171_559_069_245n],
+  ['ниже', 169_852_013_829n],
 ])('симуляция %s кривой на 0.5% — красно', async (_, mist) => {
   const { ok, report } = await run(withLeft(mist));
   expect(ok).toBe(false);

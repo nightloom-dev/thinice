@@ -14,10 +14,12 @@ export const schema = z.object({
   amountUsd: z.number().min(GRID_MIN_USD).max(GRID_MAX_USD),
 });
 
-export const checkHandler = (deps: Deps, clustersBudgetMs: number) =>
+/** `keep` — after() из next/server: без него на Vercel поиск кластеров замрёт вместе с ответом и не дойдёт до кэша. */
+export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search: Promise<unknown>) => void) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }): Promise<CheckResult> => {
-    const { token, clusters, curves, curveError, checks, linked, returned, queueAt, verdict } =
+    const { token, clusters, search, curves, curveError, checks, linked, returned, queueAt, verdict } =
       await fullCalc(deps, { coinType, amountUsd }, store, clustersBudgetMs);
+    keep(search);
     const { checkpoint } = token.rights.stamp;
     // Права не прочитались — нет чекпоинта, а без него ответа по контракту нет.
     if (checkpoint === undefined) throw new ApiFailure("UPSTREAM_UNAVAILABLE", "Could not read the token from Sui");
@@ -30,14 +32,14 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number) =>
     const ahead = linked[0] ? { source: "cluster" as const, ...linked[0] }
       : holder ? { source: "holder" as const, ...holder }
       : null;
-    const leftUsd = ahead ? queueAt(ahead.tokens) : NaN;
+    const leftUsd = ahead ? queueAt(ahead.tokens) : null;
 
     return {
       verdict: verdict.level,
       coinType, symbol: token.rights.token.symbol, amountUsd,
       exit: { bestUsd: bestUsd(curves, amountUsd), expectedUsd: returned, breakevenPct: breakeven },
       iceHoldsUsd: curves.iceHoldsUsd ?? 0,
-      queue: ahead && Number.isFinite(leftUsd) ? { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd } : null,
+      queue: ahead && leftUsd !== null ? { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd } : null,
       checks,
       checkpoint,
       generatedAt: new Date().toISOString(),

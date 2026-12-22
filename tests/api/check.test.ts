@@ -24,6 +24,7 @@ const sui = {
     if (!hit) throw new Error("unrecorded query");
     return hit.response.data;
   },
+  batch: async () => [],
 } as unknown as SuiReader;
 
 // Пул с постоянным произведением: 1 000 000 USDC против 10 000 000 монет.
@@ -37,10 +38,14 @@ const quoter: Quoter = {
 // Пулов нет — первый пул неизвестен, кластеры не ищутся.
 const market = { pools: async () => [], candles: async () => [] } as unknown as MarketData;
 
-const handle = (deps: { market?: MarketData; quoter?: Quoter } = {}, store: Store = memoryStore()) => {
+const handle = (
+  deps: { market?: MarketData; quoter?: Quoter } = {},
+  store: Store = memoryStore(),
+  keep: (search: Promise<unknown>) => void = () => {},
+) => {
   const post = route(
     schema,
-    checkHandler({ sui, quoter, market, aggregator: {} as AggregatorClient, ...deps }, BUDGET_MS),
+    checkHandler({ sui, quoter, market, aggregator: {} as AggregatorClient, ...deps }, BUDGET_MS, keep),
     { store },
   );
   return async (input: object = {}) => {
@@ -98,8 +103,11 @@ test("кластеры не успели — ответ предваритель
   // Права и пулы монеты уже в кэше token: молчит только источник кластеров.
   const store = memoryStore();
   await tokenHandler({ sui, quoter, market, aggregator: {} as AggregatorClient })({ type: lofi.coinType }, { store });
-  const silent: MarketData = { ...market, pools: () => new Promise(() => {}) };
-  const pending = handle({ market: silent }, store)();
+  let release = () => {};
+  const held = new Promise<[]>((resolve) => { release = () => resolve([]); });
+  const slow: MarketData = { ...market, pools: () => held };
+  const kept: Promise<unknown>[] = [];
+  const pending = handle({ market: slow }, store, (search) => kept.push(search))();
   await vi.advanceTimersByTimeAsync(BUDGET_MS);
   const { status, body } = await pending;
   expect(status).toBe(200);
@@ -107,6 +115,9 @@ test("кластеры не успели — ответ предваритель
     .toMatchObject({ status: "unknown", detail: expect.stringContaining("Preliminary") });
   expect(body.queue).toBeNull();
   expect(body.verdict).not.toBe("solid");
+  // Поиск отдан в after(): после ответа он досчитывается.
+  release();
+  await expect(kept[0]).resolves.toMatchObject({ check: { id: "clusters" } });
 });
 
 test("нет рынка — NO_MARKET", async () => {

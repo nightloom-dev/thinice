@@ -3,7 +3,7 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import type { ClusterInput } from '../../src/contracts/clusters.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import {
-  ADDRESS_BATCH, EARLY_BUYERS_MAX, EARLY_TRANSACTIONS, FIRST_TRANSACTIONS_PER_ADDRESS, GAS_NOISE_SUI,
+  ADDRESS_BATCH, EARLY_BUYERS_MAX, EARLY_PAGES_MAX, EARLY_TRANSACTIONS, FIRST_TRANSACTIONS_PER_ADDRESS, GAS_NOISE_SUI,
   GRAPHQL_PAGE, HUB_CHECKS,
   HUB_RECIPIENTS, HUB_TRANSACTIONS, SENT_PER_WALLET, TRANSFER_HOPS_MAX,
 } from '../thresholds.ts';
@@ -53,15 +53,19 @@ async function openedByLaunchpad(sui: Reader, pool: string) {
     called && !SYSTEM_PACKAGE.test(called.module.package.address) && !POOL_OPENER.test(called.module.name));
 }
 
-/** Первые транзакции пула: по одной записи на покупателя, не больше EARLY_BUYERS_MAX. */
+/**
+ * Первые транзакции пула: по одной записи на покупателя, не больше EARLY_BUYERS_MAX. Неудачные покупки ботов до
+ * открытия торгов монету не двигают и в EARLY_TRANSACTIONS не входят (ADR-0020).
+ */
 async function earlyBuyers(sui: Reader, pool: string, coin: string) {
   const buyers = new Map<string, Buyer>();
   const opening = openedByLaunchpad(sui, pool);
   let launchpad = false;
   let truncated = 0;   // обрезанные транзакции, где покупка отправителя не видна
   let opened: number | null = null;   // чекпоинт первой транзакции пула
+  let moved = 0;   // транзакции, где монета сменила владельца
   let after: string | null = null;
-  for (let page = 0; !launchpad && page < EARLY_TRANSACTIONS / GRAPHQL_PAGE; page++) {
+  for (let page = 0; !launchpad && page < EARLY_PAGES_MAX; page++) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
       transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Tx[] };
@@ -77,13 +81,15 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
     for (const tx of data.transactions.nodes) {
       const address = tx.sender?.address;
       const checkpoint = tx.effects.checkpoint.sequenceNumber;
+      if (moved >= EARLY_TRANSACTIONS) break;
+      if (isCut(tx) || changes(tx).some((c) => c.coin === coin)) moved++;
       if (!address || buyers.has(address) || buyers.size >= EARLY_BUYERS_MAX) continue;
       const amount = changes(tx).reduce((sum, c) => (c.owner === address && c.coin === coin ? sum + c.amount : sum), 0n);
       if (amount > 0n) buyers.set(address, { address, checkpoint, amount });
       else if (isCut(tx)) truncated++;
     }
     const { hasNextPage, endCursor } = data.transactions.pageInfo;
-    if (!hasNextPage || buyers.size >= EARLY_BUYERS_MAX) break;
+    if (!hasNextPage || buyers.size >= EARLY_BUYERS_MAX || moved >= EARLY_TRANSACTIONS) break;
     after = endCursor;
   }
   return { buyers: [...buyers.values()], launchpad, opened, truncated };
