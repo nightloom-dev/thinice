@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
-import { readWallet } from '../../lib/wallet.ts';
+import { readTrade, readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../lib/wallet/portfolio.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
@@ -27,6 +27,25 @@ function swap(digest: string, minute: number, spent: [string, number], received:
   };
 }
 
+/** История `nodes` без пулов Cetus и без свечей. */
+function deps(nodes: ReturnType<typeof swap>[]) {
+  const sui = {
+    query: async (document: string, variables: { digest?: string }) => {
+      const checkpoint = { sequenceNumber: 1, timestamp: new Date().toISOString() };
+      if (document.includes('balances(')) return { checkpoint, address: null };
+      if (!document.includes('transaction(digest')) return { transactions: { pageInfo: { hasPreviousPage: false }, nodes } };
+      const node = nodes.find((n) => n.digest === variables.digest)!;
+      return { checkpoint, transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint } } };
+    },
+    batch: async (items: unknown[]) => items.map((item) => (typeof item === 'string'
+      ? { symbol: item === B ? 'B' : 'X', decimals: 6 }
+      : { effects: { objectChanges: { pageInfo: { hasNextPage: false }, nodes: [] } } })),
+  } as unknown as SuiReader;
+  const market = { candles: async () => [], pools: async () => [], priceUsd: async () => ({}) } as unknown as MarketData;
+  const quoter: Quoter = { quote: () => Promise.reject(new Error('unused')) };
+  return { sui, quoter, market, entryTiming };
+}
+
 test('readWallet: убыточная продажа, покупка в окне и продажа в минус — тильт на сумму убытка', async () => {
   const nodes = [
     swap('in', 0, [USDC.type, 500], [A, 100]),
@@ -34,19 +53,29 @@ test('readWallet: убыточная продажа, покупка в окне 
     swap('revenge', 65, [USDC.type, 500], [B, 100]),
     swap('exit', 120, [B, 100], [USDC.type, 300]),
   ];
-  const sui = {
-    query: async (document: string) => document.includes('balances(')
-      ? { checkpoint: { sequenceNumber: 1, timestamp: new Date().toISOString() }, address: null }
-      : { transactions: { pageInfo: { hasPreviousPage: false }, nodes } },
-    batch: async (items: unknown[]) => items.map((item) => (typeof item === 'string'
-      ? { symbol: item === B ? 'B' : 'X', decimals: 6 }
-      : { effects: { objectChanges: { pageInfo: { hasNextPage: false }, nodes: [] } } })),
-  } as unknown as SuiReader;
-  const market = { candles: async () => [], pools: async () => [], priceUsd: async () => ({}) } as unknown as MarketData;
-  const quoter: Quoter = { quote: () => Promise.reject(new Error('unused')) };
-
-  const report = await readWallet({ sui, quoter, market, entryTiming }, ME);
+  const report = await readWallet(deps(nodes), ME);
 
   expect(report.diagnoses).toMatchObject([{ kind: 'tilt', digest: 'revenge', symbol: 'B', costUsd: 200 }]);
   expect(report.mistakesUsd).toBe(200);
+});
+
+test('readTrade: тильт прошлой покупки той же истории в отчёт сделки не попадает', async () => {
+  const nodes = [
+    swap('in', 0, [USDC.type, 500], [B, 100]),
+    swap('out', 60, [B, 100], [USDC.type, 400]),
+    swap('revenge', 65, [USDC.type, 500], [B, 100]),
+    swap('exit', 120, [B, 100], [USDC.type, 300]),
+    swap('again', 125, [USDC.type, 500], [B, 100]),
+  ];
+
+  const report = (await readTrade(deps(nodes), 'again'))!;
+
+  // Цену тильта не проверяем: история кончается этой сделкой, продаж после неё нет.
+  expect(report.diagnoses).toMatchObject([{ kind: 'tilt', digest: 'again' }]);
+});
+
+test('readTrade: обмен не в пуле Cetus — thinIceMeasured: false', async () => {
+  const report = await readTrade(deps([swap('buy', 0, [USDC.type, 500], [A, 100])]), 'buy');
+
+  expect(report).toMatchObject({ swap: { symbol: 'X', side: 'buy', usd: 500 }, diagnoses: [], thinIceMeasured: false });
 });
