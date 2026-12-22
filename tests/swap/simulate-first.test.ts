@@ -46,8 +46,12 @@ function setup(o: { quotes?: (Quote | null)[]; simulation?: Partial<Simulation>;
   }));
   const query = vi.fn(async () => (o.linkage ?? linkage) as never);
   const deps = { sui: { simulate, query, batch: vi.fn() }, quoter: { quote: quoteFn }, aggregator, guardPackageId: GUARD };
-  const run = (input: { slippagePct?: number } = {}) =>
-    buildSwap(deps, { sender: SENDER, coinType: LOFI, amountUsd: 100, ...input });
+  const run = async (input: { slippagePct?: number } = {}) => {
+    const result = await buildSwap(deps, { sender: SENDER, coinType: LOFI, amountUsd: 100, ...input });
+    // Причину видит пользователь, интерфейс английский (SPEC §4): проверяем на каждом отказе.
+    if (!result.ok) expect(result.reason).not.toMatch(/\p{Script=Cyrillic}/u);
+    return result;
+  };
   return { run, quoteFn, simulate, query };
 }
 
@@ -71,9 +75,9 @@ test('симуляция не прошла — ok:false с причиной и �
 });
 
 test.each([
-  ['check_fee', 1, 'Комиссия пула выше потолка'],
-  ['close', 3, 'Получено меньше минимума'],
-  ['close', 4, 'Срок сделки истёк'],
+  ['check_fee', 1, 'Pool fee above the cap'],
+  ['close', 3, 'Output below the minimum'],
+  ['close', 4, 'Trade deadline expired'],
 ])('отказ guard::%s с кодом %i — причина словами', async (fn, code, reason) => {
   const error = `Error in 3rd command, from '${GUARD}::guard::${fn}' (instruction 8), abort code: ${code}`;
   const { run } = setup({ simulation: { ok: false, error } });
@@ -84,7 +88,7 @@ test('уход цены ловит проверка самого агрегат�
   // Текст из живой симуляции mainnet 2026-12-22.
   const error = "Error in 10th command, from '0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::errors::err_amount_out_slippage_check_failed' (instruction 1), abort code: 1";
   const { run } = setup({ simulation: { ok: false, error } });
-  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('Получено меньше минимума') });
+  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('Output below the minimum') });
 });
 
 test('fee_rate вызывается из версии CLMM, с которой слинкован адаптер маршрута', async () => {
@@ -97,7 +101,7 @@ test('fee_rate вызывается из версии CLMM, с которой с
 
 test('в linkage нет CLMM — отказ без симуляции', async () => {
   const { run, simulate } = setup({ linkage: { package: { linkage: [] } } });
-  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('версию пакета Cetus') });
+  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('Cetus package version') });
   expect(simulate).not.toHaveBeenCalled();
 });
 
@@ -151,8 +155,8 @@ test('котировка старше 15 с перезапрошена; свеж
 });
 
 test.each([
-  ['повторная котировка тоже старая', () => [quote(20_000), quote(20_000)], 'устарела'],
-  ['маршрута нет', () => [null], 'Маршрута нет'],
+  ['повторная котировка тоже старая', () => [quote(20_000), quote(20_000)], 'stale'],
+  ['маршрута нет', () => [null], 'No route found'],
   [
     'в маршруте DEX без сверенной комиссии',
     () => [quote(0, { paths: router.paths.map((p, i) => (i ? p : { ...p, provider: 'TURBOS' })) })],

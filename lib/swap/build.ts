@@ -17,9 +17,9 @@ const LINKAGE = 'query ($address: SuiAddress!) { package(address: $address) { li
 const CLOCK = '0x6';
 // Коды отказа guard, которые должен увидеть пользователь (contracts/guard.md).
 const GUARD_ABORTS: Record<string, string> = {
-  1: 'Комиссия пула выше потолка',
-  3: 'Получено меньше минимума: цена ушла дальше проскальзывания',
-  4: 'Срок сделки истёк',
+  1: 'Pool fee above the cap',
+  3: 'Output below the minimum: price moved beyond slippage',
+  4: 'Trade deadline expired',
 };
 
 interface Linkage {
@@ -41,28 +41,28 @@ export async function buildSwap(
   { sender, coinType, amountUsd, slippagePct = SLIPPAGE_PCT, maxPoolFeePct = MAX_POOL_FEE_PCT }: SwapInput,
 ): Promise<SwapResult> {
   const amountIn = BigInt(Math.round(amountUsd * 1e6)); // у USDC 6 знаков
-  if (amountIn <= 0n) return refuse('Сумма должна быть больше нуля');
-  if (normalizeStructTag(coinType) === normalizeStructTag(USDC)) return refuse('USDC нельзя купить за USDC');
+  if (amountIn <= 0n) return refuse('Amount must be greater than zero');
+  if (normalizeStructTag(coinType) === normalizeStructTag(USDC)) return refuse('Cannot buy USDC with USDC');
 
   const quoteRoute = () => quoter.quote(USDC, coinType, amountIn);
   let quote = await quoteRoute();
   if (quote && isStale(quote.at)) quote = await quoteRoute();
-  if (!quote) return refuse('Маршрута нет');
-  if (isStale(quote.at)) return refuse('Котировка устарела, повторите');
+  if (!quote) return refuse('No route found');
+  if (isStale(quote.at)) return refuse('Quote is stale, try again');
 
   const router = quote.router as RouterDataV3;
   const route = routePools(router);
   // Функция и единицы комиссии сверены только у Cetus (A-4): без check_fee пул в защищённый маршрут не берём.
   const unchecked = [...new Set(route.map((p) => p.dex).filter((dex) => dex !== 'CETUS'))];
-  if (unchecked.length) return refuse(`Защита пока не умеет проверять комиссию DEX: ${unchecked.join(', ')}`);
+  if (unchecked.length) return refuse(`The guard cannot check DEX fees yet: ${unchecked.join(', ')}`);
 
   const minOut = (quote.amountOut * BigInt(Math.round((100 - slippagePct) * 10_000))) / 1_000_000n;
-  if (minOut <= 0n) return refuse('Минимум на выходе равен нулю');
+  if (minOut <= 0n) return refuse('Minimum output is zero');
 
   // Все пути Cetus идут через один адаптер: publishedAt у них общий.
   const { package: adapter } = await sui.query<Linkage>(LINKAGE, { address: router.paths[0]!.publishedAt });
   const clmm = adapter?.linkage.find((l) => l.originalId === CETUS_CLMM)?.upgradedId;
-  if (!clmm) return refuse('Не нашли версию пакета Cetus для проверки комиссии');
+  if (!clmm) return refuse('Cetus package version for the fee check not found');
 
   const tx = new Transaction();
   tx.setSender(sender);
@@ -96,7 +96,7 @@ export async function buildSwap(
 
   const simulation = await sui.simulate(tx, { sender, checksEnabled: true });
   if (!simulation.ok) {
-    const error = simulation.error ?? 'Симуляция не прошла';
+    const error = simulation.error ?? 'Simulation failed';
     // routerSwap с тем же проскальзыванием падает раньше guard::close: для пользователя это тот же отказ, код 3.
     const code = error.includes('err_amount_out_slippage_check_failed')
       ? '3'
