@@ -69,6 +69,14 @@ export const TILT_LOSS_PCT = 10;
 export const TILT_LOSS_USD = 50;
 export const CHEAP_POOL_LIQUIDITY_PCT = 20;
 
+// Кэш маршрутов, §9, и карточка, §11.3, в секундах
+export const RESOLVE_CACHE_TTL_SEC = 300;
+export const TOKEN_CACHE_TTL_SEC = 60;
+export const CURVE_CACHE_TTL_SEC = 30;
+export const CLUSTERS_CACHE_TTL_SEC = 600;
+export const WALLET_CACHE_TTL_SEC = 300;
+export const CARD_TTL_SEC = 7_776_000;   // 90 дней
+
 // AI и лимиты, §8, §13
 export const AI_MAX_CHARS = 4_000;
 export const AI_TIMEOUT_MS = 8_000;
