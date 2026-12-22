@@ -3,9 +3,9 @@ import type { SuiReader } from "../../src/contracts/sui.ts";
 import {
   GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_DETAILS_BATCH, HISTORY_MAX_TRANSACTIONS, HISTORY_METADATA_BATCH,
 } from "../thresholds.ts";
+import { USDC } from "./portfolio.ts";
 
 const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
-const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<";
 
 interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
@@ -125,7 +125,7 @@ export async function readTrades(sui: SuiReader, address: string): Promise<Trade
   const parsed = await Promise.all(list.map(async (swap, i) => {
     const { spent, received } = swap;
     const has = (coin: string) => spent[0] === coin || received[0] === coin;
-    const quoteType = has(SUI) ? SUI : has(USDC) ? USDC : spent[0];
+    const quoteType = has(SUI) ? SUI : has(USDC.type) ? USDC.type : spent[0];
     // В паре SUI/USDC quote — SUI, значит токен — USDC.
     const side: Trade["side"] = received[0] === quoteType ? "sell" : "buy";
     const [token, quote] = side === "buy" ? [received, spent] : [spent, received];

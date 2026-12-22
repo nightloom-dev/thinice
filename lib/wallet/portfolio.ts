@@ -8,7 +8,7 @@ import { ADDRESS_BATCH, WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_P
 export type Portfolio = Pick<WalletReport, 'address' | 'paperUsd' | 'handUsd' | 'positions' | 'unpriced' | 'stamp'>;
 
 // «На руки» считаем в USDC, как обе кривые (A-28).
-const USDC = { type: normalizeStructTag('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC'), decimals: 6 };
+export const USDC = { type: normalizeStructTag('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC'), decimals: 6 };
 
 const BALANCES = `query ($owner: SuiAddress!, $after: String) {
   checkpoint { sequenceNumber timestamp }
