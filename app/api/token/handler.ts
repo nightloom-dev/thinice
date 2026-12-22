@@ -1,12 +1,12 @@
 // GET /api/token?type= (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
 import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import type { z } from "zod";
-import { cached, peek, STALE_TTL_SEC, type Store } from "../../../lib/cache.ts";
+import { cached, peek, type Store } from "../../../lib/cache.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { readLiquidity } from "../../../lib/liquidity.ts";
 import { readRights } from "../../../lib/rights.ts";
 import { checkSellable } from "../../../lib/simulate.ts";
-import { TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
+import { STALE_TTL_SEC, TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import type { TokenResponse } from "../../../src/contracts/api.ts";
 import type { Check, Stamp } from "../../../src/contracts/common.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";

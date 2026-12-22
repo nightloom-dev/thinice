@@ -1,5 +1,6 @@
 // Кэш, счётчики лимитов и «один расчёт на всех» (ADR-0009). Ключи — contracts/api.md, «Ключи Redis».
 import { Redis } from "@upstash/redis";
+import { STALE_TTL_SEC } from "./thresholds.ts";
 
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -80,9 +81,6 @@ export interface Cached<T> {
 
 // Ошибки, в которых источник не виноват: старыми данными их не подменяем.
 const FINAL_CODES: unknown[] = ["INVALID_INPUT", "TOKEN_NOT_FOUND", "NO_MARKET", "RATE_LIMITED"];
-
-/** Сколько просроченный ответ ещё годится при отказе источника. */
-export const STALE_TTL_SEC = 86_400;
 
 // ponytail: общий расчёт — в пределах одного инстанса; между инстансами понадобится блокировка в Redis.
 const flights = new WeakMap<Store, Map<string, Promise<unknown>>>();
