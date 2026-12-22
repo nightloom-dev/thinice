@@ -1,8 +1,10 @@
 'use client';
 // Загрузка экрана токена: token, curve и clusters — параллельно, каждый блок показывается по мере прихода.
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { CurveResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
+import type { CurveResponse, Explanation, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
 import { load, loadClusters } from '../load';
+import { onPost, readPost } from '../post-memo';
 import { dueQuote, model, sameRequest, type ScreenState } from './model';
 import { TokenView } from './view';
 
@@ -39,6 +41,34 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       setState((s) => (s.stress && sameRequest(s.stress, amountUsd, x) ? { ...s, stress: { ...s.stress, ...answer } } : s)));
   }, [dueKey, coinType]);
 
+  // Объяснение — на сумму, на которой открыли; другую — по кнопке: после остановки ползунка идёт только котировка (AC-4).
+  // Ждёт кластеры: сервер берёт их из кэша.
+  const explainUsd = state.explainUsd ?? initialAmountUsd;
+  const clustersDone = !!(state.clusters.data || state.clusters.error);
+  // Пост или тикер о той же монете и сумме, введённый на этом экране: запись читаем заново.
+  // Другая монета или сумма — другой URL, экран пересоздастся сам.
+  const [postVersion, setPostVersion] = useState(0);
+  useEffect(() => onPost((coin, amountUsd) => {
+    if (coin !== coinType || amountUsd !== initialAmountUsd) return;
+    setState((s) => ({ ...s, explainUsd: undefined }));
+    setPostVersion((v) => v + 1);
+  }), [coinType, initialAmountUsd]);
+  useEffect(() => {
+    if (!clustersDone) return;
+    const post = readPost(coinType);
+    setState((s) => ({ ...s, explain: { amountUsd: explainUsd, post } }));
+    void load<Explanation>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
+      setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
+  }, [clustersDone, explainUsd, coinType, postVersion]);
+
+  const router = useRouter();
+  async function share() {
+    patch({ share: {} });
+    const answer = await load<{ id: string }>('/api/verdict', { coinType, amountUsd: state.amountUsd });
+    if (answer.data) router.push(`/v/${answer.data.id}`);
+    else patch({ share: answer });
+  }
+
   function check() {
     const { amountUsd } = state;
     patch({ proof: { amountUsd, x } });
@@ -62,6 +92,8 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onFix={() => patch({ fixUsd: state.amountUsd })}
       onSource={(choice) => patch({ choice })}
       onCheck={check}
+      onShare={() => void share()}
+      onExplain={() => patch({ explainUsd: state.amountUsd })}
     />
   );
 }

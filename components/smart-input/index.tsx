@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
+import { savePost } from '../post-memo';
 import { Button, Card, Notice, Skeleton, tokenHref } from '../ui';
 
 export type Answer =
@@ -31,6 +33,16 @@ export async function ask(text: string, request: typeof fetch = fetch): Promise<
   return error ? { status: 'failed', error } : { status: 'done', result: data! };
 }
 
+/** Обещания поста запоминаем до ухода на экран токена. */
+export function remember(result: ResolveResult) {
+  if (result.kind === 'token') savePost(result.coinType, undefined, result.amountUsd);
+  if (result.kind === 'post' && result.coinType) savePost(result.coinType, result, result.amountUsd);
+}
+
+/** Выбор монеты из списка: claims есть, только когда вход был постом. */
+export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string) =>
+  savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated }, result.amountUsd);
+
 export function ResolveAnswer({ answer }: { answer: Answer }) {
   if (answer.status === 'loading') return <Skeleton label="answer" />;
   if (answer.status === 'failed') {
@@ -46,7 +58,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
         <ul className="options">
           {result.options.slice(0, 5).map((option) => (
             <li key={option.coinType}>
-              <Link href={tokenHref(option.coinType, result.amountUsd)}>
+              <Link href={tokenHref(option.coinType, result.amountUsd)} onClick={() => rememberChoice(result, option.coinType)}>
                 <strong>{option.symbol}</strong> <code>{option.coinType}</code>
               </Link>
               <span className="stamp">
@@ -69,7 +81,14 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
     );
   }
   if (result.kind === 'paste_text') return <p role="status">{PASTE_TEXT}</p>;
-  if (result.kind === 'post') return <p role="status">We found no token in this post. Add its ticker or coin type.</p>;
+  if (result.kind === 'post') {
+    return (
+      <p role="status">
+        We found no token in this post. Add its ticker or coin type.
+        {result.truncated && ` The post is longer than ${AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.`}
+      </p>
+    );
+  }
   return <p role="status">{UNCLEAR}</p>;
 }
 
@@ -85,6 +104,7 @@ export function SmartInput() {
     setAnswer({ status: 'loading' });
     const next = await ask(value.trim());
     setAnswer(next);
+    if (next.status === 'done') remember(next.result);
     const href = next.status === 'done' ? hrefFor(next.result) : null;
     if (href) router.push(href);
   }

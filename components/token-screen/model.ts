@@ -3,8 +3,9 @@ import { queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
+import type { Post } from '../post-memo';
 import type {
-  Check, Cluster, ClusterReport, CurveResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
+  Check, Cluster, ClusterReport, CurveResponse, Explanation, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
 
 /** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
@@ -21,6 +22,9 @@ export interface ScreenState {
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
   stress?: Asked<StressResponse>;
   proof?: Asked<SimulateResponse & { at: string }>;
+  explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
+  explain?: Remote<Explanation> & { amountUsd: number; post?: Post };
+  share?: Remote<{ id: string }>;           // запрос /api/verdict: пусто — в пути
 }
 
 const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;

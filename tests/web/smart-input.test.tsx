@@ -57,6 +57,11 @@ describe('виды ответа', () => {
     expect(text(done(result))).toContain(words);
   });
 
+  test('обрезанный пост без токена: сказано, что прочитано только начало', () => {
+    expect(text(done({ ...post, coinType: null, truncated: true }))).toContain('Only its beginning was read');
+    expect(text(done({ ...post, coinType: null }))).not.toContain('Only its beginning was read');
+  });
+
   test('загрузка', () => {
     expect(text(html(<ResolveAnswer answer={{ status: 'loading' }} />))).toBe('Loading answer…');
   });
