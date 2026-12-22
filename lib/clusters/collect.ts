@@ -63,12 +63,12 @@ async function openedByLaunchpad(sui: Reader, pool: string) {
  * Через неё идут все покупки до миграции, а пул DEX открывает потом кошелёк лаунчпада обычным вызовом.
  */
 async function movePumpCurve(sui: Reader, coin: string): Promise<string | null> {
-  const data = await sui.query<{ address: { dynamicObjectField: { value: { address: string; contents: { type: { repr: string } } } } | null } }>(
+  const data = await sui.query<{ address?: { dynamicObjectField: { value: { address: string; contents: { type: { repr: string } } } } | null } | null }>(
     `query($config: SuiAddress!, $key: Base64!) { address(address: $config) { dynamicObjectField(name: { type: "0x1::ascii::String", bcs: $key }) {
       value { ... on MoveObject { address contents { type { repr } } } } } } }`,
     { config: MOVE_PUMP_CONFIG, key: bcs.string().serialize(coin.slice(2, coin.indexOf('::'))).toBase64() },
   );
-  const curve = data.address.dynamicObjectField?.value;
+  const curve = data.address?.dynamicObjectField?.value;
   // Ключ не различает монеты одного пакета — сверяем тип.
   return curve?.contents.type.repr === `${MOVE_PUMP}::move_pump::Pool<${coin}>` ? curve.address : null;
 }
