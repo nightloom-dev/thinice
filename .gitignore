@@ -1,0 +1,13 @@
+node_modules
+target/
+dist/
+.next/
+.cache/
+next-env.d.ts
+*.tsbuildinfo
+move/**/build/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/contracts/index.ts",
+    "lib/*.ts",
+    "components/*/index.tsx",
+    "components/ink/*.{ts,tsx}",
+    "tools/*.ts"
+  ],
+  "project": [
+    "{src,lib,app,components,tools,tests}/**/*.{ts,tsx}"
+  ]
+}
