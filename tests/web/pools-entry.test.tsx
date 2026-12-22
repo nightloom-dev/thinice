@@ -2,7 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Entry } from '../../components/entry';
 import { Pools } from '../../components/pools';
-import type { LiquidityReport, Pool } from '../../src/contracts';
+import type { Curves, LiquidityReport, Pool } from '../../src/contracts';
 import { text } from './text';
 
 const POOL: Pool = {
@@ -52,6 +52,42 @@ describe('пулы', () => {
 
   test('имя пула — только текст', () => {
     expect(html(<Pools report={{ ...REPORT, pools: [{ ...POOL, pair: '<img src=x>' }] }} />)).not.toContain('<img');
+  });
+});
+
+// Постоянное произведение: цена 1 $, резерв долларов reserve; sell — от $50 до вдвое больше резерва.
+const curves = (reserve: number): Curves => ({
+  coinType: '0x1::a::A',
+  buy: [],
+  sell: Array.from({ length: 12 }, (_, i) => 50 * ((2 * reserve) / 50) ** (i / 11))
+    .map((tokens) => ({ tokens, usd: (reserve * tokens) / (reserve + tokens) })),
+  feePct: 0,
+  stamp: { source: 'Cetus', at: '2026-12-22T14:30:00Z' },
+});
+
+describe('рабочая глубина', () => {
+  const depth = (c: Curves | null) => text(html(<Pools report={REPORT} curves={c} />));
+
+  test('2% и 10% рядом с заявленным TVL, источник кривой', () => {
+    const out = depth(curves(100_000));
+    expect(out).toMatch(/drops 2%: ≈ \$[\d,]+ .*drops 10%: ≈ \$[\d,]+ Reported TVL: \$120,000/);
+    expect(out).toContain('Cetus · 2026-12-22 14:30 UTC');
+  });
+
+  test('мельче и глубже сетки', () => {
+    expect(depth(curves(500))).toContain('drops 2%: under $50');
+    // цена не падает вовсе: 2% и 10% дальше последней точки
+    const flat = [50, 100, 150].map((n) => ({ tokens: n, usd: n }));
+    expect(depth({ ...curves(500), sell: flat })).toContain('drops 10%: over $150');
+  });
+
+  test('загрузка, нет рынка, ошибка источника: без цифр, таблица на месте', () => {
+    expect(text(html(<Pools report={REPORT} />))).toContain('Loading working depth…');
+    expect(depth(null)).toContain('Unknown No exit price curve');
+    const failed = text(html(<Pools report={REPORT} curvesError="Quoter timed out" />));
+    expect(failed).toContain('Source error Quoter timed out');
+    expect(failed).toContain('$120,000 $4,500');
+    expect(failed).not.toContain('drops 2%');
   });
 });
 
