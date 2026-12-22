@@ -23,9 +23,11 @@ interface Explanation {
   by: "ai" | "template";
   claims: { quote: string; status: "supported" | "contradicted" | "not checkable" }[];
 }
-function explain(i: ExplainInput, client: Anthropic): Promise<Explanation>;   // не бросает: при сбое — шаблон
+function explain(i: ExplainInput, client: Anthropic | null): Promise<Explanation>;   // не бросает: при сбое и без клиента — шаблон
 ~~~
 
 - Модель видит `id` и `about`, пишет `{{id}}`. Значение подставляет код.
 - `price_target` — всегда `not checkable`.
+- `client = null` — вызывать AI нельзя (лимит на IP исчерпан): сразу шаблон (ADR-0021).
+- `stamp` в `Explanation` нет: цифры текста уже стоят на экране со своими отметками (ADR-0021).
 - Имя, символ и пост идут отдельным блоком данных (INV-16).

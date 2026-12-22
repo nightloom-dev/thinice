@@ -37,7 +37,8 @@ export const VOLUME_MIRROR_WARN_PCT = 50;
 export const VOLUME_TOP_SELLERS = 10;
 
 // Кластеры, §5.3
-export const EARLY_TRANSACTIONS = 200;
+export const EARLY_TRANSACTIONS = 200;   // считаем только те, что двигали монету: ADR-0020
+export const EARLY_PAGES_MAX = 20;        // страниц истории пула в поисках этих 200, около 0.5 с на страницу
 export const EARLY_BUYERS_MAX = 100;
 export const ADDRESS_BATCH = 10;
 export const FIRST_TRANSACTIONS_PER_ADDRESS = 3;
@@ -71,6 +72,7 @@ export const METADATA_BATCH = 7;          // coinMetadata в одном запр
 export const GAS_NOISE_SUI = 0.05;
 export const CANDLES_MAX = 1_000;          // часовых свечей в одном запросе: потолок GeckoTerminal
 export const WALLET_PRICES_BUDGET_MS = 7_000;   // дольше свечи не запрашиваем: отчёт — 15 с (§9), история сделок — до 6
+export const CHECK_CLUSTERS_BUDGET_MS = 10_000; // /api/v1/check ждёт кластеры, потом ответ предварительный: p95 15 с (§9), после ещё кривая
 export const THIN_ICE_PCT = 5;
 export const TILT_WINDOW_MIN = 30;
 export const TILT_LOSS_PCT = 10;

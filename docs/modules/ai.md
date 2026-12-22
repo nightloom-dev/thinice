@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`parseInput(text, client)` → тикер, сумма, обещания или `null`. `explain(input, client)` → текст и статусы обещаний, при сбое — шаблон.
+`parseInput(text, client)` → тикер, сумма, обещания или `null`. `explain(input, client)` → текст и статусы обещаний, при сбое и при `client = null` — шаблон.
 
 ## Зависит от
 
