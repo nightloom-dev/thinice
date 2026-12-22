@@ -56,7 +56,8 @@ async function openedByLaunchpad(sui: Reader, pool: string) {
 /** Первые транзакции пула: по одной записи на покупателя, не больше EARLY_BUYERS_MAX. */
 async function earlyBuyers(sui: Reader, pool: string, coin: string) {
   const buyers = new Map<string, Buyer>();
-  let launchpad = await openedByLaunchpad(sui, pool);
+  const opening = openedByLaunchpad(sui, pool);
+  let launchpad = false;
   let truncated = 0;   // обрезанные транзакции, где покупка отправителя не видна
   let opened: number | null = null;   // чекпоинт первой транзакции пула
   let after: string | null = null;
@@ -64,11 +65,11 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
       transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Tx[] };
-    } = await sui.query(
+    } = (await Promise.all([page ? false : opening.then((yes) => { launchpad = yes; }), sui.query<typeof data>(
       `query($pool: SuiAddress!, $after: String) { ${page ? '' : 'object(address: $pool) { asMoveObject { contents { type { repr } } } }'}
         transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } ${TX} } }`,
       { pool, after },
-    );
+    )]))[1];
     const type = data.object?.asMoveObject?.contents.type.repr;
     if (type !== undefined && !DEX_POOL.test(type)) launchpad = true;
     if (launchpad) break;
@@ -133,6 +134,7 @@ interface Wallet { address: string; after: number | null; before?: number }
 /** Балансы и пересылки покупателей и создателя, затем получателей — до TRANSFER_HOPS_MAX переходов. */
 async function follow(sui: Reader, start: Wallet[], coin: string) {
   const balances = new Map<string, bigint>();
+  const objects = new Set<string>();
   const transfers = new Map<string, Transfer>();
   const seen = new Set(start.map((w) => w.address));
   let front = start;
@@ -140,9 +142,9 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
   let truncated = 0;
   for (let hop = 0; hop <= TRANSFER_HOPS_MAX && front.length; hop++) {
     const last = hop === TRANSFER_HOPS_MAX;   // дальше не идём: нужен только баланс
-    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; transactions?: { nodes: Tx[] }; earlier?: { nodes: Tx[] } }>(
+    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; asObject?: object | null; transactions?: { nodes: Tx[] }; earlier?: { nodes: Tx[] } }>(
       front,
-      ({ address, after, before }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance}${last ? '' :
+      ({ address, after, before }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance} asObject{address}${last ? '' :
         ` transactions(first:${SENT_PER_WALLET},relation:SENT${after === null ? '' : `,filter:{afterCheckpoint:${after}}`}){${TX}}`}${before === undefined ? '' :
         ` earlier:transactions(last:${SENT_PER_WALLET},relation:SENT,filter:{beforeCheckpoint:${before}}){${TX}}`}}`,
       ADDRESS_BATCH,
@@ -150,6 +152,7 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
     const next: Wallet[] = [];
     front.forEach(({ address }, i) => {
       balances.set(address, BigInt(found[i]?.balance?.totalBalance ?? 0));
+      if (found[i]?.asObject) objects.add(address);
       for (const tx of [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]) {
         if (isCut(tx)) truncated++;
         for (const t of transfersOf(address, tx, coin)) {
@@ -164,33 +167,58 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
     front = next.slice(0, EARLY_BUYERS_MAX);
     skipped += next.length - front.length;
   }
-  return { balances, transfers: [...transfers.values()], skipped, truncated };
+  return { balances, objects, transfers: [...transfers.values()], skipped, truncated };
+}
+
+/** Только балансы: получателям сверх лимита на переход, иначе доли групп занижены. */
+async function balancesOf(sui: Reader, addresses: string[], coin: string) {
+  const found = await sui.batch<string, { balance: { totalBalance: string } | null; asObject?: object | null }>(
+    addresses, (a) => `${at(a)}{balance(coinType:${JSON.stringify(coin)}){totalBalance} asObject{address}}`, ADDRESS_BATCH,
+  );
+  return {
+    balances: addresses.map((a, i): [string, bigint] => [a, BigInt(found[i]?.balance?.totalBalance ?? 0)]),
+    objects: addresses.filter((_, i) => found[i]?.asObject),
+  };
+}
+
+interface SentPage<N> { transactions: { pageInfo: { hasPreviousPage: boolean; startCursor: string }; nodes: N[] } }
+
+/**
+ * Транзакции адресов страницами от новых к старым, не больше HUB_TRANSACTIONS на адрес. `args` — связь и фильтр,
+ * `each` получает страницу и говорит, нужна ли следующая.
+ */
+export async function pageBack<N>(
+  sui: Reader, addresses: string[], args: string, fields: string, each: (address: string, nodes: N[]) => boolean,
+): Promise<void> {
+  let open: { address: string; before: string | null }[] = addresses.map((address) => ({ address, before: null }));
+  for (let page = 0; page < HUB_TRANSACTIONS / GRAPHQL_PAGE && open.length; page++) {
+    const pages = await sui.batch<(typeof open)[number], SentPage<N>>(
+      open,
+      ({ address, before }) => `${at(address)}{transactions(last:${GRAPHQL_PAGE},${args}${before ? `,before:${JSON.stringify(before)}` : ''}){pageInfo{hasPreviousPage startCursor} ${fields}}}`,
+      ADDRESS_BATCH,
+    );
+    open = open.flatMap(({ address }, i) => {
+      const txs = pages[i]?.transactions;
+      return each(address, txs?.nodes ?? []) && txs?.pageInfo.hasPreviousPage ? [{ address, before: txs.pageInfo.startCursor }] : [];
+    });
+  }
 }
 
 /**
  * Получатели из последних 200 транзакций адреса; хватает первых HUB_RECIPIENTS + 1 разных. Если их меньше, но
  * какая-то транзакция обрезана, хаб не исключён — записи нет.
  */
-async function recipients(sui: Reader, addresses: string[]): Promise<Map<string, string[]>> {
+export async function recipients(sui: Reader, addresses: string[]): Promise<Map<string, string[]>> {
   const found = new Map(addresses.map((a) => [a, new Set<string>()]));
   const cut = new Set<string>();
-  let open: { address: string; before: string | null }[] = addresses.map((address) => ({ address, before: null }));
-  for (let page = 0; page < HUB_TRANSACTIONS / GRAPHQL_PAGE && open.length; page++) {
-    const pages = await sui.batch<(typeof open)[number], { transactions: { pageInfo: { hasPreviousPage: boolean; startCursor: string }; nodes: Tx[] } }>(
-      open,
-      ({ address, before }) => `${at(address)}{transactions(last:${GRAPHQL_PAGE},relation:SENT${before ? `,before:${JSON.stringify(before)}` : ''}){pageInfo{hasPreviousPage startCursor} ${TX}}}`,
-      ADDRESS_BATCH,
-    );
-    open = open.flatMap(({ address }, i) => {
-      const got = found.get(address)!;
-      const txs = pages[i]?.transactions;
-      for (const tx of txs?.nodes ?? []) {
-        if (isCut(tx)) cut.add(address);
-        for (const c of changes(tx)) if (c.owner !== address && c.amount > 0n) got.add(c.owner);
-      }
-      return txs?.pageInfo.hasPreviousPage && got.size <= HUB_RECIPIENTS ? [{ address, before: txs.pageInfo.startCursor }] : [];
-    });
-  }
+  await pageBack<Tx>(sui, addresses, 'relation:SENT', TX, (address, txs) => {
+    const got = found.get(address)!;
+    for (const tx of txs) {
+      if (isCut(tx)) cut.add(address);
+      for (const c of changes(tx)) if (c.owner !== address && c.amount > 0n) got.add(c.owner);
+    }
+    return got.size <= HUB_RECIPIENTS;
+  });
   return new Map([...found].flatMap(([address, got]): [string, string[]][] =>
     cut.has(address) && got.size <= HUB_RECIPIENTS ? [] : [[address, [...got]]]));
 }
@@ -237,21 +265,36 @@ export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 
     // Создатель раздаёт монету вокруг открытия пула: последнее до него и первое после. Пустой пул — с начала.
     wallets.push(opened === null ? { address: creator, after: null } : { address: creator, after: opened - 1, before: opened });
   }
-  const [{ funders, truncated: unfunded }, { balances, transfers, ...lost }] = await Promise.all([
+  const [{ funders, truncated: unfunded }, { balances, objects, transfers: seen, ...lost }] = await Promise.all([
     firstFunders(sui, buyers.map((b) => b.address)),
     follow(sui, wallets, coin),
   ]);
   const ours = new Set(wallets.map((w) => w.address));
+  const missing = [...new Set(seen.map((t) => t.to))].filter((a) => !balances.has(a));
+  const late = await balancesOf(sui, missing, coin);
+  // Объект (пул, контракт) — не кошелёк: ни в связи, ни в балансы.
+  for (const a of late.objects) objects.add(a);
+  const transfers = seen.filter((t) => !objects.has(t.to));
   const { suspects, hubs } = hubSuspects(ours, funders, transfers);
-  const checked = await recipients(sui, suspects.slice(0, HUB_CHECKS));
+  const all = new Map([...balances, ...late.balances]);
+  const tokens = (a: string) => all.get(a) ?? 0n;
+  // Крупнейшие балансы получателей, которые монету дальше не слали: биржа среди них раздула бы долю группы.
+  // ponytail: не больше HUB_CHECKS; биржа с балансом меньше них останется в группе.
+  const holders = [...new Set(transfers.map((t) => t.to))]
+    .filter((a) => !ours.has(a) && !hubs.has(a) && !suspects.includes(a) && tokens(a) > 0n)
+    .sort((a, b) => (tokens(a) < tokens(b) ? 1 : tokens(a) > tokens(b) ? -1 : 0))
+    .slice(0, HUB_CHECKS);
+  // Одной пачкой: страницы транзакций всех проверяемых читаются одновременно.
+  const heads = [...suspects.slice(0, HUB_CHECKS), ...holders];
+  const checked = await recipients(sui, heads);
   // Непроверенный адрес может быть биржей: links.ts не свяжет по деньгам без записи, пересылки в него убираем сами.
-  const unchecked = new Set(suspects.filter((a) => !checked.has(a)));
+  const unchecked = new Set([...suspects, ...holders].filter((a) => !checked.has(a)));
   // Хабы записываем по всем пересылкам: без переводов в непроверенных их получателей может остаться меньше предела.
   const funderRecipients = new Map([...checked, ...hubs]);
   // Своих на хаб не проверяем: пустая запись разрешает связь по деньгам.
   for (const f of funders.values()) if (ours.has(f)) funderRecipients.set(f, []);
   return {
-    launchpad, buyers, funders, funderRecipients, balances,
+    launchpad, buyers, funders, funderRecipients, balances: new Map([...all].filter(([a]) => !objects.has(a))),
     transfers: transfers.filter((t) => !unchecked.has(t.to)),
     dropped: { recipients: lost.skipped, unchecked: unchecked.size, truncated: truncated + unfunded + lost.truncated },
   };

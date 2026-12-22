@@ -207,7 +207,7 @@ test('получатели сверх лимита на переход посч�
   const { sui } = network({ pool: [tx('0xa', [['0xa', 200]])], sent: { '0xa': airdrop('0xa', names('r', 150)) } });
   const data = await collectClusterData(sui, input);
   expect(data.transfers).toHaveLength(150);
-  expect(data.balances.size).toBe(101);
+  expect(data.balances.size).toBe(151);   // баланс есть и у тех, чьи пересылки не ищем
   expect(data.dropped).toEqual({ recipients: 50, unchecked: 0, truncated: 0 });
 });
 
