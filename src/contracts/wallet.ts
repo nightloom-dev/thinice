@@ -16,3 +16,11 @@ export interface Position { coinType: string; symbol: string; amount: string;
   note: "no exit market" | "This wallet is the market" | null }
 export interface Diagnosis { kind: "thin_ice" | "fomo" | "tilt" | "overpaid_pool";
   digest: string; at: string; symbol: string; costUsd: number; estimate: boolean }
+
+export interface TradeReport {                  // P1, ADR-0010
+  digest: string; sender: string; at: string;
+  swap: { symbol: string; side: "buy" | "sell"; usd: number | null } | null;   // null — не обмен
+  diagnoses: Diagnosis[];
+  thinIceMeasured: boolean;              // false — пул не Cetus
+  stamp: Stamp;
+}

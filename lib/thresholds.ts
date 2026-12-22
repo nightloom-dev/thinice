@@ -29,6 +29,11 @@ export const TICKER_MAX_OPTIONS = 5;
 export const POOL_FEE_WARN_PCT = 1;
 export const PEAK_TOP_RANGE_PCT = 3;
 export const PEAK_GROWTH_4H_PCT = 25;
+// P1, ADR-0010, A-39
+export const LP_OWNER_WARN_PCT = 50;
+export const VOLUME_MIRROR_TOLERANCE_PCT = 5;
+export const VOLUME_MIRROR_WARN_PCT = 50;
+export const VOLUME_TOP_SELLERS = 10;
 
 // Кластеры, §5.3
 export const EARLY_TRANSACTIONS = 200;

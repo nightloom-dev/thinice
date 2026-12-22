@@ -14,6 +14,7 @@
     "jscpd",
     "@anthropic-ai/sdk",
     "@cetusprotocol/aggregator-sdk",
+    "@modelcontextprotocol/server",
     "@mysten/dapp-kit-react",
     "@upstash/redis",
     "d3-force",
