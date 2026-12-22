@@ -64,6 +64,47 @@ describe('MarketData', () => {
     expect(requested().searchParams.get('before_timestamp')).toBe(String(Date.parse('2026-12-22T00:00:00Z') / 1000 - 1));
   });
 
+  describe('сделки пула', () => {
+    // Записанный ответ пула LOFI / SUI: LOFI — базовая монета, SUI — вторая.
+    const body = readFileSync(new URL('../fixtures/market/trades.json', import.meta.url), 'utf8');
+    const { data } = JSON.parse(body) as { data: { attributes: { kind: 'buy' | 'sell'; tx_from_address: string } }[] };
+    const kinds = data.map((t) => t.attributes.kind);
+    beforeEach(() => fetchMock.mockImplementation(async () => new Response(body)));
+
+    it('для базовой монеты пула сторона та же, что у источника', async () => {
+      const trades = await market.trades('0xpool', LOFI);
+
+      expect(requested().pathname).toBe('/api/v2/networks/sui-network/pools/0xpool/trades');
+      expect(trades.map((t) => t.side)).toEqual(kinds);
+      expect(trades[0]).toEqual({
+        at: '2026-12-22T10:30:31Z',
+        address: data[0]!.attributes.tx_from_address,
+        side: 'buy',
+        usd: 90.7753751693784,
+      });
+    });
+
+    it('для второй монеты пары сторона обратная', async () => {
+      const trades = await market.trades('0xpool', SUI_LONG);
+      expect(trades.map((t) => t.side)).toEqual(kinds.map((k) => (k === 'buy' ? 'sell' : 'buy')));
+    });
+
+    it('нет сделок или пула — пустой список', async () => {
+      fetchMock.mockImplementation(async () => Response.json({ data: [] }));
+      expect(await market.trades('0xpool', LOFI)).toEqual([]);
+      reply('not-found', 404);
+      expect(await market.trades('0xpool', LOFI)).toEqual([]);
+    });
+
+    it('на 429 — UPSTREAM_UNAVAILABLE', async () => {
+      vi.useFakeTimers();
+      reply('rate-limit', 429);
+      const failed = expect(market.trades('0xpool', LOFI)).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+      await vi.runAllTimersAsync();
+      await failed;
+    });
+  });
+
   it('ищет монеты Sui по тикеру с ликвидностью и возрастом', async () => {
     reply('search');
     const hits = await market.search('lofi');

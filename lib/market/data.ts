@@ -1,6 +1,6 @@
-// Пулы, свечи, поиск и цены GeckoTerminal. SPEC §4, §5.5, §5.6; A-22, A-23.
+// Пулы, свечи, сделки, поиск и цены GeckoTerminal. SPEC §4, §5.5, §5.6; A-22, A-23, A-39.
 import { normalizeStructTag } from '@mysten/sui/utils';
-import type { Candle, MarketData, Pool, TokenHit } from '../../src/contracts/market.ts';
+import type { Candle, MarketData, Pool, TokenHit, Trade, TradeFeed } from '../../src/contracts/market.ts';
 import { GECKO_PRICE_BATCH } from '../thresholds.ts';
 import { retry429, UpstreamError } from './retry.ts';
 
@@ -20,6 +20,16 @@ interface GtToken {
   id: string;
   type: string;
   attributes: { address: string; symbol: string };
+}
+
+interface GtTrade {
+  attributes: {
+    block_timestamp: string;
+    tx_from_address: string;
+    to_token_address: string;
+    from_token_address: string;
+    volume_in_usd: string;
+  };
 }
 
 // Комиссия есть только хвостом имени («LOFI / SUI 0.25%»): поле pool_fee_percentage в списках не приходит.
@@ -49,7 +59,7 @@ function toPool({ attributes: a, relationships }: GtPool): Pool {
 // demoKey — ключ CoinGecko Demo: те же ответы по адресу api.coingecko.com/api/v3/onchain, лимит выше (A-5, Q-11).
 export function createMarketData(
   { baseUrl, demoKey, timeoutMs = 10_000 }: { baseUrl: string; demoKey?: string; timeoutMs?: number },
-): MarketData {
+): MarketData & TradeFeed {
   /** null — 404: такой монеты или пула у источника нет. */
   async function get<T>(path: string): Promise<T | null> {
     try {
@@ -87,6 +97,18 @@ export function createMarketData(
       return (body?.data.attributes.ohlcv_list ?? [])
         .map(([time, open, high, low, close]): Candle => ({ at: new Date(time * 1000).toISOString(), open, high, low, close }))
         .sort((a, b) => a.at.localeCompare(b.at));
+    },
+
+    // Источник сам отдаёт только последние 24 часа, не больше 300 сделок.
+    async trades(pool, coinType) {
+      const body = await get<{ data: GtTrade[] }>(`/networks/${NETWORK}/pools/${encodeURIComponent(pool)}/trades`);
+      const coin = sourceForm(coinType);
+      // Поле kind считается от base-монеты пула, поэтому сторону берём из того, какую монету получили или отдали.
+      return (body?.data ?? []).flatMap(({ attributes: a }): Trade[] => {
+        const bought = sourceForm(a.to_token_address) === coin;
+        if (!bought && sourceForm(a.from_token_address) !== coin) return [];
+        return [{ at: a.block_timestamp, address: a.tx_from_address, side: bought ? 'buy' : 'sell', usd: Number(a.volume_in_usd) }];
+      });
     },
 
     async search(ticker) {

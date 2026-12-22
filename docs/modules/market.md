@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`createQuoter({ client, … })` → `Quoter`, `createMarketData({ baseUrl, demoKey? })` → `MarketData`; gRPC-клиент, адрес и ключ передаёт `api` или `tools`. Вход: монеты и суммы. Выход: котировка или `null`, пулы, часовые свечи, варианты по тикеру.
+`createQuoter({ client, … })` → `Quoter`, `createMarketData({ baseUrl, demoKey? })` → `MarketData & TradeFeed`; gRPC-клиент, адрес и ключ передаёт `api` или `tools`. Вход: монеты и суммы. Выход: котировка или `null`, пулы, часовые свечи, сделки пула за 24 часа, варианты по тикеру.
 
 ## Зависит от
 
