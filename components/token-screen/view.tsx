@@ -50,6 +50,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         verdict={m.verdict}
         curve={m.curves}
         exit={m.exit}
+        quoted={m.exact !== undefined}
         error={curve.error?.message}
         errorKind={m.noMarket ? 'unknown' : 'error'}
         clusters={m.counted}

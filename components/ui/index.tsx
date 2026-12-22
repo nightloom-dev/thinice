@@ -37,6 +37,10 @@ export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 /** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
 export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
+// Точная котировка ответила null: причины для цифры и для ползунка общие.
+export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';
+export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
+
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */

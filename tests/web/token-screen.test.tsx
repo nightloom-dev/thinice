@@ -173,7 +173,7 @@ test('точная очередь из /api/stress идёт в ползунок 
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
   const m = model(state({ stress }));
-  expect(m.exact).toEqual({ amountUsd: 1_000, returnedUsd: 960, queueUsd: 400 });
+  expect(m.exact).toEqual({ amountUsd: 1_000, returnedUsd: 960, queueUsd: 400, stamp: stress.data.stamp });
   // Ползунок и вердикт берут ту же точную сумму, что и цифра (A-38).
   const calm = { ...stress, data: { ...stress.data, queueUsd: 955 } };
   expect(model(state({ stress: calm })).verdict!.reason.lossUsd).toBe(40);
@@ -182,6 +182,47 @@ test('точная очередь из /api/stress идёт в ползунок 
   expect(m.verdict!.level).toBe('broken');
   expect(model(state({ stress, amountUsd: 2_000 })).exact).toBeUndefined();
   expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
+});
+
+describe('число и время — одного источника', () => {
+  const x = { source: 'cluster', clusterId: 'g1' } as const;
+  const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
+  const curveData = { ...curve, stamp: { source: 'Curve source', at: '2026-12-21T10:00:00Z' } };
+  const answered = (returnedUsd: number | null, queueUsd: number | null) =>
+    ({ curve: { data: curveData }, stress: { amountUsd: 1_000, x, data: { returnedUsd, queueUsd, stamp } } });
+
+  test('точный ответ без маршрута продажи — unknown, а не число кривой', () => {
+    const m = model(state(answered(null, null)));
+    expect(m.exit).toEqual({ returnedUsd: null, queueUsd: null, stamp });
+    expect(m.verdict!.level).not.toBe('solid');
+    expect(m.verdict!.reason.lossUsd).toBeNull();
+    const seen = text(render(answered(null, null)));
+    expect(seen).not.toContain('You keep if price returns $');
+    expect(seen).not.toContain('you lose about');
+    expect(seen).toContain('The exact quote found no sell route for this amount.');
+    expect(seen).not.toContain('price curve does not cover');
+  });
+
+  test('returnedUsd точный, queueUsd null — очередь unknown, время от котировки', () => {
+    const m = model(state(answered(960, null)));
+    expect(m.exit).toEqual({ returnedUsd: 960, queueUsd: null, stamp });
+    expect(m.verdict!.level).not.toBe('solid');
+    const markup = render(answered(960, null));
+    expect(text(markup)).toContain('The exact quote could not price this sale.');
+    const slider = markup.match(/<section[^>]*aria-label="Your amount">.*?<\/section>/)![0];
+    expect(text(slider)).toContain('you lose about $40');
+    expect(text(slider)).toContain('Cetus Aggregator');
+    expect(text(slider)).not.toContain('Curve source');
+  });
+
+  test('ошибка /api/stress — числа и время кривой', () => {
+    const plain = model(state({ curve: { data: curveData } }));
+    const m = model(state({ curve: { data: curveData }, stress: { amountUsd: 1_000, x, ...down } }));
+    expect(m.exit).toEqual(plain.exit);
+    expect(m.exit!.returnedUsd).not.toBeNull();
+    expect(m.exit!.stamp).toEqual(curveData.stamp);
+    expect(m.exact).toBeUndefined();
+  });
 });
 
 describe('пока кластеры грузятся, очередь по кластеру не запрашиваем', () => {
