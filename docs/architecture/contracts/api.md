@@ -9,7 +9,7 @@
 | `POST /api/resolve` | `{ text }` | `ResolveResult` | regexp, `market.search`, `ai.parseInput` |
 | `GET /api/token?type=` | – | `TokenResponse` | rights, simulate, liquidity |
 | `GET /api/curve?type=` | – | `CurveResponse` | curve |
-| `GET /api/clusters?type=` | – | `ClusterReport` с `valueUsd` | clusters, curve |
+| `GET /api/clusters?type=` | – | `ClusterReport`, `valueUsd` — `null` (ADR-0015) | clusters, liquidity |
 | `POST /api/stress` | `{ coinType, amountUsd, x: QueueSource }` | `StressResponse` | точные котировки |
 | `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `SimulateResponse` | simulate |
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |

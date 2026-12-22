@@ -14,7 +14,7 @@ interface Cluster {
   tokens: string;                       // сейчас на руках
   supplyPct: number;
   netChange24h: string;                 // минус — распродажа
-  valueUsd: number | null;              // заполняет api по кривой S
+  valueUsd: number | null;              // api отдаёт null, экран считает по кривой S (ADR-0015)
 }
 interface ClusterReport {
   check: Check;                         // id = "clusters"; лаунчпад — unknown (SPEC §5.3, шаг 1)
