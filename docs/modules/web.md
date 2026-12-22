@@ -1,6 +1,6 @@
 # Модуль web
 
-- Владелец: naezo (см. OWNERS)
+- Владелец: artem (см. OWNERS)
 - Пути: `app/page.tsx`, `app/globals.css`, `app/t/`, `app/w/`, `app/v/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
 - Связанные ADR: ADR-0003, ADR-0004, ADR-0005

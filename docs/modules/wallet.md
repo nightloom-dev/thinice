@@ -1,6 +1,6 @@
 # Модуль wallet
 
-- Владелец: naezo (см. OWNERS)
+- Владелец: artem (см. OWNERS)
 - Пути: `lib/wallet.ts`, `lib/wallet/`, `tests/wallet/`
 - Контракты: `contracts/wallet.md`
 - Связанные ADR: ADR-0004
