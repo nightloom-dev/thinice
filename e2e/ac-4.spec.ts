@@ -1,0 +1,32 @@
+import { expect, test } from "@playwright/test";
+import { mockApi, tokenUrl } from "./mocks";
+
+test.fixme("AC-4: ползунок считает без сети, точные котировки — один раз после остановки", async ({ page }) => {
+  const requests = await mockApi(page);
+  await page.clock.install();
+  await page.goto(tokenUrl(100));
+  const verdict = page.getByRole("status", { name: "Verdict" });
+  const kept = page.getByRole("group", { name: "You keep if price returns" });
+  await expect(verdict).toContainText(/solid/i);
+  await page.clock.runFor(1_000);
+  await page.waitForLoadState("networkidle");
+  const before = await kept.innerText();
+  const loaded = requests.length;
+
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const slider = page.getByRole("slider");
+  await slider.press("ArrowRight");
+  await slider.press("ArrowRight");
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuetext", /20,000/);
+  await expect(verdict).toContainText(/broken/i);
+  await expect(kept).not.toHaveText(before);
+  expect(requests.length).toBe(loaded);
+
+  await page.clock.runFor(299);
+  expect(requests.length).toBe(loaded);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => requests.length).toBe(loaded + 1);
+  expect(requests.at(-1)?.url()).toContain("/api/stress");
+  expect(requests.at(-1)?.postDataJSON()).toMatchObject({ amountUsd: 20_000 });
+});
