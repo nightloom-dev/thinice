@@ -2,12 +2,11 @@
 import { memo } from 'react';
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import type { Cluster, ClusterReport } from '../../src/contracts';
+import { GRAPH_MAX_NODES } from '../../lib/thresholds';
 import { LINK_WORDS } from '../clusters';
 import { Card, CheckNotice, Notice, Skeleton } from '../ui';
 
-// Размеры рисунка, не пороги вердикта.
-const maxNodes = 100;                                 // contracts/clusters.md
-const radius = 7;
+const radius = 7;                                     // размер рисунка
 const TYPES = Object.keys(LINK_WORDS) as Cluster['links'][number]['type'][]; // сначала сильные
 
 interface Node extends SimulationNodeDatum { id: string; creator: boolean }
@@ -18,7 +17,7 @@ export function layout(clusters: Cluster[]) {
   for (const cluster of clusters) {
     for (const id of cluster.wallets) if (!all.has(id)) all.set(id, { id, creator: cluster.kind === 'creator' });
   }
-  const nodes = [...all.values()].slice(0, maxNodes);
+  const nodes = [...all.values()].slice(0, GRAPH_MAX_NODES);
   const shown = new Map(nodes.map((node) => [node.id, node]));
 
   // На пару кошельков одна линия — самой сильной связи.
