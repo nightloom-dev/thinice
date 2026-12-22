@@ -30,14 +30,20 @@ function unknownRights(coinType: string): RightsReport {
   };
 }
 
+// Строгость проверки: unknown ниже ok — любой свежий ответ важнее неизвестного.
+const STRICTNESS: Record<Check["status"], number> = { unknown: 0, ok: 1, warn: 2, danger: 3 };
+
 /**
  * Части сами превращают отказ источника в unknown, и cached() его не видит. Тогда берём прошлую часть из кэша
- * с её stamp (SPEC §13) — если в ней меньше unknown и она не старше срока просроченного ответа.
+ * с её stamp (SPEC §13) — если в ней меньше unknown, она не старше срока просроченного ответа и ни одна свежая
+ * проверка не строже прошлой.
  */
 function orPrevious<T extends { stamp: Stamp }>(fresh: T, old: T | undefined, failed: boolean, checks: (part: T) => Check[]): T {
+  if (!failed || !old || Date.now() - Date.parse(old.stamp.at) >= STALE_TTL_SEC * 1000) return fresh;
   const unknowns = (part: T) => checks(part).filter((check) => check.status === "unknown").length;
-  const usable = failed && old && Date.now() - Date.parse(old.stamp.at) < STALE_TTL_SEC * 1000;
-  return usable && unknowns(old) < unknowns(fresh) ? old : fresh;
+  const previous = new Map(checks(old).map((check) => [check.id, STRICTNESS[check.status]]));
+  const stricter = checks(fresh).some((check) => STRICTNESS[check.status] > (previous.get(check.id) ?? 0));
+  return !stricter && unknowns(old) < unknowns(fresh) ? old : fresh;
 }
 
 export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>

@@ -131,3 +131,23 @@ test("отказал один запрос прав — прошлые прав�
   expect(body.rights).toEqual(good.rights);
   expect(body.liquidity.stamp.at).not.toBe(good.liquidity.stamp.at);
 });
+
+test("отказал один запрос прав, а свежая проверка строже прошлой — прошлые права не берём", async () => {
+  const recorded = (await handle()()).body.rights.stamp.at;
+  vi.useFakeTimers({ now: new Date(recorded) });
+  let changed = false;
+  const live = recordedSui("lofi");
+  // Монета стала регулируемой (freeze: ok → danger), и тут же не прочиталась публикация пакета.
+  const query = async (document: string) => {
+    if (changed && document.includes("previousTransaction { sender")) throw new Error("429");
+    const data = await live.query(document);
+    if (!changed || !document.includes("coinMetadata(")) return data;
+    const meta = data as { coinMetadata: object };
+    return { ...meta, coinMetadata: { ...meta.coinMetadata, regulatedState: "REGULATED" } };
+  };
+  const get = handle({ sui: { query } as unknown as SuiReader });
+  await get();
+  changed = true;
+  vi.advanceTimersByTime(61_000);
+  expect((await get()).body.rights.checks.map((check) => check.status)).toEqual(["ok", "danger", "unknown"]);
+});
