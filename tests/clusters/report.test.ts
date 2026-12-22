@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import { findClusters } from '../../lib/clusters.ts';
 import { createSuiReader } from '../../lib/sui.ts';
+import { HUB_CHECKS } from '../../lib/thresholds.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,13 +44,13 @@ const NOW = '2026-12-22T12:00:00.000Z';
 const names = (prefix: string, length: number) => Array.from({ length }, (_, i) => `0x${prefix}${i}`);
 
 type Change = [owner: string, amount: number];
-const tx = (sender: string, changes: Change[], o: { at?: string; cut?: boolean } = {}) => ({
+const tx = (sender: string, changes: Change[], o: { at?: string; cut?: boolean; coin?: string } = {}) => ({
   sender: { address: sender },
   effects: {
     checkpoint: { sequenceNumber: 10 }, timestamp: o.at ?? NOW,
     balanceChanges: {
       pageInfo: { hasNextPage: o.cut ?? false },
-      nodes: changes.map(([address, amount]) => ({ owner: { address }, amount: String(amount), coinType: { repr: COIN } })),
+      nodes: changes.map(([address, amount]) => ({ owner: { address }, amount: String(amount), coinType: { repr: o.coin ?? COIN } })),
     },
   },
 });
@@ -121,15 +122,12 @@ test('обрезанная транзакция: ниже порога — unkno
 });
 
 test.each([[499, 'ok'], [500, 'unknown']])('непроверенные на хаб: у всех проанализированных %d из 10 000 — %s', async (balance, status) => {
-  // 41 получатель пересылает дальше: проверок на хаб 40, один остаётся непроверенным.
-  const middle = names('m', 41);
+  // Каждый получил от двух покупателей: все подозрительны, последнему проверки на хаб не хватает.
+  const middle = names('m', HUB_CHECKS + 1);
   const { check } = await findClusters(network({
-    buyers: ['0xa'],
-    balances: { '0xm40': balance },   // его перевод отброшен: в группах его нет
-    sent: {
-      '0xa': [tx('0xa', [['0xa', -41], ...middle.map((m): Change => [m, 1])])],
-      ...Object.fromEntries(middle.map((m) => [m, [tx(m, [[m, -1], [`${m}end`, 1]])]])),
-    },
+    buyers: ['0xa', '0xb'],
+    balances: { [middle.at(-1)!]: balance },   // переводы в него отброшены: в группах его нет
+    sent: Object.fromEntries(['0xa', '0xb'].map((a) => [a, [tx(a, [[a, -middle.length], ...middle.map((m): Change => [m, 1])])]])),
   }), input);
   expect(check.status).toBe(status);
   if (status === 'unknown') expect(check.detail).toContain('1 wallets could not be checked');
@@ -146,19 +144,46 @@ test('получателям сверх лимита на переход бал�
   expect(report.analysedWallets).toBe(151);
 });
 
-test('пул и биржа не становятся крупнейшим держателем', async () => {
-  const clients = names('k', 60).map((a): Change => [a, 1]);
+/** Выплаты SUI клиентам: сбор по пересылкам монеты такую биржу не видит. */
+const payouts = (from: string, o: { cut?: boolean; count?: number } = {}) =>
+  tx(from, names('k', o.count ?? 60).map((a): Change => [a, 1]), { coin: '0x2::sui::SUI', cut: o.cut ?? false });
+
+test.each([['0xpool', 5000], ['0xcex', 4000]])('%s не входит в долю группы и не становится крупнейшим держателем', async (service, balance) => {
   const report = await findClusters(network({
     buyers: ['0xa'],
     sent: {
-      '0xa': [tx('0xa', [['0xa', -2], ['0xpool', 1], ['0xcex', 1]])],
-      // Биржа монету не пересылала — в её отправленных только выплаты SUI клиентам.
-      '0xcex': [tx('0xcex', clients)],
+      '0xa': [tx('0xa', [['0xa', -3], ['0xb', 1], ['0xc', 1], [service, 1]])],
+      '0xcex': [payouts('0xcex')],
     },
     objects: ['0xpool'],
-    balances: { '0xpool': 5000, '0xcex': 4000, '0xa': 10 },
+    balances: { [service]: balance, '0xa': 10 },
   }), input);
+  expect(report.clusters).toMatchObject([{ kind: 'linked', wallets: ['0xa', '0xb', '0xc'], tokens: '10', supplyPct: 0.1 }]);
+  expect(report.check.status).toBe('ok');
   expect(report.largestHolder).toEqual({ address: '0xa', tokens: '10', supplyPct: 0.1 });
+});
+
+test('адрес, на котором хаб не исключён, не называется крупнейшим держателем и не входит в группу', async () => {
+  const report = await findClusters(network({
+    buyers: ['0xa'],
+    sent: {
+      '0xa': [tx('0xa', [['0xa', -3], ['0xb', 1], ['0xc', 1], ['0xd', 1]])],
+      '0xd': [payouts('0xd', { cut: true, count: 2 })],
+    },
+    balances: { '0xd': 4000, '0xa': 10 },
+  }), input);
+  expect(report.clusters).toMatchObject([{ wallets: ['0xa', '0xb', '0xc'], supplyPct: 0.1 }]);
+  expect(report.largestHolder).toEqual({ address: '0xa', tokens: '10', supplyPct: 0.1 });
+  expect(report.check.status).toBe('unknown');
+  expect(report.check.detail).toContain('1 wallets could not be checked');
+});
+
+test('изменение за сутки неполное — сказано в тексте', async () => {
+  const report = await findClusters(network({
+    ...trio,
+    history: { '0xb': [tx('x', names('k', 3).map((a): Change => [a, 1]), { cut: true })] },
+  }), input);
+  expect(report.check.detail).toContain('The 24-hour change may be incomplete for 1 wallets.');
 });
 
 test('доля создателя названа в тексте, но на статус не влияет', async () => {
