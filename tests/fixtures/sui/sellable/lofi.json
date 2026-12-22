@@ -77,6 +77,19 @@
  },
  {
   "request": {
+   "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "epoch": {
+     "referenceGasPrice": "100"
+    }
+   }
+  }
+ },
+ {
+  "request": {
    "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
    "variables": {
     "transaction": {
@@ -433,19 +446,6 @@
        }
       }
      }
-    }
-   }
-  }
- },
- {
-  "request": {
-   "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
-  },
-  "status": 200,
-  "response": {
-   "data": {
-    "epoch": {
-     "referenceGasPrice": "100"
     }
    }
   }

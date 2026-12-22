@@ -89,3 +89,22 @@ test("внутренняя ошибка GraphQL на симуляции — UPST
   replay(exchanges);
   await expect(run("success")).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
 });
+
+test("цена газа запрашивается, не дожидаясь сборки транзакции (SPEC §9)", async () => {
+  const exchanges = fixture("gas");
+  const sent: string[] = [];
+  let release = () => {};
+  const priceAsked = new Promise<void>((resolve) => (release = resolve));
+  fetchMock.mockImplementation(async (_, init) => {
+    const { query } = JSON.parse(String(init?.body)) as { query: string };
+    const next = exchanges.find((e) => (e.request as { query: string }).query === query)!;
+    sent.push(query);
+    if (query.includes("getReferenceGasPrice")) release();
+    // Сборка не получает ответ, пока не спросили цену газа: при последовательных запросах тест зависнет.
+    if (query.includes("resolveTransaction")) await priceAsked;
+    return new Response(JSON.stringify(next.response), { status: next.status });
+  });
+
+  expect(await run("gas")).toMatchObject({ ok: true });
+  expect(sent).toHaveLength(3);
+});

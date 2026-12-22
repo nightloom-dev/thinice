@@ -106,9 +106,14 @@ export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, para
   async function bytes(tx: Transaction, sender: string, checksEnabled: boolean): Promise<Uint8Array> {
     const draft = Transaction.from(tx); // транзакцию вызывающего не меняем: её ещё подписывать
     draft.setSender(sender);
-    const full = Transaction.fromKind(await draft.build({ client, onlyTransactionKind: true }));
+    // Цена газа от сборки не зависит: читаем параллельно, чтобы не добавлять круг до ноды (SPEC §9).
+    const [kind, { referenceGasPrice }] = await Promise.all([
+      draft.build({ client, onlyTransactionKind: true }),
+      client.core.getReferenceGasPrice(),
+    ]);
+    const full = Transaction.fromKind(kind);
     full.setSender(sender);
-    full.setGasPrice((await client.core.getReferenceGasPrice()).referenceGasPrice);
+    full.setGasPrice(referenceGasPrice);
     // Выбор газа требует на балансе весь бюджет: с проверками 0.1 SUI, без них — максимум протокола.
     full.setGasBudget(checksEnabled ? 100_000_000n : 50_000_000_000n);
     full.setGasPayment([]);
