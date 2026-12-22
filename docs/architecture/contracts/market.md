@@ -21,6 +21,9 @@ interface MarketData {
   search(ticker: string): Promise<TokenHit[]>;                                      // A-22
   priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
 }
+/** P1, ADR-0010: сделки пула за 24 ч, сколько отдал GeckoTerminal. side — относительно coinType. */
+interface TradeFeed { trades(pool: string, coinType: string): Promise<Trade[]> }
+interface Trade { at: string; address: string; side: "buy" | "sell"; usd: number }
 interface Pool { address: string; dex: string; pair: string; feePct: number | null;
                  tvlUsd: number; volume24hUsd: number; createdAt: string }
 interface Candle { at: string; open: number; high: number; low: number; close: number }

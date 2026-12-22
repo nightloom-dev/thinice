@@ -17,11 +17,15 @@ export type ResolveResult =
   | { kind: "token"; coinType: string; amountUsd: number }
   | { kind: "choose"; options: TokenHit[]; amountUsd: number }        // до 5
   | { kind: "wallet"; address: string }
+  | { kind: "trade"; digest: string }                                  // P1, ADR-0010; в P0 не отдаём
   | { kind: "post"; coinType: string | null; amountUsd: number; claims: ParsedInput["claims"]; truncated: boolean }
   | { kind: "paste_text" }                                             // ссылка на X
   | { kind: "unclear" };
 
-export interface TokenResponse { rights: RightsReport; sellable: Check; liquidity: LiquidityReport }
+export interface TokenResponse {
+  rights: RightsReport; sellable: Check; liquidity: LiquidityReport;
+  lp?: Check; volume?: Check;                                          // P1, ADR-0010
+}
 export type CurveResponse = Curves & { iceHoldsUsd: number | null };
 export interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
 export type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };

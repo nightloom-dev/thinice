@@ -20,8 +20,11 @@ interface EntryTiming {
 }
 function readLiquidity(m: MarketData, coinType: string): Promise<LiquidityReport>;
 function entryTiming(candles: Candle[], at: string): EntryTiming;
+// P1, ADR-0010
+function lpConcentration(sui: SuiReader, pool: Pool): Promise<Check>;   // id = "lp"; не Cetus — unknown
+function volumeQuality(trades: Trade[]): Check;                         // id = "volume"
 ~~~
 
 - Рабочая глубина (2% и 10%) — не здесь: `depthUsd` в `contracts/curve.md`. Экран ставит её рядом с `tvlUsd`.
 - То же правило пика нужно `wallet` для FOMO: чистая `entryTiming` передаётся ему аргументом из `api`.
-- P1: концентрация LP (`lp`) и качество объёма (`volume`) добавят свои `Check`.
+- P1: `lp` и `volume` — отдельные функции, `api` кладёт их в `TokenResponse`, в `LiquidityReport` их нет.

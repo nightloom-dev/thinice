@@ -14,9 +14,11 @@
 | `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `SimulateResponse` | simulate |
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |
 | `GET /api/wallet?address=` | – | `WalletReport` | wallet |
+| `GET /api/trade?digest=` (P1, ADR-0010) | – | `TradeReport` | wallet |
 | `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `Explanation` | ai, расчёт сервера |
 | `POST /api/verdict` | `{ coinType, amountUsd, x: QueueSource }` | `{ id }` | полный расчёт |
 | `POST /api/v1/check` | `{ coinType, amountUsd }` | `CheckResult` | полный расчёт |
+| `/api/mcp` (P1, ADR-0011) | инструмент `check_token` | `CheckResult` | полный расчёт |
 
 ~~~ts
 type QueueSource =
@@ -28,11 +30,15 @@ type ResolveResult =
   | { kind: "token"; coinType: string; amountUsd: number }
   | { kind: "choose"; options: TokenHit[]; amountUsd: number }        // до 5
   | { kind: "wallet"; address: string }
+  | { kind: "trade"; digest: string }                                  // P1, ADR-0010; в P0 не отдаём
   | { kind: "post"; coinType: string | null; amountUsd: number; claims: ParsedInput["claims"]; truncated: boolean }
   | { kind: "paste_text" }                                             // ссылка на X
   | { kind: "unclear" };
 
-interface TokenResponse { rights: RightsReport; sellable: Check; liquidity: LiquidityReport }
+interface TokenResponse {
+  rights: RightsReport; sellable: Check; liquidity: LiquidityReport;
+  lp?: Check; volume?: Check;                                          // P1, ADR-0010
+}
 type CurveResponse = Curves & { iceHoldsUsd: number | null };
 interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
 type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
