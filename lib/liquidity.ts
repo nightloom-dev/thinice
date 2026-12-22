@@ -2,7 +2,8 @@
 import type { Check, Status } from '../src/contracts/common.ts';
 import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool } from '../src/contracts/market.ts';
-import { HOUR_MS, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT, WEEK_HOURS } from './thresholds.ts';
+import type { SuiReader } from '../src/contracts/sui.ts';
+import { ADDRESS_BATCH, HOUR_MS, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT, WEEK_HOURS } from './thresholds.ts';
 
 const SOURCE = 'GeckoTerminal';
 
@@ -61,12 +62,25 @@ function poolFee(main: Pool | undefined): Check {
   return feeCheck(main.feePct >= POOL_FEE_WARN_PCT ? 'warn' : 'ok', `Main pool (${main.dex}) fee is ${main.feePct}%`);
 }
 
-export async function readLiquidity(market: MarketData, coinType: string): Promise<LiquidityReport> {
+/** Даты создания из сети: первая транзакция, затронувшая пул. Дат старых пулов GeckoTerminal не знает (ADR-0020). */
+async function creationDates(sui: Pick<SuiReader, 'batch'>, pools: Pool[]): Promise<(string | null | undefined)[]> {
+  const found = await sui.batch<Pool, { nodes: { effects: { timestamp: string | null } | null }[] }>(
+    pools,
+    (p) => `transactions(first:1,filter:{affectedObject:${JSON.stringify(p.address)}}){nodes{effects{timestamp}}}`,
+    ADDRESS_BATCH,
+  ).catch(() => []);
+  return found.map((t) => t?.nodes[0]?.effects?.timestamp);
+}
+
+/** С `sui` даты пулов берутся из сети, без него — только из источника. */
+export async function readLiquidity(
+  market: MarketData, coinType: string, sui?: Pick<SuiReader, 'batch'>,
+): Promise<LiquidityReport> {
   const at = new Date().toISOString();
   const stamp = { source: SOURCE, at };
   // Сбой источника — unknown, а не исключение наружу (contracts/common.md).
-  const pools = await market.pools(coinType).catch(() => null);
-  if (!pools) {
+  const found = await market.pools(coinType).catch(() => null);
+  if (!found) {
     const reason = `${SOURCE} is unavailable`;
     return {
       pools: [], mainPool: null, firstPool: null, tvlUsd: 0,
@@ -74,17 +88,21 @@ export async function readLiquidity(market: MarketData, coinType: string): Promi
     };
   }
 
-  const main = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
+  const main = [...found].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
+  const [entry, dates] = await Promise.all([
+    !main
+      ? unknownEntry('No pools found')
+      : market.candles(main.address, { coinType, limit: WEEK_HOURS }).then(
+          (candles) => entryTiming(candles, at),
+          () => unknownEntry(`${SOURCE} candles are unavailable`),
+        ),
+    sui ? creationDates(sui, found) : [],
+  ]);
+  const pools = found.map((p, i) => ({ ...p, createdAt: dates[i] ?? p.createdAt }));
   // Пул без даты может быть самым старым: первую площадку не угадываем (ADR-0013).
   const first = pools.every((p) => p.createdAt)
     ? [...pools].sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!))[0]
     : undefined;
-  const entry = !main
-    ? unknownEntry('No pools found')
-    : await market.candles(main.address, { coinType, limit: WEEK_HOURS }).then(
-        (candles) => entryTiming(candles, at),
-        () => unknownEntry(`${SOURCE} candles are unavailable`),
-      );
 
   return {
     pools,

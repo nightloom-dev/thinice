@@ -92,6 +92,32 @@ test('у одного из пулов нет даты — первый пул н
   expect((await readLiquidity(m, '0x1::a::A')).firstPool).toBeNull();
 });
 
+/** Нода отвечает по адресу из запроса: дата первой транзакции пула; нет в списке — пул ей неизвестен. */
+const chain = (dates: Record<string, string>) => ({
+  batch: async <I, T>(items: I[], fragment: (item: I) => string) => items.map((item) => {
+    const address = /affectedObject:"(\w+)"/.exec(fragment(item))![1]!;
+    return { nodes: address in dates ? [{ effects: { timestamp: dates[address] } }] : [] } as T;
+  }),
+});
+
+test('дату пула берём из сети: источник не знает её или знает позже настоящей (ADR-0020)', async () => {
+  const pools = [pool('late', { createdAt: '2025-02-01T00:00:00Z' }), pool('undated', { createdAt: null })];
+  const dates = { late: '2025-01-31T14:00:00Z', undated: '2024-10-14T04:17:36Z' };
+  const report = await readLiquidity(market(pools), '0x1::a::A', chain(dates));
+  expect(report.firstPool).toBe('undated');
+  expect(report.pools.map((p) => p.createdAt)).toEqual([dates.late, dates.undated]);
+});
+
+test.each([
+  ['сеть не знает пул', chain({ dated: '2025-01-01T00:00:00Z' })],
+  ['сеть не ответила', { batch: () => Promise.reject(new Error('down')) }],
+])('%s — остаётся дата источника, а без неё первый пул неизвестен', async (_, sui) => {
+  const undated = market([pool('dated'), pool('undated', { createdAt: null })]);
+  expect((await readLiquidity(undated, '0x1::a::A', sui)).firstPool).toBeNull();
+  const known = market([pool('dated'), pool('old', { createdAt: '2024-01-01T00:00:00Z' })]);
+  expect((await readLiquidity(known, '0x1::a::A', sui)).firstPool).toBe('old');
+});
+
 test.each([
   [0.99, 'ok'],
   [1, 'warn'],
