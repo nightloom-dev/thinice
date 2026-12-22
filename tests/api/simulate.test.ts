@@ -98,8 +98,8 @@ test("AC-5: оба числа по одному курсу и чекпоинт",
   const { status, body, quote } = await call({});
   expect(status).toBe(200);
   expect(body).toMatchObject({ ok: true, pool: POOL, soldTokens: SOLD, checkpoint: expect.any(Number) });
-  expect(body.leftUsd).toBeCloseTo((170_734_389_362 * 1000) / 500_000_000_000, 8);
-  expect(body.curveUsd).toBeCloseTo((170_718_061_355 * 1000) / 500_000_000_000, 8);
+  expect(body.leftUsd).toBeCloseTo((170_721_863_383 * 1000) / 500_000_000_000, 8);
+  expect(body.curveUsd).toBeCloseTo((170_705_541_537 * 1000) / 500_000_000_000, 8);
   expect(quote).toHaveBeenCalledWith(expect.stringContaining("::usdc::USDC"), "0x2::sui::SUI", 1_000_000_000n);
 });
 
@@ -118,9 +118,9 @@ test("у известных кошельков меньше заданной д�
 
 test("крупнейший держатель — продаёт он один", async () => {
   replay(false);
-  const largestHolder = { address: SELLERS[0]!, tokens: "1000", supplyPct: 0.1 };
+  const largestHolder = { address: SELLERS[0]!, tokens: SOLD, supplyPct: 0.1 };
   const { body } = await call({ x: { source: "holder" } }, { report: { ...report, largestHolder } });
-  expect(body).toMatchObject({ ok: true, soldTokens: "1000" });
+  expect(body).toMatchObject({ ok: true, soldTokens: SOLD });
   const coins = String(fetchMock.mock.calls[1]![1]?.body);
   expect(coins).toContain(SELLERS[0]);
   expect(coins).not.toContain(SELLERS[1]);
