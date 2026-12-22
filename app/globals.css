@@ -1,3 +1,214 @@
+/* Цвета — только здесь и только hex: tests/web/ui.test.tsx считает контраст каждой пары по этим переменным. */
 :root {
   color-scheme: dark;
+
+  /* Фоны */
+  --bg: #07111c;
+  --surface: #0e1d2c;
+  --surface-raised: #162a3d;
+  --line: #28435c;
+
+  /* Текст и действия */
+  --text: #e8f3fb;
+  --muted: #9db4c8;
+  --accent: #8fd3ff;
+
+  /* Лёд: solid — ok, cracking — warn, broken — danger. unknown — не лёд, а его отсутствие в данных. */
+  --solid: #5fe3c0;
+  --solid-bg: #0a2f2b;
+  --cracking: #ffc15c;
+  --cracking-bg: #35260b;
+  --broken: #ff9289;
+  --broken-bg: #3d1518;
+  --unknown: #bcc3cc;
+  --unknown-bg: #232a33;
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+  --radius: 12px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+  /* Адреса монет и символы бывают длиной в сотни знаков без пробелов: на 375 px они переносятся. */
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.page,
+.footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-3);
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.footer {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.card-head h2 {
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.stamp {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.tone-solid {
+  color: var(--solid);
+  background: var(--solid-bg);
+}
+
+.tone-cracking {
+  color: var(--cracking);
+  background: var(--cracking-bg);
+}
+
+.tone-broken {
+  color: var(--broken);
+  background: var(--broken-bg);
+}
+
+.tone-unknown {
+  color: var(--unknown);
+  background: var(--unknown-bg);
+  border-style: dashed;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button-primary {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+}
+
+.button:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px dashed var(--muted);
+  cursor: not-allowed;
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.skeleton-line {
+  height: 14px;
+  background: var(--surface-raised);
+  border-radius: var(--radius);
+  animation: skeleton 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton-line:last-child {
+  width: 60%;
+}
+
+@keyframes skeleton {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
