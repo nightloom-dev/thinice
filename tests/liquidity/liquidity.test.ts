@@ -74,6 +74,11 @@ test('главный пул — самый глубокий, первый — с
   expect(m.candles).toHaveBeenCalledWith('deep', { coinType: '0x1::a::A', limit: 168 });
 });
 
+test('у одного из пулов нет даты — первый пул неизвестен', async () => {
+  const m = market([pool('dated'), pool('undated', { createdAt: null })]);
+  expect((await readLiquidity(m, '0x1::a::A')).firstPool).toBeNull();
+});
+
 test.each([
   [0.99, 'ok'],
   [1, 'warn'],

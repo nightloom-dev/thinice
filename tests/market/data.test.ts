@@ -47,7 +47,7 @@ describe('MarketData', () => {
 
   it('отдаёт свечи по возрастанию времени и передаёт before и limit', async () => {
     reply('candles');
-    const candles = await market.candles('0xpool', { before: '2026-12-22T00:00:00Z', limit: 5 });
+    const candles = await market.candles('0xpool', { coinType: SUI_LONG, before: '2026-12-22T00:00:00Z', limit: 5 });
 
     const times = candles.map((c) => c.at);
     expect(times).toHaveLength(5);
@@ -60,6 +60,7 @@ describe('MarketData', () => {
       close: 0.00467238819698718,
     });
     expect(requested().searchParams.get('limit')).toBe('5');
+    expect(requested().searchParams.get('token')).toBe('0x2::sui::SUI'); // иначе придёт цена base-монеты пула
     expect(requested().searchParams.get('before_timestamp')).toBe(String(Date.parse('2026-12-22T00:00:00Z') / 1000 - 1));
   });
 
@@ -79,6 +80,16 @@ describe('MarketData', () => {
     );
     expect(hits[0]!.createdAt).toBe(own.map((p) => p.attributes.pool_created_at).sort()[0]);
     expect(hits.map((h) => h.liquidityUsd)).toEqual(hits.map((h) => h.liquidityUsd).sort((a, b) => b - a));
+  });
+
+  it('дата 1970 года — неизвестна, а не возраст пула и монеты', async () => {
+    const body = JSON.parse(recorded('search')) as { data: Recorded[] };
+    const own = body.data.filter((p) => p.relationships.base_token.data.id === `sui-network_${LOFI}`);
+    own.at(-1)!.attributes.pool_created_at = '1970-01-01T00:00:00Z';
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(body)));
+
+    expect((await market.pools(LOFI)).filter((p) => p.createdAt === null)).toHaveLength(1);
+    expect((await market.search('lofi')).find((h) => h.coinType === LOFI)!.createdAt).toBeNull();
   });
 
   it('не включает в цены монету без цены', async () => {

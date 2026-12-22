@@ -74,7 +74,10 @@ export async function readLiquidity(market: MarketData, coinType: string): Promi
   }
 
   const main = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
-  const first = [...pools].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
+  // Пул без даты может быть самым старым: первую площадку не угадываем (ADR-0013).
+  const first = pools.every((p) => p.createdAt)
+    ? [...pools].sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!))[0]
+    : undefined;
   const entry = !main
     ? unknownEntry('No pools found')
     : await market.candles(main.address, { coinType, limit: WEEK_HOURS }).then(

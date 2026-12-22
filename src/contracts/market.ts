@@ -23,6 +23,6 @@ export interface MarketData {
 export interface TradeFeed { trades(pool: string, coinType: string): Promise<Trade[]> }
 export interface Trade { at: string; address: string; side: "buy" | "sell"; usd: number }
 export interface Pool { address: string; dex: string; pair: string; feePct: number | null;
-                 tvlUsd: number; volume24hUsd: number; createdAt: string }
+                 tvlUsd: number; volume24hUsd: number; createdAt: string | null }  // null — дата неизвестна (ADR-0013)
 export interface Candle { at: string; open: number; high: number; low: number; close: number }
-export interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string }
+export interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string | null }
