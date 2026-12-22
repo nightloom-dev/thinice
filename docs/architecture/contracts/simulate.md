@@ -3,7 +3,8 @@
 Поставщик `simulate`. Потребители: `api`, `web`, `tools`. SPEC §1.2, §5.2, §6.4.
 
 ~~~ts
-function checkSellable(sui: SuiReader, q: Quoter, coinType: string): Promise<Check>;   // id = "sellable"
+function checkSellable(sui: SuiReader, q: Quoter, coinType: string,
+  aggregator: AggregatorClient): Promise<Check>;   // id = "sellable"; ADR-0014: проба идёт маршрутом агрегатора
 
 interface ProofInput {
   coinType: string;
