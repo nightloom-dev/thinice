@@ -10,8 +10,10 @@ import { appendSwap, routePools } from './route.ts';
 
 // Монета оплаты (A-28).
 const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-// Пакет Cetus CLMM из типа пула; `pool::fee_rate` отдаёт миллионные доли.
+// originalId пакета Cetus CLMM (из типа пула); `pool::fee_rate` отдаёт миллионные доли. Вызывать надо ту версию,
+// с которой слинкован адаптер агрегатора, иначе сеть отвергает транзакцию: «unable to determine linkage».
 const CETUS_CLMM = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb';
+const LINKAGE = 'query ($address: SuiAddress!) { package(address: $address) { linkage { originalId upgradedId } } }';
 const CLOCK = '0x6';
 // Коды отказа guard, которые должен увидеть пользователь (contracts/guard.md).
 const GUARD_ABORTS: Record<string, string> = {
@@ -19,6 +21,10 @@ const GUARD_ABORTS: Record<string, string> = {
   3: 'Получено меньше минимума: цена ушла дальше проскальзывания',
   4: 'Срок сделки истёк',
 };
+
+interface Linkage {
+  package: { linkage: { originalId: string; upgradedId: string }[] } | null;
+}
 
 export interface SwapDeps {
   sui: SuiReader;
@@ -53,6 +59,11 @@ export async function buildSwap(
   const minOut = (quote.amountOut * BigInt(Math.round((100 - slippagePct) * 10_000))) / 1_000_000n;
   if (minOut <= 0n) return refuse('Минимум на выходе равен нулю');
 
+  // Все пути Cetus идут через один адаптер: publishedAt у них общий.
+  const { package: adapter } = await sui.query<Linkage>(LINKAGE, { address: router.paths[0]!.publishedAt });
+  const clmm = adapter?.linkage.find((l) => l.originalId === CETUS_CLMM)?.upgradedId;
+  if (!clmm) return refuse('Не нашли версию пакета Cetus для проверки комиссии');
+
   const tx = new Transaction();
   tx.setSender(sender);
   const guard = (fn: string) => `${guardPackageId}::guard::${fn}`;
@@ -68,7 +79,7 @@ export async function buildSwap(
   });
   for (const path of router.paths) {
     const feePpm = tx.moveCall({
-      target: `${CETUS_CLMM}::pool::fee_rate`,
+      target: `${clmm}::pool::fee_rate`,
       // Pool<A, B>: direction — своп из A в B.
       typeArguments: path.direction ? [path.from, path.target] : [path.target, path.from],
       arguments: [tx.object(path.id)],
@@ -86,7 +97,10 @@ export async function buildSwap(
   const simulation = await sui.simulate(tx, { sender, checksEnabled: true });
   if (!simulation.ok) {
     const error = simulation.error ?? 'Симуляция не прошла';
-    const code = /::guard::(?:check_fee|close)'.*abort code: (\d+)/.exec(error)?.[1];
+    // routerSwap с тем же проскальзыванием падает раньше guard::close: для пользователя это тот же отказ, код 3.
+    const code = error.includes('err_amount_out_slippage_check_failed')
+      ? '3'
+      : /::guard::(?:check_fee|close)'.*abort code: (\d+)/.exec(error)?.[1];
     return refuse((code && GUARD_ABORTS[code]) || error);
   }
 

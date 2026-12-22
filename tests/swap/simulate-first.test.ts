@@ -13,6 +13,9 @@ const SENDER = `0x${'1'.repeat(64)}`;
 const GUARD = `0x${'a'.repeat(64)}`;
 const NOW = new Date('2026-12-22T12:00:00Z');
 const AMOUNT_OUT = 21_469_107_309_007n;
+// Записанный ответ mainnet: linkage пакета адаптера из publishedAt маршрута.
+const linkage = JSON.parse(readFileSync('tests/fixtures/sui/package-linkage.json', 'utf8')).data;
+const LINKED_CLMM = '0x276cc3060ce52f746c711627dcc72fb859d75f0f31f6a0ed4cfe0ff32c7fdacd';
 const aggregator = new AggregatorClient({});
 let router: RouterDataV3;
 
@@ -35,16 +38,17 @@ const quote = (ageMs = 0, patch: Partial<RouterDataV3> = {}): Quote => ({
   router: { ...router, ...patch }, at: new Date(NOW.getTime() - ageMs).toISOString(),
 });
 
-function setup(o: { quotes?: (Quote | null)[]; simulation?: Partial<Simulation> } = {}) {
+function setup(o: { quotes?: (Quote | null)[]; simulation?: Partial<Simulation>; linkage?: unknown } = {}) {
   const quotes = o.quotes ?? [quote()];
   const quoteFn = vi.fn(async () => quotes.shift()!);
   const simulate = vi.fn<SuiReader['simulate']>(async () => ({
     ok: true, error: null, checkpoint: 1, returnValues: [], ...o.simulation,
   }));
-  const deps = { sui: { simulate, query: vi.fn(), batch: vi.fn() }, quoter: { quote: quoteFn }, aggregator, guardPackageId: GUARD };
+  const query = vi.fn(async () => (o.linkage ?? linkage) as never);
+  const deps = { sui: { simulate, query, batch: vi.fn() }, quoter: { quote: quoteFn }, aggregator, guardPackageId: GUARD };
   const run = (input: { slippagePct?: number } = {}) =>
     buildSwap(deps, { sender: SENDER, coinType: LOFI, amountUsd: 100, ...input });
-  return { run, quoteFn, simulate };
+  return { run, quoteFn, simulate, query };
 }
 
 const ok = async (run: ReturnType<typeof setup>['run'], input?: { slippagePct?: number }) => {
@@ -74,6 +78,27 @@ test.each([
   const error = `Error in 3rd command, from '${GUARD}::guard::${fn}' (instruction 8), abort code: ${code}`;
   const { run } = setup({ simulation: { ok: false, error } });
   expect(await run()).toEqual({ ok: false, reason: expect.stringContaining(reason) });
+});
+
+test('уход цены ловит проверка самого агрегатора — причина та же, что у guard::close', async () => {
+  // Текст из живой симуляции mainnet 2026-12-22.
+  const error = "Error in 10th command, from '0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::errors::err_amount_out_slippage_check_failed' (instruction 1), abort code: 1";
+  const { run } = setup({ simulation: { ok: false, error } });
+  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('Получено меньше минимума') });
+});
+
+test('fee_rate вызывается из версии CLMM, с которой слинкован адаптер маршрута', async () => {
+  const { run, query } = setup();
+  const { commands } = Transaction.from((await ok(run)).tx).getData();
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('linkage'), { address: router.paths[0]!.publishedAt });
+  const fees = commands.filter((c) => c.MoveCall?.function === 'fee_rate');
+  expect(fees.map((c) => c.MoveCall!.package)).toEqual(router.paths.map(() => LINKED_CLMM));
+});
+
+test('в linkage нет CLMM — отказ без симуляции', async () => {
+  const { run, simulate } = setup({ linkage: { package: { linkage: [] } } });
+  expect(await run()).toEqual({ ok: false, reason: expect.stringContaining('версию пакета Cetus') });
+  expect(simulate).not.toHaveBeenCalled();
 });
 
 test('источник симуляции не ответил — исключение, а не транзакция', async () => {
