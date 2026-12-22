@@ -32,6 +32,9 @@ const SYSTEM_PACKAGE = /^0x0{63}[123]$/;
 // MovePump — самый массовый лаунчпад Sui (проба 22.12.2026), один поддержанный. Тип его объектов и общий Configuration.
 const MOVE_PUMP = '0x92fecee99603c0628ced2fbd37f85c05f6c0049c183eb6b1b58db24764c6c7bc';
 const MOVE_PUMP_CONFIG = '0xd746495d04a6119987c2b9334c5fefd7d8cff52a8a02a3ea4e3995b9a041ace4';
+// TurbosPump не поддержан, но узнать его по пулу DEX нельзя: пул открывает его кошелёк обычным deploy_pool (проба 22.12.2026).
+const TURBOS_PUMP = '0x96e1396c8a771c8ae404b86328dc27e7b66af39847a31926980c96dbc1096a15';
+const TURBOS_PUMP_CONFIG = '0xd86685fc3c3d989385b9311ef55bfc01653105670209ac4276ebb6c83d7df928';
 
 const changes = (tx: Tx) => tx.effects.balanceChanges.nodes.flatMap((c) =>
   c.owner ? [{ owner: c.owner.address, coin: c.coinType.repr, amount: BigInt(c.amount) }] : []);
@@ -59,18 +62,18 @@ async function openedByLaunchpad(sui: Reader, pool: string) {
 }
 
 /**
- * Кривая монеты на MovePump или null. Это динамический объект Configuration, ключ — адрес пакета монеты без 0x.
- * Через неё идут все покупки до миграции, а пул DEX открывает потом кошелёк лаунчпада обычным вызовом.
+ * Кривая монеты на лаунчпаде или null. Это динамический объект Configuration, ключ — адрес пакета монеты без 0x.
+ * На MovePump через неё идут все покупки до миграции, а пул DEX открывает потом кошелёк лаунчпада обычным вызовом.
  */
-async function movePumpCurve(sui: Reader, coin: string): Promise<string | null> {
+async function curveOf(sui: Reader, config: string, type: string, coin: string): Promise<string | null> {
   const data = await sui.query<{ address?: { dynamicObjectField: { value: { address: string; contents: { type: { repr: string } } } } | null } | null }>(
     `query($config: SuiAddress!, $key: Base64!) { address(address: $config) { dynamicObjectField(name: { type: "0x1::ascii::String", bcs: $key }) {
       value { ... on MoveObject { address contents { type { repr } } } } } } }`,
-    { config: MOVE_PUMP_CONFIG, key: bcs.string().serialize(coin.slice(2, coin.indexOf('::'))).toBase64() },
+    { config, key: bcs.string().serialize(coin.slice(2, coin.indexOf('::'))).toBase64() },
   );
   const curve = data.address?.dynamicObjectField?.value;
   // Ключ не различает монеты одного пакета — сверяем тип.
-  return curve?.contents.type.repr === `${MOVE_PUMP}::move_pump::Pool<${coin}>` ? curve.address : null;
+  return curve?.contents.type.repr === `${type}<${coin}>` ? curve.address : null;
 }
 
 /**
@@ -276,8 +279,13 @@ function hubSuspects(ours: Set<string>, funders: Map<string, string>, transfers:
 
 export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 'supply'>): Promise<CollectedData> {
   const coin = normalizeStructTag(input.coinType);
-  const curve = await movePumpCurve(sui, coin);
-  const { buyers, launchpad, opened, truncated } = await earlyBuyers(sui, curve ?? input.firstPool, coin, curve !== null);
+  const [curve, turbosCurve] = await Promise.all([
+    curveOf(sui, MOVE_PUMP_CONFIG, `${MOVE_PUMP}::move_pump::Pool`, coin),
+    curveOf(sui, TURBOS_PUMP_CONFIG, `${TURBOS_PUMP}::turbospump::Pool`, coin),
+  ]);
+  const { buyers, launchpad, opened, truncated } = turbosCurve !== null
+    ? { buyers: [], launchpad: true, opened: null, truncated: 0 }
+    : await earlyBuyers(sui, curve ?? input.firstPool, coin, curve !== null);
   if (launchpad) {
     return {
       launchpad, buyers: [], funders: new Map(), funderRecipients: new Map(), transfers: [],

@@ -29,6 +29,12 @@ test.each(migrated)('записанная миграция с лаунчпада
   expect(data).toMatchObject({ launchpad: true, buyers: [], transfers: [] });
 });
 
+test('записанный SH с TurbosPump: пул открыт обычным вызовом, но монета в реестре лаунчпада — по пулу DEX не разбираем', async () => {
+  const { input, exchanges } = JSON.parse(readFileSync('tests/fixtures/sui/clusters/turbospump.json', 'utf8'));
+  const data = await collectClusterData(replay(exchanges), input);
+  expect(data).toMatchObject({ launchpad: true, buyers: [], transfers: [] });
+});
+
 test('записанный LOOM: покупатели, источники денег, пересылки, балансы', async () => {
   const { input, exchanges } = JSON.parse(readFileSync('tests/fixtures/sui/clusters/loom.json', 'utf8'));
   const data = await collectClusterData(replay(exchanges), input);
