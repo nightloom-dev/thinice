@@ -1,7 +1,7 @@
 // История кошелька в сделки с ценой пула до и после (SPEC §11.2). Цена — только из CLMM-пулов Cetus.
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import {
-  GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_DETAILS_BATCH, HISTORY_MAX_TRANSACTIONS, HISTORY_METADATA_BATCH,
+  GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_DETAILS_BATCH, HISTORY_MAX_TRANSACTIONS, METADATA_BATCH,
 } from "../thresholds.ts";
 import { USDC } from "./portfolio.ts";
 
@@ -137,7 +137,7 @@ export async function readTrades(sui: SuiReader, address: string): Promise<Trade
 
   const types = [...new Set(parsed.flatMap((p) => [p.token[0], p.quote[0], ...(p.pool?.coins ?? [])]))];
   const metadata = await sui.batch<string, { symbol: string | null; decimals: number | null }>(
-    types, (type) => `coinMetadata(coinType: "${type}") { symbol decimals }`, HISTORY_METADATA_BATCH);
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol decimals }`, METADATA_BATCH);
   const coins = new Map(types.map((type, i) => [type, metadata[i]]));
 
   return parsed.flatMap(({ swap, side, token, quote, pool }) => {
