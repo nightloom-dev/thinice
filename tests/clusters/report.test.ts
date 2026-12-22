@@ -186,6 +186,20 @@ test('изменение за сутки неполное — сказано в 
   expect(report.check.detail).toContain('The 24-hour change may be incomplete for 1 wallets.');
 });
 
+test.each([[199, false], [200, true]])('%d транзакций адреса за сутки — изменение неполное: %s', async (count, incomplete) => {
+  const report = await findClusters(network({
+    ...trio,
+    history: {
+      '0xb': [
+        tx('x', [['0xb', 1]], { at: '2026-12-21T11:00:00.000Z' }),   // старше суток: в счёт не идёт
+        ...Array.from({ length: count }, () => tx('x', [['0xb', 1]])),
+      ],
+    },
+  }), input);
+  expect(report.clusters[0]!.netChange24h).toBe(String(count));
+  expect(report.check.detail.includes('The 24-hour change may be incomplete for 1 wallets.')).toBe(incomplete);
+});
+
 test('доля создателя названа в тексте, но на статус не влияет', async () => {
   const report = await findClusters(network({ buyers: ['0xa'], balances: { '0xboss': 900 } }), { ...input, creator: '0xboss' });
   expect(report.clusters).toMatchObject([{ id: 'creator-1', kind: 'creator', supplyPct: 9 }]);
