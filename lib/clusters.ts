@@ -7,7 +7,8 @@ import { collectClusterData, pageBack, recipients } from './clusters/collect.ts'
 import { hubs, linkWallets } from './clusters/links.ts';
 import type { CollectedData } from './clusters/types.ts';
 import {
-  CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE, HOUR_MS, HUB_TRANSACTIONS, SENT_PER_WALLET,
+  CHECKPOINT_RATE_SAMPLE, CHECKPOINT_WINDOW_SLACK, CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE,
+  HOUR_MS, HUB_TRANSACTIONS, SENT_PER_WALLET,
 } from './thresholds.ts';
 
 type Reader = Pick<SuiReader, 'query' | 'batch'>;
@@ -54,8 +55,8 @@ async function dayChanges(sui: Reader, addresses: string[], coin: string, now: C
   const day = 24 * HOUR_MS;
   const since = Date.parse(now.timestamp) - day;
   const perMs = (now.sequenceNumber - old.sequenceNumber) / (Date.parse(now.timestamp) - Date.parse(old.timestamp));
-  // Окно с запасом в четверть на неровный темп чекпоинтов; точную границу режет время транзакции.
-  const after = Math.max(Math.floor(now.sequenceNumber - day * 1.25 * perMs), 0);
+  // Окно с запасом на неровный темп чекпоинтов; точную границу режет время транзакции.
+  const after = Math.max(Math.floor(now.sequenceNumber - day * CHECKPOINT_WINDOW_SLACK * perMs), 0);
 
   const read = new Map<string, number>();
   await pageBack<DayTx>(
@@ -106,7 +107,7 @@ async function readClock(sui: Reader) {
   const read = async (args: string) =>
     (await sui.query<{ checkpoint: Checkpoint }>(`{ checkpoint${args} { sequenceNumber timestamp } }`)).checkpoint;
   const now = await read('');
-  const sample = Math.max(now.sequenceNumber - 300_000, 0);   // по стольким чекпоинтам меряем их темп
+  const sample = Math.max(now.sequenceNumber - CHECKPOINT_RATE_SAMPLE, 0);
   return { now, old: await read(`(sequenceNumber: ${sample})`) };
 }
 
