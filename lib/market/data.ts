@@ -1,9 +1,9 @@
 // Пулы, свечи, поиск и цены GeckoTerminal. SPEC §4, §5.5, §5.6; A-22, A-23.
 import type { Candle, MarketData, Pool, TokenHit } from '../../src/contracts/market.ts';
+import { GECKO_PRICE_BATCH } from '../thresholds.ts';
 import { retry429, UpstreamError } from './retry.ts';
 
 const NETWORK = 'sui-network';
-const PRICE_BATCH = 30; // предел адресов в одном запросе цены на бесплатном API
 
 interface GtPool {
   attributes: {
@@ -103,8 +103,8 @@ export function createMarketData({ baseUrl }: { baseUrl: string }): MarketData {
     async priceUsd(coinTypes) {
       const prices: Record<string, number | null> = {};
       // Пачки идут по очереди: лимит запросов у источника жёсткий.
-      for (let i = 0; i < coinTypes.length; i += PRICE_BATCH) {
-        const batch = coinTypes.slice(i, i + PRICE_BATCH).map(encodeURIComponent).join(',');
+      for (let i = 0; i < coinTypes.length; i += GECKO_PRICE_BATCH) {
+        const batch = coinTypes.slice(i, i + GECKO_PRICE_BATCH).map(encodeURIComponent).join(',');
         const body = await get<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
           `/simple/networks/${NETWORK}/token_price/${batch}`,
         );
