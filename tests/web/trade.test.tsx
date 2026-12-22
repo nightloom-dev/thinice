@@ -4,7 +4,7 @@ import { loadTrade, Trade } from '../../components/trade';
 import type { TradeReport } from '../../src/contracts';
 import { text } from './text';
 
-// Мок по контракту wallet: маршрута /api/trade ещё нет.
+// Мок по контракту wallet.
 const REPORT: TradeReport = {
   digest: '9xYz',
   sender: '0xa1',

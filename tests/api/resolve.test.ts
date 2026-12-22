@@ -110,8 +110,18 @@ const resolveParsed = (parsed: Partial<Parsed> | null, hits: TokenHit[] = [hit("
     parse: async () => parsed && { ...PARSED, ...parsed },
   });
 
-test("digest и свободный текст без AI — unclear", async () => {
-  expect(await resolve("8sZ5Qm1rVvJ3cWq9tKx2bNfHyLpD4gAeUu7RjTnMkXoP")).toEqual({ kind: "unclear" });
+test("digest — разбор сделки, без поиска и AI", async () => {
+  for (const digest of ["Ebj7KS2cqgf5xjUp3dQci7qKVmoFxnvHCmX32ft1ekMk", "8sZ5Qm1rVvJ3cWq9tKx2bNfHyLpD4gAeUu7RjTnMkXo"]) {
+    expect(await resolve(` ${digest} `)).toEqual({ kind: "trade", digest });
+  }
+  expect(searched).toEqual([]);
+});
+
+test("похожая на digest строка и свободный текст без AI — unclear", async () => {
+  // Короче, длиннее и с буквой не из base58.
+  for (const text of ["a".repeat(42), "a".repeat(45), `0${"a".repeat(43)}`]) {
+    expect(await resolve(text)).toEqual({ kind: "unclear" });
+  }
   expect(await resolve(POST_TEXT)).toEqual({ kind: "unclear" });
   expect(await resolveParsed(null)).toEqual({ kind: "unclear" });
   expect(searched).toEqual([]);
