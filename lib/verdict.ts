@@ -1,0 +1,77 @@
+// Правила вердикта: SPEC §10, A-16, A-17, A-25, A-27. Чистая функция — работает и в браузере.
+import type { CheckId } from "../src/contracts/common";
+import type { Verdict, VerdictInput } from "../src/contracts/verdict";
+import {
+  BROKEN_LOSS_PCT, BROKEN_QUEUE_LOSS_PCT, CRACKING_CLUSTER_SUPPLY_PCT,
+  CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT,
+} from "./thresholds.ts";
+
+type Reason = Verdict["reason"];
+type Finding = Reason & { level: "cracking" | "broken" };
+
+// Права и продаваемость: что говорим при danger и что именно не проверили при unknown.
+const REQUIRED = [
+  ["mint", "The supply can be increased", "mint rights"],
+  ["freeze", "Your tokens can be frozen", "freeze rights"],
+  ["upgrade", "The token contract can be changed", "upgrade rights"],
+  ["sellable", "Selling this token failed", "that this token can be sold"],
+] as const;
+
+const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+export function decide(i: VerdictInput): Verdict {
+  const check = (id: CheckId) => i.checks.find((c) => c.id === id);
+  const entry = usd(i.entryUsd);
+  const lost = (left: number) => Math.max(0, i.entryUsd - left);
+  const exitText = (loss: number) => `If price returns to where it was before you bought, you lose ${usd(loss)} of your ${entry}`;
+  const found: Finding[] = [];
+  const add = (level: Finding["level"], checkId: Reason["checkId"], text: string, lossUsd: number | null = null) =>
+    found.push({ level, checkId, text, lossUsd });
+
+  for (const [id, danger, subject] of REQUIRED) {
+    // Нет проверки в списке — то же, что unknown (SPEC §1.5).
+    const status = check(id)?.status ?? "unknown";
+    if (status === "danger") add("broken", id, `${danger}: your ${entry} is at risk`, i.entryUsd);
+    if (status === "unknown") add("cracking", id, `Could not verify ${subject} for your ${entry}`);
+  }
+
+  if (i.returnedUsd === null) {
+    add("cracking", "exit", `Could not estimate what your ${entry} would return`);
+  } else {
+    const loss = lost(i.returnedUsd);
+    const pct = (loss * 100) / i.entryUsd;
+    if (pct >= BROKEN_LOSS_PCT) add("broken", "exit", exitText(loss), loss);
+    else if (pct > CRACKING_LOSS_PCT) add("cracking", "exit", exitText(loss), loss);
+  }
+
+  if (i.clusterQueueUsd !== null) {
+    const loss = lost(i.clusterQueueUsd);
+    const pct = (loss * 100) / i.entryUsd;
+    const text = `If linked wallets sell first, you lose ${usd(loss)} of your ${entry}`;
+    if (pct >= BROKEN_QUEUE_LOSS_PCT) add("broken", "queue", text, loss);
+    else if (pct >= CRACKING_QUEUE_LOSS_PCT) add("cracking", "queue", text, loss);
+  }
+
+  const clusters = check("clusters");
+  if (!clusters) add("cracking", "clusters", `Checking linked wallets for your ${entry}`);
+  else if (clusters.status === "unknown") add("cracking", "clusters", `Could not check linked wallets for your ${entry}`);
+  if (i.clustersSupplyPct !== null && i.clustersSupplyPct >= CRACKING_CLUSTER_SUPPLY_PCT) {
+    add("cracking", "clusters", `Linked wallets hold ${i.clustersSupplyPct.toFixed(1)}% of supply, ahead of your ${entry}`);
+  }
+
+  const timing = check("entry")?.status;
+  if (timing === "warn" || timing === "danger") add("cracking", "entry", `Your ${entry} would buy near the 24h high after a sharp rise`);
+
+  const preliminary = !clusters;
+  const level = found.some((f) => f.level === "broken") ? "broken" : found.length > 0 ? "cracking" : "solid";
+
+  // Главная причина — самая дорогая среди причин итогового уровня; при равенстве — первая по порядку выше.
+  const [main] = found.filter((f) => f.level === level).sort((a, b) => (b.lossUsd ?? -1) - (a.lossUsd ?? -1));
+  if (main) {
+    const { checkId, text, lossUsd } = main;
+    return { level, reason: { checkId, text, lossUsd }, preliminary };
+  }
+  // solid: кривая есть, иначе выше была бы причина.
+  const loss = lost(i.returnedUsd!);
+  return { level, reason: { checkId: "exit", text: exitText(loss), lossUsd: loss }, preliminary };
+}
