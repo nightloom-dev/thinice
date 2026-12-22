@@ -1,0 +1,1672 @@
+[
+  {
+    "request": {
+      "query": "query ($package: SuiAddress!, $pool: SuiAddress!) {\n  packageVersions(address: $package, last: 1) { nodes { address } }\n  object(address: $pool) { asMoveObject { contents { type { repr } } } }\n}",
+      "variables": {
+        "package": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "pool": "0x53f204110bf072d08d64902b7a70ce07acfd7adfe6574da119f8ef56e635f44f"
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "packageVersions": {
+          "nodes": [
+            {
+              "address": "0x276cc3060ce52f746c711627dcc72fb859d75f0f31f6a0ed4cfe0ff32c7fdacd"
+            }
+          ]
+        },
+        "object": {
+          "asMoveObject": {
+            "contents": {
+              "type": {
+                "repr": "0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::pool::Pool<0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI,0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($package: SuiAddress!, $pool: SuiAddress!) {\n  packageVersions(address: $package, last: 1) { nodes { address } }\n  object(address: $pool) { asMoveObject { contents { type { repr } } } }\n}",
+      "variables": {
+        "package": "0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860",
+        "pool": "0x53f204110bf072d08d64902b7a70ce07acfd7adfe6574da119f8ef56e635f44f"
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "packageVersions": {
+          "nodes": [
+            {
+              "address": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1"
+            }
+          ]
+        },
+        "object": {
+          "asMoveObject": {
+            "contents": {
+              "type": {
+                "repr": "0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::pool::Pool<0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI,0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "{ q0: address(address: \"0x5641ca1eee1e6fc628795ba87836bf04e8536728bb5d2e99cfccdaeba1f60b6b\") { objects(first: 50, filter: { type: \"0x2::coin::Coin<0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI>\" }) { nodes { address contents { json } } } } q1: address(address: \"0x6bbdf87d42d8bf98145afb9d66003a0b27a8bca28949ad9335f3ebba956f9249\") { objects(first: 50, filter: { type: \"0x2::coin::Coin<0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI>\" }) { nodes { address contents { json } } } } q2: address(address: \"0x89065888234811a32f5a238cba6a272de7ca7288779f5119b1ee80d7e3a9b26e\") { objects(first: 50, filter: { type: \"0x2::coin::Coin<0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI>\" }) { nodes { address contents { json } } } } }"
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "q0": {
+          "objects": {
+            "nodes": [
+              {
+                "address": "0x0058e161d46e90d954dee55e65784165e2c501dc7408718c25989cb5cdcc117b",
+                "contents": {
+                  "json": {
+                    "id": "0x0058e161d46e90d954dee55e65784165e2c501dc7408718c25989cb5cdcc117b",
+                    "balance": "1835607000000000"
+                  }
+                }
+              },
+              {
+                "address": "0xc314efa452f5e7ffe2cd5441cf77bdca3fc796af1eb2552e6c125c403457b9c3",
+                "contents": {
+                  "json": {
+                    "id": "0xc314efa452f5e7ffe2cd5441cf77bdca3fc796af1eb2552e6c125c403457b9c3",
+                    "balance": "138882707874908"
+                  }
+                }
+              },
+              {
+                "address": "0x72f11b239cb33044bf5297e92f133edda051e1d14974dd401c0d16c070920e53",
+                "contents": {
+                  "json": {
+                    "id": "0x72f11b239cb33044bf5297e92f133edda051e1d14974dd401c0d16c070920e53",
+                    "balance": "113496197713671"
+                  }
+                }
+              },
+              {
+                "address": "0x64e4c35e412192518e88c6283afe8e0a6a7fe2be9782048ef2494b42342381ed",
+                "contents": {
+                  "json": {
+                    "id": "0x64e4c35e412192518e88c6283afe8e0a6a7fe2be9782048ef2494b42342381ed",
+                    "balance": "99455578395989"
+                  }
+                }
+              },
+              {
+                "address": "0x3e68a10eb1afa0e65bf767f7a97d57065dbf7e90703bcbde16bbd2d0a8804fb0",
+                "contents": {
+                  "json": {
+                    "id": "0x3e68a10eb1afa0e65bf767f7a97d57065dbf7e90703bcbde16bbd2d0a8804fb0",
+                    "balance": "86882802046038"
+                  }
+                }
+              },
+              {
+                "address": "0x3ae257156118b145b107e3572d281436f66e6ab8b86e54dcc418f65374f1eff3",
+                "contents": {
+                  "json": {
+                    "id": "0x3ae257156118b145b107e3572d281436f66e6ab8b86e54dcc418f65374f1eff3",
+                    "balance": "82559497252720"
+                  }
+                }
+              },
+              {
+                "address": "0xdaece492414efb57ce2f23dc3e7fc636b000e3f34a36ffdf4fac795a3257fd1a",
+                "contents": {
+                  "json": {
+                    "id": "0xdaece492414efb57ce2f23dc3e7fc636b000e3f34a36ffdf4fac795a3257fd1a",
+                    "balance": "65483853865554"
+                  }
+                }
+              },
+              {
+                "address": "0xc9601a5eea50148995298e4d50984cd43280ae8ecf54e1057d27cbe408a35673",
+                "contents": {
+                  "json": {
+                    "id": "0xc9601a5eea50148995298e4d50984cd43280ae8ecf54e1057d27cbe408a35673",
+                    "balance": "57772032184133"
+                  }
+                }
+              },
+              {
+                "address": "0x57a00c908acf701e89218188ac313a7503e12bb3639839439650e289c9f71d21",
+                "contents": {
+                  "json": {
+                    "id": "0x57a00c908acf701e89218188ac313a7503e12bb3639839439650e289c9f71d21",
+                    "balance": "51073947841448"
+                  }
+                }
+              },
+              {
+                "address": "0x96d87084be72f704ac6432d0d86b3a1cb88241c5eb07e8ef648695f455b0e5c1",
+                "contents": {
+                  "json": {
+                    "id": "0x96d87084be72f704ac6432d0d86b3a1cb88241c5eb07e8ef648695f455b0e5c1",
+                    "balance": "50899137729592"
+                  }
+                }
+              },
+              {
+                "address": "0x403e5c97b390b7443c26c188993706e95def9335d4e2f6417225841bc4e0ea54",
+                "contents": {
+                  "json": {
+                    "id": "0x403e5c97b390b7443c26c188993706e95def9335d4e2f6417225841bc4e0ea54",
+                    "balance": "39661457630617"
+                  }
+                }
+              },
+              {
+                "address": "0xcb3ce720e1d63460b50da0487b03302482e50e16c1584e29e25613c97ab267d7",
+                "contents": {
+                  "json": {
+                    "id": "0xcb3ce720e1d63460b50da0487b03302482e50e16c1584e29e25613c97ab267d7",
+                    "balance": "37768114674265"
+                  }
+                }
+              },
+              {
+                "address": "0x33db7eaef3d21863dcb3b6b32c7b07efd19416f48b177e6e411044a3b1f2ec82",
+                "contents": {
+                  "json": {
+                    "id": "0x33db7eaef3d21863dcb3b6b32c7b07efd19416f48b177e6e411044a3b1f2ec82",
+                    "balance": "36198914060823"
+                  }
+                }
+              },
+              {
+                "address": "0xd4c67657a1d5a466a6da86dd93bd2016ad94efbdccf92a6afc8a308a885348ed",
+                "contents": {
+                  "json": {
+                    "id": "0xd4c67657a1d5a466a6da86dd93bd2016ad94efbdccf92a6afc8a308a885348ed",
+                    "balance": "32070163417716"
+                  }
+                }
+              },
+              {
+                "address": "0x144cc6ee471a00907af61972c8f73f8939b7c7f9fa9f0791e91661bdd2e0b800",
+                "contents": {
+                  "json": {
+                    "id": "0x144cc6ee471a00907af61972c8f73f8939b7c7f9fa9f0791e91661bdd2e0b800",
+                    "balance": "28178459486558"
+                  }
+                }
+              },
+              {
+                "address": "0x82b50ebeab5cb5cb22a2aa243f6f6fa20ac30c765711a59f38bc5e1918d25cdf",
+                "contents": {
+                  "json": {
+                    "id": "0x82b50ebeab5cb5cb22a2aa243f6f6fa20ac30c765711a59f38bc5e1918d25cdf",
+                    "balance": "15932963081923"
+                  }
+                }
+              },
+              {
+                "address": "0xc1f1e63b7c4f9162fc72e59451d413d281f869083f0f838b45a0c77599dc1f52",
+                "contents": {
+                  "json": {
+                    "id": "0xc1f1e63b7c4f9162fc72e59451d413d281f869083f0f838b45a0c77599dc1f52",
+                    "balance": "15613846177293"
+                  }
+                }
+              },
+              {
+                "address": "0x4673781d085cd359934f927fdf557992cc23d52b90ca7155cade4edf085a5e0d",
+                "contents": {
+                  "json": {
+                    "id": "0x4673781d085cd359934f927fdf557992cc23d52b90ca7155cade4edf085a5e0d",
+                    "balance": "8687246061500"
+                  }
+                }
+              },
+              {
+                "address": "0x23950877f5a5278ba1ccfde2c8d3e3d444a07bf9a49cb8690406e396e7934f61",
+                "contents": {
+                  "json": {
+                    "id": "0x23950877f5a5278ba1ccfde2c8d3e3d444a07bf9a49cb8690406e396e7934f61",
+                    "balance": "5401133390722"
+                  }
+                }
+              },
+              {
+                "address": "0x3289eb987d19207f556358740ecdbfef1688f987eccbbc9c30176a7856900846",
+                "contents": {
+                  "json": {
+                    "id": "0x3289eb987d19207f556358740ecdbfef1688f987eccbbc9c30176a7856900846",
+                    "balance": "0"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "q1": {
+          "objects": {
+            "nodes": [
+              {
+                "address": "0x006be03d0fec5e5a2ad5d8cb6cedb6095d7d1f261791a8e3bfc75d03ed97daa1",
+                "contents": {
+                  "json": {
+                    "id": "0x006be03d0fec5e5a2ad5d8cb6cedb6095d7d1f261791a8e3bfc75d03ed97daa1",
+                    "balance": "450000005265104"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "q2": {
+          "objects": {
+            "nodes": [
+              {
+                "address": "0xe6ab7271de2e1795db19483364597770db24366b4bca8aae0afbaa4d9cc397c0",
+                "contents": {
+                  "json": {
+                    "id": "0xe6ab7271de2e1795db19483364597770db24366b4bca8aae0afbaa4d9cc397c0",
+                    "balance": "1964615079572609"
+                  }
+                }
+              },
+              {
+                "address": "0xcb81788564930fe951c5fa4a6ede293777c969733e73fcf645b00684abb767dd",
+                "contents": {
+                  "json": {
+                    "id": "0xcb81788564930fe951c5fa4a6ede293777c969733e73fcf645b00684abb767dd",
+                    "balance": "1577578464074768"
+                  }
+                }
+              },
+              {
+                "address": "0x8a319823e4ec81956a090e3cdd9940ef28f73c2039bb7444e17d21a98e91147a",
+                "contents": {
+                  "json": {
+                    "id": "0x8a319823e4ec81956a090e3cdd9940ef28f73c2039bb7444e17d21a98e91147a",
+                    "balance": "1412665427675856"
+                  }
+                }
+              },
+              {
+                "address": "0x00f4caa93e71bf748d1d985132169974b65ade84cdfb0e5aad8c4adcaac3bebe",
+                "contents": {
+                  "json": {
+                    "id": "0x00f4caa93e71bf748d1d985132169974b65ade84cdfb0e5aad8c4adcaac3bebe",
+                    "balance": "314382658705451"
+                  }
+                }
+              },
+              {
+                "address": "0xd1d2c9f8ab92420ba482a4065ddeac61b1d7a98f0b6e2d5f217aed11486dbd07",
+                "contents": {
+                  "json": {
+                    "id": "0xd1d2c9f8ab92420ba482a4065ddeac61b1d7a98f0b6e2d5f217aed11486dbd07",
+                    "balance": "151135761310197"
+                  }
+                }
+              },
+              {
+                "address": "0x7b0bce2ba4b389eb9e72b45f992c0a97325cd62fafe39126225c290e41a8a96d",
+                "contents": {
+                  "json": {
+                    "id": "0x7b0bce2ba4b389eb9e72b45f992c0a97325cd62fafe39126225c290e41a8a96d",
+                    "balance": "0"
+                  }
+                }
+              },
+              {
+                "address": "0x842228012c337a89e4ff3226f397a13e82ce4dd9d44d6b6718bc7b502c592e25",
+                "contents": {
+                  "json": {
+                    "id": "0x842228012c337a89e4ff3226f397a13e82ce4dd9d44d6b6718bc7b502c592e25",
+                    "balance": "0"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "epoch": {
+          "referenceGasPrice": "100"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+      "variables": {
+        "transaction": {
+          "version": 1,
+          "kind": {
+            "programmableTransaction": {
+              "inputs": [
+                {
+                  "kind": "PURE",
+                  "pure": "AJQ1dwAAAAA="
+                },
+                {
+                  "objectId": "0x53f204110bf072d08d64902b7a70ce07acfd7adfe6574da119f8ef56e635f44f"
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "rjMbqDJ/uzWxxP7/AAAAAA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AOH1BQAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AOH1BQAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "UTsBAAEAAAAAAAAAAAAAAA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQAAAAAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "UTsBAAEAAAAAAAAAAAAAAA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AOH1BQAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AOH1BQAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQAAAAAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "rjMbqDJ/uzWxxP7/AAAAAA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AJQ1dwAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "rjMbqDJ/uzWxxP7/AAAAAA=="
+                },
+                {
+                  "kind": "SHARED",
+                  "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006",
+                  "version": "1",
+                  "mutable": false
+                },
+                {
+                  "objectId": "0x2375a0b1ec12010aaea3b2545acfa2ad34cfbba03ce4b59f4c39e1e25eed1b2a"
+                },
+                {
+                  "objectId": "0xe6ab7271de2e1795db19483364597770db24366b4bca8aae0afbaa4d9cc397c0"
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AOH1BQAAAAA="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "UTsBAAEAAAAAAAAAAAAAAA=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "AQ=="
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "UTsBAAEAAAAAAAAAAAAAAA=="
+                }
+              ],
+              "commands": [
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "compute_swap_result",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 2
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 3
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 4
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_amount_calculated",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                    "module": "u64",
+                    "function": "diff",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 5
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "compute_swap_result",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 7
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 8
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 9
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 6
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_amount_calculated",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 3
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                    "module": "u64",
+                    "function": "max",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 2
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 10
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "compute_swap_result",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 11
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 12
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 13
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 5
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_amount_calculated",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 6
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                    "module": "u64",
+                    "function": "max",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 14
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                    "module": "u64",
+                    "function": "diff",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 8
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 15
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                    "module": "u64",
+                    "function": "max",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 9
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 16
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "compute_swap_result",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 17
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 18
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 19
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 10
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_amount_calculated",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 11
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_fee_amount",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 11
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "get_state_protocol_fee",
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 11
+                      }
+                    ]
+                  }
+                },
+                {
+                  "splitCoins": {
+                    "coin": {
+                      "kind": "GAS"
+                    },
+                    "amounts": [
+                      {
+                        "kind": "INPUT",
+                        "input": 20
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "into_balance",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 15,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "value",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 16
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 21
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 22
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 17
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 23
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 24
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "destroy_zero",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 18,
+                        "subresult": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "zero",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "repay_flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 18,
+                        "subresult": 2
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 20
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 16
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "splitCoins": {
+                    "coin": {
+                      "kind": "INPUT",
+                      "input": 26
+                    },
+                    "amounts": [
+                      {
+                        "kind": "INPUT",
+                        "input": 27
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "into_balance",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 22,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "value",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 23
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 28
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 29
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 24
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 30
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 24
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "destroy_zero",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 25,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "zero",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "repay_flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 25,
+                        "subresult": 2
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 23
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 27
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "value",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 18,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 31
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 32
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 29
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 33
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 24
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "destroy_zero",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 30,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "zero",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0xcf60a40f45d46fc1e828871a647c1e25a0915dec860d2662eb10fdb382c3c1d1",
+                    "module": "trade",
+                    "function": "repay_flash_swap",
+                    "typeArguments": [
+                      "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 30,
+                        "subresult": 2
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 18,
+                        "subresult": 0
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 32
+                      },
+                      {
+                        "kind": "INPUT",
+                        "input": 25
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "balance",
+                    "function": "value",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 30,
+                        "subresult": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "from_balance",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 25,
+                        "subresult": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "from_balance",
+                    "typeArguments": [
+                      "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 30,
+                        "subresult": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "mergeCoins": {
+                    "coin": {
+                      "kind": "GAS"
+                    },
+                    "coinsToMerge": [
+                      {
+                        "kind": "RESULT",
+                        "result": 35
+                      },
+                      {
+                        "kind": "RESULT",
+                        "result": 36
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "sender": "0x0000000000000000000000000000000000000000000000000000000000007417",
+          "gasPayment": {
+            "owner": "0x0000000000000000000000000000000000000000000000000000000000007417"
+          }
+        },
+        "doGasSelection": false,
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "simulateTransaction": {
+          "effects": {
+            "transaction": {
+              "transactionBcs": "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",
+              "effects": {
+                "epoch": {
+                  "epochId": 1349
+                },
+                "status": "SUCCESS",
+                "executionError": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+      "variables": {
+        "transaction": {
+          "bcs": {
+            "value": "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"
+          }
+        },
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358814931
+        },
+        "simulateTransaction": {
+          "effects": {
+            "status": "SUCCESS",
+            "executionError": null
+          },
+          "outputs": [
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAADcHiozNQAAAFlUDMVGrmEXAAAAAAAAAAAFRf//WMU1VekMmg0AAAAAAAAAAAAtMQEAAAAAw1gLTPIFAAAAAAAAAAAAAAC0xAQAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3B4qMzUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3D00LTUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAD4AwwAAAAAAChHm6nPoE4XAAAAAAAAAADFRP//4IonmmFv0bALAAAAAAAAAEBCDwAAAAAAw1gLTPIFAAAAAAAAAAAAAAAJPQAAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "+AMMAAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3D00LTUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAAxzt9qAAAAAIMs/1PRqTwXAAAAAAAAAACIRP//QF4hznP3LLELAAAAAAAAAGvNIYgAAAAAw1gLTPIFAAAAAAAAAAAAAK01hyACAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "Mc7fagAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3B4qMzUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3D00LTUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3D00LTUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAADuLSh3AAAAAJJ8WskirGEXAAAAAAAAAAAERf//cemDQtIMmg0AAAAAAAAAALMKMQEAAAAAw1gLTPIFAAAAAAAAAAAAAMwqxAQAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "7i0odwAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "zCrEBAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "swoxAQAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "nNEKq3KZASbkfMtE5K4B2YwRRtMCNLCiI67+skhtaQAAlDV3AAAAAA=="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AJQ1dwAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AJQ1dwAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3B4qMzUAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "U/IEEQvwctCNZJArenDOB6z9et/mV02hGfjvVuY19E8AAAAAAAAAAACUNXcAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "+/goTDYqNQBEbYawF+BqwrXUNPGaZYsaIxRnmsfyNugA4fUFAAAAAA=="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AOH1BQAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AOH1BQAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "oxcMAAAAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "U/IEEQvwctCNZJArenDOB6z9et/mV02hGfjvVuY19E8A4fUFAAAAAAAAAAAAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "3B4qMzUAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "amyaawAAAAA="
+                  }
+                },
+                {
+                  "value": {
+                    "bcs": "U/IEEQvwctCNZJArenDOB6z9et/mV02hGfjvVuY19E/cHiozNQAAAAAAAAAAAAAA"
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "AAAAAAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "amyaawAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "UV1248+aih7r1qsgCTLRcF/PreBbvCkXp19EUl/QRDqjFwwAAAAAAA=="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "8L4QHaw7ZxHNUKbYqFEjuYGHT3u+89jW0jcs2UCXp1dqbJprAAAAAA=="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            }
+          ]
+        }
+      }
+    }
+  }
+]

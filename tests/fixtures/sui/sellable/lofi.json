@@ -1,0 +1,536 @@
+[
+ {
+  "request": "https://api-sui.cetus.zone/router_v3/find_routes?from=0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI&target=0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI&amount=1000000000&by_amount_in=true&providers=CETUS,KRIYA,DIPCOIN,FLOWX,FLOWXV3,KRIYAV3,TURBOS,AFTERMATH,HAEDAL,VOLO,AFSUI,BLUEMOVE,DEEPBOOKV3,SCALLOP,SUILEND,BLUEFIN,HAEDALPMM,ALPHAFI,SPRINGSUI,STEAMM,METASTABLE,OBRIC,HAWAL,MOMENTUM,STEAMM_OMM,STEAMM_OMM_V2,MAGMA,SEVENK,HAEDALHMMV2,FULLSAIL,CETUSDLMM,FERRADLMM,FERRACLMM,BOLT,MAGMAPROPAMM,HAEDALPROPAMM&v=1010803",
+  "status": 200,
+  "response": {
+   "code": 200,
+   "msg": "Success",
+   "data": {
+    "request_id": "284bad2f-2f57-43b5-a5c9-2e3043740581",
+    "amount_in": 1000000000,
+    "amount_out": 120235801630,
+    "deviation_ratio": "0.00110212",
+    "paths": [
+     {
+      "id": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d",
+      "provider": "CETUS",
+      "from": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+      "target": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+      "direction": false,
+      "fee_rate": "0.0025",
+      "lot_size": 1,
+      "amount_in": 1000000000,
+      "amount_out": 120235801630,
+      "published_at": "0x256bdef56e37720bd8521ffcb484d1e5605909abb1eec7ba09b822f059b735d1",
+      "extended_details": {
+       "after_sqrt_price": 1680225183597301800,
+       "aux_shared_versions": {
+        "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d": 425692966
+       }
+      }
+     }
+    ],
+    "packages": {
+     "aggregator_v3": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9"
+    },
+    "gas": 35000
+   }
+  }
+ },
+ {
+  "request": "https://api-sui.cetus.zone/router_v3/find_routes?from=0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI&target=0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI&amount=120235801630&by_amount_in=true&providers=CETUS,KRIYA,DIPCOIN,FLOWX,FLOWXV3,KRIYAV3,TURBOS,AFTERMATH,HAEDAL,VOLO,AFSUI,BLUEMOVE,DEEPBOOKV3,SCALLOP,SUILEND,BLUEFIN,HAEDALPMM,ALPHAFI,SPRINGSUI,STEAMM,METASTABLE,OBRIC,HAWAL,MOMENTUM,STEAMM_OMM,STEAMM_OMM_V2,MAGMA,SEVENK,HAEDALHMMV2,FULLSAIL,CETUSDLMM,FERRADLMM,FERRACLMM,BOLT,MAGMAPROPAMM,HAEDALPROPAMM&v=1010803",
+  "status": 200,
+  "response": {
+   "code": 200,
+   "msg": "Success",
+   "data": {
+    "request_id": "aa8b022c-5835-454c-abde-be799296405a",
+    "amount_in": 120235801630,
+    "amount_out": 994931047,
+    "deviation_ratio": "-0.00604964",
+    "paths": [
+     {
+      "id": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d",
+      "provider": "CETUS",
+      "from": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+      "target": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+      "direction": true,
+      "fee_rate": "0.0025",
+      "lot_size": 1,
+      "amount_in": 120235801630,
+      "amount_out": 994931047,
+      "published_at": "0x256bdef56e37720bd8521ffcb484d1e5605909abb1eec7ba09b822f059b735d1",
+      "extended_details": {
+       "after_sqrt_price": 1680098193108280600,
+       "aux_shared_versions": {
+        "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d": 425692966
+       }
+      }
+     }
+    ],
+    "packages": {
+     "aggregator_v3": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9"
+    },
+    "gas": 35000
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "epoch": {
+     "referenceGasPrice": "100"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+   "variables": {
+    "transaction": {
+     "version": 1,
+     "kind": {
+      "programmableTransaction": {
+       "inputs": [
+        {
+         "kind": "PURE",
+         "pure": "AMqaOwAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "JDI4NGJhZDJmLTJmNTctNDNiNS1hNWM5LTJlMzA0Mzc0MDU4MQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "//////////8="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AMqaOwAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "Hryc/hsAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "MBsPAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        },
+        {
+         "objectId": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"
+        },
+        {
+         "objectId": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d"
+        },
+        {
+         "objectId": "0x639b5e433da31739e800cd085f356e64cae222966d0f1b11bd9dc76b322ff58b"
+        },
+        {
+         "kind": "PURE",
+         "pure": "AA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "//////////8="
+        },
+        {
+         "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006"
+        },
+        {
+         "kind": "PURE",
+         "pure": "JGFhOGIwMjJjLTU4MzUtNDU0Yy1hYmRlLWJlNzk5Mjk2NDA1YQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "//////////8="
+        },
+        {
+         "kind": "PURE",
+         "pure": "Hryc/hsAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "Z3FNOwAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "MBsPAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "//////////8="
+        }
+       ],
+       "commands": [
+        {
+         "splitCoins": {
+          "coin": {
+           "kind": "GAS"
+          },
+          "amounts": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9",
+          "module": "router",
+          "function": "new_swap_context_v3",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 1
+           },
+           {
+            "kind": "INPUT",
+            "input": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 3
+           },
+           {
+            "kind": "INPUT",
+            "input": 4
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "RESULT",
+            "result": 0,
+            "subresult": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           },
+           {
+            "kind": "INPUT",
+            "input": 7
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x256bdef56e37720bd8521ffcb484d1e5605909abb1eec7ba09b822f059b735d1",
+          "module": "cetus",
+          "function": "swap",
+          "typeArguments": [
+           "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 1
+           },
+           {
+            "kind": "INPUT",
+            "input": 8
+           },
+           {
+            "kind": "INPUT",
+            "input": 9
+           },
+           {
+            "kind": "INPUT",
+            "input": 10
+           },
+           {
+            "kind": "INPUT",
+            "input": 11
+           },
+           {
+            "kind": "INPUT",
+            "input": 12
+           },
+           {
+            "kind": "INPUT",
+            "input": 13
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9",
+          "module": "router",
+          "function": "confirm_swap_v3",
+          "typeArguments": [
+           "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 1
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9",
+          "module": "router",
+          "function": "new_swap_context_v3",
+          "typeArguments": [
+           "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 14
+           },
+           {
+            "kind": "INPUT",
+            "input": 15
+           },
+           {
+            "kind": "INPUT",
+            "input": 16
+           },
+           {
+            "kind": "INPUT",
+            "input": 17
+           },
+           {
+            "kind": "INPUT",
+            "input": 18
+           },
+           {
+            "kind": "RESULT",
+            "result": 3
+           },
+           {
+            "kind": "INPUT",
+            "input": 19
+           },
+           {
+            "kind": "INPUT",
+            "input": 20
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x256bdef56e37720bd8521ffcb484d1e5605909abb1eec7ba09b822f059b735d1",
+          "module": "cetus",
+          "function": "swap",
+          "typeArguments": [
+           "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 4
+           },
+           {
+            "kind": "INPUT",
+            "input": 8
+           },
+           {
+            "kind": "INPUT",
+            "input": 9
+           },
+           {
+            "kind": "INPUT",
+            "input": 10
+           },
+           {
+            "kind": "INPUT",
+            "input": 21
+           },
+           {
+            "kind": "INPUT",
+            "input": 22
+           },
+           {
+            "kind": "INPUT",
+            "input": 13
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9",
+          "module": "router",
+          "function": "confirm_swap_v3",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 4
+           }
+          ]
+         }
+        },
+        {
+         "mergeCoins": {
+          "coin": {
+           "kind": "GAS"
+          },
+          "coinsToMerge": [
+           {
+            "kind": "RESULT",
+            "result": 6
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "sender": "0x0000000000000000000000000000000000000000000000000000000000007417",
+     "gasPayment": {
+      "owner": "0x0000000000000000000000000000000000000000000000000000000000007417"
+     }
+    },
+    "doGasSelection": false,
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "simulateTransaction": {
+     "effects": {
+      "transaction": {
+       "transactionBcs": "AAAXAAgAypo7AAAAAAAlJDI4NGJhZDJmLTJmNTctNDNiNS1hNWM5LTJlMzA0Mzc0MDU4MQAI//////////8ACADKmjsAAAAAAAgevJz+GwAAAAAIMBsPAAAAAAAABAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQHapGKSYyw8TY8x8j6g+bNqKP82d+loSYDkQ4QDpno9jy4FGAAAAAAAAAEB1pGK+mTUMrhLSAiNFlsN2gt0WUY6fWY2X3/4kMriLS0mj18ZAAAAAAEBAWObXkM9oxc56ADNCF81bmTK4iKWbQ8bEb2dx2syL/WLYu8LEwAAAAABAAEAAAj//////////wEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAAAJSRhYThiMDIyYy01ODM1LTQ1NGMtYWJkZS1iZTc5OTI5NjQwNWEACP//////////AAgevJz+GwAAAAAIZ3FNOwAAAAAACDAbDwAAAAAAAAQAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAI//////////8IAgABAQAAAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlchNuZXdfc3dhcF9jb250ZXh0X3YzAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkACAEBAAECAAEDAAEEAAEFAAMAAAAAAQYAAQcAACVr3vVuN3IL2FIf/LSE0eVgWQmrse7Hugm4IvBZtzXRBWNldHVzBHN3YXACB/ItqaJK0CfMy18tSWy+kd6VPTY1E9sIo6c002HHwXUDBExPRkkETE9GSQAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDc3VpA1NVSQAHAgEAAQgAAQkAAQoAAQsAAQwAAQ0AAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlcg9jb25maXJtX3N3YXBfdjMBB/ItqaJK0CfMy18tSWy+kd6VPTY1E9sIo6c002HHwXUDBExPRkkETE9GSQABAgEAAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlchNuZXdfc3dhcF9jb250ZXh0X3YzAgfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkACAEOAAEPAAEQAAERAAESAAIDAAETAAEUAAAla971bjdyC9hSH/y0hNHlYFkJq7Hux7oJuCLwWbc10QVjZXR1cwRzd2FwAgfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkABwIEAAEIAAEJAAEKAAEVAAEWAAENAAD/1AWK99b21mwzWTDM7YyR447JQ+I5IjKu4n6BJ+aE6QZyb3V0ZXIPY29uZmlybV9zd2FwX3YzAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAECBAADAAECBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0FwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0F2QAAAAAAAAAACA9iHktAAAA",
+       "effects": {
+        "epoch": {
+         "epochId": 1349
+        },
+        "status": "SUCCESS",
+        "executionError": null
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+   "variables": {
+    "transaction": {
+     "bcs": {
+      "value": "AAAXAAgAypo7AAAAAAAlJDI4NGJhZDJmLTJmNTctNDNiNS1hNWM5LTJlMzA0Mzc0MDU4MQAI//////////8ACADKmjsAAAAAAAgevJz+GwAAAAAIMBsPAAAAAAAABAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQHapGKSYyw8TY8x8j6g+bNqKP82d+loSYDkQ4QDpno9jy4FGAAAAAAAAAEB1pGK+mTUMrhLSAiNFlsN2gt0WUY6fWY2X3/4kMriLS0mj18ZAAAAAAEBAWObXkM9oxc56ADNCF81bmTK4iKWbQ8bEb2dx2syL/WLYu8LEwAAAAABAAEAAAj//////////wEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAAAJSRhYThiMDIyYy01ODM1LTQ1NGMtYWJkZS1iZTc5OTI5NjQwNWEACP//////////AAgevJz+GwAAAAAIZ3FNOwAAAAAACDAbDwAAAAAAAAQAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAI//////////8IAgABAQAAAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlchNuZXdfc3dhcF9jb250ZXh0X3YzAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkACAEBAAECAAEDAAEEAAEFAAMAAAAAAQYAAQcAACVr3vVuN3IL2FIf/LSE0eVgWQmrse7Hugm4IvBZtzXRBWNldHVzBHN3YXACB/ItqaJK0CfMy18tSWy+kd6VPTY1E9sIo6c002HHwXUDBExPRkkETE9GSQAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDc3VpA1NVSQAHAgEAAQgAAQkAAQoAAQsAAQwAAQ0AAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlcg9jb25maXJtX3N3YXBfdjMBB/ItqaJK0CfMy18tSWy+kd6VPTY1E9sIo6c002HHwXUDBExPRkkETE9GSQABAgEAAP/UBYr31vbWbDNZMMztjJHjjslD4jkiMq7ifoEn5oTpBnJvdXRlchNuZXdfc3dhcF9jb250ZXh0X3YzAgfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkACAEOAAEPAAEQAAERAAESAAIDAAETAAEUAAAla971bjdyC9hSH/y0hNHlYFkJq7Hux7oJuCLwWbc10QVjZXR1cwRzd2FwAgfyLamiStAnzMtfLUlsvpHelT02NRPbCKOnNNNhx8F1AwRMT0ZJBExPRkkABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkABwIEAAEIAAEJAAEKAAEVAAEWAAENAAD/1AWK99b21mwzWTDM7YyR447JQ+I5IjKu4n6BJ+aE6QZyb3V0ZXIPY29uZmlybV9zd2FwX3YzAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAECBAADAAECBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0FwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0F2QAAAAAAAAAAHQ7pAsAAAAA"
+     }
+    },
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "checkpoint": {
+     "sequenceNumber": 358763442
+    },
+    "simulateTransaction": {
+     "effects": {
+      "status": "SUCCESS",
+      "executionError": null
+     },
+     "outputs": [
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "/QADtzzLZH+Vk9RtW392Y5XiuPvIrQH+Jz3/d2yimmAAypo7AAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "JDI4NGJhZDJmLTJmNTctNDNiNS1hNWM5LTJlMzA0Mzc0MDU4MUowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyOjpzdWk6OlNVSUxmMjJkYTlhMjRhZDAyN2NjY2I1ZjJkNDk2Y2JlOTFkZTk1M2QzNjM1MTNkYjA4YTNhNzM0ZDM2MWM3YzE3NTAzOjpMT0ZJOjpMT0ZJAMqaOwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8L9lCprv3QjAMRRj6w4BBcQ3Pn92MHLooPT3/D2lvogCAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "KL7ChAVGPxuzj80BdKmUs7aD6mak0QHwnqj1stiMj2UevJz+GwAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "JGFhOGIwMjJjLTU4MzUtNDU0Yy1hYmRlLWJlNzk5Mjk2NDA1YUxmMjJkYTlhMjRhZDAyN2NjY2I1ZjJkNDk2Y2JlOTFkZTk1M2QzNjM1MTNkYjA4YTNhNzM0ZDM2MWM3YzE3NTAzOjpMT0ZJOjpMT0ZJSjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDI6OnN1aTo6U1VJHryc/hsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlKQJwdSG2pVdc9F93LogX6KR9N1u/R5QTlPveS3cDMMCAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "YUnrCVbboE4++zijRRUe7lG7Q8l++hp0x7MpqPcg8buIl047AAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      }
+     ]
+    }
+   }
+  }
+ }
+]
