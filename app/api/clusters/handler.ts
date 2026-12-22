@@ -29,6 +29,9 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
       const report = !liquidity.firstPool ? notSearched("The first pool of the coin is unknown", liquidity.stamp)
         : supply === 0n ? notSearched("The supply of the coin is unknown", rights.stamp)
         : await findClusters(source.watch(sui), { coinType: type, firstPool: liquidity.firstPool, supply, creator: rights.creator });
+      // Без создателя группы creator нет: detail говорит об этом, а не молчит.
+      if (liquidity.firstPool && supply !== 0n && rights.creator === null)
+        report.check.detail = `${report.check.detail.replace(/\.?$/, ".")} The creator is not identified, so there is no creator group.`;
       // Отказ GeckoTerminal или GraphQL не затирает хороший отчёт (SPEC §13): из этого кэша читает и /api/curve.
       const old = await peek<ClusterReport>(store, "clusters", type);
       return orPrevious<ClusterReport>(report, old ?? undefined, source.failed(), (part) => [part.check]);
