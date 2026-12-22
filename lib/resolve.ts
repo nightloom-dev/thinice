@@ -82,7 +82,8 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
     hits.push({
       ...coin,
       liquidityUsd: pools.reduce((sum, pool) => sum + pool.tvlUsd, 0),
-      createdAt: pools.map((pool) => pool.createdAt).sort()[0]!,
+      // Хоть у одного пула нет даты — самый старый неизвестен (ADR-0013).
+      createdAt: pools.every((pool) => pool.createdAt) ? pools.map((pool) => pool.createdAt).sort()[0]! : null,
     });
   }
   if (!hits.length) throw new ApiFailure("NO_MARKET", "No coin of this package has a market. Paste the coin type.");
