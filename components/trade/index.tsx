@@ -6,7 +6,7 @@ import type { ApiError, TradeReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { Card, Notice, Skeleton, usd, utc } from '../ui';
-import { DiagnosisList } from '../wallet';
+import { DIAGNOSES, DiagnosisList } from '../wallet';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 
@@ -25,7 +25,7 @@ export function Trade({ report, error }: Answer) {
   }
   if (!report) return <Card title="Trade"><Skeleton label="trade" /></Card>;
 
-  const { sender, at, swap, diagnoses, thinIceMeasured, stamp } = report;
+  const { sender, at, swap, diagnoses, unchecked, stamp } = report;
   return (
     <>
       <Card title="Trade" stamp={stamp}>
@@ -44,14 +44,15 @@ export function Trade({ report, error }: Answer) {
 
       {swap && (
         <Card title="Mistakes" stamp={stamp}>
-          {diagnoses.length > 0 ? (
-            <DiagnosisList diagnoses={diagnoses} />
-          ) : swap.usd === null ? (
-            <p>Price data was missing. There may be mistakes we did not see.</p>
-          ) : (
+          {diagnoses.length > 0 && <DiagnosisList diagnoses={diagnoses} />}
+          {unchecked.length > 0 ? (
+            <p>
+              Not checked: {unchecked.map((kind) => DIAGNOSES[kind]).join(', ')}. There may be mistakes we did not see:
+              the pool is not on Cetus, the trade is under 24 hours old, or price data was missing.
+            </p>
+          ) : diagnoses.length === 0 && (
             <p>No mistakes found in this trade.</p>
           )}
-          {!thinIceMeasured && <p>Thin ice: not measured, this trade was not in a Cetus pool.</p>}
         </Card>
       )}
     </>

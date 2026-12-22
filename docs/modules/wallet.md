@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `lib/wallet.ts`, `lib/wallet/`, `tests/wallet/`
 - Контракты: `contracts/wallet.md`
-- Связанные ADR: ADR-0004, ADR-0013, ADR-0019; P1 — ADR-0010
+- Связанные ADR: ADR-0004, ADR-0013, ADR-0019; P1 — ADR-0010, ADR-0028
 - Для карточки: `read: docs/spec/SPEC.md#11.1, docs/spec/SPEC.md#11.2, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/spec/ACCEPTANCE.md#AC-8, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -14,7 +14,9 @@
 
 `readWallet(deps, address)` → две суммы, позиции, монеты без цены, диагнозы, итог ошибок.
 `pricesMissing` — сделки, проверенные не полностью: нет свечей или списка пулов (ADR-0019). Больше 0 — итог ошибок
-это нижняя граница. `USDC` — тип и `decimals` монеты оплаты, нужны маршрутам `stress` и `simulate`.
+это нижняя граница.
+`readTrade(deps, digest)` → разбор одной сделки (`TradeReport`) или `null`, если транзакции нет. `unchecked` —
+диагнозы, которые к сделке применимы, но проверить их не удалось (ADR-0028). `USDC` — тип и `decimals` монеты оплаты, нужны маршрутам `stress` и `simulate`.
 
 ## Зависит от
 

@@ -18,13 +18,14 @@ interface Position { coinType: string; symbol: string; amount: string;
   paperUsd: number; handUsd: number;
   note: "no exit market" | "This wallet is the market" | null }
 interface Diagnosis { kind: "thin_ice" | "fomo" | "tilt" | "overpaid_pool";
-  digest: string; at: string; symbol: string; costUsd: number; estimate: boolean }
+  digest: string; at: string; symbol: string; estimate: boolean;
+  costUsd: number | null }               // null — убыток не посчитан, только tilt в TradeReport (ADR-0028)
 
 interface TradeReport {                  // P1, ADR-0010
   digest: string; sender: string; at: string;
   swap: { symbol: string; side: "buy" | "sell"; usd: number | null } | null;   // null — не обмен
   diagnoses: Diagnosis[];
-  thinIceMeasured: boolean;              // false — пул не Cetus
+  unchecked: Diagnosis["kind"][];        // что проверить не удалось; пусто и diagnoses пуст — ошибок нет (ADR-0028)
   stamp: Stamp;
 }
 

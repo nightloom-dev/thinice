@@ -41,19 +41,30 @@ export function fomo(trade: Trade, e: Entry, entryTiming: EntryTimingFn, now: nu
 /** Пара без учёта порядка: у другого пула наша монета может стоять второй. */
 const pairKey = (pair: string) => pair.split(' / ').sort().join(' / ');
 
+/** Пул `used` и пулы его пары с заметной долей ликвидности; own — undefined, если источник пула не знает. */
+function rivals(pools: Pool[], used: string): { own: Pool | undefined; big: Pool[] } {
+  const own = pools.find((p) => p.address === used);
+  if (!own) return { own, big: [] };
+  const pair = pools.filter((p) => pairKey(p.pair) === pairKey(own.pair));
+  const total = pair.reduce((sum, p) => sum + p.tvlUsd, 0);
+  return { own, big: pair.filter((p) => p.tvlUsd * 100 >= CHEAP_POOL_LIQUIDITY_PCT * total) };
+}
+
 /**
  * На сколько процентных пунктов комиссия пула `used` выше самого дешёвого пула пары с заметной долей ликвидности.
- * 0 — не выше или сравнить не с чем.
+ * 0 — не выше или сравнить не с чем (см. feeUnknown).
  * ponytail: пара — по символам из имени пула (типов монет в Pool нет); тёзка с такой долей сойдёт за ту же пару.
  */
 export function feeGap(pools: Pool[], used: string): number {
-  const own = pools.find((p) => p.address === used);
+  const { own, big } = rivals(pools, used);
   if (own?.feePct == null) return 0;
-  const pair = pools.filter((p) => pairKey(p.pair) === pairKey(own.pair));
-  const total = pair.reduce((sum, p) => sum + p.tvlUsd, 0);
-  const fees = pair.flatMap((p) =>
-    p.feePct !== null && p.tvlUsd * 100 >= CHEAP_POOL_LIQUIDITY_PCT * total ? [p.feePct] : []);
-  return own.feePct - Math.min(own.feePct, ...fees);
+  return own.feePct - Math.min(own.feePct, ...big.flatMap((p) => (p.feePct === null ? [] : [p.feePct])));
+}
+
+/** Комиссия своего или заметного пула пары неизвестна: нулевой feeGap тогда не значит «не переплатили». */
+export function feeUnknown(pools: Pool[], used: string): boolean {
+  const { own, big } = rivals(pools, used);
+  return own?.feePct == null || big.some((p) => p.feePct === null);
 }
 
 /** Оценка: комиссии и ликвидность пулов — сегодняшние, а не на момент сделки. */
@@ -87,6 +98,23 @@ export function tiltTokens(trades: Trade[]): Set<string> {
     }
   }
   return coins;
+}
+
+/**
+ * Перед покупкой `buy` в окне тильта продали больше, чем куплено за эту историю: цены входа (или её части) нет,
+ * и было ли закрытие убыточным, неизвестно. trades — старые впереди.
+ */
+export function closedBlind(trades: Trade[], buy: Trade): boolean {
+  if (buy.side !== 'buy' || buy.token.coinType === USDC.type) return false;
+  const held = new Map<string, bigint>();
+  for (const { side, token, at } of trades.slice(0, trades.indexOf(buy))) {
+    if (token.coinType === USDC.type) continue;
+    const have = held.get(token.coinType) ?? 0n;
+    if (side === 'sell' && token.amount > have && inTiltWindow(at, buy.at)) return true;
+    const left = side === 'buy' ? have + token.amount : have - token.amount;
+    held.set(token.coinType, left > 0n ? left : 0n);
+  }
+  return false;
 }
 
 /**
@@ -146,6 +174,6 @@ export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[
 /** Итог ошибок: у сделки с несколькими диагнозами — самый дорогой, а не сумма. */
 export function mistakesUsd(diagnoses: Diagnosis[]): number {
   const worst = new Map<string, number>();
-  for (const { digest, costUsd } of diagnoses) worst.set(digest, Math.max(costUsd, worst.get(digest) ?? 0));
+  for (const { digest, costUsd } of diagnoses) worst.set(digest, Math.max(costUsd ?? 0, worst.get(digest) ?? 0));
   return [...worst.values()].reduce((sum, cost) => sum + cost, 0);
 }

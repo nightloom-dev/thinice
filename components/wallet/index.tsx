@@ -6,7 +6,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { Badge, Card, Notice, Skeleton, usd } from '../ui';
 
-const DIAGNOSES: Record<Diagnosis['kind'], string> = {
+export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
   thin_ice: 'Thin ice',
   fomo: 'FOMO',
   tilt: 'Tilt',
@@ -41,7 +41,7 @@ export function DiagnosisList({ diagnoses }: { diagnoses: Diagnosis[] }) {
       {diagnoses.map((diagnosis) => (
         <li key={`${diagnosis.digest}:${diagnosis.kind}`}>
           <h3>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</h3>
-          <p>Cost: {usd(diagnosis.costUsd)}{diagnosis.estimate && ' (estimate)'}</p>
+          <p>Cost: {diagnosis.costUsd === null ? 'not counted, it depends on later sales' : usd(diagnosis.costUsd)}{diagnosis.estimate && ' (estimate)'}</p>
           <p>
             {diagnosis.at.slice(0, 10)} ·{' '}
             <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(diagnosis.digest)}`} target="_blank" rel="noreferrer">

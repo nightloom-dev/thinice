@@ -11,7 +11,7 @@ const REPORT: TradeReport = {
   at: '2026-12-01T10:00:00Z',
   swap: { symbol: 'LOFI', side: 'buy', usd: 900 },
   diagnoses: [{ kind: 'fomo', digest: '9xYz', at: '2026-12-01T10:00:00Z', symbol: 'LOFI', costUsd: 420, estimate: false }],
-  thinIceMeasured: true,
+  unchecked: [],
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
 const screen = (patch: Partial<TradeReport> = {}) => text(html(<Trade report={{ ...REPORT, ...patch }} />));
@@ -22,29 +22,35 @@ describe('разбор сделки', () => {
     expect(out).toContain('Bought LOFI · $900');
     expect(out).toContain('FOMO · LOFI Cost: $420');
     expect(out).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
-    expect(out).not.toContain('not measured');
+    expect(out).not.toContain('Not checked');
     expect(html(<Trade report={REPORT} />)).toContain('href="/w/0xa1"');
   });
 
-  test('диагнозов нет; чужой DEX — сказано, что thin ice не измерен', () => {
-    const out = screen({ diagnoses: [], thinIceMeasured: false, swap: { symbol: 'LOFI', side: 'sell', usd: 50 } });
+  test('проверено всё, диагнозов нет', () => {
+    const out = screen({ diagnoses: [], swap: { symbol: 'LOFI', side: 'sell', usd: 50 } });
     expect(out).toContain('Sold LOFI · $50');
     expect(out).toContain('No mistakes found in this trade.');
-    expect(out).toContain('Thin ice: not measured');
   });
 
-  test('цены нет — не говорит no mistakes', () => {
-    const out = screen({ diagnoses: [], swap: { symbol: 'LOFI', side: 'buy', usd: null } });
+  test('проверено не всё — названо что, no mistakes не говорит', () => {
+    const out = screen({ diagnoses: [], unchecked: ['thin_ice', 'fomo'], swap: { symbol: 'LOFI', side: 'buy', usd: null } });
     expect(out).toContain('value unknown');
-    expect(out).toContain('There may be mistakes we did not see.');
+    expect(out).toContain('Not checked: Thin ice, FOMO. There may be mistakes we did not see');
     expect(out).not.toMatch(/no mistakes/i);
+    expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/FOMO · LOFI.*Not checked: Overpaid pool\./);
+  });
+
+  test('тильт: убыток не посчитан — не $0', () => {
+    const out = screen({ diagnoses: [{ ...REPORT.diagnoses[0]!, kind: 'tilt', costUsd: null }] });
+    expect(out).toContain('Tilt · LOFI Cost: not counted, it depends on later sales');
+    expect(out).not.toContain('$0');
   });
 
   test('не обмен: блока ошибок нет', () => {
-    const out = screen({ swap: null, diagnoses: [], thinIceMeasured: false });
+    const out = screen({ swap: null, diagnoses: [] });
     expect(out).toContain('This transaction is not a swap.');
     expect(out).not.toContain('Mistakes');
-    expect(out).not.toContain('not measured');
+    expect(out).not.toContain('Not checked');
   });
 
   test('загрузка, неизвестный digest и ошибка источника', () => {

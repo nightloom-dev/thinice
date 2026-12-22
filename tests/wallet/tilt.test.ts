@@ -19,7 +19,9 @@ function swap(digest: string, minute: number, spent: [string, number], received:
     ({ owner: { address: ME }, coinType: { repr: coin }, amount: String(units * 1e6) });
   return {
     digest,
+    sender: { address: ME },
     effects: {
+      checkpoint: { sequenceNumber: minute },
       status: 'SUCCESS',
       timestamp: new Date(START + minute * 60_000).toISOString(),
       balanceChanges: { pageInfo: { hasNextPage: false }, nodes: [change(spent[0], -spent[1]), change(received[0], received[1])] },
@@ -46,14 +48,15 @@ function deps(nodes: ReturnType<typeof swap>[]) {
   return { sui, quoter, market, entryTiming };
 }
 
+const STORY = [
+  swap('in', 0, [USDC.type, 500], [A, 100]),
+  swap('out', 60, [A, 100], [USDC.type, 400]),
+  swap('revenge', 65, [USDC.type, 500], [B, 100]),
+  swap('exit', 120, [B, 100], [USDC.type, 300]),
+];
+
 test('readWallet: убыточная продажа, покупка в окне и продажа в минус — тильт на сумму убытка', async () => {
-  const nodes = [
-    swap('in', 0, [USDC.type, 500], [A, 100]),
-    swap('out', 60, [A, 100], [USDC.type, 400]),
-    swap('revenge', 65, [USDC.type, 500], [B, 100]),
-    swap('exit', 120, [B, 100], [USDC.type, 300]),
-  ];
-  const report = await readWallet(deps(nodes), ME);
+  const report = await readWallet(deps(STORY), ME);
 
   expect(report.diagnoses).toMatchObject([{ kind: 'tilt', digest: 'revenge', symbol: 'B', costUsd: 200 }]);
   expect(report.mistakesUsd).toBe(200);
@@ -74,8 +77,23 @@ test('readTrade: тильт прошлой покупки той же истор
   expect(report.diagnoses).toMatchObject([{ kind: 'tilt', digest: 'again' }]);
 });
 
-test('readTrade: обмен не в пуле Cetus — thinIceMeasured: false', async () => {
-  const report = await readTrade(deps([swap('buy', 0, [USDC.type, 500], [A, 100])]), 'buy');
+test('readTrade: история кончается сделкой — тильт есть, убыток не посчитан, а не $0', async () => {
+  const report = (await readTrade(deps(STORY.slice(0, 3)), 'revenge'))!;
 
-  expect(report).toMatchObject({ swap: { symbol: 'X', side: 'buy', usd: 500 }, diagnoses: [], thinIceMeasured: false });
+  expect(report.diagnoses).toMatchObject([{ kind: 'tilt', digest: 'revenge', costUsd: null }]);
+  // Сделка не в пуле Cetus и пулов источник не знает.
+  expect(report.unchecked).toEqual(['thin_ice', 'fomo', 'overpaid_pool']);
+});
+
+test('readTrade: продажа без покупки в истории перед покупкой — тильт не проверен', async () => {
+  const report = (await readTrade(deps([STORY[1]!, STORY[2]!]), 'revenge'))!;
+
+  expect(report.diagnoses).toEqual([]);
+  expect(report.unchecked).toContain('tilt');
+});
+
+test('readTrade: продажа купленного в этой истории без убытка — тильт проверен', async () => {
+  const nodes = [STORY[0]!, swap('out', 60, [A, 100], [USDC.type, 600]), STORY[2]!];
+
+  expect((await readTrade(deps(nodes), 'revenge'))!.unchecked).not.toContain('tilt');
 });
