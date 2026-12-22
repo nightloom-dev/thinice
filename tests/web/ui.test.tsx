@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import HomePage from '../../app/page';
+import RootLayout from '../../app/layout';
 import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
 import type { Stamp } from '../../src/contracts';
 
@@ -75,9 +75,9 @@ test('кнопка не отправляет форму, пока не попр�
   expect(html(<Button type="submit">Check</Button>)).toContain('type="submit"');
 });
 
-test('подвал дословно, на главной он есть', () => {
+test('подвал дословно, layout даёт его каждой странице', () => {
   expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice.');
-  expect(html(<HomePage />)).toContain(html(<Footer />));
+  expect(html(<RootLayout>page</RootLayout>)).toContain(`page${html(<Footer />)}`);
 });
 
 describe('globals.css', () => {

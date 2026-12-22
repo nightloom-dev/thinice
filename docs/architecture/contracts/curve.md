@@ -29,7 +29,7 @@ breakevenPct(c, a): number | null;
 iceHoldsUsd(c): number | null;       // null — «Ice doesn't hold»
 queueUsd(c, a, x): number | null;    // очередь, главная цифра
 queueBestUsd(c, a, x): number | null;// null и при x < Q
-depthUsd(c, dropPct: 2 | 10): number | null;  // SPEC §5.5, A-30
+depthUsd(c, dropPct: 2 | 10): number | null;  // SPEC §5.5, A-30; 0 — меньше $50, null — глубже сетки (ADR-0012)
 splitPlan(c, a): { steps: number; stepUsd: number; savingUsd: number } | null;  // SPEC §7.1
 ~~~
 

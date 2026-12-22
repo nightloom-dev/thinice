@@ -16,7 +16,8 @@ function parseInput(text: string): Promise<ParsedInput & { truncated: boolean } 
 
 ~~~ts
 interface Fact { id: string; value: string; about: string }   // value — готовая строка: "$954.64"
-interface ExplainInput { verdict: Verdict; facts: Fact[]; claims: ParsedInput["claims"] }
+interface ExplainInput { verdict: Verdict; facts: Fact[]; claims: ParsedInput["claims"];
+  checks?: Check[] }                     // ADR-0012: статус обещаний; нет — not checkable
 interface Explanation {
   text: string;                            // значения уже подставлены
   by: "ai" | "template";
