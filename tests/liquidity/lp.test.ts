@@ -66,7 +66,7 @@ test.each<[string, SuiReader, string]>([
   ['не Cetus', reader([['a', 1]], { type: '0x2::pool::Pool<A,B>' }), 'Checked only for Cetus pools'],
   ['сумма позиций не равна ликвидности', reader([['a', 1]], { liquidity: 2 }), 'Positions do not add up to the pool liquidity'],
   ['нет активной ликвидности', reader([]), 'The pool has no active liquidity'],
-  ['слишком много позиций', reader([['a', 1]], { size: 1001 }), 'Too many positions to read (1001)'],
+  ['слишком много позиций', reader([['a', 1]], { size: 501 }), 'Too many positions to read (501)'],
   ['сеть не ответила', { ...reader([]), query: () => Promise.reject(new Error('down')) }, 'Sui GraphQL is unavailable'],
 ])('unknown с причиной: %s', async (_, sui, detail) => {
   expect(await lpConcentration(sui, POOL)).toMatchObject({ id: 'lp', status: 'unknown', detail });
