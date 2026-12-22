@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockApi, WALLET } from "./mocks";
 
-test.fixme("AC-8: кошелёк — на бумаге, на руки и диагноз с ценой ошибки", async ({ page }) => {
+test("AC-8: кошелёк — на бумаге, на руки и диагноз с ценой ошибки", async ({ page }) => {
   await mockApi(page);
   await page.goto(`/w/${WALLET}`);
   await expect(page.getByRole("group", { name: "On paper" })).toContainText("$5,000");
