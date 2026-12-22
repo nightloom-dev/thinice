@@ -48,13 +48,14 @@ function Figure({ label, stamp, children }: { label: string; stamp: CurveRespons
   );
 }
 
+const hasLinked = (report: ClusterReport) => report.clusters.some((c) => c.kind === 'linked');
+
 function queueReason({ source, clusters, clustersError }: Props) {
   if (source.source !== 'preset') {
     if (clustersError !== undefined) return clustersError;
-    if (!clusters) return 'Still checking linked wallets.';
-    if (source.source === 'holder' && !clusters.largestHolder) return 'No largest holder is known.';
-    if (source.source === 'cluster' && !clusters.clusters.some((c) => c.kind === 'linked')) {
-      return clusters.check.status === 'unknown' ? clusters.check.detail : 'No linked wallet group found.';
+    if (source.source === 'holder' && !clusters?.largestHolder) return 'No holder was found among analysed wallets.';
+    if (source.source === 'cluster' && clusters && !hasLinked(clusters)) {
+      return clusters.check.status === 'unknown' ? clusters.check.detail : 'No linked wallets found.';
     }
   }
   return 'The price curve does not cover this amount.';
@@ -62,8 +63,11 @@ function queueReason({ source, clusters, clustersError }: Props) {
 
 export function VerdictFigures(props: Props) {
   const { verdict, curve, exit, error, clusters, clustersError, source, onSourceChange } = props;
-  const linked = !clusters || clusters.clusters.some((c) => c.kind === 'linked');
+  const linked = !clusters || hasLinked(clusters);
   const holder = !clusters || clusters.largestHolder !== null;
+  // Очередь по кластеру или держателю ещё неоткуда взять: это загрузка, а не unknown.
+  const queueLoading = source.source !== 'preset' && !clusters && clustersError === undefined && exit?.queueUsd === null;
+  const noneFound = clusters !== undefined && clusters.check.status !== 'unknown' && !hasLinked(clusters);
   return (
     <>
       {verdict ? (
@@ -122,18 +126,25 @@ export function VerdictFigures(props: Props) {
                 onChange={(event) => onSourceChange(toQueueSource(event.target.value))}
               >
                 <option value="cluster" disabled={!linked}>Largest linked group</option>
-                <option value="holder" disabled={!holder}>Largest known holder</option>
+                <option value="holder" disabled={!holder}>Largest among analysed wallets</option>
                 {QUEUE_PRESETS_PCT.map((pct) => (
                   <option key={pct} value={String(pct)}>{`${pct}% of supply`}</option>
                 ))}
               </select>
             </label>
-            {exit ? (
+            {exit && !queueLoading ? (
               <Figure label="You keep if linked wallets exit first" stamp={exit.stamp}>
                 {exit.queueUsd === null ? (
                   <Notice kind="unknown" reason={queueReason(props)} />
                 ) : (
                   <strong>{usd(exit.queueUsd)}</strong>
+                )}
+                {source.source !== 'cluster' && (
+                  <p>
+                    {noneFound && 'No linked wallets found. '}
+                    Hypothetical: assumes{' '}
+                    {source.source === 'holder' ? 'the largest holder among analysed wallets sells' : `${source.supplyPct}% of supply is sold`} before you.
+                  </p>
                 )}
               </Figure>
             ) : (

@@ -56,18 +56,51 @@ describe('null вместо цифры', () => {
     const markup = render({ curve: { iceHoldsUsd: null, stamp: STAMP }, exit: none, clusters: CLUSTERS });
     expect(figure(markup, 'Ice holds up to')).toContain('Ice doesn&#x27;t hold Even the smallest entry');
     expect(figure(markup, 'You keep if price returns')).toContain('Unknown The price curve does not cover this amount.');
-    expect(figure(markup, 'You keep if linked wallets exit first')).toContain('Unknown No linked wallet group found.');
+    expect(figure(markup, 'You keep if linked wallets exit first')).toContain('Unknown No linked wallets found.');
     expect(markup).not.toContain('$0');
   });
 
   test.each([
-    [{}, 'Still checking linked wallets.'],
     [{ clustersError: 'GraphQL timed out' }, 'GraphQL timed out'],
     [{ clusters: { ...CLUSTERS, check: { ...CLUSTERS.check, status: 'unknown', detail: 'Launchpad token' } } }, 'Launchpad token'],
-    [{ clusters: CLUSTERS, source: { source: 'holder' } }, 'No largest holder is known.'],
+    [{ clusters: CLUSTERS, source: { source: 'holder' } }, 'No holder was found among analysed wallets.'],
     [{ source: { source: 'preset', supplyPct: 1 } }, 'The price curve does not cover this amount.'],
   ] as const)('причина пустой очереди: %j', (props, reason) => {
     expect(figure(render({ ...props, exit: none }), 'You keep if linked wallets exit first')).toContain(reason);
+  });
+});
+
+test.each([{ source: 'cluster' }, { source: 'holder' }] as const)('кластеры считаются — загрузка очереди, не unknown: %j', (source) => {
+  const markup = render({ source, exit: { returnedUsd: 967.74, queueUsd: null, stamp: STAMP } });
+  expect(text(markup)).toContain('Loading exit queue…');
+  expect(text(markup)).not.toContain('Unknown');
+  expect(figure(markup, 'You keep if price returns')).toContain('$968');
+});
+
+describe('чужой источник очереди помечен как гипотеза', () => {
+  const LINKED: ClusterReport = {
+    ...CLUSTERS,
+    clusters: [{ id: '1', kind: 'linked', wallets: [], links: [], tokens: '0', supplyPct: 6, netChange24h: '0', valueUsd: null }],
+  };
+
+  test.each([
+    [{ source: 'holder' }, 'the largest holder among analysed wallets sells'],
+    [{ source: 'preset', supplyPct: 0.2 }, '0.2% of supply is sold'],
+  ] as const)('%j с группой и без неё', (source, assumption) => {
+    const label = 'You keep if linked wallets exit first';
+    const without = figure(render({ source, clusters: CLUSTERS }), label);
+    expect(without).toContain(`$760 No linked wallets found. Hypothetical: assumes ${assumption} before you.`);
+    const withGroup = figure(render({ source, clusters: LINKED }), label);
+    expect(withGroup).toContain(`Hypothetical: assumes ${assumption}`);
+    expect(withGroup).not.toContain('No linked wallets found');
+    const failed = { ...CLUSTERS, check: { ...CLUSTERS.check, status: 'unknown' as const } };
+    expect(figure(render({ source, clusters: failed }), label)).not.toContain('No linked wallets found');
+  });
+
+  test('найденная группа — без оговорки; подпись держателя', () => {
+    const markup = render({ clusters: LINKED });
+    expect(markup).not.toContain('Hypothetical');
+    expect(markup).toContain('>Largest among analysed wallets</option>');
   });
 });
 
