@@ -8,14 +8,11 @@ import type { SuiReader } from "../../src/contracts/sui.ts";
 
 const TYPE = `0x${"0".repeat(63)}2::test::TEST`;
 
-// Права читаем настоящим readRights: нужны только метаданные, остальные его запросы могут отказать.
-const sui = (found = true) => ({
+// Кривой нужны только decimals и supply: любой другой запрос — лишнее время на холодном пути.
+const sui = (found = true, decimals: number | null = 9) => ({
   async query(document: string) {
-    if (!document.includes("coinMetadata")) throw new Error("not needed");
-    return {
-      checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" },
-      coinMetadata: found ? { decimals: 9, supply: String(1_000_000_000n * 10n ** 9n) } : null,
-    };
+    if (!/coinMetadata\(coinType: \$coin\) \{ decimals supply \}/.test(document)) throw new Error("unexpected query");
+    return { coinMetadata: found ? { decimals, supply: String(1_000_000_000n * 10n ** 9n) } : null };
   },
 }) as unknown as SuiReader;
 
@@ -60,6 +57,7 @@ test("кластер из кэша меняет верх кривой, даже 
 test.each([
   ["нет маршрута", { quoter: { quote: async () => null } }, 422, "NO_MARKET"],
   ["нет монеты", { sui: sui(false) }, 404, "TOKEN_NOT_FOUND"],
+  ["нет decimals", { sui: sui(true, null) }, 404, "TOKEN_NOT_FOUND"],
 ])("%s", async (_name, deps, status, code) => {
   expect(await handle(deps)()).toMatchObject({ status, body: { error: { code } } });
 });
