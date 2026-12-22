@@ -31,9 +31,10 @@ export interface TopPools {
 export interface Row extends Token {
   status: 'checked' | 'launchpad' | 'unchecked' | 'failed';
   note: string;
-  clustersPct: number | null;   // все группы вместе
-  largestPct: number | null;    // крупнейшая группа — за ней считаем очередь
-  lossPct: number | null;       // вход DEFAULT_AMOUNT_USD после продажи крупнейшей группы
+  clustersPct: number | null;   // связанные кошельки, без группы создателя (A-25)
+  creatorPct: number | null;    // создатель и получатели его монет (SPEC §5.3)
+  largestPct: number | null;    // крупнейшая связанная группа — за ней считаем очередь
+  lossPct: number | null;       // вход DEFAULT_AMOUNT_USD после продажи этой группы
   holderPct: number | null;
 }
 
@@ -63,7 +64,7 @@ export async function scanToken(
   { sui, market, quoter }: Deps, token: Token,
 ): Promise<{ row: Row; report?: ClusterReport }> {
   const row = (status: Row['status'], note: string, rest: Partial<Row> = {}): Row => ({
-    ...token, status, note: plain(note), clustersPct: null, largestPct: null, lossPct: null, holderPct: null, ...rest,
+    ...token, status, note: plain(note), clustersPct: null, creatorPct: null, largestPct: null, lossPct: null, holderPct: null, ...rest,
   });
   try {
     // Свечи скану не нужны: отказ делает unknown только «момент входа» и экономит запрос.
@@ -81,6 +82,8 @@ export async function scanToken(
     if (!rights || !supply || supply === '0' || decimals == null) {
       return { row: row('unchecked', 'не известен выпуск монеты') };
     }
+    // Без создателя его раздача попала бы в связанные кошельки и завысила долю.
+    if (!rights.creator) return { row: row('failed', 'не известен создатель монеты') };
 
     const report = await findClusters(sui, {
       coinType: token.coinType, firstPool: liquidity.firstPool, supply: BigInt(supply), creator: rights.creator,
@@ -91,9 +94,12 @@ export async function scanToken(
       return { row: row(detail.startsWith('Launchpad') ? 'launchpad' : 'unchecked', detail) };
     }
 
-    const largest = report.clusters[0];
+    const linked = report.clusters.filter((c) => c.kind === 'linked');
+    const share = (clusters: ClusterReport['clusters']) => clusters.reduce((sum, c) => sum + c.supplyPct, 0);
+    const largest = linked[0];
     const found = {
-      clustersPct: report.clusters.reduce((sum, c) => sum + c.supplyPct, 0),
+      clustersPct: share(linked),
+      creatorPct: share(report.clusters.filter((c) => c.kind === 'creator')),
       largestPct: largest?.supplyPct ?? 0,
       holderPct: report.largestHolder?.supplyPct ?? null,
     };
@@ -133,16 +139,16 @@ const LABEL: Record<Row['status'], string> = {
 
 const pct = (value: number | null) => (value === null ? '—' : value.toFixed(2));
 
-/** Проверенные — по доле кластеров, затем по потере; остальные ниже, отдельными строками. */
+/** Проверенные — по доле связанных кошельков, затем по потере; остальные ниже, отдельными строками. */
 export function table(rows: Row[]): string {
   const rank = (r: Row) => (r.clustersPct === null ? -1 : r.clustersPct);
   const sorted = [...rows].sort((a, b) => rank(b) - rank(a) || (b.lossPct ?? -1) - (a.lossPct ?? -1));
   const lines = sorted.map((r) =>
-    `| ${r.symbol} | ${pct(r.clustersPct)} | ${pct(r.largestPct)} | ${pct(r.lossPct)} | ${pct(r.holderPct)} `
+    `| ${r.symbol} | ${pct(r.clustersPct)} | ${pct(r.creatorPct)} | ${pct(r.largestPct)} | ${pct(r.lossPct)} | ${pct(r.holderPct)} `
     + `| ${LABEL[r.status]}${r.note ? `: ${r.note}` : ''} | ${r.coinType} |`);
   return [
-    `| Токен | Кластеры, % | Крупнейший кластер, % | Потеря за ним на $${DEFAULT_AMOUNT_USD}, % | Крупнейший держатель, % | Итог | Тип |`,
-    '| --- | --- | --- | --- | --- | --- | --- |',
+    `| Токен | Кластеры, % | Создатель, % | Крупнейший кластер, % | Потеря за ним на $${DEFAULT_AMOUNT_USD}, % | Крупнейший держатель, % | Итог | Тип |`,
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...lines,
   ].join('\n');
 }
