@@ -1,57 +1,54 @@
 import { expect, test } from 'vitest';
 import { claimStatuses } from '../../lib/ai/template.ts';
-import type { ExplainInput, Verdict } from '../../src/contracts/index.ts';
+import type { CheckId, ExplainInput, Status } from '../../src/contracts/index.ts';
 
 type Type = ExplainInput['claims'][number]['type'];
-type CheckId = Verdict['reason']['checkId'];
 
-const status = (quote: string, verdict: Partial<Verdict> = {}, type: Type = 'safety') =>
+const ALL: CheckId[] = ['mint', 'freeze', 'upgrade', 'sellable', 'clusters'];
+const checks = (over: Partial<Record<CheckId, Status>> = {}) =>
+  ALL.map((id) => ({ id, status: over[id] ?? ('ok' as Status), title: '', detail: '', source: '' }));
+const status = (type: Type, list?: ExplainInput['checks']) =>
   claimStatuses({
-    verdict: { level: 'solid', reason: { checkId: 'exit', text: '', lossUsd: 1 }, preliminary: false, ...verdict },
+    verdict: { level: 'solid', reason: { checkId: 'entry', text: '', lossUsd: 1 }, preliminary: false },
     facts: [],
-    claims: [{ quote, type }],
+    claims: [{ quote: 'q', type }],
+    checks: list,
   })[0]!.status;
-const because = (checkId: CheckId, level: Verdict['level'] = 'broken', lossUsd: number | null = 1) =>
-  ({ level, reason: { checkId, text: '', lossUsd } });
 
-test.each(['No honeypot!', 'You can sell', 'fully sellable'])('solid доказывает «%s» (AC-6)', (quote) => {
-  expect(status(quote)).toBe('supported');
-  expect(status(quote, { preliminary: true })).toBe('not checkable');
+const TOPICS: [Type, CheckId[]][] = [
+  ['safety', ['mint', 'freeze', 'upgrade', 'sellable']],
+  ['holders', ['clusters']],
+  ['liquidity', ['sellable']],
+];
+
+test.each(TOPICS)('%s: все проверки темы ok — supported', (type) => {
+  expect(status(type, checks())).toBe('supported');
 });
 
-test.each([
-  '$50M liquidity', '100,000 holders', 'top 10 hold only 5%', 'team is doxxed', 'backed by Binance',
-  'team tokens vested', 'ликвидность заблокирована', 'Liquidity is locked', 'LP locking next week',
-  'burning the LP', 'timelocked liquidity', 'Fully audited', 'mint is disabled', 'safe',
-  'no honeypot, LP locked',
-])('solid не подтверждает «%s»', (quote) => {
-  expect(status(quote)).toBe('not checkable');
+test.each(TOPICS)('%s: danger или warn по своей проверке — contradicted, даже рядом с unknown', (type, ids) => {
+  for (const id of ids) {
+    expect(status(type, checks({ [id]: 'danger' }))).toBe('contradicted');
+    expect(status(type, checks({ [ids[0]!]: 'unknown', [id]: 'warn' }))).toBe('contradicted');
+  }
+});
+
+test.each(TOPICS)('%s: unknown или отсутствие проверки темы — not checkable', (type, ids) => {
+  for (const id of ids) {
+    expect(status(type, checks({ [id]: 'unknown' }))).toBe('not checkable');
+    expect(status(type, checks().filter((check) => check.id !== id))).toBe('not checkable');
+  }
+  expect(status(type, [])).toBe('not checkable');
+  expect(status(type)).toBe('not checkable');
+});
+
+test.each(TOPICS)('%s: чужие проверки статус не меняют', (type, ids) => {
+  const others = Object.fromEntries(ALL.filter((id) => !ids.includes(id)).map((id) => [id, 'danger']));
+  expect(status(type, checks(others))).toBe('supported');
 });
 
 test('прогноз цены и other всегда not checkable (AC-6)', () => {
   for (const type of ['price_target', 'other'] as const) {
-    expect(status('no honeypot', {}, type)).toBe('not checkable');
-    expect(status('100% safe', because('mint'), type)).toBe('not checkable');
+    expect(status(type, checks())).toBe('not checkable');
+    expect(status(type, checks({ mint: 'danger', sellable: 'danger', clusters: 'danger' }))).toBe('not checkable');
   }
-});
-
-test.each(['safe', '100% safe'])('broken опровергает «%s»', (quote) => {
-  expect(status(quote, because('exit'))).toBe('contradicted');
-});
-
-test.each<[string, CheckId]>([
-  ['mint is disabled', 'mint'], ['no freeze', 'freeze'], ['contract is immutable', 'upgrade'],
-  ['no honeypot', 'sellable'], ['deep liquidity', 'exit'], ['no insiders', 'queue'],
-])('«%s» опровергает только причина %s', (quote, checkId) => {
-  expect(status(quote, because(checkId))).toBe('contradicted');
-  expect(status(quote, because(checkId === 'exit' ? 'mint' : 'exit'))).toBe('not checkable');
-});
-
-test.each(['$50k liquidity', 'team is doxxed', 'LP burned'])('причина exit не опровергает «%s»', (quote) => {
-  expect(status(quote, because('exit', 'cracking'), 'liquidity')).toBe('not checkable');
-});
-
-test('cracking из-за unknown (без суммы) ничего не опровергает', () => {
-  expect(status('no insiders', because('clusters', 'cracking', null), 'holders')).toBe('not checkable');
-  expect(status('100% safe', because('clusters', 'cracking', null))).toBe('not checkable');
 });
