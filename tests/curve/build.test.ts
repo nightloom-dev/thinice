@@ -121,6 +121,19 @@ describe('buildCurves', () => {
     expect(buy(c, full.buy[5]!.usd)! / full.buy[5]!.tokens).toBeCloseTo(1, 2);
   });
 
+  // A wrong quote that stays after the retry costs only its own point.
+  test.each([
+    ['underpriced first', 0, 5n, 6n],
+    ['underpriced middle', 5, 5n, 6n],
+    ['overpriced last', 11, 6n, 5n],
+  ])('an %s buy is the only one dropped', async (_, index, mul, div) => {
+    const honest = quoter();
+    const full = (await build(honest.q))!;
+    const target = honest.calls.filter((c) => c.buying)[index]!.amountIn;
+    const { q } = quoter((c) => (c.buying && c.amountIn === target ? (c.amountOut * mul) / div : c.amountOut));
+    expect((await build(q))!.buy).toEqual(full.buy.filter((_, i) => i !== index));
+  });
+
   test.each([0, X_MAX])('an overpriced top buy is dropped, S ends at the last kept B, X_max = %i', async (xMax) => {
     const overpriced = (c: Call) => (c.buying && c.amountIn === usd(20_000) ? (c.amountOut * 6n) / 5n : c.amountOut);
     const { q, calls } = quoter(overpriced);
