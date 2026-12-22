@@ -7,23 +7,34 @@ const HEADLINE: Record<Verdict["level"], string> = {
   broken: "Broken: this purchase carries a serious risk.",
 };
 
-// Замки, сжигание LP и аудиты мы не проверяем: вердикт про такое обещание ничего не говорит.
-const UNCHECKED = /\b(un)?(lock(ed|s)?|burn(ed|t|s)?|audit(ed|s)?)\b/i;
-
 type Claim = ExplainInput["claims"][number];
+type Status = Explanation["claims"][number]["status"];
 
-// ponytail: у кода есть только тип обещания и вердикт с одной причиной, смысл цитаты не разбирается.
+// Списки разрешённых цитат, целиком: всё, чего здесь нет, — not checkable.
+// Подтверждаем только продаваемость: права в warn (выпуском управляет контракт, заморозка из белого
+// списка) тоже дают solid, поэтому «mint/freeze отключены» вердикт не доказывает.
+const SELLABLE = /^(?:(?:this is )?(?:no|not a) honeypot|(?:you )?can sell(?: it)?|(?:fully )?sellable)$/i;
+const SAFE = /^(?:(?:it is |it's |this is )?(?:(?:100%|totally|completely|fully) )?safe(?: to buy)?)$/i;
+// Опровергает только своя причина вердикта.
+const REFUTED_BY: [Verdict["reason"]["checkId"][], RegExp][] = [
+  [["sellable"], SELLABLE],
+  [["mint"], /^(?:mint(?:ing)? (?:is )?(?:disabled|revoked|renounced)|no (?:more )?mint(?:ing)?)$/i],
+  [["freeze"], /^(?:freez(?:e|ing) (?:is )?(?:disabled|revoked|renounced)|no freez(?:e|ing))$/i],
+  [["upgrade"], /^(?:(?:the )?contract is immutable|immutable contract|not upgradeable)$/i],
+  [["exit"], /^(?:(?:deep|strong|huge) liquidity|liquidity is (?:deep|strong|huge))$/i],
+  [["clusters", "queue"], /^(?:no (?:whales|insiders|clusters)|fair(?:ly)? (?:distributed|distribution|launch))$/i],
+];
+
+// ponytail: у кода есть только цитата и вердикт с одной причиной, поэтому узнаём лишь эти формулировки.
 // Точнее — когда в ExplainInput придут результаты проверок (смена контракта).
-function status({ type, quote }: Claim, { level, reason, preliminary }: Verdict): Explanation["claims"][number]["status"] {
-  if (type === "price_target" || type === "other" || UNCHECKED.test(quote)) return "not checkable";
-  if (level === "solid") return preliminary ? "not checkable" : "supported";
-  // cracking бывает и из-за unknown, поэтому опровергаем только измеренным: broken или причиной с суммой.
-  const measured = reason.lossUsd !== null;
-  const contradicted =
-    type === "safety" ? level === "broken"
-    : type === "liquidity" ? measured && reason.checkId === "exit"
-    : measured && (reason.checkId === "clusters" || reason.checkId === "queue");
-  return contradicted ? "contradicted" : "not checkable";
+function status({ type, quote }: Claim, { level, reason, preliminary }: Verdict): Status {
+  if (type === "price_target" || type === "other") return "not checkable";
+  const said = quote.trim().replace(/[.!]+$/, "");
+  if (level === "solid") return !preliminary && SELLABLE.test(said) ? "supported" : "not checkable";
+  if (level === "broken" && SAFE.test(said)) return "contradicted";
+  // cracking бывает и из-за unknown (без суммы), права дают только broken.
+  const refuted = REFUTED_BY.some(([ids, claim]) => ids.includes(reason.checkId) && claim.test(said));
+  return refuted && (level === "broken" || reason.lossUsd !== null) ? "contradicted" : "not checkable";
 }
 
 export function claimStatuses({ claims, verdict }: ExplainInput): Explanation["claims"] {
