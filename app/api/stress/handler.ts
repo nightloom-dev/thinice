@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { peek, type Store } from "../../../lib/cache.ts";
+import { ApiFailure } from "../../../lib/http.ts";
+import { QUEUE_PRESETS_PCT } from "../../../lib/thresholds.ts";
+import { USDC } from "../../../src/contracts/network.ts";
+import type { QueueSource, StressResponse } from "../../../src/contracts/api.ts";
+import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts";
+import type { Quoter } from "../../../src/contracts/market.ts";
+import type { SuiReader } from "../../../src/contracts/sui.ts";
+import { schema as coin } from "../curve/handler.ts";
+import { entryQuote, queueQuoteUsd, sellUsd } from "../quote.ts";
+import { presetTokens, supplyOf } from "../supply.ts";
+
+/** strictObject: no numbers from the client beyond the contract. */
+const xSchema = z.discriminatedUnion("source", [
+  z.strictObject({ source: z.literal("cluster"), clusterId: z.string().optional() }),
+  z.strictObject({ source: z.literal("holder") }),
+  z.strictObject({ source: z.literal("preset"), supplyPct: z.literal(QUEUE_PRESETS_PCT) }),
+]) satisfies z.ZodType<QueueSource>;
+
+export const schema = z.object({
+  coinType: coin.shape.type,
+  // Above zero USDC units, and an exact integer in them.
+  amountUsd: z.number().min(0.01).max(Number.MAX_SAFE_INTEGER / 10 ** USDC.decimals),
+  x: xSchema,
+});
+
+const SUPPLY = "query($coin: String!) { coinMetadata(coinType: $coin) { supply } }";
+
+/** No id: the largest linked one, as the report is sorted by share. */
+export const pickCluster = (clusters: Cluster[], clusterId?: string): Cluster | undefined =>
+  clusters.find((cluster) => (clusterId === undefined ? cluster.kind === "linked" : cluster.id === clusterId));
+
+async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: QueueSource): Promise<bigint | null> {
+  if (x.source === "preset") {
+    const { coinMetadata } = await sui.query<{ coinMetadata: { supply: string | null } | null }>(SUPPLY, { coin: coinType });
+    if (!coinMetadata) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
+    const supply = await supplyOf(sui, store, coinType, coinMetadata.supply);
+    return supply === null ? null : presetTokens(supply, x.supplyPct);
+  }
+  // Clusters can't be found within this route's 2 s.
+  const report = await peek<ClusterReport>(store, "clusters", coinType);
+  if (!report) throw new ApiFailure("INVALID_INPUT", "Clusters of this coin are not analysed yet: request /api/clusters first");
+  const found = x.source === "holder" ? report.largestHolder : pickCluster(report.clusters, x.clusterId);
+  if (!found) {
+    throw new ApiFailure("INVALID_INPUT", x.source === "holder" ? "No largest holder is known for this coin" : "No such cluster for this coin");
+  }
+  return BigInt(found.tokens);
+}
+
+/** A source failure leaves only the queue without a number. */
+function unknown(error: unknown): null {
+  if (error instanceof ApiFailure) throw error;
+  console.error(error);
+  return null;
+}
+
+export const stressHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }) =>
+  async ({ coinType, amountUsd, x }: z.output<typeof schema>, { store }: { store: Store }): Promise<StressResponse> => {
+    const [ahead, entry] = await Promise.all([
+      queueTokens(sui, store, coinType, x).catch(unknown),
+      entryQuote(quoter, coinType, amountUsd),
+    ]);
+    if (!entry || entry.amountOut === 0n) throw new ApiFailure("NO_MARKET", "No market for this coin");
+    const sell = sellUsd(quoter, coinType);
+    const q = entry.amountOut;
+    const [returnedUsd, queueUsd] = await Promise.all([
+      sell(q),
+      ahead === null ? null : queueQuoteUsd(sell, ahead, q).catch(unknown),
+    ]);
+    return {
+      returnedUsd,
+      queueUsd,
+      stamp: { source: "Cetus Aggregator", at: entry.at },
+    };
+  };
