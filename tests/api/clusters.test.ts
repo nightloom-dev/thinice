@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clustersHandler } from "../../app/api/clusters/handler.ts";
 import { schema } from "../../app/api/curve/handler.ts";
+import { schema as stressSchema, stressHandler } from "../../app/api/stress/handler.ts";
 import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import type { ClusterReport } from "../../src/contracts/clusters.ts";
-import type { MarketData, Pool } from "../../src/contracts/market.ts";
+import type { MarketData, Pool, Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(`tests/fixtures/sui/clusters/${name}.json`, "utf8"));
@@ -68,7 +69,8 @@ const market = {
 } as unknown as MarketData;
 
 const handle = (deps: { sui?: SuiReader; market?: MarketData; store?: Store } = {}) => {
-  const get = route(schema, clustersHandler({ sui: deps.sui ?? loom(), market: deps.market ?? market }), { store: deps.store ?? memoryStore() });
+  const store = deps.store ?? memoryStore();
+  const get = route(schema, clustersHandler({ sui: deps.sui ?? loom(), market: deps.market ?? market }), { store });
   return async (type: string = input.coinType) => {
     const response = await get(new Request(`http://t/api/clusters?type=${encodeURIComponent(type)}`));
     return { status: response.status, body: (await response.json()) as ClusterReport };
@@ -338,4 +340,57 @@ test("повтор берётся из кэша, через 10 минут счи
 
 test("неверный вход — INVALID_INPUT", async () => {
   expect(await handle()("LOOM")).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
+});
+
+// Полный обход держателей (ADR-0024).
+const scanned = { address: "0xwhale", tokens: "5000000000000000", supplyPct: 0.5 };
+const scan = JSON.stringify({
+  top: [scanned, { address: "0xsecond", tokens: "1", supplyPct: 0 }], objects: 2,
+  stamp: { source: "Sui GraphQL", at: "2026-12-21T10:00:00Z" },
+});
+const withKey = async (value: string) => {
+  const store = memoryStore();
+  await store.set(`holders:${input.coinType}`, value, 600);
+  return store;
+};
+const fromScan = { ...scanned, scannedAt: "2026-12-21T10:00:00Z" };
+
+test("ключ holders: — largestHolder из полного обхода со scannedAt", async () => {
+  const { body } = await handle({ store: await withKey(scan) })();
+  expect(body.largestHolder).toEqual(fromScan);
+  expect(body.clusters).toHaveLength(32);
+});
+
+test.each(["первого пула", "выпуска"])("нет %s — кластеры не ищем, но largestHolder из обхода", async (missing) => {
+  const noSupply = {
+    query: async (document: string) => (document.includes("coinMetadata")
+      ? { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: { decimals: 9, supply: null } }
+      : rightsAnswer(document)),
+    batch: noDates,
+  } as unknown as SuiReader;
+  const noPools = { pools: async () => [] } as unknown as MarketData;
+  const deps = missing === "выпуска" ? { sui: noSupply } : { market: noPools };
+  const { body } = await handle({ ...deps, store: await withKey(scan) })();
+  expect(body).toMatchObject({ check: { status: "unknown" }, analysedWallets: 0 });
+  expect(body.largestHolder).toEqual(fromScan);
+});
+
+test.each([
+  "не JSON", "null", "{}", JSON.stringify({ top: [], stamp: { source: "Sui GraphQL", at: "2026-12-21T10:00:00Z" } }),
+  JSON.stringify({ top: [{ ...scanned, tokens: "1.5" }], stamp: { source: "Sui GraphQL", at: "2026-12-21T10:00:00Z" } }),
+])("негодное значение holders: (%s) — ответ как без ключа", async (value) => {
+  const usual = (await handle()()).body;
+  expect(usual.largestHolder).not.toHaveProperty("scannedAt");
+  expect((await handle({ store: await withKey(value) })()).body).toEqual(usual);
+});
+
+test("/api/stress с holder берёт кошелёк из обхода", async () => {
+  const store = await withKey(scan);
+  await handle({ store })();
+  const quote = vi.fn<Quoter["quote"]>(async (_from, _to, amount) =>
+    ({ amountOut: amount, at: "2026-12-22T00:00:00Z" }) as Awaited<ReturnType<Quoter["quote"]>>);
+  const post = route(stressSchema, stressHandler({ sui: loom(), quoter: { quote } }), { store });
+  const body = JSON.stringify({ coinType: input.coinType, amountUsd: 100, x: { source: "holder" } });
+  expect((await post(new Request("http://t/api/stress", { method: "POST", body }))).status).toBe(200);
+  expect(quote.mock.calls.map((call) => call[2])).toContain(BigInt(scanned.tokens));
 });

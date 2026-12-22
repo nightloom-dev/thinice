@@ -1,12 +1,12 @@
 // GET /api/clusters?type= (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
-import type { z } from "zod";
+import { z } from "zod";
 import { cached, orPrevious, peek, sourceWatch, type Store } from "../../../lib/cache.ts";
 import { findClusters } from "../../../lib/clusters.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { readLiquidity } from "../../../lib/liquidity.ts";
 import { readRights } from "../../../lib/rights.ts";
 import { CLUSTERS_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
-import type { ClusterReport } from "../../../src/contracts/clusters.ts";
+import type { ClusterReport, HolderScan } from "../../../src/contracts/clusters.ts";
 import type { Check, Stamp } from "../../../src/contracts/common.ts";
 import type { MarketData } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
@@ -26,6 +26,21 @@ const notSearched = (detail: string, stamp: Stamp): ClusterReport => ({
   check: { id: "clusters", status: "unknown", title: "Linked wallets", detail, source: stamp.source },
   clusters: [], largestHolder: null, analysedWallets: 0, stamp,
 });
+
+const scanSchema = z.object({
+  top: z.array(z.object({ address: z.string(), tokens: z.string().regex(/^\d+$/), supplyPct: z.number() })),
+  stamp: z.object({ source: z.string(), at: z.string() }),
+});
+
+/** Крупнейший из полного обхода `holders:<coinType>` (ADR-0024); ключа нет, он негодный или Redis отказал — null. */
+async function scannedHolder(store: Store, coinType: string): Promise<ClusterReport["largestHolder"]> {
+  try {
+    const scan: Pick<HolderScan, "top" | "stamp"> = scanSchema.parse(JSON.parse((await store.get(`holders:${coinType}`))!));
+    return scan.top[0] ? { ...scan.top[0], scannedAt: scan.stamp.at } : null;
+  } catch {
+    return null;
+  }
+}
 
 export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: MarketData }) =>
   async ({ type }: z.output<typeof schema>, { store }: { store: Store }) => {
@@ -58,7 +73,9 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
           ? "The creator could not be looked up: the data source failed" : "The creator is not identified"}, so ${NO_CREATOR}`;
       // Отказ GeckoTerminal или GraphQL не затирает хороший отчёт (SPEC §13): из этого кэша читает и /api/curve.
       const old = await peek<ClusterReport>(store, "clusters", type);
-      return orPrevious<ClusterReport>(report, old ?? undefined, source.failed() || creatorLost || supplyLost, withCreatorGroup);
+      const chosen = orPrevious<ClusterReport>(report, old ?? undefined, source.failed() || creatorLost || supplyLost, withCreatorGroup);
+      const holder = await scannedHolder(store, type);
+      return holder ? { ...chosen, largestHolder: holder } : chosen;
     // unknown и отчёт без создателя или выпуска из-за отказа источника свежими не считаем: следующий запрос спросит заново.
     }, (report) => (creatorLost || supplyLost || (source.failed() && report.check.status === "unknown") ? 0 : CLUSTERS_CACHE_TTL_SEC))).value;
   };
