@@ -1,6 +1,23 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/modules/*/index.ts", "src/contracts/index.ts"],
-  "project": ["src/**/*.ts", "tests/**/*.ts"],
-  "ignoreDependencies": ["jscpd"]
+  "entry": [
+    "src/contracts/index.ts",
+    "lib/*.ts",
+    "lib/*/index.ts",
+    "components/*/index.tsx",
+    "tools/*.ts"
+  ],
+  "project": [
+    "{src,lib,app,components,tools,tests}/**/*.{ts,tsx}"
+  ],
+  "ignoreDependencies": [
+    "jscpd",
+    "@anthropic-ai/sdk",
+    "@cetusprotocol/aggregator-sdk",
+    "@mysten/dapp-kit-react",
+    "@upstash/redis",
+    "d3-force",
+    "@types/d3-force",
+    "zod"
+  ]
 }

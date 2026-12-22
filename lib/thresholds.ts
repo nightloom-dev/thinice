@@ -1,0 +1,67 @@
+// Все пороги проекта (INV-12). Значения — из ТЗ, раздел указан рядом. Меняет только лид.
+// Проценты — числом процентов: 3 значит 3%. Суммы — в долларах, время — в миллисекундах, если не сказано иное.
+
+// Вердикт, §10
+export const CRACKING_LOSS_PCT = 3;            // граница с solid — A-16
+export const BROKEN_LOSS_PCT = 15;
+export const CRACKING_QUEUE_LOSS_PCT = 15;     // только очередь за найденным кластером
+export const BROKEN_QUEUE_LOSS_PCT = 50;
+export const CRACKING_CLUSTER_SUPPLY_PCT = 5;
+
+// Кривые, §6
+export const ICE_HOLDS_RATIO = 0.97;
+export const GRID_POINTS = 12;
+export const GRID_MIN_USD = 50;
+export const GRID_MAX_USD = 20_000;
+export const MAX_CONCURRENT_QUOTES = 6;
+export const EXACT_QUOTE_DELAY_MS = 300;
+export const QUEUE_PRESETS_PCT = [0.2, 0.5, 1] as const;
+export const MAX_SPLIT_STEPS = 5;              // §7.1
+
+// Строка ввода и ползунок, §4, §12
+export const DEFAULT_AMOUNT_USD = 1_000;
+export const SLIDER_MIN_USD = 100;
+export const SLIDER_MAX_USD = 20_000;
+export const TICKER_LIQUIDITY_LEAD = 10;       // первый вариант берём сами, если он во столько раз больше второго
+export const TICKER_MAX_OPTIONS = 5;
+
+// Ликвидность и вход, §5.5, §5.6
+export const POOL_FEE_WARN_PCT = 1;
+export const PEAK_TOP_RANGE_PCT = 3;
+export const PEAK_GROWTH_4H_PCT = 25;
+
+// Кластеры, §5.3
+export const EARLY_TRANSACTIONS = 200;
+export const EARLY_BUYERS_MAX = 100;
+export const ADDRESS_BATCH = 10;
+export const FIRST_TRANSACTIONS_PER_ADDRESS = 3;
+export const TRANSFER_HOPS_MAX = 2;
+export const CLOSE_SIZE_PCT = 10;
+export const HUB_RECIPIENTS = 50;
+export const CLUSTER_MIN_ADDRESSES = 3;
+
+// Своп, §7.2
+export const SLIPPAGE_PCT = 1;
+export const MAX_POOL_FEE_PCT = 1;
+export const SWAP_DEADLINE_MS = 60_000;
+export const QUOTE_STALE_MS = 15_000;
+
+// Кошелёк, §11
+export const WALLET_MAX_POSITIONS = 30;
+export const WALLET_MIN_POSITION_USD = 1;
+export const WALLET_IS_MARKET_PCT = 50;
+export const HISTORY_DAYS = 90;
+export const HISTORY_MAX_TRANSACTIONS = 300;
+export const GAS_NOISE_SUI = 0.05;
+export const THIN_ICE_PCT = 5;
+export const TILT_WINDOW_MIN = 30;
+export const TILT_LOSS_PCT = 10;
+export const TILT_LOSS_USD = 50;
+export const CHEAP_POOL_LIQUIDITY_PCT = 20;
+
+// AI и лимиты, §8, §13
+export const AI_MAX_CHARS = 4_000;
+export const AI_TIMEOUT_MS = 8_000;
+export const RATE_CHECKS_PER_MIN = 30;
+export const RATE_AI_PER_MIN = 10;
+export const RETRIES_ON_429 = 2;

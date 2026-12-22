@@ -10,6 +10,7 @@ interface RightsReport {
   checks: [mint: Check, freeze: Check, upgrade: Check];
   creator: string | null;      // отправитель публикации; нужен clusters
   notes: string[];             // пояснения без статуса: «UpgradeCap не может изменить выпуск»
+  stamp: Stamp;                // с checkpoint: права читаем из сети
 }
 function readRights(sui: SuiReader, coinType: string): Promise<RightsReport | null>;  // null — монеты нет
 ~~~

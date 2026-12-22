@@ -32,6 +32,22 @@ jobs:
           curl -sSfL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz' | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C ~/.local/bin gitleaks
+      # Архив sui — 1.1 ГБ: качаем раз на версию, в кэше лежит один бинарник. sha256 — из релиза GitHub.
+      - name: sui (кэш бинарника и зависимостей Move)
+        id: sui
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/sui
+            ~/.move
+          key: sui-testnet-v1.86.1
+      - name: sui CLI
+        if: steps.sui.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o /tmp/sui.tgz https://github.com/MystenLabs/sui/releases/download/testnet-v1.86.1/sui-testnet-v1.86.1-ubuntu-x86_64.tgz
+          echo '9a632333709e0b61703e0cf63def76082ebec2b14dbc33aedf734107d41139f0  /tmp/sui.tgz' | sha256sum -c -
+          mkdir -p ~/.local/sui && tar -xzf /tmp/sui.tgz -C ~/.local/sui --no-anchored --transform 's|.*/||' sui && rm /tmp/sui.tgz
+      - run: echo ~/.local/sui >> "$GITHUB_PATH"
       - name: Playwright browsers (only if e2e specs exist)
         run: if ls e2e/*.spec.ts >/dev/null 2>&1; then npx playwright install --with-deps chromium; fi
       - run: scripts/verify

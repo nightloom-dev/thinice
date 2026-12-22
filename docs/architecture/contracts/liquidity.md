@@ -10,6 +10,7 @@ interface LiquidityReport {
   tvlUsd: number;                // заявленный, GeckoTerminal
   feeCheck: Check;               // id = "pool_fee"
   entry: EntryTiming;
+  stamp: Stamp;                  // без checkpoint: GeckoTerminal его не даёт
 }
 interface EntryTiming {
   check: Check;                  // id = "entry"

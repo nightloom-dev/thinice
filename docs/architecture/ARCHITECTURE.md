@@ -124,20 +124,11 @@ SPEC §3. Только имена, значения — в `.env` и настр�
 | `BLOCKVISION_API_KEY` | сервер, необязательно, P1 | `clusters` |
 | `NEXT_PUBLIC_GUARD_PACKAGE_ID` | сервер и браузер | `swap`, `web` |
 
-## Перенастройка verify и CI
+## Проверки и запуск
 
-Первая задача M0. Сейчас профиль голый: проверки смотрят в `src/`, кода в `lib/`, `app/`, `move/` не видят,
-`sui` CLI на машине не установлен. Делает лид: файлы закрыты от воркеров.
-
-- `package.json`: `overrides`, зависимости, `dev`, `start`, `scan`, `check`. npm требует, чтобы прямая зависимость `@mysten/sui` была записана ровно как в `overrides`: `3.2.0`, без `^`.
-- `build`: `next build` в CI, `tsc --noEmit` как `fast`.
-- `tsconfig.json`: `jsx`, пути `app`, `lib`, `components`, `tools`. Next.js дописывает этот файл при первой сборке — закоммитить результат.
-- `eslint.config.js`: пропустить `.next/` и `move/**/build/`. То же — в `.gitignore`.
-- `.dependency-cruiser.cjs` и скрипт `arch`: добавить `lib`, `app`, `components`, `tools`; `no-cross-module` — и для `lib/`; новые правила из `INVARIANTS.md`.
-- `jscpd` и `knip.json`: те же каталоги, точки входа Next.js.
-- `verify.toml`: шаг `move` — `sui move test --path move/thinice`, условие `when = "move/thinice/Move.toml"`; без `sui` локально — `longhaul:skip`, в CI обязателен.
-- `verify.toml`, `worker_protected`: добавить `lib/thresholds.ts`, `next.config.ts`.
-- `verify.yml`: установка `sui` с закреплённой версией и sha256, как сделано для gitleaks.
-- `playwright.config.ts`: `webServer`, проект шириной 375 px. e2e в CI — на записанных ответах, живая сеть — в `npm run check`.
-
-Готово, когда намеренно сломанный импорт, тип, тест и Move-тест красят CI.
+- `scripts/verify --fast` локально, полный — в CI: сборка Next.js, e2e и шаг `move` (`sui move test`). Без `sui` на
+  машине шаг `move` пропускается, в CI он обязателен; версия `sui` и её sha256 закреплены в `verify.yml`.
+- `tools/` запускает сам Node 24 без сборщика: `node tools/check.ts`. Поэтому относительный импорт значения в `lib/` и
+  `tools/` пишется с расширением: `./graphql.ts`. `import type` можно без него. Проверка — `tests/arch/imports.test.ts`.
+- Сеть в тестах не трогаем: ответы записаны в `tests/fixtures/<источник>/`. Живая сеть — `npm run check`.
+- Конфиги, `package.json`, `lib/thresholds.ts` и `app/layout.tsx` меняет лид: у воркера они закрыты.

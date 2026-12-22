@@ -1,0 +1,18 @@
+// Контракт wallet: docs/architecture/contracts/wallet.md. Меняет только лид.
+import type { Stamp } from "./common";
+
+export interface WalletReport {
+  address: string;
+  paperUsd: number; handUsd: number;
+  positions: Position[];                 // до 30
+  unpriced: { coinType: string; symbol: string; amount: string }[];   // в сумму не входят
+  diagnoses: Diagnosis[];
+  mistakesUsd: number;                   // у сделки с несколькими диагнозами — самый дорогой
+  thinIceNotMeasured: number;            // сделок не в пулах Cetus
+  stamp: Stamp;
+}
+export interface Position { coinType: string; symbol: string; amount: string;
+  paperUsd: number; handUsd: number;
+  note: "no exit market" | "This wallet is the market" | null }
+export interface Diagnosis { kind: "thin_ice" | "fomo" | "tilt" | "overpaid_pool";
+  digest: string; at: string; symbol: string; costUsd: number; estimate: boolean }
