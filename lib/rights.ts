@@ -15,7 +15,8 @@ const KNOWN_REGULATED = [
 
 const UPGRADE_CAP = normalizeStructTag("0x2::package::UpgradeCap");
 
-const OWNER = "owner { __typename ... on AddressOwner { address { address } } }";
+const HOLDER = "address { address asObject { address } }";
+const OWNER = `owner { __typename ... on AddressOwner { ${HOLDER} } ... on ConsensusAddressOwner { ${HOLDER} } }`;
 
 const METADATA = `query ($coin: String!) {
   checkpoint { sequenceNumber timestamp }
@@ -36,7 +37,11 @@ const CAP = `query ($cap: SuiAddress!) {
   transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }
 }`;
 
-interface Owner { __typename: string; address?: { address: string } }
+interface Owner { __typename: string; address?: { address: string; asObject: { address: string } | null } }
+
+/** «Адрес», который на деле id объекта (передача объекту), — это владение объектом (§5.1: warn). */
+const asHolder = (owner: Owner | null): Owner | null =>
+  owner?.address?.asObject ? { __typename: "ObjectOwner" } : owner;
 
 interface Metadata {
   checkpoint: { sequenceNumber: number; timestamp: string };
@@ -135,7 +140,7 @@ async function upgrade(sui: SuiReader, capId: string | null, creator: string | n
       ? result("ok", "The UpgradeCap is destroyed: the package cannot be upgraded")
       : result("unknown", "The UpgradeCap was not found: it may be wrapped inside another object");
   }
-  const { owner } = data.object;
+  const owner = asHolder(data.object.owner);
   if (!owner) return result("unknown", "The network does not say who holds the UpgradeCap");
   if (owner.__typename === "Immutable") return result("ok", "The UpgradeCap is frozen: the package cannot be upgraded");
   const address = owner.address?.address;
@@ -161,7 +166,7 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
 
   // У USDC allowGlobalPause = null, а разрешение лежит только в denyCap.
   const globalPause = meta.allowGlobalPause ?? meta.denyCap?.contents?.json.allow_global_pause ?? null;
-  const minting = mint(meta.supplyState, treasury?.objects.nodes[0]?.owner ?? null, !treasury);
+  const minting = mint(meta.supplyState, asHolder(treasury?.objects.nodes[0]?.owner ?? null), !treasury);
   const upgrading = publication
     ? await upgrade(sui, publication.capId, publication.creator, minting[0] === "ok")
     : { holder: null, verdict: ["unknown", "Could not read the publish transaction: the data source failed"] as Verdict };

@@ -30,7 +30,7 @@
   },
   {
    "request": {
-    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address } } } } } }",
+    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } } } }",
     "variables": {
      "type": "0x2::coin::TreasuryCap<0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT>"
     }
@@ -269,7 +269,7 @@
   },
   {
    "request": {
-    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
+    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
     "variables": {
      "cap": "0x7079eadfd6603dba95a9377dc8e3eb8c3679c476ac33429937ae09c3fa74d376"
     }
