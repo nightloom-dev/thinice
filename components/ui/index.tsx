@@ -1,0 +1,94 @@
+// Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
+import type { ComponentProps, ReactNode } from 'react';
+import type { Stamp, Status, Verdict } from '../../src/contracts';
+
+type Tone = Verdict['level'] | 'unknown';
+type BadgeKind = Status | Verdict['level'] | 'error';
+
+// Слово задано здесь, а не вызывающим: цвет без слова собрать нельзя.
+const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
+  ok: { tone: 'solid', word: 'OK' },
+  warn: { tone: 'cracking', word: 'Warning' },
+  danger: { tone: 'broken', word: 'Danger' },
+  unknown: { tone: 'unknown', word: 'Unknown' },
+  solid: { tone: 'solid', word: 'Solid ice' },
+  cracking: { tone: 'cracking', word: 'Cracking ice' },
+  broken: { tone: 'broken', word: 'Broken ice' },
+  error: { tone: 'unknown', word: 'Source error' },
+};
+
+// Льдина целая, с трещиной, расколотая; нет данных — пунктир без льдины.
+const ICONS: Record<Tone, ReactNode> = {
+  solid: <path d="M8 1.5 14 5v6l-6 3.5L2 11V5zM5 8l2 2 4-4" />,
+  cracking: <path d="M8 1.5 14 5v6l-6 3.5L2 11V5zM8 1.5 6.5 5.5 9.5 8 7 10.5" />,
+  broken: <path d="M6 2.5 2 5v6l4 2.5L5 10l2-2-2-2zM10 2.5 14 5v6l-4 2.5L9 10l2-2-2-2z" />,
+  unknown: (
+    <>
+      <circle cx="8" cy="8" r="6.5" strokeDasharray="2.5 2" />
+      <path d="M6 6.5a2 2 0 1 1 2.8 1.8c-.5.3-.8.6-.8 1.2M8 11.5v.1" />
+    </>
+  ),
+};
+
+export function Badge({ kind }: { kind: BadgeKind }) {
+  const { tone, word } = BADGES[kind];
+  return (
+    <span className={`badge tone-${tone}`}>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {ICONS[tone]}
+      </svg>
+      {word}
+    </span>
+  );
+}
+
+/** «источник · время». Время в UTC, чтобы сервер и браузер нарисовали одно и то же. */
+export function StampLabel({ stamp }: { stamp: Stamp }) {
+  return (
+    <span className="stamp">
+      {stamp.source} · <time dateTime={stamp.at}>{stamp.at.slice(0, 16).replace('T', ' ')} UTC</time>
+    </span>
+  );
+}
+
+/** Блок экрана. `stamp` нет, пока данные грузятся или источник не ответил. */
+export function Card({ title, stamp, children }: { title: string; stamp?: Stamp; children: ReactNode }) {
+  return (
+    <section className="card" aria-label={title}>
+      <header className="card-head">
+        <h2>{title}</h2>
+        {stamp && <StampLabel stamp={stamp} />}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function Skeleton({ label }: { label: string }) {
+  return (
+    <div className="skeleton" role="status">
+      <span>Loading {label}…</span>
+      <div className="skeleton-line" />
+      <div className="skeleton-line" />
+    </div>
+  );
+}
+
+/** Вместо цифр: `unknown` — проверить не удалось, `error` — источник не ответил. Причина обязательна. */
+export function Notice({ kind, reason, children }: { kind: 'unknown' | 'error'; reason: string; children?: ReactNode }) {
+  return (
+    <div className="notice" role="status">
+      <Badge kind={kind} />
+      <p>{reason}</p>
+      {children}
+    </div>
+  );
+}
+
+export function Button({ primary = false, ...props }: Omit<ComponentProps<'button'>, 'className'> & { primary?: boolean }) {
+  return <button type="button" {...props} className={primary ? 'button button-primary' : 'button'} />;
+}
+
+export function Footer() {
+  return <footer className="footer">Not an official Lofi product. Not financial advice.</footer>;
+}
