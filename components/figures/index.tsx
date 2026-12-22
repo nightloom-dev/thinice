@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
-import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, utc } from '../ui';
+import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, usdFloor, utc } from '../ui';
 
 const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -58,7 +58,7 @@ export function IceHolds({ iceHoldsUsd, stamp }: Pick<CurveResponse, 'iceHoldsUs
           <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>
         </>
       ) : (
-        <strong>{usd(iceHoldsUsd)}</strong>
+        <strong>{usdFloor(iceHoldsUsd)}</strong>
       )}
     </Figure>
   );

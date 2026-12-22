@@ -34,6 +34,9 @@ const ICONS: Record<Tone, ReactNode> = {
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
+/** «Ice holds up to»: вниз до доллара — безопасную сумму нельзя завышать. */
+export const usdFloor = (n: number) => usd(Math.floor(n));
+
 /** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
 export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 

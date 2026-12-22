@@ -1,7 +1,7 @@
 // Картинка карточки 1200×675 (SPEC §11.3) для next/og: только flex и inline-стили, цвета — переменные из globals.css.
 import type { CSSProperties, ReactNode } from 'react';
 import type { CardSnapshot } from '../../src/contracts';
-import { Badge, usd, utc } from '../ui';
+import { Badge, usd, usdFloor, utc } from '../ui';
 import { queueReason, symbolOf } from './index';
 
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24 };
@@ -46,7 +46,7 @@ export function SnapshotImage({ card, colors }: { card: CardSnapshot; colors: Re
       </div>
       <div style={{ display: 'flex', gap: 24 }}>
         <Tile label="Ice holds up to">
-          <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usd(card.iceHoldsUsd)}</Value>
+          <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usdFloor(card.iceHoldsUsd)}</Value>
         </Tile>
         <Tile label="You keep if price returns">
           <Value>{usd(card.returnedUsd)}</Value>

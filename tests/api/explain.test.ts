@@ -70,6 +70,18 @@ test("без ключа — шаблон с теми же числами", async
   expect(body.text).toContain("Your amount: $1,000.00.");
 });
 
+test("ice_holds_usd округляется вниз до доллара", async () => {
+  const store = memoryStore();
+  const post = handle({ ai: noKey }, store);
+  await post();
+  // 149.6 из пула не получить: правим число в кривой, которую первый запрос положил в кэш.
+  const key = `cache:curve:${lofi.coinType}:0`;
+  const entry = JSON.parse((await store.get(key))!) as { value: { iceHoldsUsd: number } };
+  entry.value.iceHoldsUsd = 149.6;
+  await store.set(key, JSON.stringify(entry), 600);
+  expect((await post()).body.text).toContain("Ice holds up to: $149.00.");
+});
+
 test("лимит AI исчерпан — шаблон, а не RATE_LIMITED", async () => {
   const ai = vi.fn(withKey);
   const post = handle({ ai });
