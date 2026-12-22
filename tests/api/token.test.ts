@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { schema } from "../../app/api/curve/handler.ts";
+import type { Deps } from "../../app/api/full.ts";
 import { tokenHandler } from "../../app/api/token/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
+import { createSuiReader } from "../../lib/sui.ts";
+import { LP_VOLUME_BUDGET_MS } from "../../lib/thresholds.ts";
 import type { TokenResponse } from "../../src/contracts/api.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { Quoter, Trade } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 interface Exchange { request: { query: string }; response: { data: unknown } }
@@ -23,13 +26,32 @@ const recordedSui = (name: string): SuiReader => ({
 }) as unknown as SuiReader;
 const downSui = { query: async () => { throw new Error("down"); } } as unknown as SuiReader;
 
+const trade = (side: Trade["side"]): Trade => ({ at: "2026-12-22T10:00:00Z", address: "0xa", side, usd: 100 });
+const trades = [trade("buy"), trade("sell")];
+
+/** Права — из записи прав, пул и позиции — из записи LP пула LOFI/SUI. */
+function lpSui(): SuiReader {
+  const log = JSON.parse(readFileSync("tests/fixtures/sui/lp/lofi-cetus.json", "utf8")) as { request: unknown; response: unknown }[];
+  const answers = new Map(log.map((e) => [JSON.stringify(e.request), JSON.stringify(e.response)]));
+  vi.stubGlobal("fetch", async (_: unknown, init: { body: string }) =>
+    new Response(answers.get(init.body) ?? '{"errors":[{"message":"not recorded"}]}', { headers: { "content-type": "application/json" } }));
+  const rights = recordedSui("lofi");
+  const lp = createSuiReader({ url: "http://sui.test" });
+  return {
+    query: (document: string, variables?: Record<string, unknown>) =>
+      variables && ("pool" in variables || "table" in variables) ? lp.query(document, variables) : rights.query(document, variables),
+    batch: lp.batch,
+  } as unknown as SuiReader;
+}
+
 // Без маршрута checkSellable отвечает danger и до агрегатора не доходит.
 const quoter: Quoter = { quote: async () => null };
 const pool = { address: "0x1", dex: "cetus", pair: "LOFI / SUI", feePct: 0.25, tvlUsd: 100, volume24hUsd: 1, createdAt: "2025-01-01T00:00:00Z" };
-const market = { pools: async () => [pool], candles: async () => [] } as unknown as MarketData;
-const downMarket = { pools: async () => { throw new Error("down"); } } as unknown as MarketData;
+const market = { pools: async () => [pool], candles: async () => [], trades: async () => trades } as unknown as Deps["market"];
+const lpPool = { ...pool, address: "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d" };
+const downMarket = { pools: async () => { throw new Error("down"); } } as unknown as Deps["market"];
 
-const handle = (deps: { sui?: SuiReader; quoter?: Quoter; market?: MarketData } = {}) => {
+const handle = (deps: { sui?: SuiReader; quoter?: Quoter; market?: Deps["market"] } = {}) => {
   const get = route(
     schema,
     tokenHandler({ sui: recordedSui("lofi"), quoter, market, aggregator: {} as AggregatorClient, ...deps }),
@@ -47,6 +69,7 @@ const statuses = ({ rights, sellable, liquidity }: TokenResponse) =>
 beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -65,6 +88,45 @@ test.each([
   const { status, body } = await handle(deps)();
   expect(status).toBe(200);
   expect(statuses(body)).toEqual(expected);
+});
+
+test("концентрация LP и объём главного пула в ответе (ADR-0010)", async () => {
+  const { body } = await handle({ sui: lpSui(), market: { ...market, pools: async () => [lpPool] } })();
+  expect(body.lp).toMatchObject({ id: "lp", detail: expect.stringContaining("69.8% is in wrapped positions") });
+  expect(body.volume).toMatchObject({ id: "volume", status: "warn" });
+});
+
+test("отказали сделки — volume unknown, LP и остальное на месте", async () => {
+  const down = { ...market, pools: async () => [lpPool], trades: () => Promise.reject(new Error("429")) };
+  const { status, body } = await handle({ sui: lpSui(), market: down })();
+  expect(status).toBe(200);
+  expect(body.volume).toMatchObject({ status: "unknown" });
+  expect(body.lp!.detail).toContain("wrapped positions");
+  expect(statuses(body)).toEqual(["ok", "ok", "ok", "danger", "ok"]);
+});
+
+test("отказал LP — lp unknown, объём и остальное на месте", async () => {
+  // Запросов LP нет в записи прав: для них источник отказал.
+  const { status, body } = await handle()();
+  expect(status).toBe(200);
+  expect(body.lp).toMatchObject({ status: "unknown", detail: "Sui GraphQL is unavailable" });
+  expect(body.volume).toMatchObject({ status: "warn" });
+  expect(statuses(body)).toEqual(["ok", "ok", "ok", "danger", "ok"]);
+});
+
+test("обе проверки висят — по бюджету unknown, остальное отдано", async () => {
+  vi.useFakeTimers();
+  const rights = recordedSui("lofi");
+  const hang = () => new Promise<never>(() => {});
+  const sui = {
+    query: (document: string, variables?: Record<string, unknown>) =>
+      variables && "pool" in variables ? hang() : rights.query(document, variables),
+  } as unknown as SuiReader;
+  const pending = handle({ sui, market: { ...market, trades: hang } })();
+  await vi.advanceTimersByTimeAsync(LP_VOLUME_BUDGET_MS);
+  const { body } = await pending;
+  expect([body.lp!.status, body.volume!.status]).toEqual(["unknown", "unknown"]);
+  expect(statuses(body)).toEqual(["ok", "ok", "ok", "danger", "ok"]);
 });
 
 test("монеты нет — TOKEN_NOT_FOUND", async () => {

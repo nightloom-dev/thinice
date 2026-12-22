@@ -5,7 +5,7 @@ import { schema, verdictHandler } from "../../app/api/verdict/handler.ts";
 import { memoryStore, type Store } from "../../lib/cache.ts";
 import { readCard } from "../../lib/card.ts";
 import { route } from "../../lib/http.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 interface Exchange { request: { query: string }; response: { data: unknown } }
@@ -42,7 +42,7 @@ const amm: Quoter = {
     return { amountIn, amountOut: (y * amountIn) / (x + amountIn), feePct: 0, dexes: [], router: null, at: "2026-12-22T00:00:00Z" };
   },
 };
-const market = { pools: async () => [], candles: async () => [] } as unknown as MarketData;
+const market = { pools: async () => [], candles: async () => [], trades: async () => [] } as unknown as MarketData & TradeFeed;
 
 const cluster = (id: string, supplyPct: number, coins: bigint) =>
   ({ id, kind: "linked", wallets: [], links: [], tokens: String(coins * 10n ** 9n), supplyPct, netChange24h: "0", valueUsd: null });

@@ -7,7 +7,7 @@ import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { RATE_AI_PER_MIN } from "../../lib/thresholds.ts";
 import type { Explanation } from "../../src/contracts/ai.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 interface Exchange { request: { query: string }; response: { data: unknown } }
@@ -35,7 +35,7 @@ const quoter: Quoter = {
   },
 };
 // Пулов нет — первый пул неизвестен, кластеры не ищутся.
-const market = { pools: async () => [], candles: async () => [] } as unknown as MarketData;
+const market = { pools: async () => [], candles: async () => [], trades: async () => [] } as unknown as MarketData & TradeFeed;
 
 const withKey = () => new Anthropic({ apiKey: "test", fetch: async () => new Response(reply, { headers: { "content-type": "application/json" } }) });
 const noKey = () => new Anthropic({ apiKey: null, authToken: null, fetch: async () => { throw new Error("no key, no request"); } });

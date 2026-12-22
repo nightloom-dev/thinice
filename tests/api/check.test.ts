@@ -7,7 +7,7 @@ import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { RATE_CHECKS_PER_MIN } from "../../lib/thresholds.ts";
 import type { CheckResult } from "../../src/contracts/api.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 interface Exchange { request: { query: string }; response: { data: unknown } }
@@ -36,10 +36,10 @@ const quoter: Quoter = {
   },
 };
 // Пулов нет — первый пул неизвестен, кластеры не ищутся.
-const market = { pools: async () => [], candles: async () => [] } as unknown as MarketData;
+const market = { pools: async () => [], candles: async () => [], trades: async () => [] } as unknown as MarketData & TradeFeed;
 
 const handle = (
-  deps: { market?: MarketData; quoter?: Quoter } = {},
+  deps: { market?: MarketData & TradeFeed; quoter?: Quoter } = {},
   store: Store = memoryStore(),
   keep: (search: Promise<unknown>) => void = () => {},
 ) => {
@@ -105,7 +105,7 @@ test("кластеры не успели — ответ предваритель
   await tokenHandler({ sui, quoter, market, aggregator: {} as AggregatorClient })({ type: lofi.coinType }, { store });
   let release = () => {};
   const held = new Promise<[]>((resolve) => { release = () => resolve([]); });
-  const slow: MarketData = { ...market, pools: () => held };
+  const slow: MarketData & TradeFeed = { ...market, pools: () => held };
   const kept: Promise<unknown>[] = [];
   const pending = handle({ market: slow }, store, (search) => kept.push(search))();
   await vi.advanceTimersByTimeAsync(BUDGET_MS);

@@ -127,6 +127,17 @@ export function cached<T>(
   return flight;
 }
 
+/** "late" — не дождались за `ms`. Сам поиск идёт дальше. */
+export async function within<T>(promise: Promise<T>, ms: number): Promise<T | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => { timer = setTimeout(resolve, ms, "late"); });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Значение из кэша другого маршрута, любой свежести; ничего не считает. Нет или Redis недоступен — null. */
 export async function peek<T>(store: Store, route: string, input: string): Promise<Json<T> | null> {
   const raw = await store.get(`cache:${route}:${input}`).catch(() => null);
