@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Маршруты из `contracts/api.md`; `readCard(id)` для страницы карточки (`lib/card.ts` ещё нет — thinice-dfn.5).
+Маршруты из `contracts/api.md`; `readCard(id)` для страницы карточки (`lib/card.ts`).
 
 Внутри модуля: `route(schema, handler)` из `lib/http.ts` — проверка входа, лимит, ошибки; `cached` и `peek` из `lib/cache.ts`; клиенты сети — `app/api/clients.ts`.
 
