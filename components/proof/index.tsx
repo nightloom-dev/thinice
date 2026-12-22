@@ -7,12 +7,13 @@ const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 interface Props {
   asked: boolean;                                   // симуляцию для этой суммы и очереди уже запросили
   amountUsd: number;
+  waiting?: boolean;                                // очередь ещё не определена: кластеры считаются
   data?: SimulateResponse & { at: string };         // at — когда пришёл ответ
   error?: string;
   onCheck: () => void;
 }
 
-export function LiveProof({ asked, amountUsd, data, error, onCheck }: Props) {
+export function LiveProof({ asked, amountUsd, waiting = false, data, error, onCheck }: Props) {
   let result = null;
   if (error !== undefined) result = <Notice kind="error" reason={error} />;
   else if (asked && !data) result = <Skeleton label="live simulation" />;
@@ -30,7 +31,8 @@ export function LiveProof({ asked, amountUsd, data, error, onCheck }: Props) {
   }
   return (
     <Card title="Live simulation">
-      <Button onClick={onCheck} disabled={asked && !data && error === undefined}>Check against live network state</Button>
+      <Button onClick={onCheck} disabled={waiting || (asked && !data && error === undefined)}>Check against live network state</Button>
+      {waiting && <p className="stamp">Checking linked wallets…</p>}
       {result}
     </Card>
   );

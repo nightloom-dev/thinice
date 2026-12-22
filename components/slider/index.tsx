@@ -48,7 +48,7 @@ interface Props {
   checks: Check[];                      // пришедшие к этому моменту, для decide()
   clusterTokens: number | null;         // X крупнейшего linked, целые монеты
   clustersSupplyPct: number | null;     // сумма по linked
-  exact?: { amountUsd: number; queueUsd: number | null };   // точная очередь из /api/stress и сумма запроса
+  exact?: { amountUsd: number; returnedUsd?: number | null; queueUsd: number | null };   // /api/stress и сумма запроса
   amountUsd: number;                    // состояние экрана: из него же считаются вердикт и три цифры
   onAmount: (amountUsd: number) => void;    // каждое движение
   onSettled: (amountUsd: number) => void;   // один раз, когда ползунок простоял EXACT_QUOTE_DELAY_MS
@@ -70,11 +70,11 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
     timer.current = setTimeout(() => settled.current(amount), EXACT_QUOTE_DELAY_MS);
   }
 
-  const returned = curves ? returnedUsd(curves, amountUsd) : null;
+  const answer = exact?.amountUsd === amountUsd ? exact : undefined;
+  const returned = curves ? answer?.returnedUsd ?? returnedUsd(curves, amountUsd) : null;
   // Для decide() null — «кластера нет». Кластер есть, но кривая его не покрывает — NaN: лёд не зелёный.
   // Точная котировка своей суммы важнее кривой: кривая молчит, например, о кластере мельче первой точки сетки.
-  const quoted = exact?.amountUsd === amountUsd ? exact.queueUsd : null;
-  const queue = curves && clusterTokens !== null ? quoted ?? queueUsd(curves, amountUsd, clusterTokens) ?? NaN : null;
+  const queue = curves && clusterTokens !== null ? answer?.queueUsd ?? queueUsd(curves, amountUsd, clusterTokens) ?? NaN : null;
   const verdict = returned === null ? null : decide({
     checks, entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: queue, clustersSupplyPct,
   });

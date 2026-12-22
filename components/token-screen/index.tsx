@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClusterReport, CurveResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
 import { load } from '../load';
-import { model, sameRequest, type ScreenState } from './model';
+import { dueQuote, model, sameRequest, type ScreenState } from './model';
 import { TokenView } from './view';
 
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
@@ -27,12 +27,16 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     void load<CurveResponse>(`/api/curve${query}`).then((wider) => setState((s) => ({ ...s, wider })));
   }, [recurve, query]);
 
-  function quote(amountUsd: number) {
-    patch({ stress: { amountUsd, x } });
+  const due = dueQuote(state);
+  const dueKey = due && JSON.stringify(due);
+  useEffect(() => {
+    if (!dueKey) return;
+    const { amountUsd, x } = JSON.parse(dueKey) as NonNullable<typeof due>;
+    setState((s) => ({ ...s, stress: { amountUsd, x } }));
     void load<StressResponse>('/api/stress', { coinType, amountUsd, x }).then((answer) =>
       // Ответ на уже заменённый запрос выбрасываем.
       setState((s) => (s.stress && sameRequest(s.stress, amountUsd, x) ? { ...s, stress: { ...s.stress, ...answer } } : s)));
-  }
+  }, [dueKey, coinType]);
 
   function check() {
     const { amountUsd } = state;
@@ -48,7 +52,8 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       coinType={coinType}
       state={state}
       onAmount={(amountUsd) => patch({ amountUsd })}
-      onSettled={quote}
+      // Отказавшую котировку новая остановка запрашивает снова.
+      onSettled={(settled) => patch(state.stress?.error ? { settled, stress: undefined } : { settled })}
       onSource={(choice) => patch({ choice })}
       onCheck={check}
     />

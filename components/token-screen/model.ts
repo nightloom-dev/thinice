@@ -17,6 +17,7 @@ export interface ScreenState {
   wider?: Remote<CurveResponse>;            // повторный /api/curve (ADR-0015)
   amountUsd: number;
   choice?: QueueSource;                     // выбор пользователя; нет — по умолчанию
+  settled?: number;                         // сумма, на которой ползунок остановили
   stress?: Asked<StressResponse>;
   proof?: Asked<SimulateResponse & { at: string }>;
 }
@@ -44,6 +45,16 @@ function queueSource(choice: QueueSource | undefined, report?: ClusterReport): Q
 export const sameRequest = (a: Asked<unknown>, amountUsd: number, x: QueueSource) =>
   a.amountUsd === amountUsd && JSON.stringify(a.x) === JSON.stringify(x);
 
+/**
+ * Точная котировка, которую пора запросить. Пока кластеры не пришли и не отказали, источник cluster / holder
+ * не определён (id неизвестен, отчёта нет в кэше сервера) — остановленная сумма ждёт.
+ */
+export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } | undefined {
+  const { x, queueReady } = model(s);
+  const due = queueReady && s.settled === s.amountUsd && !(s.stress && sameRequest(s.stress, s.amountUsd, x));
+  return due ? { amountUsd: s.amountUsd, x } : undefined;
+}
+
 export function model(s: ScreenState) {
   const { token, clusters, amountUsd } = s;
   const curve = s.wider?.data ? s.wider : s.curve;
@@ -56,6 +67,8 @@ export function model(s: ScreenState) {
   const source = queueSource(s.choice, clusters.data);
   const linkedId = largestLinked(clusters.data)?.id;
   const x: QueueSource = source.source === 'cluster' && linkedId !== undefined ? { source: 'cluster', clusterId: linkedId } : source;
+
+  const queueReady = source.source === 'preset' || !!clusters.data || !!clusters.error;
 
   // NaN — количество есть, но посчитать его нельзя: кривая на нём даёт null.
   const coins = (raw: string) => (decimals === null ? NaN : toTokens(raw, decimals));
@@ -93,7 +106,7 @@ export function model(s: ScreenState) {
     verdict = decide({
       checks,
       entryUsd: amountUsd,
-      returnedUsd: fromCurve ?? quoted?.returnedUsd ?? null,
+      returnedUsd: quoted?.returnedUsd ?? fromCurve,
       clusterQueueUsd: clusterTokens === null ? null
         : clusterQuote ?? (curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
       clustersSupplyPct,
@@ -110,10 +123,10 @@ export function model(s: ScreenState) {
   };
 
   return {
-    info, decimals, tokenSettled, source, x, recurve, curves, exit, verdict, checks, clusterTokens, clustersSupplyPct,
+    info, decimals, tokenSettled, source, x, queueReady, recurve, curves, exit, verdict, checks, clusterTokens, clustersSupplyPct,
     counted, report, noMarket,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
-    exact: clusterQuote === null ? undefined : { amountUsd, queueUsd: clusterQuote },
+    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: clusterQuote },
   };
 }

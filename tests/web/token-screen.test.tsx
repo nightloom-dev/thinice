@@ -1,7 +1,7 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load } from '../../components/load';
-import { model, type ScreenState } from '../../components/token-screen/model';
+import { dueQuote, model, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, TokenResponse } from '../../src/contracts';
@@ -140,11 +140,47 @@ test('точная очередь из /api/stress идёт в ползунок 
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
   const m = model(state({ stress }));
-  expect(m.exact).toEqual({ amountUsd: 1_000, queueUsd: 400 });
+  expect(m.exact).toEqual({ amountUsd: 1_000, returnedUsd: 960, queueUsd: 400 });
+  // Ползунок и вердикт берут ту же точную сумму, что и цифра (A-38).
+  const calm = { ...stress, data: { ...stress.data, queueUsd: 955 } };
+  expect(model(state({ stress: calm })).verdict!.reason.lossUsd).toBe(40);
+  expect(text(render({ stress: calm }))).toContain('you lose about $40');
   expect(m.exit).toMatchObject({ returnedUsd: 960, queueUsd: 400 });
   expect(m.verdict!.level).toBe('broken');
   expect(model(state({ stress, amountUsd: 2_000 })).exact).toBeUndefined();
   expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
+});
+
+describe('пока кластеры грузятся, очередь по кластеру не запрашиваем', () => {
+  const button = (markup: string) => markup.match(/<button[^>]*>Check against live network state/)![0];
+  const loading = { clusters: {} };
+
+  test('симуляция: кнопка ждёт; после прихода кластеров результат виден', () => {
+    expect(button(render(loading))).toContain('disabled');
+    expect(text(render(loading))).toContain('Checking linked wallets…');
+    expect(button(render())).not.toContain('disabled');
+    const proof = { amountUsd: 1_000, x: model(state()).x, data: { ...simulation, at } };
+    expect(text(render({ proof }))).toContain('Simulation: $967.70');
+    // preset от кластеров не зависит, отказ кластеров ожидание снимает.
+    expect(button(render({ ...loading, choice: { source: 'preset', supplyPct: 1 } }))).not.toContain('disabled');
+    expect(button(render({ clusters: down }))).not.toContain('disabled');
+  });
+
+  test('остановленная сумма ждёт кластеров и запрашивается один раз', () => {
+    expect(dueQuote(state({ ...loading, settled: 1_000 }))).toBeUndefined();
+    const due = dueQuote(state({ settled: 1_000 }))!;
+    expect(due).toEqual({ amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1' } });
+    expect(dueQuote(state({ settled: 1_000, stress: due }))).toBeUndefined();
+    // Ползунок ещё движется — не запрашиваем.
+    expect(dueQuote(state({ settled: 1_000, amountUsd: 2_000 }))).toBeUndefined();
+    expect(dueQuote(state())).toBeUndefined();
+  });
+});
+
+test('стоимость группы подписана источником и временем кривой', () => {
+  const stamp = { source: 'Curve source', at: '2026-12-22T11:00:00Z' };
+  const seen = text(render({ curve: { data: { ...curve, stamp } } }));
+  expect(seen).toMatch(/Value: \$[\d,]+ Curve source · 2026-12-22 11:00 UTC/);
 });
 
 test('load: код контракта и обрыв связи', async () => {

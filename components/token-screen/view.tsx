@@ -61,13 +61,15 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
       />
       <LiveProof
         asked={proof !== undefined}
+        waiting={!m.queueReady}
         amountUsd={amountUsd}
         data={proof?.data}
         error={proof?.error?.message}
         onCheck={onCheck}
       />
       <ClusterGraph report={clusters.data} error={clusters.error?.message} />
-      <ClusterList report={m.report} error={clusters.error?.message} decimals={m.decimals} valueLoading={m.valueLoading} />
+      <ClusterList report={m.report} error={clusters.error?.message} decimals={m.decimals} valueLoading={m.valueLoading}
+        valueStamp={m.curves?.stamp} />
       <TokenRights data={token.data} error={token.error?.message} />
       <Pools report={token.data?.liquidity} error={token.error?.message}
         curves={m.noMarket ? null : m.curves} curvesError={curveError} />
