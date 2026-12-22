@@ -237,6 +237,12 @@ describe('один повтор /api/clusters после /api/token', () => {
     expect(text(render({ clusters }))).toContain('first pool is unknown');
   });
 
+  test('повтор вернул ошибку — остаётся отчёт первого ответа', async () => {
+    const request = server(unknown, down);
+    expect(await loadClusters('/c', arrived, request)).toEqual({ data: unknown });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   test('первый ответ хороший или token отказал — повтора нет', async () => {
     const request = server(good);
     expect(await loadClusters('/c', arrived, request)).toEqual({ data: good });

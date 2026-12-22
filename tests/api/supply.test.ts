@@ -57,7 +57,10 @@ const stress = async (sui: SuiReader, store: Store) => {
   return (await (await post(new Request("http://t/api/stress", { method: "POST", body: JSON.stringify(request) }))).json()) as StressResponse;
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 test("выпуск найден: пресет даёт queueUsd, второй маршрут не ищет заново", async () => {
   const { sui, state } = chain();
@@ -70,10 +73,23 @@ test("выпуск найден: пресет даёт queueUsd, второй м
 test("выпуск уже в cache:token — не ищем вовсе", async () => {
   const { sui, state } = chain();
   const store = memoryStore();
-  const token = { rights: { token: { supply: String(SUPPLY) } } };
-  await store.set(`cache:token:${TYPE}`, JSON.stringify({ value: token, at: "2026-12-22T00:00:00Z" }), 600);
+  const token = { rights: { token: { supply: String(SUPPLY) }, stamp: { at: new Date().toISOString() } } };
+  await store.set(`cache:token:${TYPE}`, JSON.stringify({ value: token, at: new Date().toISOString() }), 600);
   expect((await stress(sui, store)).queueUsd).toBeGreaterThan(0);
   expect(state.searches).toBe(0);
+});
+
+test.each([
+  ["права прочитаны давно", "2026-12-21T09:59:59Z", undefined],
+  ["перенесённый выпуск старый при свежих правах", "2026-12-22T10:00:00Z", "2026-12-21T09:59:59Z"],
+])("выпуск в cache:token старше STALE_TTL_SEC (%s) — ищем заново", async (_name, at, supplyAt) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T10:00:00Z") });
+  const { sui, state } = chain();
+  const store = memoryStore();
+  const token = { rights: { token: { supply: "1" }, stamp: { at } }, supplyAt };
+  await store.set(`cache:token:${TYPE}`, JSON.stringify({ value: token, at }), 600);
+  expect(await curve(sui, store)).toBeCloseTo(10_000_000, 0);
+  expect(state.searches).toBe(1);
 });
 
 test("источник отказал: очередь unknown, кривая без выпуска не закрепляется в кэше", async () => {
