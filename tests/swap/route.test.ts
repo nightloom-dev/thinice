@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AggregatorClient } from '@cetusprotocol/aggregator-sdk';
+import { bcs } from '@mysten/sui/bcs';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Inputs, Transaction } from '@mysten/sui/transactions';
 import { isValidTransactionSignature } from '@mysten/sui/verify';
@@ -61,6 +62,24 @@ test('вход в USDC берётся из монет отправителя, а
   const { commands } = tx.getData();
   expect(commands[0]?.$Intent).toMatchObject({ name: 'CoinWithBalance', data: { balance: 100_000_000n, type: USDC } });
   expect(commands.some((c) => c.$kind === 'SplitCoins')).toBe(false);
+});
+
+// min-out считает контракт из котировки выхода и проскальзывания в миллионных долях: проверяем оба аргумента.
+test.each([
+  [undefined, 10_000n],
+  [0.5, 5_000n],
+  [2.5, 25_000n],
+])('сумма входа и min-out в аргументах команд, slippagePct %s', async (slippagePct, ppm) => {
+  const router = await recorded('sui-lofi', '0x2::sui::SUI', 100_000_000_000n);
+  const tx = await buildRouteTx(aggregator, { router, sender: Ed25519Keypair.generate().toSuiAddress(), slippagePct });
+
+  const { commands, inputs } = tx.getData();
+  const u64 = (arg: object | undefined) => BigInt(bcs.u64().fromBase64(inputs[(arg as { Input: number }).Input]!.Pure!.bytes));
+  expect(u64(commands[0]?.SplitCoins?.amounts[0])).toBe(100_000_000_000n);
+
+  // new_swap_context_v3(quoteId, maxIn, quoteIn, quoteOut, slippage, coin, feeRate, feeRecipient)
+  const args = commands.find((c) => c.MoveCall?.function === 'new_swap_context_v3')!.MoveCall!.arguments;
+  expect([u64(args[2]), u64(args[3]), u64(args[4])]).toEqual([100_000_000_000n, BigInt(router.amountOut.toString()), ppm]);
 });
 
 test('комиссии всех пулов маршрута — списком, в процентах', async () => {
