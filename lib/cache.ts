@@ -1,5 +1,6 @@
 // Кэш, счётчики лимитов и «один расчёт на всех» (ADR-0009). Ключи — contracts/api.md, «Ключи Redis».
 import { Redis } from "@upstash/redis";
+import { STALE_TTL_SEC } from "./thresholds.ts";
 
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -92,7 +93,7 @@ async function load<T>(store: Store, key: string, ttlSec: number, compute: () =>
   try {
     const entry = { value: JSON.parse(toJson(await compute())) as Json<T>, at: new Date().toISOString() };
     // Ключ живёт на сутки дольше срока свежести, чтобы было что отдать при отказе источника.
-    await store.set(key, toJson(entry), ttlSec + 86_400).catch(() => {});
+    await store.set(key, toJson(entry), ttlSec + STALE_TTL_SEC).catch(() => {});
     return { ...entry, stale: false };
   } catch (error) {
     if (!old || FINAL_CODES.includes((error as { code?: unknown }).code)) throw error;
