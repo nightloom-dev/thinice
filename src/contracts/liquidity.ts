@@ -5,7 +5,7 @@ import type { Candle, Pool } from "./market";
 export interface LiquidityReport {
   pools: Pool[];                 // contracts/market.md
   mainPool: string | null;       // свечи и симуляция
-  firstPool: string | null;      // самый старый по pool_created_at
+  firstPool: string | null;      // самый старый; null — дата хоть одного пула неизвестна
   tvlUsd: number;                // заявленный, GeckoTerminal
   feeCheck: Check;               // id = "pool_fee"
   entry: EntryTiming;

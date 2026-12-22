@@ -37,7 +37,8 @@ export const VOLUME_MIRROR_WARN_PCT = 50;
 export const VOLUME_TOP_SELLERS = 10;
 
 // Кластеры, §5.3
-export const EARLY_TRANSACTIONS = 200;
+export const EARLY_TRANSACTIONS = 200;   // считаем только те, что двигали монету: ADR-0020
+export const EARLY_PAGES_MAX = 20;        // страниц истории пула в поисках этих 200, около 0.5 с на страницу
 export const EARLY_BUYERS_MAX = 100;
 export const ADDRESS_BATCH = 10;
 export const FIRST_TRANSACTIONS_PER_ADDRESS = 3;
