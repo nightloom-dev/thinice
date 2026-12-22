@@ -50,6 +50,19 @@ test('изменение за 4ч: пустой час не сдвигает о�
   expect(entryTiming(candles, NOW).change4hPct).toBe(25);
 });
 
+// Час 12:00 на `at` ещё не закончился: его close, high и low — будущее сделки (ADR-0013).
+test.each([
+  ['по 100 в 12:01 до пампа', '12:01', 100, candle(0, 141, 100, 141), 'ok', 0],
+  ['на вершине 141 в 12:20 перед падением', '12:20', 141, candle(0, 100, 100, 141), 'warn', 41],
+])('прошлая сделка с ценой: %s', (_, time, price, hour, status, change4hPct) => {
+  const candles = Array.from({ length: 30 }, (_, ago) => (ago === 0 ? hour : candle(ago, 100, 90, 110)));
+  const entry = entryTiming(candles, `2026-12-22T${time}:00.000Z`, price);
+  expect(entry.check.status).toBe(status);
+  expect(entry.change4hPct).toBe(change4hPct);
+  expect(entry.range7dPct).toBe(entry.range24hPct);
+  expect(entry.range24hPct).toBeCloseTo(((price - 90) / (Math.max(price, 110) - 90)) * 100);
+});
+
 test.each([
   ['свечей нет', []],
   ['токену меньше суток', day(125, 28, 128).slice(0, 23)],
