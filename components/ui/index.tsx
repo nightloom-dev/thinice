@@ -1,12 +1,12 @@
 // Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
-import type { Stamp, Status, Verdict } from '../../src/contracts';
+import type { Explanation, Stamp, Status, Verdict } from '../../src/contracts';
 
 type Tone = Verdict['level'] | 'unknown';
 type BadgeKind = Status | Verdict['level'] | 'error';
 
-// Слово задано здесь, а не вызывающим: цвет без слова собрать нельзя.
+// У каждого вида есть слово по умолчанию: цвет без слова собрать нельзя.
 const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
   ok: { tone: 'solid', word: 'OK' },
   warn: { tone: 'cracking', word: 'Warning' },
@@ -35,14 +35,14 @@ const ICONS: Record<Tone, ReactNode> = {
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
-export function Badge({ kind, word = BADGES[kind].word }: { kind: BadgeKind; word?: string }) {
-  const { tone } = BADGES[kind];
+export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] }) {
+  const { tone, word: fallback } = BADGES[kind];
   return (
     <span className={`badge tone-${tone}`}>
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {ICONS[tone]}
       </svg>
-      {word}
+      {word ?? fallback}
     </span>
   );
 }
