@@ -149,6 +149,16 @@ describe('MarketData', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('ключ CoinGecko уходит заголовком, а не в адресе; без ключа заголовка нет', async () => {
+    reply('pools');
+    await createMarketData({ baseUrl: BASE, demoKey: 'test-key' }).pools(LOFI);
+    await market.pools(LOFI);
+
+    const headers = fetchMock.mock.calls.map(([, init]) => new Headers(init!.headers).get('x-cg-demo-api-key'));
+    expect(headers).toEqual(['test-key', null]);
+    expect(requested().href).not.toContain('test-key');
+  });
+
   it('зависший запрос обрывает по таймауту — UPSTREAM_UNAVAILABLE', async () => {
     fetchMock.mockImplementation(
       (_url, init) =>

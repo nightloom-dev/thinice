@@ -121,6 +121,7 @@ SPEC §3. Только имена, значения — в `.env` и настр�
 | `REDIS_URL`, `REDIS_TOKEN` | сервер | `api`, `tools` |
 | `SUI_GRAPHQL_URL` | сервер | `sui` |
 | `SUI_GRPC_URL` | сервер (A-14) | `tools` |
+| `COINGECKO_API_KEY` | сервер, необязательно | `market` |
 | `BLOCKVISION_API_KEY` | сервер, необязательно, P1 | `clusters` |
 | `NEXT_PUBLIC_GUARD_PACKAGE_ID` | сервер и браузер | `swap`, `web` |
 
