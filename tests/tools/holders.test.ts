@@ -20,7 +20,7 @@ const TOTALS: Record<string, number> = { '0xa': 200, '0xb': 150, '0xc': 400 };
 function reader(broken: () => boolean = () => false): SuiReader {
   return {
     async query<T>(document: string, variables?: Record<string, unknown>) {
-      if (!document.includes('objects')) return { checkpoint: { sequenceNumber: 7, timestamp: '2026-12-22T00:00:00Z' } } as T;
+      if (!document.includes('objects')) return { checkpoint: { sequenceNumber: 8, timestamp: '2026-12-22T00:00:00Z' } } as T;
       const i = Number(variables?.a ?? 0);
       if (i > 0 && broken()) throw new Error('обрыв');
       return { objects: { pageInfo: { hasNextPage: i < PAGES.length - 1, endCursor: String(i + 1) }, nodes: PAGES[i] } } as T;
@@ -40,7 +40,7 @@ test('балансы складываются по страницам, объе�
   expect(state.balances).toEqual({ '0xa': '200', '0xb': '150', '0xc': '15' });
   expect(result.objects).toBe(6);
   expect(result.top.map((h) => [h.address, h.tokens, h.supplyPct])).toEqual([['0xc', '400', 40], ['0xa', '200', 20], ['0xb', '150', 15]]);
-  expect(result.stamp).toEqual({ source: 'Sui GraphQL', at: '2026-12-22T00:00:00Z', checkpoint: 7 });
+  expect(result.stamp).toEqual({ source: 'Sui GraphQL', at: '2026-12-22T00:00:00Z', checkpoint: 8 });
 });
 
 test('после 20 отказов подряд прогресс сохранён, повторный запуск даёт тот же результат', async () => {
@@ -51,6 +51,43 @@ test('после 20 отказов подряд прогресс сохранё�
   expect(attempts).toBe(20);
   const resumed = await scanHolders(reader(), JSON.parse(saved) as HolderState, io(save));
   expect(resumed).toEqual(await scanHolders(reader(), newHolderState('0x1::a::A'), io()));
+});
+
+// Курсор как у ноды: u64 LE чекпоинта первой страницы и позиция; старше oldest — отказ.
+function aging(oldest: () => number): SuiReader {
+  const base = reader();
+  return {
+    ...base,
+    async query<T>(document: string, variables?: Record<string, unknown>) {
+      if (!document.includes('objects')) return base.query<T>(document);
+      const cursor = variables?.a ? Buffer.from(String(variables.a), 'base64') : null;
+      const at = cursor ? Number(cursor.readBigUInt64LE()) : 7;
+      if (at < oldest()) throw new Error('Sui GraphQL error: Request is outside consistent range');
+      const page = await base.query<{ objects: { pageInfo: { endCursor: string | null } } }>(document, { a: cursor?.[8] ?? 0 });
+      const next = Buffer.alloc(9);
+      next.writeBigUInt64LE(BigInt(at));
+      next[8] = Number(page.objects.pageInfo.endCursor);
+      page.objects.pageInfo.endCursor = next.toString('base64');
+      return page as T;
+    },
+  };
+}
+
+test('курсор старше окна ноды переносится на свежий чекпоинт, и обход доходит до конца', async () => {
+  let calls = 0;
+  // Чекпоинт 7 выпадает из окна после первой страницы.
+  const state = newHolderState('0x1::a::A');
+  const result = await scanHolders(aging(() => (++calls > 1 ? 7.5 : 0)), { ...state }, io());
+  expect(result).toEqual(await scanHolders(reader(), newHolderState('0x1::a::A'), io()));
+});
+
+test('перенос не помог — ошибка сразу, с советом --fresh', async () => {
+  let saved = '';
+  let calls = 0;
+  const rejected = aging(() => (++calls > 1 ? Infinity : 0));
+  await expect(scanHolders(rejected, newHolderState('0x1::a::A'), io((s) => { saved = JSON.stringify(s); }))).rejects.toThrow('--fresh');
+  expect(calls).toBe(3);
+  expect((JSON.parse(saved) as HolderState).objects).toBe(3);
 });
 
 test('отказ реже 20 раз подряд обход не останавливает', async () => {

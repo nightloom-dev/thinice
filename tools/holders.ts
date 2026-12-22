@@ -2,13 +2,12 @@
 // Клиенты, пауза и сохранение прогресса — аргументами; файлы и env — в scan.ts.
 import { toJson, type Store } from '../lib/cache.ts';
 import { readRights } from '../lib/rights.ts';
-import { ADDRESS_BATCH } from '../lib/thresholds.ts';
+import { ADDRESS_BATCH, GRAPHQL_PAGE } from '../lib/thresholds.ts';
 import type { HolderScan } from '../src/contracts/clusters.ts';
 import type { Stamp } from '../src/contracts/common.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 
 export const HOLDERS_TTL_SEC = 60 * 24 * 60 * 60;
-const PAGE = 50;
 const FAILURES_MAX = 20;    // отказов страницы подряд
 const RETRY_PAUSE_MS = 5_000;
 const SAVE_EVERY = 50;      // страниц: файл прогресса большой, не пишем его после каждой
@@ -16,7 +15,15 @@ const CANDIDATES = 20;
 const TOP = 10;
 
 const OWNER = '{address{address}}';
-const COINS = `query($t:String!,$a:String){objects(filter:{type:$t},first:${PAGE},after:$a){pageInfo{hasNextPage endCursor} nodes{owner{... on AddressOwner${OWNER} ... on ConsensusAddressOwner${OWNER}} asMoveObject{contents{json}}}}}`;
+const COINS = `query($t:String!,$a:String){objects(filter:{type:$t},first:${GRAPHQL_PAGE},after:$a){pageInfo{hasNextPage endCursor} nodes{owner{... on AddressOwner${OWNER} ... on ConsensusAddressOwner${OWNER}} asMoveObject{contents{json}}}}}`;
+
+// Курсор objects закреплён за чекпоинтом первой страницы (первые 8 байт, u64 LE), а нода отвечает по нему только час.
+// Подставляем свежий чекпоинт: обход идёт дальше с того же объекта (проверено вживую 2026-12-22).
+export function moveCursor(cursor: string, checkpoint: number): string {
+  const bytes = Buffer.from(cursor, 'base64');
+  bytes.writeBigUInt64LE(BigInt(checkpoint));
+  return bytes.toString('base64');
+}
 
 interface CoinPage {
   objects: {
@@ -46,20 +53,32 @@ interface Io {
 async function readPages(sui: SuiReader, state: HolderState, { sleep, save, gapMs, log }: Io): Promise<void> {
   const type = `0x2::coin::Coin<${state.coinType}>`;
   let failures = 0;
+  let expired = false;  // курсор вышел за окно ноды: перед следующей страницей переносим его
+  let moved = false;    // уже перенесли, а страницу ещё не получили
   for (let page = 1; ; ) {
     const started = Date.now();
     let objects: CoinPage['objects'];
     try {
+      if (expired) {
+        const { checkpoint } = await sui.query<{ checkpoint: { sequenceNumber: number } }>('{ checkpoint { sequenceNumber } }');
+        state.cursor = moveCursor(state.cursor!, checkpoint.sequenceNumber);
+        expired = false;
+        moved = true;
+      }
       ({ objects } = await sui.query<CoinPage>(COINS, { t: type, a: state.cursor }));
     } catch (cause) {
-      if (++failures >= FAILURES_MAX) {
+      const outside = /outside consistent range/i.test(String(cause));
+      if (++failures >= FAILURES_MAX || (outside && moved)) {
         save(state);
-        throw new Error(`${FAILURES_MAX} отказов подряд, прогресс сохранён (${state.objects} объектов). Запустите ещё раз; если отказывает сразу, курсор устарел — добавьте --fresh. ${String(cause)}`, { cause });
+        const advice = outside ? 'Перенос курсора не помог: начните заново с --fresh' : 'Запустите ещё раз';
+        throw new Error(`${failures} отказов подряд, прогресс сохранён (${state.objects} объектов). ${advice}. ${String(cause)}`, { cause });
       }
-      await sleep(RETRY_PAUSE_MS);
+      expired = outside && state.cursor !== null;
+      await sleep(expired ? gapMs : RETRY_PAUSE_MS);
       continue;
     }
     failures = 0;
+    moved = false;
     for (const { owner, asMoveObject } of objects.nodes) {
       state.objects++;
       const address = owner?.address?.address;
