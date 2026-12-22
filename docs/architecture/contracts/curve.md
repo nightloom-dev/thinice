@@ -31,7 +31,14 @@ queueUsd(c, a, x): number | null;    // очередь, главная цифр�
 queueBestUsd(c, a, x): number | null;// null и при x < Q
 depthUsd(c, dropPct: 2 | 10): number | null;  // SPEC §5.5, A-30; 0 — меньше $50, null — глубже сетки (ADR-0012)
 splitPlan(c, a): { steps: number; stepUsd: number; savingUsd: number } | null;  // SPEC §7.1
+// График «что если», ADR-0027. Процент от цены до сделки, положительный.
+priceDropPct(c, tokens): number | null;   // на сколько упала цена, когда продали tokens; 0 токенов — 0
+priceRisePct(c, usd): number | null;      // на сколько выросла цена после покупки на usd
+priceBands(c, stepPct): { fromPct: number; toPct: number; usd: number }[];  // сколько $ примет пул, пока цена падает с fromPct до toPct
 ~~~
+
+`priceDropPct` — та же цена, что у `depthUsd`: наклон хорды `S` в её середине, между серединами — линейно. `depthUsd`
+считается через неё же, а не вторым обходом сетки. `priceBands` кончается там, где кончается сетка.
 
 Формулы — SPEC §6.2 и §7.1, здесь не повторяем. За пределами сетки не экстраполируем: функция
 возвращает `null`, экран показывает «нужна точная котировка».

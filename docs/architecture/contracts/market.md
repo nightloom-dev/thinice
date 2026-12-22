@@ -27,7 +27,8 @@ interface TradeFeed { trades(pool: string, coinType: string): Promise<Trade[]> }
 interface Trade { at: string; address: string; side: "buy" | "sell"; usd: number }
 interface Pool { address: string; dex: string; pair: string; feePct: number | null;
                  tvlUsd: number; volume24hUsd: number; createdAt: string | null }  // null — дата неизвестна (ADR-0013)
-interface Candle { at: string; open: number; high: number; low: number; close: number }
+interface Candle { at: string; open: number; high: number; low: number; close: number;
+                   volumeUsd?: number }     // оборот часа, только для графика (ADR-0027)
 interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string | null }   // null — у одного из пулов нет даты
 ~~~
 

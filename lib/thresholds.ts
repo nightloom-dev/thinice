@@ -104,3 +104,8 @@ export const RETRIES_ON_429 = 2;
 export const GECKO_PRICE_BATCH = 30;   // адресов в одном запросе token_price, лимит GeckoTerminal
 export const HOUR_MS = 3_600_000;
 export const WEEK_HOURS = 168;         // окно range7dPct и число свечей в запросе
+
+// Экраны по макету, ADR-0027
+export const CHART_SHORT_HOURS = 48;   // второй период графика — WEEK_HOURS
+export const PRICE_BAND_PCT = 2;       // ширина полосы «Orders in the pool»
+export const WALLET_PERIODS_DAYS = [7, 30] as const;

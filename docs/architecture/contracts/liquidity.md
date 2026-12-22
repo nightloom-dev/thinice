@@ -10,6 +10,7 @@ interface LiquidityReport {
   tvlUsd: number;                // заявленный, GeckoTerminal
   feeCheck: Check;               // id = "pool_fee"
   entry: EntryTiming;
+  candles?: Candle[];            // часовые свечи главного пула за 7 дней, по возрастанию; нет — источник отказал (ADR-0027)
   stamp: Stamp;                  // без checkpoint: GeckoTerminal его не даёт
 }
 interface EntryTiming {
