@@ -169,6 +169,23 @@ describe('лёд', () => {
     });
   });
 
+  test('кластер мельче первой точки сетки: вердикт по точной котировке своей суммы', () => {
+    const { curves } = pool({ tokens: 50_000_000, usd: 1_000_000, feePct: 0.25, xMax: 10_000_000 });
+    const small = { curves, amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001 };
+    const without = render(small);
+    expect(valueText(without)).toBe('$100, cracking ice');
+    expect(text(without)).toContain('exact quote');
+
+    const quoted = render({ ...small, exact: { amountUsd: 100, queueUsd: 99 } });
+    expect(valueText(quoted)).toBe('$100, solid ice');
+    expect(text(quoted)).not.toContain('exact quote');
+    expect(valueText(render({ ...small, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, broken ice');
+
+    for (const exact of [{ amountUsd: 110, queueUsd: 99 }, { amountUsd: 100, queueUsd: null }]) {
+      expect(render({ ...small, exact })).toBe(without);
+    }
+  });
+
   test('опасные права — broken при любой сумме', () => {
     expect(valueText(render({ amountUsd: 100, checks: clean({}, { mint: 'danger' }).checks }))).toBe('$100, broken ice');
   });
