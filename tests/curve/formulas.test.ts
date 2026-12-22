@@ -99,6 +99,11 @@ describe('edges', () => {
     expect(depthUsd(c, 10)).toBeNull();
   });
 
+  test.each([1_000, 2_000])('depth below the first grid point is 0, not null: $%d per side', (usd) => {
+    const tiny = pool({ tokens: usd * 10, usd, feePct: 0.25, xMax: 100 }).curves;
+    expect(depthUsd(tiny, 2)).toBe(0);
+  });
+
   test('best queue case needs x >= Q', () => {
     const q = buy(c, 1_000)!;
     expect(queueBestUsd(c, 1_000, q * 0.99)).toBeNull();
