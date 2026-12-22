@@ -17,7 +17,7 @@ Next.js 16, React 19, TypeScript на Vercel; один Move-пакет `thinice:
 | `curve` | кривые `B` и `S`, все формулы SPEC §6 | `lib/curve.ts` | сервер и браузер |
 | `rights` | права токена | `lib/rights.ts` | сервер |
 | `clusters` | связанные кошельки, крупнейший держатель | `lib/clusters.ts` | сервер |
-| `liquidity` | пулы, момент входа | `lib/liquidity.ts` | сервер |
+| `liquidity` | пулы, момент входа; концентрация LP (P1) | `lib/liquidity.ts` | сервер |
 | `simulate` | продаваемость, доказательство очереди | `lib/simulate.ts` | сервер |
 | `verdict` | цвет и главная причина | `lib/verdict.ts` | сервер и браузер |
 | `wallet` | портфель, диагнозы | `lib/wallet.ts` | сервер |
@@ -84,9 +84,11 @@ tools ──> любые lib/*
    варианты, источник и время, обещания из поста (ADR-0016).
 2. Параллельно `GET /api/token`, `/api/curve`, `/api/clusters`. Блоки появляются по мере готовности.
    Источник отказал — `/api/token` отдаёт прошлую часть из кэша с её временем, нет её — `unknown` (SPEC §13).
+   `/api/clusters` сам берёт у `rights` выпуск и создателя, у `liquidity` — первый пул по датам из сети (ADR-0020).
 3. Браузер считает цифры из кривых (`curve`) и цвет (`verdict`). Ползунок в сеть не ходит.
    Стоимость группы — `sell` по кривой; крупнейшая группа больше сетки — один повторный `/api/curve` (ADR-0015).
-4. Через 300 мс после остановки — `POST /api/stress`: точные котировки.
+4. Через 300 мс после остановки — `POST /api/stress`: точные котировки. Кластер и держателя берёт из кэша
+   `/api/clusters`; группа без id — крупнейшая `linked` (ADR-0023).
 5. По кнопке — `POST /api/simulate`: доказательство, остаток по кривой того же пула рядом (ADR-0017) и номер чекпоинта.
 6. `POST /api/explain`: текст по готовым числам, статусы обещаний — из проверок (ADR-0012).
 
@@ -107,11 +109,14 @@ tools ──> любые lib/*
 
 ### Агенты
 
-`POST /api/v1/check` — тот же расчёт одним ответом. `/api/mcp` — P1, вызывает ту же функцию (ADR-0011).
+`POST /api/v1/check` — тот же расчёт одним ответом: `fullCalc` из `app/api/full.ts`, он же даёт числа для
+`/api/explain`. Кластеры ждём до `CHECK_CLUSTERS_BUDGET_MS`; не успели — вердикт предварительный (A-27), поиск
+доходит до кэша после ответа (`after()`). `/api/mcp` — P1, вызывает ту же функцию (ADR-0011).
 
 ### Фоновый поиск
 
-`npm run scan` на машине разработчика: 100 пулов → кластеры и потери → отчёт; полный обход держателей демо-токенов → Redis.
+`npm run scan` на машине разработчика: 100 пулов → кластеры и потери → таблица и `.longhaul/tmp/scan.json`; с
+`REDIS_URL` отчёты идут и в кэш `/api/clusters`. Полного обхода держателей (SPEC §5.4) в коде нет — `thinice-ca4`.
 
 ## Сервер и браузер
 
@@ -121,7 +126,8 @@ tools ──> любые lib/*
 | все ключи | подпись и отправка через кошелёк (gRPC) |
 | числа для карточки и вердикта агентам | граф (SVG и `d3-force`) |
 
-`maxDuration` 60 с — для `/api/clusters` и `/api/wallet` (SPEC §3).
+`maxDuration` 60 с — у `/api/clusters`, `/api/wallet` (SPEC §3) и маршрутов, которые ждут кластеры: `explain`,
+`simulate`, `v1/check` (ADR-0003).
 
 ## Переменные окружения
 
@@ -132,8 +138,8 @@ SPEC §3. Только имена, значения — в `.env` и настр�
 | `ANTHROPIC_API_KEY` | сервер | `api` → `ai` |
 | `REDIS_URL`, `REDIS_TOKEN` | сервер | `api`, `tools` |
 | `SUI_GRAPHQL_URL` | сервер | `api`, `tools` → `sui` |
-| `SUI_GRPC_URL` | сервер (A-14) | `api`, `tools` → `market` |
-| `COINGECKO_API_KEY` | сервер, необязательно | `api` → `market` |
+| `SUI_GRPC_URL` | сервер (A-14) | `api`, `tools` → `market`, `AggregatorClient` |
+| `COINGECKO_API_KEY` | сервер, необязательно | `api`, `tools` → `market` |
 | `BLOCKVISION_API_KEY` | сервер, необязательно, P1 | `api` → `clusters` |
 | `NEXT_PUBLIC_GUARD_PACKAGE_ID` | сервер; браузер пока не читает | `api`, `tools` → `swap` |
 
