@@ -8,9 +8,8 @@ import type { SwapInput, SwapResult } from '../../src/contracts/swap.ts';
 import { MAX_POOL_FEE_PCT, QUOTE_STALE_MS, SLIPPAGE_PCT, SWAP_DEADLINE_MS } from '../thresholds.ts';
 import { appendSwap, routePools } from './route.ts';
 
-// Монета оплаты (A-28), 6 знаков.
+// Монета оплаты (A-28).
 const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-const USDC_UNIT = 1_000_000;
 // Пакет Cetus CLMM из типа пула; `pool::fee_rate` отдаёт миллионные доли.
 const CETUS_CLMM = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb';
 const CLOCK = '0x6';
@@ -35,7 +34,7 @@ export async function buildSwap(
   { sui, quoter, aggregator, guardPackageId }: SwapDeps,
   { sender, coinType, amountUsd, slippagePct = SLIPPAGE_PCT, maxPoolFeePct = MAX_POOL_FEE_PCT }: SwapInput,
 ): Promise<SwapResult> {
-  const amountIn = BigInt(Math.round(amountUsd * USDC_UNIT));
+  const amountIn = BigInt(Math.round(amountUsd * 1e6)); // у USDC 6 знаков
   if (amountIn <= 0n) return refuse('Сумма должна быть больше нуля');
   if (normalizeStructTag(coinType) === normalizeStructTag(USDC)) return refuse('USDC нельзя купить за USDC');
 
