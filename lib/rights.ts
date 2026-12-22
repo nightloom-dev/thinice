@@ -4,6 +4,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { Check, Status } from "../src/contracts/common.ts";
 import type { RightsReport } from "../src/contracts/rights.ts";
 import type { SuiReader } from "../src/contracts/sui.ts";
+import { SUPPLY_SEARCH_OBJECTS, SUPPLY_SEARCH_PATHS } from "./thresholds.ts";
 
 const SOURCE = "Sui GraphQL";
 
@@ -41,6 +42,12 @@ const CAP = `query ($cap: SuiAddress!) {
   transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }
 }`;
 
+const CONTENTS = "asMoveObject { contents { json } }";
+const HOLDER_OF_SUPPLY = `query ($id: SuiAddress!) {
+  object(address: $id) { ${CONTENTS} }
+  transactions(last: 1, filter: { affectedObject: $id }) { nodes { effects { objectChanges(first: 50) { nodes { address outputState { ${CONTENTS} } } } } } }
+}`;
+
 interface Owner { __typename: string; address?: { address: string; asObject: { address: string } | null } }
 
 /** «Адрес», который на деле id объекта (передача объекту), — это владение объектом (§5.1: warn). */
@@ -76,6 +83,15 @@ interface Cap {
   transactions: { nodes: { effects: { objectChanges: { nodes: { address: string; idDeleted: boolean }[] } } }[] };
 }
 
+interface MoveObject { asMoveObject: { contents: { json: unknown } | null } | null }
+
+interface SupplyHolder {
+  object: MoveObject | null;
+  transactions: { nodes: { effects: { objectChanges: { nodes: { address: string; outputState: MoveObject | null }[] } } }[] };
+}
+
+type Extracted = Record<string, { type: { repr: string }; json: { value: string } } | null>;
+
 type Verdict = [status: Status, detail: string];
 
 const check = (id: Check["id"], title: string, [status, detail]: Verdict): Check =>
@@ -97,6 +113,51 @@ async function readPublication(sui: SuiReader, packageId: string) {
     if (cap || !pageInfo.hasNextPage) return { creator: tx.sender?.address ?? null, capId: cap?.address ?? null };
     after = pageInfo.endCursor;
   }
+}
+
+const jsonOf = (state: MoveObject | null) => state?.asMoveObject?.contents?.json ?? null;
+
+/** Пути к полям вида `{ value }`: так в JSON выглядят и `Supply`, и `Balance`; что из них что — скажет тип. */
+function valuePaths(json: unknown, path = ""): string[] {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return [];
+  const fields = Object.entries(json);
+  if (path && fields.length === 1 && fields[0]![0] === "value" && typeof fields[0]![1] === "string") return [path];
+  return fields.flatMap(([name, value]) => valuePaths(value, path ? `${path}.${name}` : name));
+}
+
+/**
+ * Выпуск монеты, у которой `coinMetadata.supply` пуст: TreasuryCap спрятан в объекте протокола (ADR-0022).
+ * Идём от объектов публикации; если объект с тех пор обернули — к тому, кто его обернул. Число берём только из поля
+ * с типом `Supply<coinType>`: чужая монета и баланс не подойдут. null — не нашли; отказ источника уходит наружу.
+ */
+export async function readSupply(sui: SuiReader, coinType: string): Promise<string | null> {
+  const [packageId, ...rest] = coinType.split("::");
+  const id = normalizeSuiAddress(packageId!);
+  const supplyType = normalizeStructTag(`0x2::balance::Supply<${[id, ...rest].join("::")}>`);
+  const published = await sui.query<Publish>(PUBLISH, { package: id, after: null });
+  const candidates = (nodes: { address: string; outputState: MoveObject | null }[] = []) =>
+    nodes.filter((node) => valuePaths(jsonOf(node.outputState)).length).map((node) => node.address);
+  const queue = candidates(published.object?.previousTransaction?.effects.objectChanges.nodes);
+  const seen = new Set<string>();
+  while (queue.length && seen.size < SUPPLY_SEARCH_OBJECTS) {
+    const address = queue.shift()!;
+    if (seen.has(address)) continue;
+    seen.add(address);
+    const { object, transactions } = await sui.query<SupplyHolder>(HOLDER_OF_SUPPLY, { id: address });
+    if (!object) {
+      queue.unshift(...candidates(transactions.nodes[0]?.effects.objectChanges.nodes));
+      continue;
+    }
+    const paths = valuePaths(jsonOf(object)).slice(0, SUPPLY_SEARCH_PATHS);
+    if (!paths.length) continue;
+    const fields = paths.map((path, i) => `p${i}: extract(path: ${JSON.stringify(path)}) { type { repr } json }`).join(" ");
+    const typed = await sui.query<{ object: { asMoveObject: { contents: Extracted } } | null }>(
+      `query ($id: SuiAddress!) { object(address: $id) { asMoveObject { contents { ${fields} } } } }`, { id: address });
+    const supply = Object.values(typed.object?.asMoveObject.contents ?? {})
+      .find((field) => field && normalizeStructTag(field.type.repr) === supplyType);
+    if (supply) return supply.json.value;
+  }
+  return null;
 }
 
 function mint(supplyState: string | null, cap: Owner | null, capFailed: boolean): Verdict {
@@ -170,9 +231,12 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
   // У USDC allowGlobalPause = null, а разрешение лежит только в denyCap.
   const globalPause = meta.allowGlobalPause ?? meta.denyCap?.contents?.json.allow_global_pause ?? null;
   const minting = mint(meta.supplyState, asHolder(treasury?.objects.nodes[0]?.owner ?? null), !treasury);
-  const upgrading = publication
-    ? await upgrade(sui, publication.capId, publication.creator, minting[0] === "ok")
-    : { holder: null, verdict: ["unknown", "Could not read the publish transaction: the data source failed"] as Verdict };
+  const [upgrading, supply] = await Promise.all([
+    publication
+      ? upgrade(sui, publication.capId, publication.creator, minting[0] === "ok")
+      : { holder: null, verdict: ["unknown", "Could not read the publish transaction: the data source failed"] as Verdict },
+    meta.supply ?? readSupply(sui, coinType).catch(() => null),
+  ]);
 
   const notes: string[] = [];
   if (upgrading.holder && upgrading.verdict[0] === "ok") {
@@ -187,7 +251,7 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
       symbol: meta.symbol ?? "",
       decimals: meta.decimals,
       iconUrl: meta.iconUrl,
-      supply: meta.supply,
+      supply,
     },
     checks: [
       check("mint", "Minting", minting),

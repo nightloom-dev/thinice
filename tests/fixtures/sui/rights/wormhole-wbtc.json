@@ -1,0 +1,797 @@
+{
+ "coinType": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN",
+ "exchanges": [
+  {
+   "request": {
+    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } } } }",
+    "variables": {
+     "type": "0x2::coin::TreasuryCap<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN>"
+    }
+   },
+   "response": {
+    "data": {
+     "objects": {
+      "nodes": []
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause denyCap { contents { json } } }\n}",
+    "variables": {
+     "coin": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN"
+    }
+   },
+   "response": {
+    "data": {
+     "checkpoint": {
+      "sequenceNumber": 358797268,
+      "timestamp": "2026-12-22T16:47:18.781Z"
+     },
+     "coinMetadata": {
+      "name": "Wrapped BTC",
+      "symbol": "WBTC",
+      "decimals": 8,
+      "iconUrl": null,
+      "supply": null,
+      "supplyState": null,
+      "regulatedState": "UNREGULATED",
+      "allowGlobalPause": false,
+      "denyCap": null
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($package: SuiAddress!, $after: String) {\n  object(address: $package) { previousTransaction { sender { address } effects { objectChanges(first: 50, after: $after) {\n    pageInfo { hasNextPage endCursor }\n    nodes { address idCreated outputState { asMoveObject { contents { type { repr } json } } } }\n  } } } }\n}",
+    "variables": {
+     "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+     "after": null
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "previousTransaction": {
+       "sender": {
+        "address": "0x355511750caf954d34e5aa6324f886bd30dc9b829c880a2efb2c44986348fcaf"
+       },
+       "effects": {
+        "objectChanges": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "NA=="
+         },
+         "nodes": [
+          {
+           "address": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": null
+           }
+          },
+          {
+           "address": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::CoinMetadata<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN>"
+              },
+              "json": {
+               "id": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+               "decimals": 8,
+               "name": "",
+               "symbol": "",
+               "description": "",
+               "icon_url": null
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::create_wrapped::WrappedAssetSetup<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN,0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::version_control::V__0_2_0>"
+              },
+              "json": {
+               "id": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+               "treasury_cap": {
+                "id": "0x657e670631949b2c3926da38a9301397687cceed34fce859962bb0c595a86cc5",
+                "total_supply": {
+                 "value": "0"
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeCap"
+              },
+              "json": {
+               "id": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+               "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+               "version": "1",
+               "policy": 0
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+           "idCreated": false,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              },
+              "json": {
+               "id": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+               "balance": "5434698532"
+              }
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
+    "variables": {
+     "cap": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617"
+    }
+   },
+   "response": {
+    "data": {
+     "object": null,
+     "transactions": {
+      "nodes": [
+       {
+        "effects": {
+         "objectChanges": {
+          "nodes": [
+           {
+            "address": "0x4a80073382db59748f6ea48dcaeec85fd5565725169bede9f80fae599395f42c",
+            "idDeleted": false
+           },
+           {
+            "address": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+            "idDeleted": false
+           },
+           {
+            "address": "0x95cd74c223c87b1e892c2df2d811cac606bfb736bcc64705b1e3d7862ed2d098",
+            "idDeleted": false
+           },
+           {
+            "address": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+            "idDeleted": false
+           },
+           {
+            "address": "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9",
+            "idDeleted": false
+           },
+           {
+            "address": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+            "idDeleted": false
+           },
+           {
+            "address": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+            "idDeleted": true
+           },
+           {
+            "address": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+            "idDeleted": false
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($package: SuiAddress!, $after: String) {\n  object(address: $package) { previousTransaction { sender { address } effects { objectChanges(first: 50, after: $after) {\n    pageInfo { hasNextPage endCursor }\n    nodes { address idCreated outputState { asMoveObject { contents { type { repr } json } } } }\n  } } } }\n}",
+    "variables": {
+     "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+     "after": null
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "previousTransaction": {
+       "sender": {
+        "address": "0x355511750caf954d34e5aa6324f886bd30dc9b829c880a2efb2c44986348fcaf"
+       },
+       "effects": {
+        "objectChanges": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "NA=="
+         },
+         "nodes": [
+          {
+           "address": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": null
+           }
+          },
+          {
+           "address": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::CoinMetadata<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN>"
+              },
+              "json": {
+               "id": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+               "decimals": 8,
+               "name": "",
+               "symbol": "",
+               "description": "",
+               "icon_url": null
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::create_wrapped::WrappedAssetSetup<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN,0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::version_control::V__0_2_0>"
+              },
+              "json": {
+               "id": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+               "treasury_cap": {
+                "id": "0x657e670631949b2c3926da38a9301397687cceed34fce859962bb0c595a86cc5",
+                "total_supply": {
+                 "value": "0"
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeCap"
+              },
+              "json": {
+               "id": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+               "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+               "version": "1",
+               "policy": 0
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+           "idCreated": false,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              },
+              "json": {
+               "id": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+               "balance": "5434698532"
+              }
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($id: SuiAddress!) {\n  object(address: $id) { asMoveObject { contents { json } } }\n  transactions(last: 1, filter: { affectedObject: $id }) { nodes { effects { objectChanges(first: 50) { nodes { address outputState { asMoveObject { contents { json } } } } } } } }\n}",
+    "variables": {
+     "id": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4"
+    }
+   },
+   "response": {
+    "data": {
+     "object": null,
+     "transactions": {
+      "nodes": [
+       {
+        "effects": {
+         "objectChanges": {
+          "nodes": [
+           {
+            "address": "0x4a80073382db59748f6ea48dcaeec85fd5565725169bede9f80fae599395f42c",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x4a80073382db59748f6ea48dcaeec85fd5565725169bede9f80fae599395f42c",
+                "name": {
+                 "chain": 2,
+                 "addr": "AAAAAAAAAAAAAAAAImD6xeVUKnc6pE+8/t98GTvCxZk="
+                },
+                "value": "027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN"
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+                "name": {
+                 "dummy_field": false
+                },
+                "value": {
+                 "info": {
+                  "token_chain": 2,
+                  "token_address": {
+                   "value": {
+                    "data": "AAAAAAAAAAAAAAAAImD6xeVUKnc6pE+8/t98GTvCxZk="
+                   }
+                  },
+                  "native_decimals": 8,
+                  "symbol": "WBTC"
+                 },
+                 "treasury_cap": {
+                  "id": "0x657e670631949b2c3926da38a9301397687cceed34fce859962bb0c595a86cc5",
+                  "total_supply": {
+                   "value": "0"
+                  }
+                 },
+                 "decimals": 8,
+                 "upgrade_cap": {
+                  "id": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+                  "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+                  "version": "1",
+                  "policy": 0
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x95cd74c223c87b1e892c2df2d811cac606bfb736bcc64705b1e3d7862ed2d098",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x95cd74c223c87b1e892c2df2d811cac606bfb736bcc64705b1e3d7862ed2d098",
+                "name": {
+                 "data": "695abpfwKG1lWYC8Hx46icAqGSMPbX7XTRvTSrRyxYA="
+                },
+                "value": {
+                 "dummy_field": false
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x5d3c6e60eeff8a05b693b481539e7847dfe33013e7070cdcb387f5c0cac05dfd",
+                "decimals": 8,
+                "name": "Wrapped BTC",
+                "symbol": "WBTC",
+                "description": "",
+                "icon_url": null
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9",
+                "governance_chain": 1,
+                "governance_contract": {
+                 "value": {
+                  "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ="
+                 }
+                },
+                "consumed_vaas": {
+                 "hashes": {
+                  "items": {
+                   "id": "0xf6d72d89a9b817d2d324798e4b16c7526c918b2f5ed1ec321b2ae2f983c98959",
+                   "size": "32"
+                  }
+                 }
+                },
+                "emitter_cap": {
+                 "id": "0xccceeb29348f71bdd22ffef43a2a19c1f5b5e17c5cca5411529120182672ade5",
+                 "sequence": "3"
+                },
+                "emitter_registry": {
+                 "id": "0x1f7b8c0ec13b311bb04d8b81bb734337d93c34cc84cc9d12a3c9946fd625ff45",
+                 "size": "21"
+                },
+                "token_registry": {
+                 "id": "0x334881831bd89287554a6121087e498fa023ce52c037001b53a4563a00a281a5",
+                 "num_wrapped": "10",
+                 "num_native": "1",
+                 "coin_types": {
+                  "id": "0xf0147adcfbf7b3270aac16b35f1f1474fb75c178ad8ba04da28c866b8d337691",
+                  "size": "11"
+                 }
+                },
+                "upgrade_cap": {
+                 "id": "0x78f7f0895376967513222b850c4539e8189b398321048767fe14be47548953f8",
+                 "package": "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+                 "version": "1",
+                 "policy": 0
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0xec44485134aab133b9aa013062f1f0f55cb50d188e74b37d6a858d50af2fe9a5",
+                "balance": "5229273576"
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xbb9f9433562d83eb66c8c37fcbbe0d3cb93e4b5b04c6db6896918961635af4c4",
+            "outputState": null
+           },
+           {
+            "address": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+            "outputState": null
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($id: SuiAddress!) {\n  object(address: $id) { asMoveObject { contents { json } } }\n  transactions(last: 1, filter: { affectedObject: $id }) { nodes { effects { objectChanges(first: 50) { nodes { address outputState { asMoveObject { contents { json } } } } } } } }\n}",
+    "variables": {
+     "id": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca"
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "asMoveObject": {
+       "contents": {
+        "json": {
+         "id": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+         "name": {
+          "dummy_field": false
+         },
+         "value": {
+          "info": {
+           "token_chain": 2,
+           "token_address": {
+            "value": {
+             "data": "AAAAAAAAAAAAAAAAImD6xeVUKnc6pE+8/t98GTvCxZk="
+            }
+           },
+           "native_decimals": 8,
+           "symbol": "WBTC"
+          },
+          "treasury_cap": {
+           "id": "0x657e670631949b2c3926da38a9301397687cceed34fce859962bb0c595a86cc5",
+           "total_supply": {
+            "value": "1198185449"
+           }
+          },
+          "decimals": 8,
+          "upgrade_cap": {
+           "id": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+           "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+           "version": "1",
+           "policy": 0
+          }
+         }
+        }
+       }
+      }
+     },
+     "transactions": {
+      "nodes": [
+       {
+        "effects": {
+         "objectChanges": {
+          "nodes": [
+           {
+            "address": "0x08855e601d33b56e65542e6e0aec740a21a337b17162c52787bb69ea275eac07",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x08855e601d33b56e65542e6e0aec740a21a337b17162c52787bb69ea275eac07",
+                "balance": "27500"
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x32a04ba469230fed94c792e31bf38f05abb922da1e099cb5bc7259844f453a12",
+            "outputState": null
+           },
+           {
+            "address": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca",
+                "name": {
+                 "dummy_field": false
+                },
+                "value": {
+                 "info": {
+                  "token_chain": 2,
+                  "token_address": {
+                   "value": {
+                    "data": "AAAAAAAAAAAAAAAAImD6xeVUKnc6pE+8/t98GTvCxZk="
+                   }
+                  },
+                  "native_decimals": 8,
+                  "symbol": "WBTC"
+                 },
+                 "treasury_cap": {
+                  "id": "0x657e670631949b2c3926da38a9301397687cceed34fce859962bb0c595a86cc5",
+                  "total_supply": {
+                   "value": "1198185449"
+                  }
+                 },
+                 "decimals": 8,
+                 "upgrade_cap": {
+                  "id": "0xc669d03a5ef24658fdbdcf891b69523940b6c0846d5799a23d32290a412cd617",
+                  "package": "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881",
+                  "version": "1",
+                  "policy": 0
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x7cfba33ed27648636c3e448aa3e6a11a164018e2deff249b326e707f24cb2d98",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x7cfba33ed27648636c3e448aa3e6a11a164018e2deff249b326e707f24cb2d98",
+                "balance": "0"
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0x8cfe3dc4e8197cd059169c51e797ff4a665f29dabc551bc176f44b7c8e29e8b9",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0x8cfe3dc4e8197cd059169c51e797ff4a665f29dabc551bc176f44b7c8e29e8b9",
+                "balance": "8169398305"
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+                "governance_chain": 1,
+                "governance_contract": {
+                 "value": {
+                  "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ="
+                 }
+                },
+                "guardian_set_index": 8,
+                "guardian_sets": {
+                 "id": "0xbe2b4aa736d1294bdd43f7ea33540ccdbb910d934ff2d541c4d4464bf91b2cfb",
+                 "size": "6"
+                },
+                "guardian_set_seconds_to_live": 86400,
+                "consumed_vaas": {
+                 "hashes": {
+                  "items": {
+                   "id": "0x8a97dc25f6a9b1786eb9ff76a6c6a4e360b91bc70d8705681abf29ad43356d43",
+                   "size": "5"
+                  }
+                 }
+                },
+                "fee_collector": {
+                 "fee_amount": "0",
+                 "balance": "0"
+                },
+                "upgrade_cap": {
+                 "id": "0x2c84ce64aacbc4adaeed7fb680d510483c21125e044d84b469e7e9ebb8fd68dc",
+                 "package": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+                 "version": "1",
+                 "policy": 0
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9",
+                "governance_chain": 1,
+                "governance_contract": {
+                 "value": {
+                  "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ="
+                 }
+                },
+                "consumed_vaas": {
+                 "hashes": {
+                  "items": {
+                   "id": "0xf6d72d89a9b817d2d324798e4b16c7526c918b2f5ed1ec321b2ae2f983c98959",
+                   "size": "251118"
+                  }
+                 }
+                },
+                "emitter_cap": {
+                 "id": "0xccceeb29348f71bdd22ffef43a2a19c1f5b5e17c5cca5411529120182672ade5",
+                 "sequence": "230049"
+                },
+                "emitter_registry": {
+                 "id": "0x1f7b8c0ec13b311bb04d8b81bb734337d93c34cc84cc9d12a3c9946fd625ff45",
+                 "size": "38"
+                },
+                "token_registry": {
+                 "id": "0x334881831bd89287554a6121087e498fa023ce52c037001b53a4563a00a281a5",
+                 "num_wrapped": "451",
+                 "num_native": "60",
+                 "coin_types": {
+                  "id": "0xf0147adcfbf7b3270aac16b35f1f1474fb75c178ad8ba04da28c866b8d337691",
+                  "size": "511"
+                 }
+                },
+                "upgrade_cap": {
+                 "id": "0x78f7f0895376967513222b850c4539e8189b398321048767fe14be47548953f8",
+                 "package": "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+                 "version": "1",
+                 "policy": 0
+                }
+               }
+              }
+             }
+            }
+           },
+           {
+            "address": "0xf020897404df69999d3424a419da4365512ebe388b709273d29ebe98ba7723cc",
+            "outputState": {
+             "asMoveObject": {
+              "contents": {
+               "json": {
+                "id": "0xf020897404df69999d3424a419da4365512ebe388b709273d29ebe98ba7723cc",
+                "balance": "3556283454"
+               }
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($id: SuiAddress!) { object(address: $id) { asMoveObject { contents { p0: extract(path: \"value.treasury_cap.total_supply\") { type { repr } json } } } } }",
+    "variables": {
+     "id": "0x5435372ba01f2cebab5e99ad0f6a251d927cd4c61f3116dfae91ffbd34d383ca"
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "asMoveObject": {
+       "contents": {
+        "p0": {
+         "type": {
+          "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::balance::Supply<0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881::coin::COIN>"
+         },
+         "json": {
+          "value": "1198185449"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}
