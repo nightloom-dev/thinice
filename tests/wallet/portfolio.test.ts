@@ -21,7 +21,11 @@ function reader(pages: Node[][] = [nodes], meta: Meta[] = Object.values(recorded
       const balances = { pageInfo: { hasNextPage: i + 1 < pages.length, endCursor: String(i + 1) }, nodes: pages[i] };
       return { checkpoint: recorded.response.data.checkpoint, address: { balances } } as T;
     },
-    batch: async <I, T>(items: I[]) => items.map((_, i) => (meta[i] ?? null) as T | null),
+    // Как нода: до 3 чтений хранилища на монету, запрос дороже 21 отклоняется (thinice-720).
+    batch: async <I, T>(items: I[], _fragment: (item: I) => string, size: number) => {
+      if (size * 3 > 21) throw new Error('Exceeded the maximum number (21) of queries');
+      return items.map((_, i) => (meta[i] ?? null) as T | null);
+    },
     simulate: () => Promise.reject(new Error('not used')),
   };
 }

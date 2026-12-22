@@ -65,7 +65,6 @@ export const HISTORY_DAYS = 90;
 export const HISTORY_MAX_TRANSACTIONS = 300;
 export const HISTORY_DETAILS_BATCH = 10;   // транзакций с objectChanges в одном запросе: ответ весит мегабайты
 export const METADATA_BATCH = 7;          // coinMetadata в одном запросе: до 3 чтений на монету, нода принимает 21 (2026-12-22)
-export const HISTORY_METADATA_BATCH = 10;  // coinMetadata в одном запросе: на 20 нода отказывает (больше 21 чтения из хранилища)
 export const GAS_NOISE_SUI = 0.05;
 export const THIN_ICE_PCT = 5;
 export const TILT_WINDOW_MIN = 30;

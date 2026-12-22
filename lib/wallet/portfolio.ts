@@ -3,7 +3,7 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import type { Position, WalletReport } from '../../src/contracts/wallet.ts';
-import { ADDRESS_BATCH, WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_POSITION_USD } from '../thresholds.ts';
+import { METADATA_BATCH, WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_POSITION_USD } from '../thresholds.ts';
 
 export type Portfolio = Pick<WalletReport, 'address' | 'paperUsd' | 'handUsd' | 'positions' | 'unpriced' | 'stamp'>;
 
@@ -50,8 +50,7 @@ export async function readPortfolio(
     sui.batch<(typeof coins)[number], { symbol: string | null; decimals: number | null }>(
       coins,
       (c) => `coinMetadata(coinType: ${JSON.stringify(c.coinType)}) { symbol decimals }`,
-      // Размер пачки тот же, что у адресов: длинные типы монет не должны раздуть запрос сверх лимита ноды.
-      ADDRESS_BATCH,
+      METADATA_BATCH,
     ),
     market.priceUsd(coins.map((c) => c.coinType)),
   ]);
