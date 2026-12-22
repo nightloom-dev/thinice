@@ -5,12 +5,11 @@ import { cached, peek, type Store } from "../../../lib/cache.ts";
 import { buildCurves, iceHoldsUsd } from "../../../lib/curve.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { readRights } from "../../../lib/rights.ts";
+import { CURVE_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import type { CurveResponse } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
-
-const TTL_SEC = 30; // SPEC §9
 
 export const schema = z.object({
   type: z.string().regex(/^0x[0-9a-fA-F]{1,64}::[A-Za-z_]\w*::[A-Za-z_]\w*$/, "Expected a coin type")
@@ -22,7 +21,7 @@ export const curveHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }
     const report = await peek<ClusterReport>(store, "clusters", type);
     const cluster = report?.clusters[0]?.tokens ?? "0"; // по убыванию доли, первый — крупнейший
     // Кластер — часть входа: нашёлся после первого запроса — кривую считаем заново (A-15).
-    const { value } = await cached<CurveResponse>(store, "curve", `${type}:${cluster}`, TTL_SEC, async () => {
+    const { value } = await cached<CurveResponse>(store, "curve", `${type}:${cluster}`, CURVE_CACHE_TTL_SEC, async () => {
       const token = (await readRights(sui, type))?.token;
       if (!token) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
       // X_max — максимум из крупнейшего кластера и 1% выпуска (SPEC §6.1).
