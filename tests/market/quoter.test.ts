@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createQuoter } from '../../lib/market.ts';
+
+// Настоящий SDK поверх записанных ответов API: подменён только fetch.
+const fixture = (name: string) => readFileSync(`tests/fixtures/cetus/${name}.json`, 'utf8');
+const reply = (name: string) => async () => new Response(fixture(name));
+const limited = async () => new Response('', { status: 429 });
+const fetchMock = vi.fn<(url: string) => Promise<Response>>();
+
+const SUI = '0x2::sui::SUI';
+const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+const quoter = createQuoter({
+  client: new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://grpc.invalid' }),
+  signer: `0x${'0'.repeat(64)}`,
+});
+const quote = () => quoter.quote(SUI, USDC, 1_000_000_000n);
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.useFakeTimers({ now: new Date('2026-12-22T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test('ответ разобран в Quote', async () => {
+  fetchMock.mockImplementation(reply('sui-usdc'));
+  const result = await quote();
+  expect(result).toMatchObject({ amountIn: 1_000_000_000n, amountOut: 556_027n, dexes: ['BOLT'], at: '2026-12-22T12:00:00.000Z' });
+  expect(result?.feePct).toBeCloseTo(0.01, 10);
+  expect(result?.router).toMatchObject({ paths: [{ provider: 'BOLT' }] });
+});
+
+test('feePct: сплиты взвешены долей входа, второй хоп добавляется', async () => {
+  fetchMock.mockImplementation(reply('sui-usdc-large'));
+  const result = await quote();
+  // доли 32, 2, 13, 1, 2 из 50 тыс. SUI и второй хоп на долю 13/50
+  const fee = (32 * 0.0002 + 2 * 0.0005 + 13 * 0.001 + 1 * 0.0001 + 2 * 0.0005 + 13 * 0.00001) / 50;
+  expect(result?.feePct).toBeCloseTo(fee * 100, 10);
+  expect(result?.dexes).toEqual(['DEEPBOOKV3', 'TURBOS', 'BOLT', 'CETUS']);
+});
+
+test('CETUS_TIDE не попадает в providers', async () => {
+  fetchMock.mockImplementation(reply('sui-usdc'));
+  await quote();
+  const providers = new URL(fetchMock.mock.calls[0]![0]).searchParams.get('providers')!.split(',');
+  expect(providers).toContain('CETUS');
+  expect(providers.filter((p) => p.includes('TIDE'))).toEqual([]);
+});
+
+test.each(['no-route', 'huge'])('нет маршрута (%s) — null', async (name) => {
+  fetchMock.mockImplementation(reply(name));
+  expect(await quote()).toBeNull();
+});
+
+test.each([
+  ['сеть упала', () => Promise.reject(new TypeError('fetch failed'))],
+  ['HTTP 500', async () => new Response('', { status: 500 })],
+  ['ошибка в теле ответа', async () => new Response('{"code":5030,"msg":"unavailable"}')],
+])('API не ответил (%s) — исключение', async (_, respond) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {}); // SDK сам пишет сбой fetch в консоль
+  fetchMock.mockImplementation(respond);
+  await expect(quote()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+});
+
+test('429: два повтора с паузой, потом ответ', async () => {
+  fetchMock.mockImplementationOnce(limited).mockImplementationOnce(limited).mockImplementation(reply('sui-usdc'));
+  const result = quote();
+  await vi.advanceTimersByTimeAsync(499);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(await result).toMatchObject({ amountOut: 556_027n });
+});
+
+test('429 после двух повторов — исключение', async () => {
+  fetchMock.mockImplementation(limited);
+  const failed = expect(quote()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  await vi.runAllTimersAsync();
+  await failed;
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+test('не больше 6 запросов одновременно', async () => {
+  let running = 0;
+  let peak = 0;
+  fetchMock.mockImplementation(async () => {
+    peak = Math.max(peak, ++running);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    running--;
+    return new Response(fixture('sui-usdc'));
+  });
+  const all = Promise.all(Array.from({ length: 20 }, quote));
+  await vi.runAllTimersAsync();
+  expect(await all).toHaveLength(20);
+  expect(fetchMock).toHaveBeenCalledTimes(20);
+  expect(peak).toBe(6);
+});
