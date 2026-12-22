@@ -5,11 +5,12 @@ import type { SuiReader } from "../../src/contracts/sui.ts";
 import { ADDRESS_BATCH, GRAPHQL_PAGE } from "../thresholds.ts";
 import { bluefin } from "./bluefin.ts";
 import { cetus } from "./cetus.ts";
+import { momentum } from "./momentum.ts";
 import { SUI, type Dex, type Pool } from "./dex.ts";
 import { turbos } from "./turbos.ts";
 
 /** Сборщик по DEX пула; DEX узнаём по пакету в типе объекта. */
-const DEXES: [Dex, ...Dex[]] = [cetus, turbos, bluefin];
+const DEXES: [Dex, ...Dex[]] = [cetus, turbos, bluefin, momentum];
 
 interface PoolData {
   packageVersions: { nodes: { address: string }[] };
