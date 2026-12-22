@@ -22,11 +22,6 @@
 - **INV-15** Числа считает код: цифра вне метки в ответе AI — ответ отброшен; без AI вердикт тот же. check: test:tests/ai/no-digits.test.ts
 - **INV-16** Имя, символ, иконка токена и текст поста — недоверенный ввод: выводим как текст, иконки через прокси, в AI — отдельным блоком данных. check: test:tests/web/untrusted.test.ts и test:tests/ai/untrusted.test.ts
 - **INV-17** Каждый вход маршрута проверен `zod`. check: test:tests/api/validation.test.ts
+- **INV-18** Числа карточки считает сервер, от клиента не принимает. check: test:tests/api/card.test.ts
 - **INV-19** Подпись не запрашиваем, если симуляция с `checksEnabled: true` не прошла. check: test:tests/swap/simulate-first.test.ts
 - **INV-20** `web` не импортирует серверные модули. check: depcruise:web-no-server
-
-## Обязательны сразу, проверка появится с кодом
-
-Нарушать нельзя уже сейчас, ревьюер отклоняет. Появился файл проверки — лид переносит строку выше в формате `check:`.
-
-- INV-18 (M5) Числа карточки считает сервер, от клиента не принимает. Проверка: `tests/api/card.test.ts`
