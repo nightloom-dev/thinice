@@ -33,7 +33,8 @@ export type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: numbe
 
 export interface CardSnapshot {              // SPEC §11.3
   id: string; coinType: string; symbol: string; amountUsd: number;
-  verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number; queueUsd: number | null;
+  verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number;
+  queueUsd: number | null;            // первой выходит крупнейшая linked; нет её — null (ADR-0025)
   checkpoint: number; createdAt: string;
   pricesAt: string;                   // stamp.at кривой: из кэша она бывает старше карточки (ADR-0023)
 }
