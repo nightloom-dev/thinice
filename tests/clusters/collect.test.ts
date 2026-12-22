@@ -46,6 +46,17 @@ test('записанный LOOM: покупатели, источники ден
   expect(linkWallets(data, input.creator).filter((g) => g.kind === 'linked').length).toBeGreaterThan(0);
 });
 
+test('записанный SUCKER с MovePump: покупатели берутся из кривой, а не из пула DEX', async () => {
+  const { input, exchanges } = JSON.parse(readFileSync('tests/fixtures/sui/clusters/movepump.json', 'utf8'));
+  const data = await collectClusterData(replay(exchanges), input);
+
+  expect(data.launchpad).toBe(false);
+  expect(data.buyers).toHaveLength(17);
+  expect(data.buyers[0]).toEqual({
+    address: '0xab12adeeebd048f2c0818209e1c90409bf7be8dab5ffa41c9860466865ebf340', checkpoint: 143015410, amount: 7_481_108_312_342_570n,
+  });
+});
+
 type Change = [owner: string, amount: number, coin?: string];
 const tx = (sender: string, changes: Change[], checkpoint = 10) => ({
   sender: { address: sender },
@@ -72,7 +83,7 @@ function network(o: {
 }) {
   const asked: string[] = [];
   const sui: Pick<SuiReader, 'query' | 'batch'> = {
-    query: async <T>(text: string) => (text.includes('commands(') ? { transactions: { nodes: o.pool?.length ? [{ kind: { commands: {
+    query: async <T>(text: string) => (text.includes('dynamicObjectField') ? { address: { dynamicObjectField: null } } as T : text.includes('commands(') ? { transactions: { nodes: o.pool?.length ? [{ kind: { commands: {
       pageInfo: { hasNextPage: o.opening?.cut ?? false },
       nodes: (o.opening?.modules ?? ['pool_creator_v3']).map((name) => (name === null ? {} : {
         function: { module: { name, package: { address: `0x${(o.opening?.system ? '2' : 'd').padStart(64, '0')}` } } },
@@ -148,6 +159,7 @@ test('история из одних отказов: чтение останав
   let pages = 0;
   const { sui } = network({});
   const query = async (text: string) => {
+    if (text.includes('dynamicObjectField')) return { address: { dynamicObjectField: null } };
     if (text.includes('commands(')) return { transactions: { nodes: [] } };
     pages++;
     return { object: null, transactions: { pageInfo: { hasNextPage: true, endCursor: 'c' }, nodes: [tx('0xbot', [['0xbot', -1, SUI]])] } };
@@ -326,6 +338,7 @@ test('длинное имя монеты и создатель в полной �
     // Как нода: тело запроса длиннее 5000 байт отклонено.
     if (Buffer.byteLength(body) > 5000) return reply({ errors: [{ message: 'Query payload too large' }] });
     const { query } = JSON.parse(body) as { query: string };
+    if (query.includes('dynamicObjectField')) return reply({ data: { address: { dynamicObjectField: null } } });
     if (query.includes('commands(')) return reply({ data: { transactions: { nodes: [] } } });
     if (query.includes('$after')) {
       // Номер чекпоинта как в mainnet: он тоже входит в длину запроса.

@@ -1,4 +1,5 @@
 // Первые покупатели пула и их связи из сети (SPEC §5.3, шаги 2–4). Связи из этих данных строит links.ts.
+import { bcs } from '@mysten/sui/bcs';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import type { ClusterInput } from '../../src/contracts/clusters.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
@@ -28,6 +29,10 @@ const POOL_OPENER = /^(pool_creator|pool_script|pool_factory|factory|gateway|cre
 // Системные пакеты 0x1–0x3 о происхождении пула не говорят.
 const SYSTEM_PACKAGE = /^0x0{63}[123]$/;
 
+// MovePump — самый массовый лаунчпад Sui (проба 22.12.2026), один поддержанный. Тип его объектов и общий Configuration.
+const MOVE_PUMP = '0x92fecee99603c0628ced2fbd37f85c05f6c0049c183eb6b1b58db24764c6c7bc';
+const MOVE_PUMP_CONFIG = '0xd746495d04a6119987c2b9334c5fefd7d8cff52a8a02a3ea4e3995b9a041ace4';
+
 const changes = (tx: Tx) => tx.effects.balanceChanges.nodes.flatMap((c) =>
   c.owner ? [{ owner: c.owner.address, coin: c.coinType.repr, amount: BigInt(c.amount) }] : []);
 
@@ -54,12 +59,27 @@ async function openedByLaunchpad(sui: Reader, pool: string) {
 }
 
 /**
- * Первые транзакции пула: по одной записи на покупателя, не больше EARLY_BUYERS_MAX. Неудачные покупки ботов до
+ * Кривая монеты на MovePump или null. Это динамический объект Configuration, ключ — адрес пакета монеты без 0x.
+ * Через неё идут все покупки до миграции, а пул DEX открывает потом кошелёк лаунчпада обычным вызовом.
+ */
+async function movePumpCurve(sui: Reader, coin: string): Promise<string | null> {
+  const data = await sui.query<{ address?: { dynamicObjectField: { value: { address: string; contents: { type: { repr: string } } } } | null } | null }>(
+    `query($config: SuiAddress!, $key: Base64!) { address(address: $config) { dynamicObjectField(name: { type: "0x1::ascii::String", bcs: $key }) {
+      value { ... on MoveObject { address contents { type { repr } } } } } } }`,
+    { config: MOVE_PUMP_CONFIG, key: bcs.string().serialize(coin.slice(2, coin.indexOf('::'))).toBase64() },
+  );
+  const curve = data.address?.dynamicObjectField?.value;
+  // Ключ не различает монеты одного пакета — сверяем тип.
+  return curve?.contents.type.repr === `${MOVE_PUMP}::move_pump::Pool<${coin}>` ? curve.address : null;
+}
+
+/**
+ * Первые транзакции пула (или кривой MovePump — isCurve): по одной записи на покупателя, не больше EARLY_BUYERS_MAX. Неудачные покупки ботов до
  * открытия торгов монету не двигают и в EARLY_TRANSACTIONS не входят (ADR-0020).
  */
-async function earlyBuyers(sui: Reader, pool: string, coin: string) {
+async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boolean) {
   const buyers = new Map<string, Buyer>();
-  const opening = openedByLaunchpad(sui, pool);
+  const opening = isCurve ? Promise.resolve(false) : openedByLaunchpad(sui, pool);
   let launchpad = false;
   let truncated = 0;   // обрезанные транзакции, где покупка отправителя не видна
   let opened: number | null = null;   // чекпоинт первой транзакции пула
@@ -75,7 +95,7 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string) {
       { pool, after },
     )]))[1];
     const type = data.object?.asMoveObject?.contents.type.repr;
-    if (type !== undefined && !DEX_POOL.test(type)) launchpad = true;
+    if (!isCurve && type !== undefined && !DEX_POOL.test(type)) launchpad = true;
     if (launchpad) break;
     opened ??= data.transactions.nodes[0]?.effects.checkpoint.sequenceNumber ?? null;
     for (const tx of data.transactions.nodes) {
@@ -256,7 +276,8 @@ function hubSuspects(ours: Set<string>, funders: Map<string, string>, transfers:
 
 export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 'supply'>): Promise<CollectedData> {
   const coin = normalizeStructTag(input.coinType);
-  const { buyers, launchpad, opened, truncated } = await earlyBuyers(sui, input.firstPool, coin);
+  const curve = await movePumpCurve(sui, coin);
+  const { buyers, launchpad, opened, truncated } = await earlyBuyers(sui, curve ?? input.firstPool, coin, curve !== null);
   if (launchpad) {
     return {
       launchpad, buyers: [], funders: new Map(), funderRecipients: new Map(), transfers: [],
