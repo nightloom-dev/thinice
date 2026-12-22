@@ -8,6 +8,8 @@ import { feeGap, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thi
 import { readTrades, SUI, type Trade } from './wallet/history.ts';
 import { readPortfolio, USDC } from './wallet/portfolio.ts';
 
+export { USDC }; // нужен и маршрутам: чужое берут из публичного файла модуля
+
 /**
  * Свечи и пулы для разбора. Окно свечей переиспользуется для соседних сделок той же монеты.
  * ponytail: запросы идут по одному и только пока не вышел бюджет времени; не успели — pricesMissing (ADR-0019).
