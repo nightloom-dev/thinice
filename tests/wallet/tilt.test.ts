@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
 import { readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../lib/wallet/portfolio.ts';
@@ -9,7 +9,10 @@ import type { SuiReader } from '../../src/contracts/sui.ts';
 const ME = '0xabc';
 const A = '0x7::a::A';
 const B = '0x8::b::B';
-const START = Date.now() - 3 * 86_400_000;
+const NOW = Date.parse('2026-12-10T12:00:00Z');
+const START = NOW - 3 * 86_400_000;
+beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+afterEach(() => void vi.useRealTimers());
 
 function swap(digest: string, minute: number, spent: [string, number], received: [string, number]) {
   const change = (coin: string, units: number) =>

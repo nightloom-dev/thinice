@@ -75,8 +75,9 @@ export function tiltTokens(trades: Trade[]): Set<string> {
  * ponytail: монета, отданная в обмен на другую монету (без SUI и USDC), продажей не считается.
  */
 export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[] {
-  interface Lot { trade: Trade; qty: number; pnl: number }
-  const positions = new Map<string, { qty: number; cost: number; lots: Lot[] }>();
+  // Количества — в минимальных единицах: на дробных остаток от округления оставлял покупку «нераспроданной».
+  interface Lot { trade: Trade; qty: bigint; pnl: number }
+  const positions = new Map<string, { qty: bigint; cost: number; lots: Lot[] }>();
   const lots = new Set<Lot>();
   const unknown = new Set<string>();
   let loss: { at: string; size: number } | null = null;
@@ -85,12 +86,12 @@ export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[
     if (coin === USDC.type) continue;
     if (usd === null) {
       unknown.add(coin);
-      for (const lot of positions.get(coin)?.lots ?? []) if (lot.qty > 0) lots.delete(lot);
+      for (const lot of positions.get(coin)?.lots ?? []) if (lot.qty > 0n) lots.delete(lot);
     }
     if (usd === null || unknown.has(coin)) continue;
-    const position = positions.get(coin) ?? { qty: 0, cost: 0, lots: [] };
+    const position = positions.get(coin) ?? { qty: 0n, cost: 0, lots: [] };
     positions.set(coin, position);
-    const qty = units(trade.token);
+    const qty = trade.token.amount;
     if (trade.side === 'buy') {
       if (loss && inTiltWindow(loss.at, trade.at) && usd >= loss.size) {
         const lot = { trade, qty, pnl: 0 };
@@ -102,14 +103,14 @@ export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[
       continue;
     }
     // Проданное сверх купленного за эту историю в счёт не идёт: цена входа неизвестна.
-    const sold = Math.min(qty, position.qty);
-    if (sold === 0) continue;
-    const share = sold / position.qty;
+    const sold = qty < position.qty ? qty : position.qty;
+    if (sold === 0n) continue;
+    const share = Number(sold) / Number(position.qty);
     const cost = position.cost * share;
-    const pnl = usd * (sold / qty) - cost;
+    const pnl = usd * (Number(sold) / Number(qty)) - cost;
     for (const lot of position.lots) {
-      const part = lot.qty * share;
-      lot.pnl += pnl * (part / sold);
+      const part = (lot.qty * sold) / position.qty;
+      lot.pnl += pnl * (Number(part) / Number(sold));
       lot.qty -= part;
     }
     position.qty -= sold;
