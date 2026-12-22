@@ -1,5 +1,5 @@
 {
-  "autoCompactWindow": 120000,
+  "autoCompactWindow": 200000,
   "hooks": {
     "SessionStart": [
       {
