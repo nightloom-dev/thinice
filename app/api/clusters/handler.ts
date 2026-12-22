@@ -11,6 +11,7 @@ import type { Check, Stamp } from "../../../src/contracts/common.ts";
 import type { MarketData } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import type { schema } from "../curve/handler.ts"; // вход тот же: `type` монеты
+import { seenPools } from "../token/handler.ts";
 
 const NO_CREATOR = "there is no creator group.";
 
@@ -34,7 +35,9 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
     let creatorLost = false;
     let supplyLost = false; // то же для выпуска (ADR-0022): readRights отдаёт null и при отказе поиска
     return (await cached<ClusterReport>(store, "clusters", type, CLUSTERS_CACHE_TTL_SEC, async () => {
-      const pools: MarketData["pools"] = (coinType) => market.pools(coinType).catch(source.fail);
+      // Отказал — берём пулы из ответа /api/token: отчёт по ним полный, отказом это не считаем.
+      const pools: MarketData["pools"] = (coinType) =>
+        market.pools(coinType).catch(async (error: unknown) => (await seenPools(store, coinType)) ?? source.fail(error));
       // Из отчёта берём только firstPool и stamp: свечи не запрашиваем, их отказ readLiquidity переводит в unknown.
       const candles: MarketData["candles"] = () => Promise.reject(new Error("candles are not requested"));
       const watched = source.watch(sui);
