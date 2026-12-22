@@ -1,6 +1,19 @@
-# Владение модулями. Заполняется в M0, меняется только людьми.
+# Владение модулями. Меняется только людьми.
 # Формат: <модуль> <машина> <путь> [<путь>...]   (каталог — с / на конце)
 # Ветка воркера <модуль>/<id> может менять только пути своей машины и общие (не указанные здесь).
-#
-# api   naezo  src/modules/api/ tests/api/
-# web   artem  src/modules/web/ tests/web/
+# Общие файлы, которые меняет только лид, — docs/architecture/ARCHITECTURE.md, «Общие файлы».
+sui        naezo  lib/sui.ts lib/sui/ tests/sui/
+market     naezo  lib/market.ts lib/market/ tests/market/
+curve      naezo  lib/curve.ts lib/curve/ tests/curve/
+rights     naezo  lib/rights.ts tests/rights/
+clusters   naezo  lib/clusters.ts lib/clusters/ tests/clusters/
+liquidity  naezo  lib/liquidity.ts tests/liquidity/
+simulate   naezo  lib/simulate.ts lib/simulate/ tests/simulate/
+verdict    naezo  lib/verdict.ts tests/verdict/
+wallet     naezo  lib/wallet.ts lib/wallet/ tests/wallet/
+ai         naezo  lib/ai.ts lib/ai/ tests/ai/
+swap       naezo  lib/swap.ts lib/swap/ tests/swap/
+guard      naezo  move/thinice/
+api        naezo  app/api/ lib/cache.ts lib/http.ts lib/resolve.ts lib/card.ts tests/api/
+web        naezo  app/page.tsx app/globals.css app/t/ app/w/ app/v/ components/ tests/web/
+tools      naezo  tools/ tests/tools/

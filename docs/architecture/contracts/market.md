@@ -1,0 +1,32 @@
+# Контракт: market
+
+Поставщик `market`. Потребители: `curve`, `liquidity`, `wallet`, `swap`, `simulate`, `api`. SPEC §3, §5.5, §5.6, §6.1, §13.
+
+~~~ts
+interface Quoter {
+  /** null — маршрута нет. CETUS_TIDE исключён всегда. */
+  quote(from: string, to: string, amountIn: bigint): Promise<Quote | null>;
+}
+interface Quote {
+  amountIn: bigint; amountOut: bigint;
+  feePct: number;            // f из SPEC §6.2: комиссия маршрута за одну сторону
+  dexes: string[];
+  router: unknown;           // ответ findRouters (V3), нужен только swap
+  at: string;
+}
+
+interface MarketData {
+  pools(coinType: string): Promise<Pool[]>;
+  candles(pool: string, o: { before?: string; limit: number }): Promise<Candle[]>;  // часовые
+  search(ticker: string): Promise<TokenHit[]>;                                      // A-22
+  priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
+}
+interface Pool { address: string; dex: string; pair: string; feePct: number | null;
+                 tvlUsd: number; volume24hUsd: number; createdAt: string }
+interface Candle { at: string; open: number; high: number; low: number; close: number }
+interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string }
+~~~
+
+- На `429` — повтор с паузой до 2 раз, потом исключение `UPSTREAM_UNAVAILABLE`; старый кэш отдаёт `api`.
+- «Нет маршрута» (`null`) и «сбой API» (исключение) различаются: первое — `danger`, второе — `unknown` (SPEC §5.2).
+- `symbol` и `pair` — недоверенный текст (INV-16).

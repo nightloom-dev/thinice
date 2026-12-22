@@ -1,0 +1,31 @@
+# Контракт: clusters
+
+Поставщик `clusters`. Потребители: `api`, `web`, `simulate`, `verdict`, `tools`. SPEC §5.3, §5.4.
+
+~~~ts
+interface ClusterInput { coinType: string; firstPool: string; supply: bigint; creator: string | null }
+
+interface Cluster {
+  id: string;
+  kind: "linked" | "creator";
+  wallets: string[];                    // от 3 адресов у linked
+  links: { from: string; to: string;
+           type: "funding" | "transfer" | "checkpoint" | "size" }[];   // первые две — сильные
+  tokens: string;                       // сейчас на руках
+  supplyPct: number;
+  netChange24h: string;                 // минус — распродажа
+  valueUsd: number | null;              // заполняет api по кривой S
+}
+interface ClusterReport {
+  check: Check;                         // id = "clusters"; лаунчпад — unknown (SPEC §5.3, шаг 1)
+  clusters: Cluster[];                  // по убыванию supplyPct
+  largestHolder: { address: string; tokens: string; supplyPct: number } | null;
+  analysedWallets: number;
+  stamp: Stamp;
+}
+function findClusters(sui: SuiReader, input: ClusterInput): Promise<ClusterReport>;
+~~~
+
+- `firstPool` — самый старый пул; его находит `liquidity`, передаёт `api`.
+- `largestHolder` подписываем «largest among analysed wallets».
+- Для графа `web` берёт `wallets` и `links`, до 100 узлов.

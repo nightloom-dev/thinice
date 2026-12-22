@@ -1,0 +1,26 @@
+# Контракт: liquidity
+
+Поставщик `liquidity`. Потребители: `api`, `web`, `verdict`, `clusters` (первый пул). SPEC §5.5, §5.6.
+
+~~~ts
+interface LiquidityReport {
+  pools: Pool[];                 // contracts/market.md
+  mainPool: string | null;       // свечи и симуляция
+  firstPool: string | null;      // самый старый по pool_created_at
+  tvlUsd: number;                // заявленный, GeckoTerminal
+  feeCheck: Check;               // id = "pool_fee"
+  entry: EntryTiming;
+}
+interface EntryTiming {
+  check: Check;                  // id = "entry"
+  range24hPct: number | null;    // положение цены в диапазоне: 100 — у максимума
+  range7dPct: number | null;
+  change4hPct: number | null;
+}
+function readLiquidity(m: MarketData, coinType: string): Promise<LiquidityReport>;
+function entryTiming(candles: Candle[], at: string): EntryTiming;
+~~~
+
+- Рабочая глубина (2% и 10%) — не здесь: `depthUsd` в `contracts/curve.md`. Экран ставит её рядом с `tvlUsd`.
+- То же правило пика нужно `wallet` для FOMO: чистая `entryTiming` передаётся ему аргументом из `api`.
+- P1: концентрация LP (`lp`) и качество объёма (`volume`) добавят свои `Check`.

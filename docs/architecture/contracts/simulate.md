@@ -1,0 +1,23 @@
+# Контракт: simulate
+
+Поставщик `simulate`. Потребители: `api`, `web`, `tools`. SPEC §1.2, §5.2, §6.4.
+
+~~~ts
+function checkSellable(sui: SuiReader, q: Quoter, coinType: string): Promise<Check>;   // id = "sellable"
+
+interface ProofInput {
+  coinType: string;
+  pool: string;                 // P0 — только Cetus
+  buyMist: bigint;              // вход в SUI, берётся из GasCoin
+  sellers: string[];            // адреса кластера или крупнейшего держателя
+  sellTokens: bigint;           // не больше, чем есть в выбранных монетах
+}
+type Proof =
+  | { ok: true; pool: string; soldTokens: string; leftSui: string; checkpoint: number }
+  | { ok: false; reason: string };
+function proveQueue(sui: SuiReader, input: ProofInput): Promise<Proof>;
+~~~
+
+- Рядом с `leftSui` экран показывает кривую **того же пула**, не «по всем DEX».
+- `api` переводит SUI в доллары и добавляет сравнение; расхождение от 0.5% — провал AC-12.
+- `checksEnabled: false` — только здесь. Своп пользователя проверяется с `true` (`contracts/swap.md`).

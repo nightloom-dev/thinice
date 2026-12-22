@@ -1,0 +1,30 @@
+# Контракт: ai
+
+Поставщик `ai`. Потребитель `api`. SPEC §8.
+
+## Разбор
+
+Тип результата — дословно SPEC §8.1.
+
+~~~ts
+function parseInput(text: string): Promise<ParsedInput & { truncated: boolean } | null>;  // null — AI недоступен
+~~~
+
+`truncated` — вход длиннее 4,000 символов, экран об этом сообщает. `quote`, которой нет во входе, выброшена до возврата.
+
+## Объяснение
+
+~~~ts
+interface Fact { id: string; value: string; about: string }   // value — готовая строка: "$954.64"
+interface ExplainInput { verdict: Verdict; facts: Fact[]; claims: ParsedInput["claims"] }
+interface Explanation {
+  text: string;                            // значения уже подставлены
+  by: "ai" | "template";
+  claims: { quote: string; status: "supported" | "contradicted" | "not checkable" }[];
+}
+function explain(i: ExplainInput): Promise<Explanation>;       // не бросает: при сбое — шаблон
+~~~
+
+- Модель видит `id` и `about`, пишет `{{id}}`. Значение подставляет код.
+- `price_target` — всегда `not checkable`.
+- Имя, символ и пост идут отдельным блоком данных (INV-16).

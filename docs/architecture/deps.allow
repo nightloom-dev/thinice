@@ -10,3 +10,20 @@ vitest ADR-0002
 @playwright/test ADR-0002
 jscpd ADR-0002
 knip ADR-0002
+# Приложение (SPEC §3). react-dom и @types/* в ТЗ не названы: без них Next.js на TypeScript не собрать.
+next ADR-0003
+react ADR-0003
+react-dom ADR-0003
+@types/react ADR-0003
+@types/react-dom ADR-0003
+zod ADR-0003
+d3-force ADR-0003
+@types/d3-force ADR-0003
+# Sui: @mysten/sui — ровно 3.2.0 и в dependencies, и в overrides
+@mysten/sui ADR-0005
+@mysten/dapp-kit-react ADR-0005
+@cetusprotocol/aggregator-sdk ADR-0005
+# AI
+@anthropic-ai/sdk ADR-0007
+# Redis: клиент в ТЗ не назван (ASSUMPTIONS A-31). Лид раскомментирует, когда подтвердит:
+# @upstash/redis ADR-0009

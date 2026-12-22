@@ -1,0 +1,29 @@
+# Модуль simulate
+
+- Владелец: naezo (см. OWNERS)
+- Пути: `lib/simulate.ts`, `lib/simulate/`, `tests/simulate/`
+- Контракты: `contracts/simulate.md`
+- Связанные ADR: ADR-0004, ADR-0006
+- Для карточки: `read: docs/spec/SPEC.md#1.2, docs/spec/SPEC.md#5.2, docs/spec/SPEC.md#6.4, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/spec/ACCEPTANCE.md#AC-12, docs/architecture/contracts/common.md#Контракт`
+
+## Назначение
+
+Доказательства на состоянии сети: можно ли продать токен и что останется, если кластер продаст первым.
+
+## Публичный API
+
+`checkSellable` → `Check`. `proveQueue` → остаток в SUI и номер чекпоинта.
+
+## Зависит от
+
+`src/contracts/`, `@mysten/sui`. Сеть — `SuiReader`, маршруты — `Quoter`.
+
+## Заметки для воркера
+
+- Три шага: покупка на SUI из `GasCoin`, продажа реальных монет кластера, продажа всего купленного. Каждый: `flash_swap` → `repay_flash_swap`, сумма последнего — из результата первого. Итог — `outputs.returnValues`.
+- Версию пакета DEX брать через `packageVersions(last: 1)`: старые версии пул отклоняет.
+- Продавать не больше, чем есть в выбранных монетах, иначе `Insufficient coin balance`.
+- P0 — только пулы Cetus. Turbos, Bluefin, Momentum — P1.
+- Продаваемость: успех — `ok`; отказ сети — `danger` с текстом ошибки; нет маршрута — `danger`; сбой API — `unknown`. Токен без пула Cetus — A-29.
+- Опорные значения, пул Cetus LOFI/SUI, впереди 1.5M LOFI **[проверено]**: 500 SUI → 170.722, 2,000 SUI → 669.082. Рынок ушёл, для теста нужна своя запись.
+- Результат сравнивать с кривой того же пула, порог 0.5%.
