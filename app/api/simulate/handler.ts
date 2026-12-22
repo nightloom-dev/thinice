@@ -1,9 +1,9 @@
 // POST /api/simulate (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
 import { z } from "zod";
-import type { Store } from "../../../lib/cache.ts";
+import { peek, type Store } from "../../../lib/cache.ts";
 import { proveQueue } from "../../../lib/simulate.ts";
-import { USDC } from "../../../lib/wallet/portfolio.ts";
-import type { QueueSource, SimulateResponse } from "../../../src/contracts/api.ts";
+import { USDC } from "../../../lib/wallet.ts";
+import type { QueueSource, SimulateResponse, TokenResponse } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
@@ -54,8 +54,11 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
     const queue = await queueOf(sui, coinType, x, report);
     if (typeof queue === "string") return refuse(queue);
 
+    // Пулы уже прочитал экран токена: на клик в GeckoTerminal не ходим, он быстро отвечает 429 (SPEC §13).
+    // Пустой список — отказ readLiquidity, тогда спрашиваем сами.
+    const seen = (await peek<TokenResponse>(context.store, "token", coinType))?.liquidity.pools;
     const [pools, quote] = await Promise.all([
-      market.pools(coinType),
+      seen?.length ? seen : market.pools(coinType),
       quoter.quote(USDC.type, SUI, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
     ]);
     const pool = pools
@@ -69,7 +72,7 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
     if (!proof.ok) return refuse(proof.reason);
     // Меньшая продажа под видом заданной доли выпуска — неверное доказательство.
     if (x.source === "preset" && BigInt(proof.soldTokens) < queue.sellTokens) {
-      return refuse(`The analysed wallets hold less than ${x.supplyPct}% of supply`);
+      return refuse(`The coins of the analysed wallets that can be sold in a simulation are less than ${x.supplyPct}% of supply`);
     }
     const usd = (mist: string) => (Number(mist) * amountUsd) / Number(buyMist);
     return { ...proof, curveUsd: usd(proof.curveSui), leftUsd: usd(proof.leftSui) };

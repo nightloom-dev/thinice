@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { schema, simulateHandler } from "../../app/api/simulate/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
-import { route } from "../../lib/http.ts";
+import { ApiFailure, route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import type { ClusterReport } from "../../src/contracts/clusters.ts";
 import type { MarketData, Pool, Quoter } from "../../src/contracts/market.ts";
@@ -51,9 +51,13 @@ const replay = (strict = true) => {
   });
 };
 
-async function call(body: object, o: { report?: ClusterReport; supply?: string; pools?: Pool[] } = {}) {
+async function call(body: object, o: { report?: ClusterReport; supply?: string; pools?: Pool[]; cachedPools?: Pool[]; marketDown?: boolean } = {}) {
   const store = memoryStore();
   await store.set(`cache:clusters:${LOFI}`, JSON.stringify({ value: o.report ?? report, at: new Date().toISOString() }), 600);
+  if (o.cachedPools) {
+    const token = { value: { liquidity: { pools: o.cachedPools } }, at: new Date().toISOString() };
+    await store.set(`cache:token:${LOFI}`, JSON.stringify(token), 600);
+  }
   const reader = createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql", pauseMs: 1 });
   const sui = {
     ...reader,
@@ -67,7 +71,12 @@ async function call(body: object, o: { report?: ClusterReport; supply?: string; 
   const handle = route(schema, simulateHandler({
     sui,
     quoter: { quote } as unknown as Quoter,
-    market: { pools: async () => o.pools ?? POOLS } as unknown as MarketData,
+    market: {
+      pools: async () => {
+        if (o.marketDown) throw new ApiFailure("UPSTREAM_UNAVAILABLE", "GeckoTerminal answered 429");
+        return o.pools ?? POOLS;
+      },
+    } as unknown as MarketData,
   }), { store });
   const request = new Request("http://t/api/simulate", {
     method: "POST",
@@ -125,6 +134,24 @@ test.each([
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ ok: false, reason: expect.stringContaining(reason), curveUsd: null, leftUsd: null });
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("GeckoTerminal отказал, пулы лежат в кэше token — доказательство есть", async () => {
+  replay();
+  const { body } = await call({}, { cachedPools: POOLS, marketDown: true });
+  expect(body).toMatchObject({ ok: true, pool: POOL });
+});
+
+test("пустой список в кэше token — спрашиваем пулы сами", async () => {
+  replay();
+  const { body } = await call({}, { cachedPools: [] });
+  expect(body).toMatchObject({ ok: true, pool: POOL });
+});
+
+test("GeckoTerminal отказал и кэша нет — 503", async () => {
+  const { status, body } = await call({}, { marketDown: true });
+  expect(status).toBe(503);
+  expect(body).toMatchObject({ error: { code: "UPSTREAM_UNAVAILABLE" } });
 });
 
 test("отказ симуляции — 200 и ok:false с причиной", async () => {
