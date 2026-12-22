@@ -79,6 +79,7 @@ export const GAS_NOISE_SUI = 0.05;
 export const CANDLES_MAX = 1_000;          // часовых свечей в одном запросе: потолок GeckoTerminal
 export const WALLET_PRICES_BUDGET_MS = 7_000;   // дольше свечи не запрашиваем: отчёт — 15 с (§9), история сделок — до 6
 export const CHECK_CLUSTERS_BUDGET_MS = 10_000; // /api/v1/check ждёт кластеры, потом ответ предварительный: p95 15 с (§9), после ещё кривая
+export const LP_VOLUME_BUDGET_MS = 4_000; // /api/token ждёт LP и сделки, потом unknown: LP у LOFI 1.6 с, у WAL 2.8 с (замер 22.12), главная цифра — 5 с (SPEC §9)
 export const THIN_ICE_PCT = 5;
 export const TILT_WINDOW_MIN = 30;
 export const TILT_LOSS_PCT = 10;
