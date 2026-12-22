@@ -112,8 +112,6 @@ a {
 
 .badge {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   padding: 2px var(--space-2);
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -191,6 +189,12 @@ a {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 .button-primary {

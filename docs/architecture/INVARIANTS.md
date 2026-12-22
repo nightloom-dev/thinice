@@ -25,3 +25,4 @@
 - **INV-18** Числа карточки считает сервер, от клиента не принимает. check: test:tests/api/card.test.ts
 - **INV-19** Подпись не запрашиваем, если симуляция с `checksEnabled: true` не прошла. check: test:tests/swap/simulate-first.test.ts
 - **INV-20** `web` не импортирует серверные модули. check: depcruise:web-no-server
+- **INV-21** `app/`, `components/`, `tools/` и файлы модуля `api` в `lib/` берут модуль только через `lib/<имя>.ts`, не из `lib/<имя>/`. check: depcruise:no-deep-lib

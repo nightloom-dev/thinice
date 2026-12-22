@@ -1,5 +1,5 @@
 // Запрос к своему маршруту: ответ или ошибка контракта, без исключений наружу.
-import type { ApiError } from '../src/contracts';
+import type { ApiError, ClusterReport, TokenResponse } from '../src/contracts';
 
 /** Ответ маршрута: пусто — ещё грузится. */
 export interface Remote<T> { data?: T; error?: ApiError['error'] }
@@ -16,4 +16,16 @@ export async function load<T>(url: string, body?: unknown, request: typeof fetch
     // сеть или не JSON — ниже тот же ответ, что и на тело без { error }
   }
   return { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
+}
+
+/**
+ * /api/clusters с одним повтором. Unknown или отказ бывают из-за лимита GeckoTerminal, а после /api/token пулы
+ * уже в кэше сервера. До ответа повтора отдавать нечего: на экране загрузка.
+ */
+export async function loadClusters(
+  url: string, token: Promise<Remote<TokenResponse>>, request: typeof fetch = fetch,
+): Promise<Remote<ClusterReport>> {
+  const first = await load<ClusterReport>(url, undefined, request);
+  if (first.data && first.data.check.status !== 'unknown') return first;
+  return (await token).data ? load<ClusterReport>(url, undefined, request) : first;
 }

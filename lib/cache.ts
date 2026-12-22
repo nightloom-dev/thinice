@@ -1,6 +1,7 @@
 // Кэш, счётчики лимитов и «один расчёт на всех» (ADR-0009). Ключи — contracts/api.md, «Ключи Redis».
 import { Redis } from "@upstash/redis";
 import type { Check, Stamp } from "../src/contracts/common.ts";
+import type { MarketData, Pool } from "../src/contracts/market.ts";
 import type { SuiReader } from "../src/contracts/sui.ts";
 import { STALE_TTL_SEC } from "./thresholds.ts";
 
@@ -136,6 +137,28 @@ export async function within<T>(promise: Promise<T>, ms: number): Promise<T | "l
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Одновременные `pools` по одной монете — один запрос, и ответ или отказ общий: экран зовёт /api/token и
+ * /api/clusters разом, и раздельные запросы к GeckoTerminal расходились — один получал пулы, другой 429.
+ * globalThis — чтобы маршруты Next делили запрос, как хранилище в sharedStore.
+ */
+// ponytail: в пределах одного инстанса, как и `flights`; между инстансами остаётся запасной seenPools.
+export function sharePools<M extends MarketData>(market: M): M {
+  const holder = globalThis as { thinicePools?: Map<string, Promise<Pool[]>> };
+  const running = (holder.thinicePools ??= new Map());
+  return {
+    ...market,
+    pools(coinType: string) {
+      let flight = running.get(coinType);
+      if (!flight) {
+        flight = market.pools(coinType).finally(() => running.delete(coinType));
+        running.set(coinType, flight);
+      }
+      return flight;
+    },
+  };
 }
 
 /** Значение из кэша другого маршрута, любой свежести; ничего не считает. Нет или Redis недоступен — null. */
