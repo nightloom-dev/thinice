@@ -2,10 +2,11 @@
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import type { Cluster, ClusterReport } from '../../src/contracts';
 import { LINK_WORDS } from '../clusters';
-import { Badge, Card, Notice, Skeleton } from '../ui';
+import { Card, CheckNotice, Notice, Skeleton } from '../ui';
 
-const MAX_NODES = 100;                                // contracts/clusters.md
-const RADIUS = 7;
+// Размеры рисунка, не пороги вердикта.
+const maxNodes = 100;                                 // contracts/clusters.md
+const radius = 7;
 const TYPES = Object.keys(LINK_WORDS) as Cluster['links'][number]['type'][]; // сначала сильные
 
 interface Node extends SimulationNodeDatum { id: string; creator: boolean }
@@ -16,7 +17,7 @@ export function layout(clusters: Cluster[]) {
   for (const cluster of clusters) {
     for (const id of cluster.wallets) if (!all.has(id)) all.set(id, { id, creator: cluster.kind === 'creator' });
   }
-  const nodes = [...all.values()].slice(0, MAX_NODES);
+  const nodes = [...all.values()].slice(0, maxNodes);
   const shown = new Map(nodes.map((node) => [node.id, node]));
 
   // На пару кошельков одна линия — самой сильной связи.
@@ -33,7 +34,7 @@ export function layout(clusters: Cluster[]) {
   forceSimulation(nodes)
     .force('link', forceLink(edges.map(({ source, target }) => ({ source, target }))).distance(40))
     .force('charge', forceManyBody().strength(-80))
-    .force('collide', forceCollide(RADIUS * 1.5))
+    .force('collide', forceCollide(radius * 1.5))
     .force('x', forceX())
     .force('y', forceY())
     .stop()
@@ -52,7 +53,7 @@ function Graph({ clusters }: { clusters: Cluster[] }) {
   const { nodes, edges, total } = layout(clusters);
   const xs = nodes.map((node) => node.x!);
   const ys = nodes.map((node) => node.y!);
-  const pad = RADIUS * 3;
+  const pad = radius * 3;
   const left = Math.min(...xs) - pad;
   const top = Math.min(...ys) - pad;
   // Не уже 240: три кошелька не должны растянуться на весь экран.
@@ -71,11 +72,11 @@ function Graph({ clusters }: { clusters: Cluster[] }) {
         ))}
         {nodes.map((node) =>
           node.creator ? (
-            <rect key={node.id} className="graph-creator" x={node.x! - RADIUS} y={node.y! - RADIUS} width={RADIUS * 2} height={RADIUS * 2}>
+            <rect key={node.id} className="graph-creator" x={node.x! - radius} y={node.y! - radius} width={radius * 2} height={radius * 2}>
               <title>{`Creator group: ${node.id}`}</title>
             </rect>
           ) : (
-            <circle key={node.id} className="graph-wallet" cx={node.x} cy={node.y} r={RADIUS}>
+            <circle key={node.id} className="graph-wallet" cx={node.x} cy={node.y} r={radius}>
               <title>{node.id}</title>
             </circle>
           ),
@@ -109,14 +110,7 @@ export function ClusterGraph({ report, error }: Props) {
   const { check, clusters, stamp } = report;
   return (
     <Card title={title} stamp={stamp}>
-      {check.status === 'unknown' ? (
-        <Notice kind="unknown" reason={check.detail} />
-      ) : (
-        <div className="notice">
-          <Badge kind={check.status} />
-          <p>{check.detail}</p>
-        </div>
-      )}
+      <CheckNotice check={check} />
       {clusters.some((cluster) => cluster.wallets.length > 0) ? (
         <Graph clusters={clusters} />
       ) : (
