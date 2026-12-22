@@ -1,6 +1,6 @@
 // Пулы Cetus CLMM: поиск пула X/SUI и шаг flash_swap → repay_flash_swap (SPEC §6.4).
 import type { Transaction, TransactionResult } from "@mysten/sui/transactions";
-import { normalizeStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
+import { normalizeStructTag, parseStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
 /** Первая версия пакета: по ней называются типы. Вызывать надо последнюю — старые пул отклоняет. */
@@ -34,6 +34,25 @@ export async function findSuiPool(sui: SuiReader, coinType: string): Promise<Cet
     }
   }
   return best;
+}
+
+interface PoolData {
+  packageVersions: { nodes: { address: string }[] };
+  object: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
+}
+
+const POOL = `query ($package: SuiAddress!, $pool: SuiAddress!) {
+  packageVersions(address: $package, last: 1) { nodes { address } }
+  object(address: $pool) { asMoveObject { contents { type { repr } } } }
+}`;
+
+/** Пул по id; null — это не пул Cetus. */
+export async function getPool(sui: SuiReader, id: string): Promise<CetusPool | null> {
+  const data = await sui.query<PoolData>(POOL, { package: PACKAGE, pool: id });
+  const repr = data.object?.asMoveObject?.contents.type.repr;
+  if (!repr?.startsWith(`${PACKAGE}::pool::Pool<`)) return null;
+  const [a, b] = parseStructTag(repr).typeParams.map((t) => normalizeStructTag(t));
+  return { package: data.packageVersions.nodes[0]!.address, id, a: a!, b: b! };
 }
 
 /** Отдаёт balance монеты `from` целиком и получает balance другой монеты пула. */

@@ -1,0 +1,107 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { proveQueue } from "../../lib/simulate.ts";
+import { createSuiReader } from "../../lib/sui.ts";
+
+// Настоящий SuiReader поверх записи живого прогона $LOFI (2026-12-22): 500 SUI, впереди 1.5M LOFI трёх
+// крупнейших адресных держателей. Порядок: пул, монеты продавцов, сборка (1 запрос), цена газа, симуляция.
+interface Exchange {
+  request: unknown;
+  status: number;
+  response: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+const LOFI = "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI";
+const POOL = "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d";
+const SELLERS = [
+  "0x5641ca1eee1e6fc628795ba87836bf04e8536728bb5d2e99cfccdaeba1f60b6b",
+  "0x6bbdf87d42d8bf98145afb9d66003a0b27a8bca28949ad9335f3ebba956f9249",
+  "0x89065888234811a32f5a238cba6a272de7ca7288779f5119b1ee80d7e3a9b26e",
+];
+const recorded = (): Exchange[] => JSON.parse(readFileSync("tests/fixtures/sui/queue-lofi.json", "utf8"));
+const [POOLS, COINS, SIMULATE] = [0, 1, 4];
+const fetchMock = vi.fn<typeof fetch>();
+
+/** Отдаёт записанные ответы по порядку; запросы обязаны совпасть с записанными. */
+const replay = (exchanges: Exchange[]) =>
+  fetchMock.mockImplementation(async (_, init) => {
+    const next = exchanges.shift();
+    expect(JSON.parse(String(init?.body))).toEqual(next?.request);
+    return new Response(JSON.stringify(next?.response), { status: next?.status });
+  });
+
+const run = (input: Partial<Parameters<typeof proveQueue>[1]> = {}) =>
+  proveQueue(createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql", pauseMs: 1 }), {
+    coinType: LOFI,
+    pool: POOL,
+    buyMist: 500_000_000_000n,
+    sellers: SELLERS,
+    sellTokens: 1_500_000_000_000_000n,
+    ...input,
+  });
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test("записанная симуляция — остаток в SUI, проданные монеты и чекпоинт", async () => {
+  const exchanges = recorded();
+  replay(exchanges);
+  expect(await run()).toEqual({
+    ok: true,
+    pool: POOL,
+    soldTokens: "1500000000000000",
+    leftSui: "170734389362",
+    checkpoint: recorded()[SIMULATE]!.response.data.checkpoint.sequenceNumber,
+  });
+  expect(exchanges).toEqual([]);
+});
+
+test("монет меньше, чем просят продать, — продаём сколько есть", async () => {
+  const exchanges = recorded();
+  // Оставляем одну самую крупную монету — её же выбирает и записанный прогон.
+  const [largest] = Object.values<any>(exchanges[COINS]!.response.data) // eslint-disable-line @typescript-eslint/no-explicit-any
+    .flatMap((seller) => seller.objects.nodes)
+    .sort((x, y) => Number(y.contents.json.balance) - Number(x.contents.json.balance));
+  exchanges[COINS]!.response.data = { q0: { objects: { nodes: [largest] } }, q1: null, q2: null };
+  const held: string = largest.contents.json.balance;
+  // Сумма продажи в транзакции уже другая, поэтому запрос симуляции не сверяем: ответ тот же записанный.
+  fetchMock.mockImplementation(async () => new Response(JSON.stringify(exchanges.shift()!.response)));
+  expect(await run({ sellTokens: BigInt(held) + 1n })).toMatchObject({ ok: true, soldTokens: held });
+});
+
+test("пул не Cetus — ok:false без симуляции", async () => {
+  const exchanges = recorded().slice(0, POOLS + 1);
+  exchanges[POOLS]!.response.data.object.asMoveObject.contents.type.repr = `0x2::pool::Pool<${LOFI}, 0x2::sui::SUI>`;
+  replay(exchanges);
+  expect(await run()).toMatchObject({ ok: false, reason: expect.stringContaining("Cetus") });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("у продавцов нет монет — ok:false", async () => {
+  const exchanges = recorded().slice(0, COINS + 1);
+  exchanges[COINS]!.response.data = { q0: { objects: { nodes: [] } }, q1: null, q2: null };
+  replay(exchanges);
+  expect(await run()).toMatchObject({ ok: false, reason: expect.stringContaining("no coins") });
+});
+
+test("сеть отменила симуляцию — ok:false с текстом отказа", async () => {
+  const exchanges = recorded();
+  exchanges[SIMULATE]!.response.data.simulateTransaction = {
+    effects: { status: "FAILURE", executionError: { message: "Insufficient coin balance for operation" } },
+    outputs: null,
+  };
+  replay(exchanges);
+  expect(await run()).toMatchObject({ ok: false, reason: expect.stringContaining("Insufficient coin balance") });
+});
+
+test("отказ Sui GraphQL — ok:false, а не исключение", async () => {
+  fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+  expect(await run()).toMatchObject({ ok: false, reason: expect.stringContaining("data source failed") });
+});
+
+test("мусор вместо адреса продавца не уходит в запрос", async () => {
+  expect(await run({ sellers: ['0x1") { x } '] })).toMatchObject({ ok: false });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
