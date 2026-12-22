@@ -239,6 +239,33 @@ test("выпуск монеты неизвестен — unknown, кластер
   expect(body.analysedWallets).toBe(0);
 });
 
+test("coinMetadata.supply пуст — доли считаем от выпуска из readRights (ADR-0022)", async () => {
+  const reader = loom();
+  const sui = {
+    ...reader,
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      if (document.includes("coinMetadata")) {
+        return { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: { decimals: 9, supply: null } } as T;
+      }
+      // Поиск выпуска: объект из публикации с полем Supply<LOOM>.
+      const holder = { asMoveObject: { contents: { json: { total: { value: report.supply } } } } };
+      if (document.includes("extract(")) {
+        const field = { type: { repr: `0x2::balance::Supply<${input.coinType}>` }, json: { value: report.supply } };
+        return { object: { asMoveObject: { contents: { p0: field } } } } as T;
+      }
+      if (document.includes("previousTransaction { sender")) {
+        return { object: { previousTransaction: { sender: { address: input.creator }, effects: {
+          objectChanges: { pageInfo: { hasNextPage: false }, nodes: [{ address: "0xcap", outputState: holder }] },
+        } } } } as T;
+      }
+      if (variables?.id === "0xcap") return { object: holder, transactions: { nodes: [] } } as T;
+      return reader.query<T>(document, variables);
+    },
+  };
+  const { body } = await handle({ sui })();
+  expect(body.clusters[0]).toMatchObject({ supplyPct: 0.1119 });
+});
+
 test("монеты нет — TOKEN_NOT_FOUND", async () => {
   const sui = {
     query: async (document: string) => (document.includes("coinMetadata")

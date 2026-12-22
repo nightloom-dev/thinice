@@ -9,6 +9,7 @@ import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts"
 import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { schema as coin } from "../curve/handler.ts";
+import { supplyOf } from "../supply.ts";
 
 export const schema = z.object({
   coinType: coin.shape.type,
@@ -32,8 +33,9 @@ async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: Qu
   if (x.source === "preset") {
     const { coinMetadata } = await sui.query<{ coinMetadata: { supply: string | null } | null }>(SUPPLY, { coin: coinType });
     if (!coinMetadata) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
+    const supply = await supplyOf(sui, store, coinType, coinMetadata.supply);
     // Десятые доли процента: 0.2 — это 2 из 1000.
-    return coinMetadata.supply === null ? null : (BigInt(coinMetadata.supply) * BigInt(x.supplyPct * 10)) / 1000n;
+    return supply === null ? null : (BigInt(supply) * BigInt(x.supplyPct * 10)) / 1000n;
   }
   // Кластеры за 2 с не найти (SPEC §9): берём отчёт /api/clusters из кэша.
   const report = await peek<ClusterReport>(store, "clusters", coinType);
