@@ -26,6 +26,7 @@ describe('виды ответа', () => {
     [{ kind: 'token', coinType: COIN, amountUsd: 500 }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
     [{ ...post, coinType: COIN }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
     [{ kind: 'wallet', address: '0xa1' }, '/w/0xa1', '0xa1'],
+    [{ kind: 'trade', digest: '9xYz' }, '/w/tx/9xYz', '9xYz'],
   ] as const)('%o — переход, адрес виден', (result, href, address) => {
     expect(hrefFor(result)).toBe(href);
     expect(done(result)).toContain(`href="${href}"`);
@@ -50,7 +51,6 @@ describe('виды ответа', () => {
   test.each([
     [{ kind: 'paste_text' }, 'Paste the text of the post'],
     [{ kind: 'unclear' }, 'could not tell what this is'],
-    [{ kind: 'trade', digest: 'x' }, 'could not tell what this is'],
     [{ ...post, coinType: null }, 'no token in this post'],
   ] as const)('%o — подсказка без перехода', (result, words) => {
     expect(hrefFor(result)).toBeNull();

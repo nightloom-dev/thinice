@@ -34,6 +34,26 @@ function Total({ name, value }: { name: string; value: number }) {
   );
 }
 
+/** Список диагнозов: тот же на экране разбора сделки. */
+export function DiagnosisList({ diagnoses }: { diagnoses: Diagnosis[] }) {
+  return (
+    <ul className="list">
+      {diagnoses.map((diagnosis) => (
+        <li key={`${diagnosis.digest}:${diagnosis.kind}`}>
+          <h3>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</h3>
+          <p>Cost: {usd(diagnosis.costUsd)}{diagnosis.estimate && ' (estimate)'}</p>
+          <p>
+            {diagnosis.at.slice(0, 10)} ·{' '}
+            <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(diagnosis.digest)}`} target="_blank" rel="noreferrer">
+              View transaction
+            </a>
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Wallet({ report, error }: Answer) {
   if (error) {
     return (
@@ -96,20 +116,7 @@ export function Wallet({ report, error }: Answer) {
         ) : (
           <>
             <p>Total cost: {usd(mistakesUsd)}. A trade with several diagnoses counts once, at its highest cost.</p>
-            <ul className="list">
-              {diagnoses.map((diagnosis) => (
-                <li key={`${diagnosis.digest}:${diagnosis.kind}`}>
-                  <h3>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</h3>
-                  <p>Cost: {usd(diagnosis.costUsd)}{diagnosis.estimate && ' (estimate)'}</p>
-                  <p>
-                    {diagnosis.at.slice(0, 10)} ·{' '}
-                    <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(diagnosis.digest)}`} target="_blank" rel="noreferrer">
-                      View transaction
-                    </a>
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <DiagnosisList diagnoses={diagnoses} />
           </>
         )}
         {pricesMissing > 0 && (
