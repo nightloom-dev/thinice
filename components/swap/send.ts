@@ -1,8 +1,9 @@
 // Своп из браузера (SPEC §7.2): сборка через /api/swap, подпись кошельком, отправка (A-14).
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
-import type { ApiError, SwapInput, SwapResult } from '../../src/contracts';
+import type { SwapInput, SwapResult } from '../../src/contracts';
 import { QUOTE_STALE_MS } from '../../lib/thresholds';
+import { load } from '../load';
 
 export type Quote = Extract<SwapResult, { ok: true }>;
 
@@ -33,19 +34,9 @@ export function frozenInput(state: SwapState, input: SwapInput): SwapInput | nul
 }
 
 export async function build(input: SwapInput, request: typeof fetch = fetch): Promise<SwapState> {
-  try {
-    const response = await request('/api/swap', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    const body: unknown = await response.json();
-    if (!response.ok) return { status: 'error', reason: (body as ApiError).error.message };
-    const result = body as SwapResult;
-    return result.ok ? { status: 'ready', quote: result } : { status: 'refused', reason: result.reason };
-  } catch {
-    return { status: 'error', reason: 'The server did not answer. Try again.' };
-  }
+  const { data, error } = await load<SwapResult>('/api/swap', input, request);
+  if (error) return { status: 'error', reason: error.message };
+  return data!.ok ? { status: 'ready', quote: data! } : { status: 'refused', reason: data!.reason };
 }
 
 /** Котировка старше 15 с не подписывается: пересобираем и показываем новые числа (ещё одно нажатие). */

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
+import { load } from '../load';
 import { Button, Card, Notice, Skeleton } from '../ui';
 
 export type Answer =
@@ -28,18 +29,8 @@ export function hrefFor(result: ResolveResult): string | null {
 }
 
 export async function ask(text: string, request: typeof fetch = fetch): Promise<Answer> {
-  try {
-    const response = await request('/api/resolve', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text }),
-    });
-    const body: unknown = await response.json();
-    if (!response.ok) return { status: 'failed', error: (body as ApiError).error };
-    return { status: 'done', result: body as ResolveResult };
-  } catch {
-    return { status: 'failed', error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
-  }
+  const { data, error } = await load<ResolveResult>('/api/resolve', { text }, request);
+  return error ? { status: 'failed', error } : { status: 'done', result: data! };
 }
 
 export function ResolveAnswer({ answer }: { answer: Answer }) {
