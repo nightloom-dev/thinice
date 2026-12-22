@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton, StampLabel, usd, utc } from '../ui';
+import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, utc } from '../ui';
 
 const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -29,6 +29,7 @@ interface Props {
   verdict?: Verdict;                                        // нет — загрузка
   curve?: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>;     // нет — загрузка
   exit?: StressResponse;                                    // расчёт по кривой или /api/stress; нет — загрузка
+  quoted?: boolean;                                         // exit — из /api/stress
   error?: string;                                           // цен нет: причина
   errorKind?: 'unknown' | 'error';                          // unknown — рынка нет
   queueUnknown?: string;                                    // почему очередь за монетами не посчитать
@@ -84,7 +85,7 @@ export function VerdictPhrase({ verdict, checking }: { verdict: Verdict; checkin
 
 const hasLinked = (report: ClusterReport) => report.clusters.some((c) => c.kind === 'linked');
 
-function queueReason({ source, clusters, clustersError, queueUnknown }: Props) {
+function queueReason({ source, clusters, clustersError, queueUnknown, quoted }: Props) {
   if (queueUnknown !== undefined) return queueUnknown;
   if (source.source !== 'preset') {
     if (clustersError !== undefined) return clustersError;
@@ -93,11 +94,11 @@ function queueReason({ source, clusters, clustersError, queueUnknown }: Props) {
       return clusters.check.status === 'unknown' ? clusters.check.detail : 'No linked wallets found.';
     }
   }
-  return 'The price curve does not cover this amount.';
+  return quoted ? NO_QUEUE_QUOTE : 'The price curve does not cover this amount.';
 }
 
 export function VerdictFigures(props: Props) {
-  const { verdict, curve, exit, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
+  const { verdict, curve, exit, quoted, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
   const linked = !clusters || hasLinked(clusters);
   const holder = !clusters || clusters.largestHolder !== null;
   const scannedAt = clusters?.largestHolder?.scannedAt; // есть — держатель из полного обхода (ADR-0024)
@@ -124,7 +125,7 @@ export function VerdictFigures(props: Props) {
             {exit ? (
               <Figure label="You keep if price returns" stamp={exit.stamp}>
                 {exit.returnedUsd === null ? (
-                  <Notice kind="unknown" reason="The price curve does not cover this amount." />
+                  <Notice kind="unknown" reason={quoted ? NO_SELL_ROUTE : 'The price curve does not cover this amount.'} />
                 ) : (
                   <strong>{usd(exit.returnedUsd)}</strong>
                 )}

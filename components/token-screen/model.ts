@@ -110,22 +110,22 @@ export function model(s: ScreenState) {
   const curves = curve.data;
   const quoted = s.stress && sameRequest(s.stress, amountUsd, x) ? s.stress.data : undefined;
   const fromCurve = curves ? returnedUsd(curves, amountUsd) : null;
-  const queueFromCurve = curves && ahead !== null ? queueUsd(curves, amountUsd, ahead) : null;
-  const exit = curves && {
-    returnedUsd: quoted?.returnedUsd ?? fromCurve,
-    queueUsd: quoted?.queueUsd ?? queueFromCurve,
-    stamp: quoted?.stamp ?? curves.stamp,
-  };
+  // Пришла точная котировка — цифры и их время только из неё: null значит «посчитать нельзя», кривая не подставляется.
+  const exit = curves && (quoted ?? {
+    returnedUsd: fromCurve,
+    queueUsd: ahead === null ? null : queueUsd(curves, amountUsd, ahead),
+    stamp: curves.stamp,
+  });
   // Вердикт считаем так же, как ползунок: очередь — всегда за крупнейшим linked.
-  const clusterQuote = source.source === 'cluster' ? quoted?.queueUsd ?? null : null;
+  const clusterQuoted = source.source === 'cluster' ? quoted : undefined;
   let verdict: Verdict | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
     verdict = decide({
       checks,
       entryUsd: amountUsd,
-      returnedUsd: quoted?.returnedUsd ?? fromCurve,
+      returnedUsd: quoted ? quoted.returnedUsd : fromCurve,
       clusterQueueUsd: clusterTokens === null ? null
-        : clusterQuote ?? (curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
+        : (clusterQuoted ? clusterQuoted.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
       clustersSupplyPct,
     });
   }
@@ -144,6 +144,7 @@ export function model(s: ScreenState) {
     counted, report, noMarket,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
-    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: clusterQuote },
+    // queueUsd: undefined — котировка не про крупнейшую группу, ползунок берёт кривую.
+    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: clusterQuoted?.queueUsd, stamp: quoted.stamp },
   };
 }

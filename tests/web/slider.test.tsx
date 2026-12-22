@@ -181,9 +181,13 @@ describe('лёд', () => {
     expect(text(quoted)).not.toContain('exact quote');
     expect(valueText(render({ ...small, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, broken ice');
 
-    for (const exact of [{ amountUsd: 110, queueUsd: 99 }, { amountUsd: 100, queueUsd: null }]) {
+    for (const exact of [{ amountUsd: 110, queueUsd: 99 }, { amountUsd: 100 }]) {
       expect(render({ ...small, exact })).toBe(without);
     }
+    // Точный ответ «посчитать нельзя» кривой не подменяется, даже если она очередь знает.
+    const refused = render({ amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001, exact: { amountUsd: 100, queueUsd: null } });
+    expect(valueText(refused)).toBe('$100, cracking ice');
+    expect(text(refused)).toContain('The exact quote could not price this sale.');
   });
 
   test('опасные права — broken при любой сумме', () => {

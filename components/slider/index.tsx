@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react';
 import { queueUsd, returnedUsd } from '../../lib/curve.ts';
 import { BROKEN_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
-import type { Check, Curves, Verdict } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton, usd } from '../ui';
+import type { Check, Curves, Stamp, Verdict } from '../../src/contracts';
+import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, usd } from '../ui';
 
 // Логарифмическая шкала из круглых сумм: 100, 110 … 200, 220 … 500, 550 … 1,000 — и так в каждой декаде.
 // Шаг — 4–10% суммы, от точного логарифма положение отходит меньше чем на 2% шкалы.
@@ -48,7 +48,8 @@ interface Props {
   checks: Check[];                      // пришедшие к этому моменту, для decide()
   clusterTokens: number | null;         // X крупнейшего linked, целые монеты
   clustersSupplyPct: number | null;     // сумма по linked
-  exact?: { amountUsd: number; returnedUsd?: number | null; queueUsd: number | null };   // /api/stress и сумма запроса
+  // /api/stress и сумма запроса. Нет поля — берём кривую; null — точный ответ «посчитать нельзя».
+  exact?: { amountUsd: number; returnedUsd?: number | null; queueUsd?: number | null; stamp?: Stamp };
   amountUsd: number;                    // состояние экрана: из него же считаются вердикт и три цифры
   onAmount: (amountUsd: number) => void;    // каждое движение
   onSettled: (amountUsd: number) => void;   // один раз, когда ползунок простоял EXACT_QUOTE_DELAY_MS
@@ -71,10 +72,11 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
   }
 
   const answer = exact?.amountUsd === amountUsd ? exact : undefined;
-  const returned = curves ? answer?.returnedUsd ?? returnedUsd(curves, amountUsd) : null;
+  const returned = !curves ? null : answer?.returnedUsd !== undefined ? answer.returnedUsd : returnedUsd(curves, amountUsd);
   // Для decide() null — «кластера нет». Кластер есть, но кривая его не покрывает — NaN: лёд не зелёный.
   // Точная котировка своей суммы важнее кривой: кривая молчит, например, о кластере мельче первой точки сетки.
-  const queue = curves && clusterTokens !== null ? answer?.queueUsd ?? queueUsd(curves, amountUsd, clusterTokens) ?? NaN : null;
+  const queue = curves && clusterTokens !== null
+    ? (answer?.queueUsd !== undefined ? answer.queueUsd : queueUsd(curves, amountUsd, clusterTokens)) ?? NaN : null;
   const verdict = returned === null ? null : decide({
     checks, entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: queue, clustersSupplyPct,
   });
@@ -86,7 +88,7 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
   if (error !== undefined) ice = <Notice kind="error" reason={error} />;
   else if (curves === undefined) ice = <Skeleton label="exit prices" />;
   else if (curves === null) ice = <Notice kind="unknown" reason="No market found, so there is no exit price for this token." />;
-  else if (!verdict) ice = <Notice kind="unknown" reason="This amount is outside the measured range. It needs an exact quote." />;
+  else if (!verdict) ice = <Notice kind="unknown" reason={answer?.returnedUsd === null ? NO_SELL_ROUTE : 'This amount is outside the measured range. It needs an exact quote.'} />;
   else ice = (
     <>
       <Ice level={verdict.level} lossPct={lossPct} />
@@ -95,12 +97,12 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
         {verdict.preliminary && <p className="stamp">Preliminary: still checking linked wallets</p>}
         <p>If price returns to where it was before you bought, you lose {lossUsd < 1 ? 'less than $1' : `about ${usd(lossUsd)}`} ({lossPct.toFixed(1)}%).</p>
       </div>
-      {Number.isNaN(queue) && <Notice kind="unknown" reason="What you keep if linked wallets sell first is outside the measured range. It needs an exact quote." />}
+      {Number.isNaN(queue) && <Notice kind="unknown" reason={answer?.queueUsd === null ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
     </>
   );
 
   return (
-    <Card title="Your amount" stamp={error === undefined ? curves?.stamp : undefined}>
+    <Card title="Your amount" stamp={error === undefined && curves ? answer?.stamp ?? curves.stamp : undefined}>
       <div className="slider">
         <strong>{usd(amountUsd)}</strong>
         <input type="range" min={0} max={STOPS.length - 1} step={1} value={stop < 0 ? STOPS.length - 1 : stop}
