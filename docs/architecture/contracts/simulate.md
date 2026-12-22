@@ -8,7 +8,7 @@ function checkSellable(sui: SuiReader, q: Quoter, coinType: string,
 
 interface ProofInput {
   coinType: string;
-  pool: string;                 // P0 — только Cetus
+  pool: string;                 // Cetus, Turbos, Bluefin или Momentum (список — lib/simulate/queue.ts)
   buyMist: bigint;              // вход в SUI, берётся из GasCoin
   sellers: string[];            // адреса кластера или крупнейшего держателя
   sellTokens: bigint;           // не больше, чем есть в выбранных монетах
