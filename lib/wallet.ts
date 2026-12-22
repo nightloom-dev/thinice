@@ -8,6 +8,8 @@ import { feeGap, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thi
 import { readTrades, SUI, type Trade } from './wallet/history.ts';
 import { readPortfolio, USDC } from './wallet/portfolio.ts';
 
+export { USDC }; // нужен и маршрутам: чужое берут из публичного файла модуля
+
 /**
  * Свечи и пулы для разбора. Окно свечей переиспользуется для соседних сделок той же монеты.
  * ponytail: запросы идут по одному и только пока не вышел бюджет времени; не успели — pricesMissing (ADR-0019).
@@ -91,8 +93,17 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
   // Поэтому mistakesUsd — нижняя граница.
   const unpriced = new Set<string>();
 
-  /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. */
-  async function value({ digest, price, token, quote, at }: Trade) {
+  // Кэш windows держит одно окно на пул и монету: повторная оценка старой сделки запросила бы свечи заново.
+  const values = new Map<Trade, Awaited<ReturnType<typeof evaluate>>>();
+
+  /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. Считаем один раз на сделку. */
+  async function value(trade: Trade) {
+    let known = values.get(trade);
+    if (known === undefined) values.set(trade, (known = await evaluate(trade)));
+    return known;
+  }
+
+  async function evaluate({ digest, price, token, quote, at }: Trade) {
     // Cetus: цены в монете пула, в доллары — по свечам (курс SUI — из главного пула SUI). Иначе — только суммы сделки.
     const average = price && Math.sqrt(price.before * price.after);
     const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;

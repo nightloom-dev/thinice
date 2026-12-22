@@ -1,0 +1,110 @@
+import { readFileSync } from "node:fs";
+import Anthropic from "@anthropic-ai/sdk";
+import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { explainHandler, schema } from "../../app/api/explain/handler.ts";
+import { memoryStore, type Store } from "../../lib/cache.ts";
+import { route } from "../../lib/http.ts";
+import { RATE_AI_PER_MIN } from "../../lib/thresholds.ts";
+import type { Explanation } from "../../src/contracts/ai.ts";
+import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { SuiReader } from "../../src/contracts/sui.ts";
+
+interface Exchange { request: { query: string }; response: { data: unknown } }
+const lofi = JSON.parse(readFileSync("tests/fixtures/sui/rights/lofi.json", "utf8")) as { coinType: string; exchanges: Exchange[] };
+const reply = readFileSync("tests/fixtures/anthropic/explain.json", "utf8");
+
+// Права — запись mainnet; кривой нужны только decimals и supply.
+const sui = {
+  async query(document: string) {
+    if (/coinMetadata\(coinType: \$coin\) \{ decimals supply \}/.test(document)) {
+      return { coinMetadata: { decimals: 9, supply: String(1_000_000_000n * 10n ** 9n) } };
+    }
+    const hit = lofi.exchanges.find((e) => e.request.query === document);
+    if (!hit) throw new Error("unrecorded query");
+    return hit.response.data;
+  },
+} as unknown as SuiReader;
+
+// Пул с постоянным произведением: 1 000 000 USDC против 10 000 000 монет.
+const quoter: Quoter = {
+  async quote(_from, to, amountIn) {
+    const [usdc, coin] = [10n ** 12n, 10n ** 16n];
+    const [x, y] = to === lofi.coinType ? [usdc, coin] : [coin, usdc];
+    return { amountIn, amountOut: (y * amountIn) / (x + amountIn), feePct: 0, dexes: [], router: null, at: "2026-12-22T00:00:00Z" };
+  },
+};
+// Пулов нет — первый пул неизвестен, кластеры не ищутся.
+const market = { pools: async () => [], candles: async () => [] } as unknown as MarketData;
+
+const withKey = () => new Anthropic({ apiKey: "test", fetch: async () => new Response(reply, { headers: { "content-type": "application/json" } }) });
+const noKey = () => new Anthropic({ apiKey: null, authToken: null, fetch: async () => { throw new Error("no key, no request"); } });
+
+const handle = (deps: { ai?: () => Anthropic; quoter?: Quoter } = {}, store: Store = memoryStore()) => {
+  const post = route(schema, explainHandler({ sui, quoter, market, aggregator: {} as AggregatorClient, ai: withKey, ...deps }), { store });
+  return async (input: object = {}) => {
+    const body = JSON.stringify({ coinType: lofi.coinType, amountUsd: 1000, ...input });
+    const response = await post(new Request("http://t/api/explain", { method: "POST", body }));
+    return { status: response.status, body: (await response.json()) as Explanation };
+  };
+};
+
+// Выход с $1,000 по сетке кривых пула выше (аналитика — около $998, разницу даёт интерполяция).
+const EXIT = "$997.87";
+
+beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+test("с AI значения в метки подставляет сервер", async () => {
+  const { status, body } = await handle()();
+  expect(status).toBe(200);
+  expect(body.by).toBe("ai");
+  expect(body.text).toContain(`you keep ${EXIT}.`);
+});
+
+test("без ключа — шаблон с теми же числами", async () => {
+  const { status, body } = await handle({ ai: noKey })();
+  expect(status).toBe(200);
+  expect(body.by).toBe("template");
+  expect(body.text).toContain(`You keep if price returns to where it was before you bought: ${EXIT}.`);
+  expect(body.text).toContain("Your amount: $1,000.00.");
+});
+
+test("лимит AI исчерпан — шаблон, а не RATE_LIMITED", async () => {
+  const ai = vi.fn(withKey);
+  const post = handle({ ai });
+  for (let i = 0; i < RATE_AI_PER_MIN; i++) await post();
+  expect(await post()).toMatchObject({ status: 200, body: { by: "template", text: expect.stringContaining(EXIT) } });
+  expect(ai).toHaveBeenCalledTimes(RATE_AI_PER_MIN);
+});
+
+test("кластеры из кэша: очередь в фактах, обещания сверены с проверками", async () => {
+  const store = memoryStore();
+  const report = {
+    check: { id: "clusters", status: "danger", title: "Linked wallets", detail: "", source: "Sui GraphQL" },
+    clusters: [{ kind: "linked", tokens: String(1_000_000n * 10n ** 9n), supplyPct: 10 }],
+    largestHolder: null, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
+  };
+  await store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({ value: report, at: new Date().toISOString() }), 600);
+  const claims = [{ quote: "no whales", type: "holders" }, { quote: "100x", type: "price_target" }];
+  const { body } = await handle({ ai: noKey }, store)({ claims });
+  expect(body.text).toContain("You keep if linked wallets sell first: $");
+  expect(body.text).toContain("Supply held by linked wallets: 10.0%.");
+  expect(body.claims).toEqual([
+    { quote: "no whales", status: "contradicted" },
+    { quote: "100x", status: "not checkable" },
+  ]);
+});
+
+test("нет рынка — объяснение всё равно есть, без цифр выхода", async () => {
+  const { status, body } = await handle({ ai: noKey, quoter: { quote: async () => null } })();
+  expect(status).toBe(200);
+  expect(body.text).toContain("Broken");
+  expect(body.text).not.toContain("You keep if price returns");
+});
+
+test.each([
+  { coinType: "SUI" }, { amountUsd: 0 }, { amountUsd: "1000" }, { claims: [{ quote: "x", type: "vibes" }] },
+])("неверный вход %j — INVALID_INPUT", async (input) => {
+  expect(await handle()(input)).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
+});

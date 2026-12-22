@@ -74,7 +74,10 @@ export function curveQuotes(tx: Transaction, pool: CetusPool, coin: string, buyM
   const rest = tx.moveCall({ target: "0x1::u64::diff", arguments: [bought, tx.pure.u64(sold)] });
   read("amount_out", quote(coin, true, tx.pure.u64(sold)));
   read("amount_out", quote(coin, true, rest));
-  const back = quote(SUI, false, rest);
+  // Сколько стоили первые Q − X монет покупки; при X >= Q — ноль: пул не отдаст X − Q монет, больше своего запаса.
+  const atLeast = tx.moveCall({ target: "0x1::u64::max", arguments: [bought, tx.pure.u64(sold)] });
+  const unmatched = tx.moveCall({ target: "0x1::u64::diff", arguments: [atLeast, tx.pure.u64(sold)] });
+  const back = quote(SUI, false, unmatched);
   read("amount_in", back);
   read("fee_amount", back);
   return commands;

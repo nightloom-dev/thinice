@@ -64,7 +64,8 @@ interface CardSnapshot {              // SPEC §11.3
 - Вход — `zod`, иначе `INVALID_INPUT`. Лимит на IP — `RATE_LIMITED`. Числа в запросах, кроме `amountUsd` и
   параметров свопа, не принимаем.
 - Отказ одного источника не роняет ответ: его часть — `unknown`.
-- В каждом ответе с цифрами есть `stamp`. `checkpoint` — только там, где читали сеть: у `CheckResult` и
+- В каждом ответе с цифрами есть `stamp`, кроме `Explanation`: он повторяет цифры `token`, `curve` и `clusters`
+  (ADR-0021). Откуда пришёл пост, в `/api/explain` не передаём. `checkpoint` — только там, где читали сеть: у `CheckResult` и
   `CardSnapshot` он из запроса прав или симуляции.
 - `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «лёд не держит». Внутри и в `/api/curve` — `null`.
 - `liquidity.firstPool = null` — кластеры не ищем, их проверка `unknown`.
