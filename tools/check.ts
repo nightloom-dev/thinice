@@ -7,6 +7,7 @@ import { createQuoter } from '../lib/market.ts';
 import type { Quoter } from '../src/contracts/market.ts';
 import { withDefaultProviders } from './default-providers.ts';
 import { compare, LOFI } from './lofi.ts';
+import { timeRoutes } from './routes.ts';
 
 const quoter = createQuoter({
   client: new SuiGrpcClient({ network: 'mainnet', baseUrl: process.env.SUI_GRPC_URL || 'https://fullnode.mainnet.sui.io:443' }),
@@ -33,10 +34,17 @@ async function lofi(fixture: string): Promise<{ ok: boolean; report: string }> {
 }
 
 // AC-18 требует воспроизвести эталон роутером по умолчанию; значения без CETUS_TIDE снимаются рядом (A-8),
-// на код выхода не влияют. Новые проверки (AC-12, AC-3) добавляются в этот список.
+// на код выхода не влияют. Новые проверки (AC-12) добавляются в этот список.
 const checks: { name: string; required: boolean; run: () => Promise<{ ok: boolean; report: string }> }[] = [
   { name: '$LOFI, роутер по умолчанию', required: true, run: () => withDefaultProviders(() => lofi('default')) },
   { name: '$LOFI, без CETUS_TIDE (для сведения)', required: false, run: () => lofi('no-tide') },
+  {
+    name: 'время маршрутов (AC-3)',
+    required: true,
+    run: async () => process.env.CHECK_URL
+      ? timeRoutes(process.env.CHECK_URL, LOFI.type)
+      : { ok: true, report: 'пропущено: не задан CHECK_URL' },
+  },
 ];
 
 for (const check of checks) {
