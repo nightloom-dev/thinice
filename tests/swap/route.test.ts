@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { AggregatorClient } from '@cetusprotocol/aggregator-sdk';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
-import { Inputs, type Transaction } from '@mysten/sui/transactions';
+import { Inputs, Transaction } from '@mysten/sui/transactions';
 import { isValidTransactionSignature } from '@mysten/sui/verify';
 import { afterEach, expect, test, vi } from 'vitest';
-import { buildRouteTx, routePools } from '../../lib/swap/route.ts';
+import { appendSwap, buildRouteTx, routePools } from '../../lib/swap/route.ts';
 
 // AC-17. Фикстуры — записанные ответы findRouters: 100 SUI и 100 USDC в LOFI, только CETUS.
 const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
@@ -68,4 +68,16 @@ test('комиссии всех пулов маршрута — списком, 
   const pools = routePools(router);
   expect(pools.map((p) => [p.dex, p.feePct])).toEqual([['CETUS', 0.01], ['CETUS', 0.05], ['CETUS', 0.05], ['CETUS', 0.25]]);
   expect(pools.map((p) => p.pool)).toEqual(router.paths.map((p) => p.id));
+});
+
+test('в чужой транзакции своп идёт после её команд, монета остаётся вызывающему (для guard)', async () => {
+  const router = await recorded('sui-lofi', '0x2::sui::SUI', 100_000_000_000n);
+  const tx = new Transaction();
+  tx.moveCall({ target: '0x1::guard::open' });
+  const coin = await appendSwap(tx, aggregator, router);
+
+  const { commands } = tx.getData();
+  expect(commands[0]?.MoveCall?.function).toBe('open');
+  expect(commands.some((c) => c.$kind === 'TransferObjects')).toBe(false);
+  expect(coin).toBeDefined();
 });
