@@ -83,6 +83,28 @@ test("выпуск неизвестен — очередь null, главная 
   expect(body).toMatchObject({ returnedUsd: usd(q), queueUsd: null });
 });
 
+test("GraphQL отказал — очередь null, главная цифра остаётся", async () => {
+  const metadata = { query: async () => Promise.reject(new Error("graphql down")) } as unknown as SuiReader;
+  const { status, body } = await post({ source: "preset", supplyPct: 1 }, { metadata });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ returnedUsd: usd(q), queueUsd: null });
+});
+
+test.each([
+  ["S(X)", 7_000_000n * COIN],
+  ["S(X + Q)", 7_000_000n * COIN + q],
+])("котировка %s отказала — очередь null, главная цифра остаётся", async (_name, failing) => {
+  const quoter: Quoter = {
+    quote: async (from, to, amount) => {
+      if (from === TYPE && amount === failing) throw new Error("cetus down");
+      return pool.quote(from, to, amount);
+    },
+  };
+  const { status, body } = await post({ source: "holder" }, { quoter });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ returnedUsd: usd(q), queueUsd: null });
+});
+
 test("маршрута продажи нет — обе цифры null", async () => {
   const quoter: Quoter = { quote: async (from, to, amount) => (from === TYPE ? null : pool.quote(from, to, amount)) };
   const { body } = await post({ source: "holder" }, { quoter });

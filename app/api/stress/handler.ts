@@ -43,10 +43,19 @@ async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: Qu
   return BigInt(found.tokens);
 }
 
+/** Отказ источника оставляет без числа только очередь; ошибки контракта (ApiFailure) идут наружу. */
+function unknown(error: unknown): null {
+  if (error instanceof ApiFailure) throw error;
+  console.error(error);
+  return null;
+}
+
 export const stressHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }) =>
   async ({ coinType, amountUsd, x }: z.output<typeof schema>, { store }: { store: Store }): Promise<StressResponse> => {
-    const ahead = await queueTokens(sui, store, coinType, x);
-    const entry = await quoter.quote(USDC.type, coinType, BigInt(Math.round(amountUsd * 10 ** USDC.decimals)));
+    const [ahead, entry] = await Promise.all([
+      queueTokens(sui, store, coinType, x).catch(unknown),
+      quoter.quote(USDC.type, coinType, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
+    ]);
     if (!entry || entry.amountOut === 0n) throw new ApiFailure("NO_MARKET", "No market for this coin");
     // S(tokens) в долларах; null — маршрута продажи нет.
     const sell = async (tokens: bigint) => {
@@ -57,8 +66,8 @@ export const stressHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter 
     const q = entry.amountOut;
     const [returnedUsd, before, after] = await Promise.all([
       sell(q),
-      ahead === null ? null : sell(ahead),
-      ahead === null ? null : sell(ahead + q),
+      ahead === null ? null : sell(ahead).catch(unknown),
+      ahead === null ? null : sell(ahead + q).catch(unknown),
     ]);
     return {
       returnedUsd,
