@@ -9,7 +9,7 @@ export interface WalletReport {
   diagnoses: Diagnosis[];
   mistakesUsd: number;                   // у сделки с несколькими диагнозами — самый дорогой
   thinIceNotMeasured: number;            // сделок не в пулах Cetus
-  pricesMissing: number;                 // сделок, для которых источник не дал свечей: mistakesUsd — нижняя граница (ADR-0019)
+  pricesMissing: number;                 // сделок, проверенных не полностью (нет свечей или пулов): mistakesUsd — нижняя граница (ADR-0019)
   stamp: Stamp;
 }
 export interface Position { coinType: string; symbol: string; amount: string;
