@@ -8,7 +8,7 @@ No wallet and no sign-up needed: a wallet is only used to send a swap.
 
 ## What it does
 
-- **Token X-ray.** Treasury, freeze and metadata rights, whether the coin can be sold, groups of linked wallets, pools
+- **Token X-ray.** Mint, freeze and upgrade rights, whether the coin can be sold, groups of linked wallets, pools
   and depth, entry timing. Every check is `ok`, `warn`, `danger` or `unknown`, and `unknown` is never shown as green.
 - **Stress test.** Drag a slider from $100 to $20,000. THINICE shows what you get back if the price returns to where it
   was before you bought, the size the ice still holds, and the exit queue: your result if a cluster sells before you.
@@ -57,7 +57,7 @@ npm run dev            # http://localhost:3000
 ```bash
 npm test               # unit tests, no network
 npm run check          # live check of the curves against reference values and a simulation
-cd move/thinice && sui move test
+sui move test --path move/thinice --build-env testnet
 ```
 
 ## How it works
