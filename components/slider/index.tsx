@@ -1,10 +1,8 @@
 'use client';
-// Ползунок суммы и лёд (SPEC §12, AC-4). В сеть не ходит: пока сумма меняется, считает по кривым.
+// Ползунок суммы и лёд (SPEC §12, AC-4). В сеть не ходит: пока сумма меняется, model() экрана считает по кривым.
 import { useEffect, useRef } from 'react';
-import { queueUsd, returnedUsd } from '../../lib/curve.ts';
 import { BROKEN_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
-import { decide } from '../../lib/verdict.ts';
-import type { Check, Curves, Stamp, Verdict } from '../../src/contracts';
+import type { Curves, Stamp, Verdict } from '../../src/contracts';
 import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, usd } from '../ui';
 
 // Логарифмическая шкала из круглых сумм: 100, 110 … 200, 220 … 500, 550 … 1,000 — и так в каждой декаде.
@@ -45,19 +43,18 @@ function Ice({ level, lossPct }: { level: Verdict['level']; lossPct: number }) {
 interface Props {
   curves?: Curves | null;               // нет ни кривых, ни ошибки — загрузка; null — рынка нет
   error?: string;                       // источник не ответил
-  checks: Check[];                      // пришедшие к этому моменту, для decide()
-  clusterTokens: number | null;         // X крупнейшего linked, целые монеты
-  clustersSupplyPct: number | null;     // сумма по linked
-  // /api/stress и сумма запроса. Нет поля — берём кривую; null — точный ответ «посчитать нельзя».
-  exact?: { amountUsd: number; returnedUsd?: number | null; queueUsd?: number | null; stamp?: Stamp };
-  // Цифры для вердикта и очереди, когда они не от выбранного источника; пустой объект — кривая. Нет поля — exact.
-  judged?: { returnedUsd?: number | null; queueUsd?: number | null };
+  // Всё о сумме считает model() экрана: второй раз вердикт здесь не считаем.
+  verdict?: Verdict;
+  returnedUsd: number | null;           // S(Q) выбранного источника
+  stamp?: Stamp;                        // время этих цифр
+  quoted: boolean;                      // есть точный ответ на эту сумму
+  queueGap?: 'refused' | 'uncovered';   // почему не посчитана очередь за linked
   amountUsd: number;                    // состояние экрана: из него же считаются вердикт и три цифры
   onAmount: (amountUsd: number) => void;    // каждое движение
   onSettled: (amountUsd: number) => void;   // один раз, когда ползунок простоял EXACT_QUOTE_DELAY_MS
 }
 
-export function AmountSlider({ curves, error, checks, clusterTokens, clustersSupplyPct, exact, judged, amountUsd, onAmount, onSettled }: Props) {
+export function AmountSlider({ curves, error, verdict: screenVerdict, returnedUsd, stamp, quoted, queueGap, amountUsd, onAmount, onSettled }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // За время паузы экран мог перерисоваться (пришли кластеры) — зовём свежий обработчик.
   const settled = useRef(onSettled);
@@ -73,18 +70,8 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
     timer.current = setTimeout(() => settled.current(amount), EXACT_QUOTE_DELAY_MS);
   }
 
-  const answer = exact?.amountUsd === amountUsd ? exact : undefined;
-  const returned = !curves ? null : answer?.returnedUsd !== undefined ? answer.returnedUsd : returnedUsd(curves, amountUsd);
-  const basis = judged ?? answer;
-  const judgedReturned = !curves ? null : basis?.returnedUsd !== undefined ? basis.returnedUsd : returnedUsd(curves, amountUsd);
-  // Для decide() null — «кластера нет». Кластер есть, но кривая его не покрывает — NaN: лёд не зелёный.
-  // Точная котировка своей суммы важнее кривой: кривая молчит, например, о кластере мельче первой точки сетки.
-  const queue = curves && clusterTokens !== null
-    ? (basis?.queueUsd !== undefined ? basis.queueUsd : queueUsd(curves, amountUsd, clusterTokens)) ?? NaN : null;
-  const verdict = returned === null ? null : decide({
-    checks, entryUsd: amountUsd, returnedUsd: judgedReturned, clusterQueueUsd: queue, clustersSupplyPct,
-  });
-  const lossUsd = Math.max(0, amountUsd - (returned ?? 0));
+  const verdict = returnedUsd === null ? undefined : screenVerdict;
+  const lossUsd = Math.max(0, amountUsd - (returnedUsd ?? 0));
   const lossPct = (lossUsd * 100) / amountUsd;
   const stop = STOPS.findIndex((sum) => sum >= amountUsd);   // сумма из ссылки может быть и не круглой
 
@@ -92,7 +79,7 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
   if (error !== undefined) ice = <Notice kind="error" reason={error} />;
   else if (curves === undefined) ice = <Skeleton label="exit prices" />;
   else if (curves === null) ice = <Notice kind="unknown" reason="No market found, so there is no exit price for this token." />;
-  else if (!verdict) ice = <Notice kind="unknown" reason={answer?.returnedUsd === null ? NO_SELL_ROUTE : 'This amount is outside the measured range. It needs an exact quote.'} />;
+  else if (!verdict) ice = <Notice kind="unknown" reason={quoted && returnedUsd === null ? NO_SELL_ROUTE : 'This amount is outside the measured range. It needs an exact quote.'} />;
   else ice = (
     <>
       <Ice level={verdict.level} lossPct={lossPct} />
@@ -101,12 +88,12 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
         {verdict.preliminary && <p className="stamp">Preliminary: still checking linked wallets</p>}
         <p>If price returns to where it was before you bought, you lose {lossUsd < 1 ? 'less than $1' : `about ${usd(lossUsd)}`} ({lossPct.toFixed(1)}%).</p>
       </div>
-      {Number.isNaN(queue) && <Notice kind="unknown" reason={basis?.queueUsd === null ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
+      {queueGap && <Notice kind="unknown" reason={queueGap === 'refused' ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
     </>
   );
 
   return (
-    <Card title="Your amount" stamp={error === undefined && curves ? answer?.stamp ?? curves.stamp : undefined}>
+    <Card title="Your amount" stamp={error === undefined && curves ? stamp : undefined}>
       <div className="slider">
         <strong>{usd(amountUsd)}</strong>
         <input type="range" min={0} max={STOPS.length - 1} step={1} value={stop < 0 ? STOPS.length - 1 : stop}

@@ -2,26 +2,67 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AmountSlider, STOPS } from '../../components/slider';
+import { model, type ScreenState } from '../../components/token-screen/model';
 import { returnedUsd } from '../../lib/curve.ts';
-import type { Check } from '../../src/contracts';
+import { token } from '../../e2e/mocks';
+import type { Check, ClusterReport, Curves } from '../../src/contracts';
 import { pool } from '../curve/pool.ts';
 import { input as clean } from '../verdict/helpers.ts';
 import { text } from './text';
 
-type Props = ComponentProps<typeof AmountSlider>;
-
 // $30k в пуле: $100 — solid, $1,000 — cracking, $20,000 — broken.
 const { curves } = pool({ tokens: 300_000, usd: 30_000, feePct: 0.25, xMax: 100_000 });
 const CHECKS: Check[] = clean().checks;
-const props = (over: Partial<Props> = {}): Props => ({
-  curves, checks: CHECKS, clusterTokens: null, clustersSupplyPct: null, amountUsd: 1_000,
-  onAmount: () => {}, onSettled: () => {}, ...over,
-});
-const render = (over?: Partial<Props>) => html(<AmountSlider {...props(over)} />);
+
+interface Given {
+  curves?: Curves | null;
+  error?: string;
+  checks?: Check[];
+  clusterTokens?: number;             // крупнейший linked, целые монеты
+  clustersSupplyPct?: number;
+  exact?: { amountUsd: number; queueUsd?: number | null };   // /api/stress по этой группе
+  amountUsd?: number;
+  onAmount?: (amountUsd: number) => void;
+  onSettled?: (amountUsd: number) => void;
+}
+
+// Пропы — из того же model(), что и на экране: NaN и unknown проверяются на настоящей сборке входов decide().
+function props(given: Given = {}): ComponentProps<typeof AmountSlider> {
+  const { error, checks = CHECKS, clusterTokens, clustersSupplyPct = 0, exact, amountUsd = 1_000, onAmount = () => {}, onSettled = () => {} } = given;
+  const market = 'curves' in given ? given.curves : curves;
+  const t = token();
+  const of = (id: Check['id']) => checks.find((c) => c.id === id);
+  const analysed = of('clusters');
+  const report: ClusterReport | undefined = analysed && {
+    check: analysed,
+    clusters: clusterTokens === undefined ? []
+      : [{ id: 'g1', kind: 'linked', wallets: [], links: [], tokens: `${clusterTokens}000000000`, supplyPct: clustersSupplyPct, netChange24h: '0', valueUsd: null }],
+    largestHolder: null, analysedWallets: 100, stamp: { source: 'Sui GraphQL', at: '2026-12-22T00:00:00Z' },
+  };
+  const curve = market && { data: { ...market, iceHoldsUsd: null } };
+  const state: ScreenState = {
+    token: { data: { ...t,
+      rights: { ...t.rights, checks: ['mint', 'freeze', 'upgrade'].map((id) => of(id as Check['id'])!) as typeof t.rights.checks },
+      sellable: of('sellable')!,
+      liquidity: { ...t.liquidity, entry: { ...t.liquidity.entry, check: of('entry')! } },
+    } },
+    curve: curve ?? (market === null ? { error: { code: 'NO_MARKET', message: 'No market' } } : {}),
+    wider: curve ?? undefined,                            // повторная кривая уже пришла (ADR-0015)
+    clusters: report ? { data: report } : {},
+    amountUsd,
+    ...(exact && { linked: {
+      amountUsd: exact.amountUsd, x: { source: 'cluster', clusterId: 'g1' },
+      data: exact.queueUsd === undefined ? undefined
+        : { returnedUsd: returnedUsd(market!, exact.amountUsd), queueUsd: exact.queueUsd, stamp: market!.stamp },
+    } }),
+  };
+  return { ...model(state).slider, error, amountUsd, onAmount, onSettled };
+}
+const render = (over?: Given) => html(<AmountSlider {...props(over)} />);
 const valueText = (markup: string) => markup.match(/aria-valuetext="([^"]*)"/)?.[1];
 
 // Настоящий компонент без DOM: серверный рендер выполняет хуки, а мы берём из дерева живой <input>.
-function rangeInput(over: Partial<Props>) {
+function rangeInput(over: Given) {
   let found: ReactElement<ComponentProps<'input'>> | undefined;
   const visit = (node: ReactNode): void => {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -214,7 +255,7 @@ describe('без кривых сумму всё равно можно выбра
     ['сумма вне сетки', { amountUsd: 90_000 }, 'Unknown This amount is outside the measured range'],
     ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, 'Source error &lt;b&gt;Router timed out'],
     ['ошибка при старых кривых', { error: 'Router timed out' }, 'Source error Router timed out'],
-  ])('%s', (_, over: Partial<Props>, reason) => {
+  ])('%s', (_, over: Given, reason) => {
     const markup = render(over);
     expect(text(markup)).toContain(reason);
     expect(markup.match(/type="range"/g)).toHaveLength(1);
