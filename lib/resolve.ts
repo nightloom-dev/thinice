@@ -5,7 +5,7 @@ import type { ResolveResult } from "../src/contracts/api.ts";
 import type { MarketData, TokenHit } from "../src/contracts/market.ts";
 import type { SuiReader } from "../src/contracts/sui.ts";
 import { ApiFailure } from "./http.ts";
-import { DEFAULT_AMOUNT_USD, TICKER_LIQUIDITY_LEAD, TICKER_MAX_OPTIONS } from "./thresholds.ts";
+import { DEFAULT_AMOUNT_USD, METADATA_BATCH, TICKER_LIQUIDITY_LEAD, TICKER_MAX_OPTIONS } from "./thresholds.ts";
 
 export interface ResolveDeps {
   sui: SuiReader;
@@ -66,9 +66,8 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
   }
   const types = modules.nodes.flatMap((module) =>
     module.datatypes.nodes.map((type) => `${address}::${module.name}::${type.name}`));
-  // 10, не больше: нода отклоняет запрос дороже 21 обращения к хранилищу, а coinMetadata стоит около двух.
   const metadata = await sui.batch<string, { symbol: string | null }>(
-    types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, 10);
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, METADATA_BATCH);
   const coins = types.flatMap((coinType, i) => (metadata[i] ? [{ coinType, symbol: metadata[i].symbol ?? "" }] : []));
   const [only] = coins;
   if (!only) throw new ApiFailure("TOKEN_NOT_FOUND", "This package has no coin");
