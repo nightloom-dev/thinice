@@ -135,19 +135,6 @@ describe('MarketData', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('отдаёт выпуск в минимальных единицах; «0.0» и 404 — источник не знает', async () => {
-    const BLUE = '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE';
-    reply('token');
-    expect(await market.supply(BLUE)).toBe('1000000000000000000');
-    expect(requested().pathname).toBe(`/api/v2/networks/sui-network/tokens/${encodeURIComponent(BLUE)}`);
-
-    const unknown = recorded('token').replace('"1000000000000000000.0"', '"0.0"');
-    fetchMock.mockImplementation(async () => new Response(unknown));
-    expect(await market.supply(BLUE)).toBeNull();
-    reply('not-found', 404);
-    expect(await market.supply('0x1::nope::NOPE')).toBeNull();
-  });
-
   it('на неизвестную монету отдаёт пустой список', async () => {
     reply('not-found', 404);
     expect(await market.pools('0x1::nope::NOPE')).toEqual([]);

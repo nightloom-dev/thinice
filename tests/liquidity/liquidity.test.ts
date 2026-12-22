@@ -25,7 +25,6 @@ const market = (pools: Pool[], candles: Candle[] = day(100, 90, 110)) => ({
   candles: vi.fn<MarketData['candles']>().mockResolvedValue(candles),
   search: vi.fn<MarketData['search']>(),
   priceUsd: vi.fn<MarketData['priceUsd']>(),
-  supply: vi.fn<MarketData['supply']>(),
 });
 
 beforeEach(() => vi.useFakeTimers({ now: new Date(NOW) }));

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/market.ts`, `lib/market/`, `tests/market/`
 - Контракты: `contracts/market.md`
-- Связанные ADR: ADR-0005, ADR-0006, ADR-0013; ADR-0022; P1 — ADR-0010
+- Связанные ADR: ADR-0005, ADR-0006, ADR-0013; P1 — ADR-0010
 - Для карточки: `read: docs/spec/SPEC.md#6.1, docs/spec/SPEC.md#5.5, docs/spec/SPEC.md#5.6, docs/spec/SPEC.md#7.2, docs/spec/SPEC.md#13. Нефункциональные`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`createQuoter({ client, … })` → `Quoter`, `createMarketData({ baseUrl, demoKey? })` → `MarketData`; gRPC-клиент, адрес и ключ передаёт `api` или `tools`. Вход: монеты и суммы. Выход: котировка или `null`, пулы, часовые свечи, варианты по тикеру, выпуск монеты, если в сети его нет.
+`createQuoter({ client, … })` → `Quoter`, `createMarketData({ baseUrl, demoKey? })` → `MarketData`; gRPC-клиент, адрес и ключ передаёт `api` или `tools`. Вход: монеты и суммы. Выход: котировка или `null`, пулы, часовые свечи, варианты по тикеру.
 
 ## Зависит от
 
