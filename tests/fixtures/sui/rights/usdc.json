@@ -1,0 +1,462 @@
+{
+ "coinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+ "exchanges": [
+  {
+   "request": {
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }\n}",
+    "variables": {
+     "coin": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+    }
+   },
+   "response": {
+    "data": {
+     "checkpoint": {
+      "sequenceNumber": 358740077,
+      "timestamp": "2026-12-22T12:56:27.840Z"
+     },
+     "coinMetadata": {
+      "name": "USDC",
+      "symbol": "USDC",
+      "decimals": 6,
+      "iconUrl": "https://circle.com/usdc-icon",
+      "supply": "415242570819178",
+      "supplyState": null,
+      "regulatedState": "REGULATED",
+      "allowGlobalPause": null
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address } } } } } }",
+    "variables": {
+     "type": "0x2::coin::TreasuryCap<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+    }
+   },
+   "response": {
+    "data": {
+     "objects": {
+      "nodes": [
+       {
+        "owner": {
+         "__typename": "ObjectOwner"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($package: SuiAddress!, $after: String) {\n  object(address: $package) { previousTransaction { sender { address } effects { objectChanges(first: 50, after: $after) {\n    pageInfo { hasNextPage endCursor }\n    nodes { address idCreated outputState { asMoveObject { contents { type { repr } json } } } }\n  } } } }\n}",
+    "variables": {
+     "package": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+     "after": null
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "previousTransaction": {
+       "sender": {
+        "address": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d"
+       },
+       "effects": {
+        "objectChanges": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "MTg="
+         },
+         "nodes": [
+          {
+           "address": "0x2ac22ce2660f0c4ad03d01169bdc85e3974876ddaa7aa0fba2cd204048dd8095",
+           "idCreated": true,
+           "outputState": null
+          },
+          {
+           "address": "0x34eb270541386a393ecb7b092f1e60a644490996a06fb4a0e498fec2677c6636",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::RegulatedCoinMetadata<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x34eb270541386a393ecb7b092f1e60a644490996a06fb4a0e498fec2677c6636",
+               "coin_metadata_object": "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
+               "deny_cap_object": "0x699b31629c5afb1898ff72105ac323e6904c356587d607b086cdd7e883380ffe"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x42b6ab82cd54391f9e36c622271f9cbe1204a510b8ede88600a99c3cdf751e1a",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_object_field::Wrapper<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::treasury::DenyCapKey>,0x0000000000000000000000000000000000000000000000000000000000000002::object::ID>"
+              },
+              "json": {
+               "id": "0x42b6ab82cd54391f9e36c622271f9cbe1204a510b8ede88600a99c3cdf751e1a",
+               "name": {
+                "name": {
+                 "dummy_field": false
+                }
+               },
+               "value": "0x699b31629c5afb1898ff72105ac323e6904c356587d607b086cdd7e883380ffe"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x517c981266b63812235f9dac74d35d7c812723e17035503755f9fcae2af3e539",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::BlocklisterKey,address>"
+              },
+              "json": {
+               "id": "0x517c981266b63812235f9dac74d35d7c812723e17035503755f9fcae2af3e539",
+               "name": {
+                "dummy_field": false
+               },
+               "value": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x57d6725e7a8b49a7b2a612f6bd66ab5f39fc95332ca48be421c3229d514a6de7",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::treasury::Treasury<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x57d6725e7a8b49a7b2a612f6bd66ab5f39fc95332ca48be421c3229d514a6de7",
+               "controllers": {
+                "id": "0x9376264d8ee3efcfcaf730ee4613637902fb2ecab4b4ba3c83abbe0ab999ee2c",
+                "size": "0"
+               },
+               "mint_allowances": {
+                "id": "0x2ac22ce2660f0c4ad03d01169bdc85e3974876ddaa7aa0fba2cd204048dd8095",
+                "size": "0"
+               },
+               "roles": {
+                "data": {
+                 "id": "0x9ec7b95d33bd0533f5741bbf9dedee5d4995360405c2250284a7731339e684a5",
+                 "size": "5"
+                }
+               },
+               "compatible_versions": {
+                "contents": [
+                 "1"
+                ]
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x677e41a5c35d90177d401b72952c228ffa65b770e265561ad607f34d6896dcc2",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::TreasuryCap<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x677e41a5c35d90177d401b72952c228ffa65b770e265561ad607f34d6896dcc2",
+               "total_supply": {
+                "value": "0"
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x699b31629c5afb1898ff72105ac323e6904c356587d607b086cdd7e883380ffe",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::DenyCapV2<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x699b31629c5afb1898ff72105ac323e6904c356587d607b086cdd7e883380ffe",
+               "allow_global_pause": true
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::CoinMetadata<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
+               "decimals": 6,
+               "name": "USDC",
+               "symbol": "USDC",
+               "description": "USDC is a US dollar-backed stablecoin issued by Circle. USDC is designed to provide a faster, safer, and more efficient way to send, spend, and exchange money around the world.",
+               "icon_url": "https://www.circle.com/hubfs/Brand/USDC/USDC_icon_32x32.png"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x768c18b7edb7db53254cb28674b690818a0abf08cdc4b77813c177e69435b59b",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::OwnerKey,0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a::two_step_role::TwoStepRole<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::OwnerRole<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>>>"
+              },
+              "json": {
+               "id": "0x768c18b7edb7db53254cb28674b690818a0abf08cdc4b77813c177e69435b59b",
+               "name": {
+                "dummy_field": false
+               },
+               "value": {
+                "active_address": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d",
+                "pending_address": null
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x77440768aef203c7d6df4ff51609ac2285fd63745388f8f344cc0ac9d3befb21",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a::upgrade_service::UpgradeService<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC>"
+              },
+              "json": {
+               "id": "0x77440768aef203c7d6df4ff51609ac2285fd63745388f8f344cc0ac9d3befb21",
+               "admin": {
+                "active_address": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d",
+                "pending_address": null
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x77596c981961b1242da322c81c4b522891a7d2162c7bc4ebb3396d25f956b027",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::MasterMinterKey,address>"
+              },
+              "json": {
+               "id": "0x77596c981961b1242da322c81c4b522891a7d2162c7bc4ebb3396d25f956b027",
+               "name": {
+                "dummy_field": false
+               },
+               "value": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x9376264d8ee3efcfcaf730ee4613637902fb2ecab4b4ba3c83abbe0ab999ee2c",
+           "idCreated": true,
+           "outputState": null
+          },
+          {
+           "address": "0x9ec7b95d33bd0533f5741bbf9dedee5d4995360405c2250284a7731339e684a5",
+           "idCreated": true,
+           "outputState": null
+          },
+          {
+           "address": "0xa1bef2a934b48410a1a378ae9396942c61e21db5349f440934c37b11d0ff9cda",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeCap"
+              },
+              "json": {
+               "id": "0xa1bef2a934b48410a1a378ae9396942c61e21db5349f440934c37b11d0ff9cda",
+               "package": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+               "version": "1",
+               "policy": 0
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xc4907b4d46c45bd63d57d43ccf66c6f302980ab4aa4d001456145616b163a6b2",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::PauserKey,address>"
+              },
+              "json": {
+               "id": "0xc4907b4d46c45bd63d57d43ccf66c6f302980ab4aa4d001456145616b163a6b2",
+               "name": {
+                "dummy_field": false
+               },
+               "value": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xdabf46a31b6a4bcfc4937ce296abc27364d1b037db0c456dfb03537ba15525f1",
+           "idCreated": false,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              },
+              "json": {
+               "id": "0xdabf46a31b6a4bcfc4937ce296abc27364d1b037db0c456dfb03537ba15525f1",
+               "balance": "9825208160"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": null
+           }
+          },
+          {
+           "address": "0xdc55ba85d4ad4505f72a1d4b83a7b3f629abe445fb3f35213f8b7812b09fdd1f",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_object_field::Wrapper<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::treasury::TreasuryCapKey>,0x0000000000000000000000000000000000000000000000000000000000000002::object::ID>"
+              },
+              "json": {
+               "id": "0xdc55ba85d4ad4505f72a1d4b83a7b3f629abe445fb3f35213f8b7812b09fdd1f",
+               "name": {
+                "name": {
+                 "dummy_field": false
+                }
+               },
+               "value": "0x677e41a5c35d90177d401b72952c228ffa65b770e265561ad607f34d6896dcc2"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xdd69f15b26470f16c77d296352e1b298ad9b8b01d58a7439c501de0ab1e135c0",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8::roles::MetadataUpdaterKey,address>"
+              },
+              "json": {
+               "id": "0xdd69f15b26470f16c77d296352e1b298ad9b8b01d58a7439c501de0ab1e135c0",
+               "name": {
+                "dummy_field": false
+               },
+               "value": "0x9ea15b258f954d4195ab00e8061fd2220bc949bb061f608a2d5b3ed6f0162a6d"
+              }
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
+    "variables": {
+     "cap": "0xa1bef2a934b48410a1a378ae9396942c61e21db5349f440934c37b11d0ff9cda"
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "owner": {
+       "__typename": "ObjectOwner"
+      }
+     },
+     "transactions": {
+      "nodes": [
+       {
+        "effects": {
+         "objectChanges": {
+          "nodes": [
+           {
+            "address": "0x593719859e3a460b5f12a8bfa610cbf064215ad9d4a7f346690a2a17063fba4e",
+            "idDeleted": false
+           },
+           {
+            "address": "0x77440768aef203c7d6df4ff51609ac2285fd63745388f8f344cc0ac9d3befb21",
+            "idDeleted": false
+           },
+           {
+            "address": "0xa1bef2a934b48410a1a378ae9396942c61e21db5349f440934c37b11d0ff9cda",
+            "idDeleted": false
+           },
+           {
+            "address": "0xdabf46a31b6a4bcfc4937ce296abc27364d1b037db0c456dfb03537ba15525f1",
+            "idDeleted": false
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

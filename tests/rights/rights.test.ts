@@ -1,0 +1,144 @@
+// AC-1, AC-2. Фикстуры — записанные ответы mainnet: запросы readRights по порядку и ответы на них.
+import { readFileSync } from "node:fs";
+import { afterEach, expect, test, vi } from "vitest";
+import { readRights } from "../../lib/rights.ts";
+import { createSuiReader } from "../../lib/sui.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- сырые ответы GraphQL из фикстур
+type Json = Record<string, any>;
+interface Recording { coinType: string; exchanges: { request: Json; response: Json }[] }
+
+const recording = (name: string): Recording =>
+  JSON.parse(readFileSync(`tests/fixtures/sui/rights/${name}.json`, "utf8"));
+
+/**
+ * Отдаёт записанный ответ только на записанный запрос.
+ * patch меняет ответ: так проверяются строки таблицы §5.1, для которых записи нет; null — отказ источника.
+ */
+async function read(name: string, patch: (data: Json, query: string) => Json | null = (data) => data) {
+  const { coinType, exchanges } = recording(name);
+  vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body));
+    const exchange = exchanges.find((e) => JSON.stringify(e.request) === JSON.stringify(request));
+    if (!exchange) throw new Error(`unrecorded request: ${init?.body}`);
+    const data = patch(structuredClone(exchange.response.data), request.query);
+    return new Response(JSON.stringify(data ? { data } : { errors: [{ message: "boom" }] }));
+  });
+  return readRights(createSuiReader({ url: "https://graphql.mainnet.sui.io/graphql" }) as never, coinType);
+}
+
+const statuses = async (...args: Parameters<typeof read>) => (await read(...args))?.checks.map((c) => c.status);
+
+const isMetadata = (query: string) => query.includes("coinMetadata");
+const isTreasury = (query: string) => query.includes("objects(");
+const isPublish = (query: string) => query.includes("previousTransaction");
+const isCap = (query: string) => query.includes("affectedObject");
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("AC-1: у $LOFI все три ok, UpgradeCap у создателя — пояснение", async () => {
+  const report = await read("lofi");
+  expect(report?.checks.map((c) => [c.id, c.status])).toEqual([["mint", "ok"], ["freeze", "ok"], ["upgrade", "ok"]]);
+  expect(report?.notes).toEqual(["UpgradeCap is held by the creator. It cannot change supply or freeze balances."]);
+  expect(report?.creator).toBe("0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab");
+  expect(report?.token).toMatchObject({ symbol: "LOFI", decimals: 9, supply: "1000000000000000000" });
+  expect(report?.stamp).toMatchObject({ source: "Sui GraphQL", checkpoint: expect.any(Number) });
+});
+
+test("AC-2: TreasuryCap у обычного адреса — danger, UpgradeCap при нефиксированном выпуске — warn", async () => {
+  const report = await read("navx-address-cap");
+  expect(report?.checks.map((c) => c.status)).toEqual(["danger", "ok", "warn"]);
+  expect(report?.notes).toEqual([]);
+});
+
+test("USDC: cap у объекта и белый список регулируемых — warn", async () => {
+  expect(await statuses("usdc")).toEqual(["warn", "warn", "warn"]);
+});
+
+test("обёрнутые TreasuryCap и UpgradeCap — unknown", async () => {
+  expect(await statuses("vsui-wrapped-cap")).toEqual(["unknown", "ok", "unknown"]);
+});
+
+test("несуществующая монета — null", async () => {
+  expect(await read("missing")).toBeNull();
+});
+
+test("регулируемая монета вне белого списка — danger, глобальная пауза названа", async () => {
+  const report = await read("lofi", (data, query) => {
+    if (isMetadata(query)) Object.assign(data.coinMetadata, { regulatedState: "REGULATED", allowGlobalPause: true });
+    return data;
+  });
+  expect(report?.checks[1]).toMatchObject({ status: "danger", detail: expect.stringContaining("pause all transfers") });
+  expect(report?.notes).toEqual(["UpgradeCap is held by the creator. It cannot change supply."]);
+});
+
+test("пустой regulatedState — unknown", async () => {
+  const patched = await statuses("lofi", (data, query) => {
+    if (isMetadata(query)) data.coinMetadata.regulatedState = null;
+    return data;
+  });
+  expect(patched).toEqual(["ok", "unknown", "ok"]);
+});
+
+test.each([
+  ["Immutable", "ok"],
+  ["Shared", "warn"],
+  ["ConsensusAddressOwner", "danger"],
+])("TreasuryCap с владельцем %s без supplyState — %s", async (owner, status) => {
+  const patched = await statuses("navx-address-cap", (data, query) => {
+    if (isTreasury(query)) data.objects.nodes[0].owner = { __typename: owner };
+    return data;
+  });
+  expect(patched?.[0]).toBe(status);
+});
+
+test.each([
+  ["уничтожен", true, "ok"],
+  ["обёрнут", false, "unknown"],
+])("UpgradeCap %s", async (_, idDeleted, status) => {
+  const patched = await statuses("vsui-wrapped-cap", (data, query) => {
+    if (isCap(query)) for (const n of data.transactions.nodes[0].effects.objectChanges.nodes) n.idDeleted = idDeleted;
+    return data;
+  });
+  expect(patched?.[2]).toBe(status);
+});
+
+test("замороженный UpgradeCap — ok", async () => {
+  const patched = await statuses("navx-address-cap", (data, query) => {
+    if (isCap(query)) data.object.owner = { __typename: "Immutable" };
+    return data;
+  });
+  expect(patched?.[2]).toBe("ok");
+});
+
+test("отказ поиска TreasuryCap: фиксированный выпуск всё равно ok, иначе unknown", async () => {
+  const fail = (data: Json, query: string) => (isTreasury(query) ? null : data);
+  expect(await statuses("lofi", fail)).toEqual(["ok", "ok", "ok"]);
+  expect(await statuses("navx-address-cap", fail)).toEqual(["unknown", "ok", "warn"]);
+});
+
+test.each([
+  ["транзакции публикации", isPublish],
+  ["UpgradeCap", isCap],
+])("отказ источника при чтении %s — unknown", async (_, broken) => {
+  const report = await read("lofi", (data, query) => (broken(query) ? null : data));
+  expect(report?.checks.map((c) => c.status)).toEqual(["ok", "ok", "unknown"]);
+  expect(report?.checks[2].detail).toContain("data source failed");
+  expect(report?.notes).toEqual([]);
+});
+
+test("отказ метаданных — UPSTREAM_UNAVAILABLE, а не «монеты нет»", async () => {
+  await expect(read("lofi", () => null)).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
+});
+
+test("UpgradeCap чужого пакета из той же транзакции не берём", async () => {
+  const patched = await statuses("lofi", (data, query) => {
+    if (isPublish(query))
+      for (const n of data.object.previousTransaction.effects.objectChanges.nodes) {
+        const json = n.outputState?.asMoveObject?.contents?.json;
+        if (json?.package) json.package = "0x1";
+      }
+    return data;
+  });
+  expect(patched?.[2]).toBe("unknown");
+});
