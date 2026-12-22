@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { schema, simulateHandler } from "../../app/api/simulate/handler.ts";
+import { simulateHandler } from "../../app/api/simulate/handler.ts";
+import { schema } from "../../app/api/stress/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
 import { ApiFailure, route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";

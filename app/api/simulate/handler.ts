@@ -1,5 +1,5 @@
 // POST /api/simulate (contracts/api.md) без клиентов сети: их передаёт route.ts, в тестах — поддельные.
-import { z } from "zod";
+import type { z } from "zod";
 import { peek, type Store } from "../../../lib/cache.ts";
 import { proveQueue } from "../../../lib/simulate.ts";
 import { USDC } from "../../../lib/wallet.ts";
@@ -8,20 +8,10 @@ import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { clustersHandler } from "../clusters/handler.ts";
-import { METADATA, schema as coin, type Metadata } from "../curve/handler.ts";
+import { METADATA, type Metadata } from "../curve/handler.ts";
+import type { schema } from "../stress/handler.ts";
 
 const SUI = "0x2::sui::SUI";
-
-export const schema = z.object({
-  coinType: coin.shape.type,
-  // Границы — чтобы сумма в единицах USDC была ненулевым точным целым.
-  amountUsd: z.number().min(0.01).max(Number.MAX_SAFE_INTEGER / 1e6),
-  x: z.discriminatedUnion("source", [
-    z.object({ source: z.literal("cluster"), clusterId: z.string().optional() }),
-    z.object({ source: z.literal("holder") }),
-    z.object({ source: z.literal("preset"), supplyPct: z.union([z.literal(0.2), z.literal(0.5), z.literal(1)]) }),
-  ]),
-});
 
 const refuse = (reason: string): SimulateResponse => ({ ok: false, reason, curveUsd: null, leftUsd: null });
 
