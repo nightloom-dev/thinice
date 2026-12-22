@@ -28,3 +28,24 @@ test("с ключом — CoinGecko onchain, ключ заголовком", asy
   expect(sent.url.startsWith("https://api.coingecko.com/api/v3/onchain/networks/")).toBe(true);
   expect(sent.key).toBe("test-key");
 });
+
+test("одновременные pools из двух копий модуля — один запрос; отказ общий и не залипает", async () => {
+  vi.stubEnv("COINGECKO_API_KEY", "");
+  let status = 500;
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ data: [] }, { status }));
+  vi.stubGlobal("fetch", fetchMock);
+  // Next собирает маршруты раздельно: у каждого может быть своя копия clients.ts.
+  const copy = async () => {
+    vi.resetModules();
+    return (await import("../../app/api/clients.ts")).market;
+  };
+  const [token, clusters] = [await copy(), await copy()];
+
+  const failed = await Promise.allSettled([token.pools("0x2::sui::SUI"), clusters.pools("0x2::sui::SUI")]);
+  expect(failed.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  status = 200;
+  await expect(clusters.pools("0x2::sui::SUI")).resolves.toEqual([]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
