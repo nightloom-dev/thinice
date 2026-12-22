@@ -1,5 +1,6 @@
-// Умная строка (SPEC §4): тип ввода — регулярными выражениями; свободный текст уходит в `freeText`.
+// Умная строка (SPEC §4): тип ввода — регулярными выражениями; свободный текст — в AI-разбор.
 import { isValidStructTag, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import type { ParsedInput } from "../src/contracts/ai.ts";
 import type { ResolveResult } from "../src/contracts/api.ts";
 import type { MarketData, TokenHit } from "../src/contracts/market.ts";
 import type { SuiReader } from "../src/contracts/sui.ts";
@@ -9,8 +10,8 @@ import { DEFAULT_AMOUNT_USD, TICKER_LIQUIDITY_LEAD, TICKER_MAX_OPTIONS } from ".
 export interface ResolveDeps {
   sui: SuiReader;
   market: MarketData;
-  /** Единственный вход для свободного текста: сюда встанет AI-разбор (SPEC §8.1). Без него — unclear. */
-  freeText?: (text: string) => Promise<ResolveResult>;
+  /** AI-разбор свободного текста (SPEC §8.1); null или нет функции — unclear. */
+  parse?: (text: string) => Promise<(ParsedInput & { truncated: boolean }) | null>;
 }
 
 // `500`, `$500`, `1,500`, `1.5k`
@@ -88,6 +89,29 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
   return pick(hits.sort((a, b) => b.liquidityUsd - a.liquidityUsd), DEFAULT_AMOUNT_USD);
 }
 
+/**
+ * Свободный текст: AI только достаёт поля, монету выбирает то же правило, что для тикера.
+ * Поля модели недоверенные: тип монеты берём, только если он есть в тексте.
+ */
+async function resolveText(text: string, { parse, market }: ResolveDeps): Promise<ResolveResult> {
+  const parsed = await parse?.(text);
+  // Адрес кошелька в разборе не возвращается (SPEC §8.1) — "wallet" из свободного текста вести некуда.
+  if (!parsed || parsed.kind === "unclear" || parsed.kind === "wallet") return { kind: "unclear" };
+
+  const amountUsd = parsed.amountUsd !== null && parsed.amountUsd > 0 ? parsed.amountUsd : DEFAULT_AMOUNT_USD;
+  const tag = parsed.coinType && text.includes(parsed.coinType) && isValidStructTag(parsed.coinType)
+    ? normalizeStructTag(parsed.coinType) : null;
+  const ticker = TICKER.exec(parsed.ticker?.trim() ?? "")?.[1];
+  const found: ResolveResult | null = tag ? { kind: "token", coinType: tag, amountUsd }
+    : ticker ? pick(await market.search(ticker), amountUsd) : null;
+
+  if (parsed.kind === "token") return found ?? { kind: "unclear" };
+  // Несколько похожих монет — выбирает человек (SPEC §4); в `choose` обещания не помещаются.
+  if (found?.kind === "choose" && found.options.length) return found;
+  const coinType = found?.kind === "token" ? found.coinType : null;
+  return { kind: "post", coinType, amountUsd, claims: parsed.claims, truncated: parsed.truncated };
+}
+
 export async function resolveInput(input: string, deps: ResolveDeps): Promise<ResolveResult> {
   const text = input.trim();
   if (X_LINK.test(text)) return { kind: "paste_text" };
@@ -103,5 +127,5 @@ export async function resolveInput(input: string, deps: ResolveDeps): Promise<Re
   const ticker = TICKER.exec(text);
   if (ticker) return pick(await deps.market.search(ticker[1]!), parseAmount(ticker[2]));
 
-  return deps.freeText ? deps.freeText(text) : { kind: "unclear" };
+  return resolveText(text, deps);
 }

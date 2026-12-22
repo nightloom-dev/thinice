@@ -39,6 +39,8 @@ beforeEach(() => {
 afterEach(() => {
   fetchMock.mockClear();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -91,14 +93,45 @@ test.each(["https://x.com/someone/status/1864000000000000000?s=20", "twitter.com
     expect(await resolve(text)).toEqual({ kind: "paste_text" });
   });
 
-test("digest и свободный текст — unclear; свободный текст уходит в freeText", async () => {
+const POST_TEXT = "$LOFI going to 10x this week, no one can mint more. Aping $500";
+const CLAIMS = [
+  { quote: "going to 10x this week", type: "price_target" },
+  { quote: "no one can mint more", type: "safety" },
+] as const;
+type Parsed = NonNullable<Awaited<ReturnType<NonNullable<ResolveDeps["parse"]>>>>;
+const PARSED: Parsed =
+  { kind: "post", ticker: "$LOFI", coinType: null, amountUsd: 500, claims: [...CLAIMS], truncated: false };
+/** Свободный текст с поддельным разбором. */
+const resolveParsed = (parsed: Partial<Parsed> | null, hits: TokenHit[] = [hit("LOFI", 100)], text = POST_TEXT) =>
+  resolveInput(text, {
+    sui: createSuiReader({ url: "https://sui.test/graphql" }), market: market(hits),
+    parse: async () => parsed && { ...PARSED, ...parsed },
+  });
+
+test("digest и свободный текст без AI — unclear", async () => {
   expect(await resolve("8sZ5Qm1rVvJ3cWq9tKx2bNfHyLpD4gAeUu7RjTnMkXoP")).toEqual({ kind: "unclear" });
-  const post = "$LOFI going to 10x this week. Aping $500";
-  expect(await resolve(post)).toEqual({ kind: "unclear" });
-  const freeText = vi.fn(async () => ({ kind: "paste_text" }) as const);
-  await resolveInput(post, { sui: createSuiReader({ url: "https://sui.test/graphql" }), market: market([]), freeText });
-  expect(freeText).toHaveBeenCalledWith(post);
+  expect(await resolve(POST_TEXT)).toEqual({ kind: "unclear" });
+  expect(await resolveParsed(null)).toEqual({ kind: "unclear" });
   expect(searched).toEqual([]);
+});
+
+test("пост: тикер, сумма и обещания", async () => {
+  expect(await resolveParsed({})).toEqual(
+    { kind: "post", coinType: hit("LOFI", 0).coinType, amountUsd: 500, claims: CLAIMS, truncated: false });
+  expect(searched).toEqual(["LOFI"]);
+  expect(await resolveParsed({ ticker: null, amountUsd: -5, truncated: true }))
+    .toEqual({ kind: "post", coinType: null, amountUsd: 1_000, claims: CLAIMS, truncated: true });
+  expect(await resolveParsed({}, [])).toMatchObject({ kind: "post", coinType: null });
+  expect(await resolveParsed({}, [hit("LOFI", 2, 1), hit("LOFI", 1, 2)])).toMatchObject({ kind: "choose", amountUsd: 500 });
+});
+
+test("token из свободного текста; тип монеты — только если он есть в тексте", async () => {
+  expect(await resolveParsed({ kind: "token" })).toEqual({ kind: "token", coinType: hit("LOFI", 0).coinType, amountUsd: 500 });
+  expect(await resolveParsed({ kind: "token", ticker: null, coinType: LOFI }, [], `check ${LOFI} please`))
+    .toEqual({ kind: "token", coinType: LOFI, amountUsd: 500 });
+  expect(await resolveParsed({ kind: "token", ticker: null, coinType: LOFI })).toEqual({ kind: "unclear" });
+  expect(await resolveParsed({ kind: "wallet" })).toEqual({ kind: "unclear" });
+  expect(await resolveParsed({ kind: "unclear" })).toEqual({ kind: "unclear" });
 });
 
 // Записанный пакет BUCK: 43 типа, монеты BKT (пулов нет — 404) и BUCK.
@@ -185,4 +218,42 @@ test("маршрут кэширует ответ на 5 минут", async () =>
 
 test("пустой текст — INVALID_INPUT", async () => {
   expect((await call("   ")).status).toBe(400);
+});
+
+/** Маршрут с настоящим разбором: Claude подменён на уровне сети, запрос идёт со своего IP. */
+function stubClaude(status: number) {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test");
+  const claude = vi.fn(async () => new Response(fixture("anthropic/parse-post"), {
+    status, headers: { "content-type": "application/json" },
+  }));
+  vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).includes("anthropic") ? claude() : fetchMock(input, init));
+  return claude;
+}
+const from = async (ip: string, text: string) => {
+  const response = await POST(new Request("http://t/api/resolve",
+    { method: "POST", headers: { "x-real-ip": ip }, body: JSON.stringify({ text }) }));
+  return { status: response.status, body: await response.json() };
+};
+
+test("маршрут: AI отказал — unclear, и это не кэшируется", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const claude = stubClaude(500);
+  for (let i = 0; i < 2; i++) {
+    expect(await from("ai-down", "what about that dog coin")).toEqual({ status: 200, body: { kind: "unclear" } });
+  }
+  expect(claude).toHaveBeenCalledTimes(2);
+});
+
+test("маршрут: лимит AI — 10 в минуту, общий лимит при этом не исчерпан", async () => {
+  const claude = stubClaude(200);
+  // Цитат фикстуры в тексте нет — обещания отброшены, тикер и сумма остаются.
+  for (let i = 0; i < 10; i++) {
+    expect((await from("ai-limit", `thinking about that dog coin, take ${i}`)).body)
+      .toMatchObject({ kind: "post", amountUsd: 500, claims: [] });
+  }
+  expect((await from("ai-limit", "thinking about that dog coin, take 0")).status).toBe(200);
+  expect(await from("ai-limit", "one more dog coin story")).toMatchObject({ status: 429, body: { error: { code: "RATE_LIMITED" } } });
+  expect((await from("ai-limit", "$LOFI 500")).status).toBe(200);
+  expect(claude).toHaveBeenCalledTimes(10);
 });
