@@ -30,7 +30,7 @@
   },
   {
    "request": {
-    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address } } } } } }",
+    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } } } }",
     "variables": {
      "type": "0x2::coin::TreasuryCap<0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5::navx::NAVX>"
     }
@@ -43,7 +43,8 @@
         "owner": {
          "__typename": "AddressOwner",
          "address": {
-          "address": "0x39c70d4ce3ce769a46f46ad80184a88bc25be9b49545751f5425796ef0c3d9ba"
+          "address": "0x39c70d4ce3ce769a46f46ad80184a88bc25be9b49545751f5425796ef0c3d9ba",
+          "asObject": null
          }
         }
        }
@@ -167,7 +168,7 @@
   },
   {
    "request": {
-    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
+    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address asObject { address } } } ... on ConsensusAddressOwner { address { address asObject { address } } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
     "variables": {
      "cap": "0x82f2e779467d7abb47c4f685eb6fdddc68ee5f4e2052f0bc3631378264c2f836"
     }
@@ -178,7 +179,8 @@
       "owner": {
        "__typename": "AddressOwner",
        "address": {
-        "address": "0x39c70d4ce3ce769a46f46ad80184a88bc25be9b49545751f5425796ef0c3d9ba"
+        "address": "0x39c70d4ce3ce769a46f46ad80184a88bc25be9b49545751f5425796ef0c3d9ba",
+        "asObject": null
        }
       }
      },

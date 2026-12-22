@@ -103,6 +103,35 @@ test.each([
 });
 
 test.each([
+  ["создателя", "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab", "the creator"],
+  ["чужого адреса", "0x1", "an address"],
+])("UpgradeCap у ConsensusAddressOwner %s: держатель назван в detail и notes", async (_, address, holder) => {
+  const patch = (data: Json, query: string) => {
+    if (isCap(query)) data.object.owner = { __typename: "ConsensusAddressOwner", address: { address, asObject: null } };
+    return data;
+  };
+  const fixed = await read("lofi", patch);
+  expect(fixed?.notes).toEqual([`UpgradeCap is held by ${holder}. It cannot change supply or freeze balances.`]);
+  const open = await read("lofi", (data, query) => {
+    if (isMetadata(query)) data.coinMetadata.supplyState = null;
+    if (isTreasury(query)) data.objects.nodes[0].owner = { __typename: "Shared" };
+    return patch(data, query);
+  });
+  expect(open?.checks[2]).toMatchObject({ status: "warn", detail: `The UpgradeCap is held by ${holder}: the package can be changed` });
+});
+
+test("AddressOwner с id объекта — владеет объект: warn, а не danger", async () => {
+  const owner = { __typename: "AddressOwner", address: { address: "0x6", asObject: { address: "0x6" } } };
+  const report = await read("navx-address-cap", (data, query) => {
+    if (isTreasury(query)) data.objects.nodes[0].owner = owner;
+    if (isCap(query)) data.object.owner = owner;
+    return data;
+  });
+  expect(report?.checks.map((c) => c.status)).toEqual(["warn", "ok", "warn"]);
+  expect(report?.checks[2].detail).toContain("held by a contract");
+});
+
+test.each([
   ["уничтожен", true, "ok"],
   ["обёрнут", false, "unknown"],
 ])("UpgradeCap %s", async (_, idDeleted, status) => {
