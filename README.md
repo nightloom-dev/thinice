@@ -1,0 +1,82 @@
+# THINICE
+
+**See what your trade is really worth before you make it.**
+
+THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet or the text of an X post, and it
+shows in dollars what comes back from *your* position size, and what is left if a group of linked wallets sells first.
+No wallet and no sign-up needed: a wallet is only used to send a swap.
+
+## What it does
+
+- **Token X-ray.** Treasury, freeze and metadata rights, whether the coin can be sold, groups of linked wallets, pools
+  and depth, entry timing. Every check is `ok`, `warn`, `danger` or `unknown`, and `unknown` is never shown as green.
+- **Stress test.** Drag a slider from $100 to $20,000. THINICE shows what you get back if the price returns to where it
+  was before you bought, the size the ice still holds, and the exit queue: your result if a cluster sells before you.
+- **Proof by simulation.** The exit queue is replayed on live chain state in one simulated transaction: buy, let the
+  cluster sell its real coins, sell yours. The result comes with its checkpoint number.
+- **Protected swap.** A smaller size or a split order, then a swap wrapped in the `thinice::guard` Move package.
+- **Wallet report.** What a portfolio is worth on paper and in hand, and what past mistakes cost.
+
+Numbers are computed by code. AI only reads the pasted text and explains the result: without it the figures and the
+verdict stay the same.
+
+## The guard, and what it does not cover
+
+`thinice::guard` (`move/thinice/`) opens a ticket at the start of the transaction and closes it at the end. The whole
+transaction is cancelled if
+
+- the output is below your minimum,
+- the fee of any pool on the route is above your ceiling, or
+- the deadline has passed.
+
+The fee is read on-chain from the pool inside the same transaction. The package depends on no DEX. Guarded swaps
+currently go through Cetus pools.
+
+**It protects you from the market changing between your signature and execution.** It does not protect you from a fake
+website: whoever builds the transaction sets its limits, so check what you sign. It does not promise that a token will
+not fall afterwards.
+
+## Run it
+
+Node.js 24.
+
+```bash
+npm ci
+cp .env.example .env   # fill in what you have
+npm run dev            # http://localhost:3000
+```
+
+| Variable | Needed for |
+| --- | --- |
+| `REDIS_URL`, `REDIS_TOKEN` | response cache, rate limits, shared cards |
+| `ANTHROPIC_API_KEY` | reading posts and writing explanations; templates are used without it |
+| `NEXT_PUBLIC_GUARD_PACKAGE_ID` | sending a guarded swap |
+| `COINGECKO_API_KEY` | optional: a higher market data limit |
+| `SUI_GRAPHQL_URL`, `SUI_GRPC_URL` | public Sui mainnet nodes by default |
+
+```bash
+npm test               # unit tests, no network
+npm run check          # live check of the curves against reference values and a simulation
+cd move/thinice && sui move test
+```
+
+## How it works
+
+One Next.js app and one Move package, no separate backend and no indexer of our own. THINICE takes 12 quotes for buying
+and 12 for selling, builds two curves, and computes the slider, the safe size and the exit queue from them in the
+browser. Chain data is read through Sui GraphQL, routes come from the Cetus Aggregator, prices and candles from
+[GeckoTerminal](https://www.geckoterminal.com).
+
+- `lib/`: checks, curves, simulation, swap building
+- `app/`, `components/`: API routes and screens
+- `move/thinice/`: the guard package and its tests
+- `tools/`: command-line checks and scans
+- `docs/architecture/`: architecture, contracts and decision records (in Russian)
+
+## Limits
+
+- We analyse early buyers and large wallets we can find, not every holder. "Linked wallets" describes transfers between
+  addresses; it is not an accusation.
+- Splitting an order saves money only if the price recovers between the steps.
+
+Not an official Lofi product. Not financial advice.
