@@ -15,32 +15,33 @@ const unknownEntry = (detail: string): EntryTiming =>
 
 /** Положение цены в диапазоне свечей: 100 — у максимума. null — цена не двигалась. */
 function rangePct(candles: Candle[], price: number): number | null {
-  const low = Math.min(...candles.map((c) => c.low));
-  const high = Math.max(...candles.map((c) => c.high));
+  const low = Math.min(price, ...candles.map((c) => c.low));
+  const high = Math.max(price, ...candles.map((c) => c.high));
   return high > low ? ((price - low) / (high - low)) * 100 : null;
 }
 
 /**
  * Момент входа на `at` по часовым свечам (`Candle.at` — начало часа), порядок любой.
- * ponytail: цена на `at` — close свечи этого часа, для прошлого `at` это до часа вперёд; точнее — минутные свечи.
+ * С `priceUsd` (цена прямо перед сделкой) читаем только часы, закрытые к `at`: остаток часа — будущее (ADR-0013).
+ * Без него `at` — это «сейчас», и цена — close последней свечи.
  */
-export function entryTiming(candles: Candle[], at: string): EntryTiming {
+export function entryTiming(candles: Candle[], at: string, priceUsd?: number): EntryTiming {
   const now = Date.parse(at);
   const past = candles
     .map((c) => ({ ...c, time: Date.parse(c.at) }))
-    .filter((c) => c.time <= now)
+    .filter((c) => (priceUsd === undefined ? c.time <= now : c.time + HOUR_MS <= now))
     .sort((a, b) => a.time - b.time);
   // Часы без сделок GeckoTerminal пропускает, поэтому возраст считаем по первой свече, а не по их числу.
   const first = past[0];
   if (!first || first.time > now - 23 * HOUR_MS) return unknownEntry('Less than 24 hours of price history');
-  const last = past[past.length - 1]!;
+  const price = priceUsd ?? past[past.length - 1]!.close;
   const day = past.filter((c) => c.time > now - 24 * HOUR_MS);
   if (day.length === 0) return unknownEntry('No trades in the last 24 hours');
 
   // Пустые часы цену не меняют: берём последнюю свечу не позже чем за 4 часа до текущей.
   const before = past.findLast((c) => c.time <= now - (now % HOUR_MS) - 4 * HOUR_MS)!;
-  const change4hPct = ((last.close - before.close) * 100) / before.close;
-  const range24hPct = rangePct(day, last.close);
+  const change4hPct = ((price - before.close) * 100) / before.close;
+  const range24hPct = rangePct(day, price);
   const peak =
     range24hPct !== null && range24hPct >= 100 - PEAK_TOP_RANGE_PCT && change4hPct >= PEAK_GROWTH_4H_PCT;
   const position = range24hPct === null ? 'Price flat over 24h' : `Price at ${range24hPct.toFixed(0)}% of the 24h range`;
@@ -48,7 +49,7 @@ export function entryTiming(candles: Candle[], at: string): EntryTiming {
   return {
     check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1)}% in 4h`),
     range24hPct,
-    range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_HOURS * HOUR_MS), last.close),
+    range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_HOURS * HOUR_MS), price),
     change4hPct,
   };
 }
