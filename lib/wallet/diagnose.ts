@@ -70,28 +70,31 @@ export function tiltTokens(trades: Trade[]): Set<string> {
 /**
  * Покупка вскоре после убыточного закрытия, не меньше закрытой позиции (по цене входа).
  * Цена ошибки — реализованный убыток этой покупки: её доля в убытках следующих продаж по средней цене входа.
- * trades — старые впереди, usd — сколько потрачено или получено; null — оценить нечем, цена входа монеты неизвестна.
+ * trades — старые впереди, usd — сколько потрачено или получено; null — оценить нечем: цена входа монеты неизвестна
+ * до конца истории, а у ещё не распроданных покупок неизвестен и убыток — диагноза по ним нет.
  * ponytail: монета, отданная в обмен на другую монету (без SUI и USDC), продажей не считается.
  */
 export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[] {
   interface Lot { trade: Trade; qty: number; pnl: number }
   const positions = new Map<string, { qty: number; cost: number; lots: Lot[] }>();
-  const lots: Lot[] = [];
+  const lots = new Set<Lot>();
+  const unknown = new Set<string>();
   let loss: { at: string; size: number } | null = null;
   for (const { trade, usd } of trades) {
     const coin = trade.token.coinType;
     if (coin === USDC.type) continue;
     if (usd === null) {
-      positions.delete(coin);
-      continue;
+      unknown.add(coin);
+      for (const lot of positions.get(coin)?.lots ?? []) if (lot.qty > 0) lots.delete(lot);
     }
+    if (usd === null || unknown.has(coin)) continue;
     const position = positions.get(coin) ?? { qty: 0, cost: 0, lots: [] };
     positions.set(coin, position);
     const qty = units(trade.token);
     if (trade.side === 'buy') {
       if (loss && inTiltWindow(loss.at, trade.at) && usd >= loss.size) {
         const lot = { trade, qty, pnl: 0 };
-        lots.push(lot);
+        lots.add(lot);
         position.lots.push(lot);
       }
       position.qty += qty;
@@ -113,7 +116,7 @@ export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[
     position.cost -= cost;
     if (-pnl >= TILT_LOSS_USD && -pnl * 100 >= TILT_LOSS_PCT * cost) loss = { at: trade.at, size: cost };
   }
-  return lots.map(({ trade, pnl }) => found(trade, 'tilt', Math.max(0, -pnl)));
+  return [...lots].map(({ trade, pnl }) => found(trade, 'tilt', Math.max(0, -pnl)));
 }
 
 /** Итог ошибок: у сделки с несколькими диагнозами — самый дорогой, а не сумма. */

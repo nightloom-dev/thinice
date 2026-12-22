@@ -105,6 +105,17 @@ describe('тильт', () => {
     expect(tilt([story()[0]!, deal('gap', 'buy', 'A', -30, null), ...story().slice(1)])).toEqual([]);
   });
 
+  test('продажу покупки нечем оценить — убыток неизвестен, диагноза нет; уже распроданная остаётся', () => {
+    expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, null)])).toEqual([]);
+    expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, 100, 50), deal('more', 'buy', 'B', 200, null)])).toEqual([]); // половина не продана
+    expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, 250), deal('more', 'buy', 'B', 200, null)]))
+      .toMatchObject([{ digest: 'revenge', costUsd: 250 }]);
+  });
+
+  test('после сделки без цены монета остаётся неизвестной, и новая покупка не начинает позицию с нуля', () => {
+    expect(tilt([deal('gap', 'buy', 'A', -90, null), ...story()])).toEqual([]);
+  });
+
   test('цены нужны только монетам пары «продажа — покупка в окне»', () => {
     const trades = [...story(), deal('other', 'buy', 'C', 500, 1)].map((d) => d.trade);
     expect([...tiltTokens(trades)].sort()).toEqual(['A', 'B']);
