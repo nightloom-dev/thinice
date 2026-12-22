@@ -293,3 +293,29 @@ test('источник виден раньше обрезанной транза
   expect(data.funders).toEqual(new Map([['0xa', '0xf']]));
   expect(data.dropped.truncated).toBe(0);
 });
+
+test('длинное имя монеты и создатель в полной пачке: нода принимает запросы, балансы всех 10 на месте', async () => {
+  const coin = `${COIN.split('::')[0]}::${'m'.repeat(29)}::${'M'.repeat(29)}`;
+  const address = (i: number) => `0x${String(i).padStart(64, '0')}`;
+  const creator = address(10);
+  const buyers = Array.from({ length: 9 }, (_, i) => address(i + 1));
+  vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
+    const body = String(init?.body);
+    const reply = (json: unknown) => new Response(JSON.stringify(json));
+    // Как нода: тело запроса длиннее 5000 байт отклонено.
+    if (Buffer.byteLength(body) > 5000) return reply({ errors: [{ message: 'Query payload too large' }] });
+    const { query } = JSON.parse(body) as { query: string };
+    if (query.includes('commands(')) return reply({ data: { transactions: { nodes: [] } } });
+    if (query.includes('$after')) {
+      // Номер чекпоинта как в mainnet: он тоже входит в длину запроса.
+      const nodes = buyers.map((a) => tx(a, [[a, 100, coin]], 358_542_760));
+      return reply({ data: { object: null, transactions: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } });
+    }
+    const found = [...query.matchAll(/(q\d+): address\(address:"(0x\d+)"\)/g)].map(([, alias, a]) =>
+      [alias, { balance: { totalBalance: String(Number(a!.slice(2))) }, transactions: { nodes: [] } }]);
+    return reply({ data: Object.fromEntries(found) });
+  });
+  const sui = createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 });
+  const data = await collectClusterData(sui, { coinType: coin, firstPool: '0xp', creator });
+  expect(data.balances).toEqual(new Map([...buyers, creator].map((a, i) => [a, BigInt(i + 1)])));
+});

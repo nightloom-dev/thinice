@@ -3,7 +3,7 @@ import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import type { Simulation, SuiReader } from "../../src/contracts/sui.ts";
-import { RETRIES_ON_429 } from "../thresholds.ts";
+import { GRAPHQL_BODY_MAX_BYTES, RETRIES_ON_429 } from "../thresholds.ts";
 
 interface Options {
   url: string;
@@ -92,13 +92,18 @@ export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, para
   }
 
   async function batch<I, T>(items: I[], fragment: (item: I) => string, size: number): Promise<(T | null)[]> {
+    /** Длина запроса зависит от имени монеты: пачку, которую нода не примет по байтам, делим пополам. */
+    async function ask(chunk: I[]): Promise<(T | null)[]> {
+      const document = `{ ${chunk.map((item, i) => `q${i}: ${fragment(item)}`).join(" ")} }`;
+      if (chunk.length > 1 && JSON.stringify({ query: document }).length > GRAPHQL_BODY_MAX_BYTES) {
+        const half = Math.ceil(chunk.length / 2);
+        return (await Promise.all([ask(chunk.slice(0, half)), ask(chunk.slice(half))])).flat();
+      }
+      const data = await query<Record<string, T | null>>(document);
+      return chunk.map((_, i) => data[`q${i}`] ?? null);
+    }
     const chunks = Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
-    const results = await Promise.all(
-      chunks.map(async (chunk) => {
-        const data = await query<Record<string, T | null>>(`{ ${chunk.map((item, i) => `q${i}: ${fragment(item)}`).join(" ")} }`);
-        return chunk.map((_, i) => data[`q${i}`] ?? null);
-      }),
-    );
+    const results = await Promise.all(chunks.map(ask));
     return results.flat();
   }
 
