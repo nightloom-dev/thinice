@@ -4,7 +4,8 @@ import {
 } from '../../lib/curve.ts';
 import { pool } from './pool.ts';
 
-// $1M per side: the largest trade moves the pool by a few percent, so log-q interpolation stays within 0.1%.
+// $1M per side: the largest trade moves the pool by a few percent, so log-q interpolation keeps S(Q) within 0.1%.
+// The queue is a difference S(X + Q) − S(X) and is less accurate, see the sweep below.
 const deep = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 0.25, xMax: 100_000 });
 const c = deep.curves;
 const g = 1 - 0.25 / 100;
@@ -33,6 +34,23 @@ describe('AC-11: constant-product pool matches analytics within 0.1%', () => {
     const q = deep.buy(a);
     close(queueUsd(c, a, x), deep.sell(x + q) - deep.sell(x));
     if (x >= q) close(queueBestUsd(c, a, x), deep.sell(x) - deep.sell(x - q));
+  });
+
+  // The formula is exact, the error comes from the §6.1 interpolation: in S(X + Q) − S(X) it is amplified
+  // (worst case: a small entry far down the queue). Hence tolerances above the 0.1% of AC-11; on the thin
+  // pool exact quotes from /api/stress replace these figures (A-38).
+  test.each([
+    ['$1M', deep, 0.0032],
+    ['$30k', pool({ tokens: 300_000, usd: 30_000, feePct: 0.25, xMax: 100_000 }), 0.04],
+  ])('queue over the whole range, %s pool', (_, p, tolerance) => {
+    // 51 × 51 points, both axes logarithmic: entries $100–10,000 behind 1k–100k tokens.
+    for (let i = 0; i <= 50; i++) {
+      for (let j = 0; j <= 50; j++) {
+        const a = 100 * 100 ** (i / 50);
+        const x = 1_000 * 100 ** (j / 50);
+        close(queueUsd(p.curves, a, x), p.sell(x + p.buy(a)) - p.sell(x), tolerance);
+      }
+    }
   });
 
   // Near the threshold the ratio barely changes with the amount, so the ratio is held to 0.1%
