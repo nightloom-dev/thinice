@@ -23,3 +23,17 @@ test('нет кривой — cracking (A-17)', () => {
 test('кластеры ещё считаются — preliminary и не solid (A-27)', () => {
   expect(decide(input({}, { clusters: null }))).toMatchObject({ level: 'cracking', preliminary: true, reason: { checkId: 'clusters' } });
 });
+
+// Нечисловой вход — то же, что «нет кривой» (A-17).
+test.each([
+  [{ returnedUsd: NaN }, 'exit'],
+  [{ returnedUsd: Infinity }, 'exit'],
+  [{ entryUsd: 0, returnedUsd: 0 }, 'exit'],
+  [{ entryUsd: NaN }, 'exit'],
+  [{ clusterQueueUsd: NaN }, 'queue'],
+  [{ clustersSupplyPct: NaN }, 'clusters'],
+])('%o — cracking без NaN в причине', (over, checkId) => {
+  const v = decide(input(over));
+  expect(v).toMatchObject({ level: 'cracking', reason: { checkId, lossUsd: null } });
+  expect(v.reason.text).not.toContain('NaN');
+});
