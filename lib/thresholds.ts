@@ -80,6 +80,7 @@ export const CURVE_CACHE_TTL_SEC = 30;
 export const CLUSTERS_CACHE_TTL_SEC = 600;
 export const WALLET_CACHE_TTL_SEC = 300;
 export const CARD_TTL_SEC = 7_776_000;   // 90 дней
+export const STALE_TTL_SEC = 86_400;     // сколько просроченный ответ годится при отказе источника, §13
 
 // AI и лимиты, §8, §13
 export const AI_MAX_CHARS = 4_000;
