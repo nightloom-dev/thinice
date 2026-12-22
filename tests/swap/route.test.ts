@@ -74,7 +74,7 @@ test('в чужой транзакции своп идёт после её ко�
   const router = await recorded('sui-lofi', '0x2::sui::SUI', 100_000_000_000n);
   const tx = new Transaction();
   tx.moveCall({ target: '0x1::guard::open' });
-  const coin = await appendSwap(tx, aggregator, router);
+  const coin = await appendSwap(tx, aggregator, { router });
 
   const { commands } = tx.getData();
   expect(commands[0]?.MoveCall?.function).toBe('open');
