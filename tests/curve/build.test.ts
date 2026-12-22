@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildCurves, iceHoldsUsd, returnedUsd, sell } from '../../lib/curve.ts';
+import { buildCurves, buy, iceHoldsUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import type { Quoter } from '../../src/contracts/market.ts';
 
 const COIN = { type: '0x2::test::TEST', decimals: 9 };
@@ -12,13 +12,13 @@ const TOKENS = 10n ** 18n;
 
 type Call = { buying: boolean; amountIn: bigint; amountOut: bigint };
 // tune gets the honest output and may change it; null is "no route".
-function quoter(tune: (c: Call, seen: number) => bigint | null = (c) => c.amountOut) {
+function quoter(tune: (c: Call, seen: number) => bigint | null = (c) => c.amountOut, tokens = TOKENS) {
   const calls: Call[] = [];
   const q: Quoter = {
     async quote(from, to, amountIn) {
       const buying = to === COIN.type;
       expect(buying ? from : to).toMatch(/::usdc::USDC$/);
-      const [reserveIn, reserveOut] = buying ? [USD, TOKENS] : [TOKENS, USD];
+      const [reserveIn, reserveOut] = buying ? [USD, tokens] : [tokens, USD];
       const net = (amountIn * 9975n) / 10_000n;
       const call = { buying, amountIn, amountOut: (reserveOut * net) / (reserveIn + net) };
       const seen = calls.filter((c) => c.buying === buying && c.amountIn === amountIn).length;
@@ -103,6 +103,26 @@ describe('buildCurves', () => {
     const { buy } = (await build(q))!;
     const average = buy.map((p) => p.tokens / p.usd);
     average.slice(1).forEach((a, i) => expect(a).toBeLessThanOrEqual(average[i]! * (1 + 1e-12)));
+  });
+
+  test.each([0, X_MAX])('an overpriced top buy does not lift S, X_max = %i', async (xMax) => {
+    const overpriced = (c: Call) => (c.buying && c.amountIn === usd(20_000) ? (c.amountOut * 6n) / 5n : c.amountOut);
+    const { q, calls } = quoter(overpriced);
+    const c = (await buildCurves(q, COIN, xMax))!;
+    const sold = calls.filter((call) => !call.buying).slice(0, c.sell.length).map((call) => call.amountIn);
+    expect(c.sell.map((p) => p.tokens)).toEqual(sold.map((raw) => Number(raw) / 1e9));
+    const net = (amount: bigint) => (amount * 9975n) / 10_000n;
+    // S against the pool itself, for the amount B promises. The cap on B is checked above, not here.
+    const bought = BigInt(Math.round(buy(c, 20_000)! * 1e9));
+    const honest = Number((USD * net(bought)) / (TOKENS + net(bought))) / 1e6;
+    expect(returnedUsd(c, 20_000)!).toBeLessThanOrEqual(honest * 1.001);
+  });
+
+  test('grid points that round to the same amount are quoted once', async () => {
+    // 0 decimals and no buy route above $100: S spans only a few whole tokens.
+    const { q } = quoter((c) => (c.buying && c.amountIn > usd(100) ? null : c.amountOut), 100_000n);
+    const c = (await buildCurves(q, { ...COIN, decimals: 0 }, 0))!;
+    c.sell.slice(1).forEach((p, i) => expect(p.tokens).toBeGreaterThan(c.sell[i]!.tokens));
   });
 
   test('an error of the source is passed up', async () => {

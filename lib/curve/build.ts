@@ -52,11 +52,15 @@ export async function buildCurves(
   const high = buys.at(-1);
   if (!low || !high || low === high) return null;
 
-  // S starts exactly at B of the smallest entry, otherwise S(B($50)) is outside the grid.
-  const ends = { low: low.quote.amountOut, high: high.quote.amountOut + toRaw(xMaxTokens, coin.decimals) };
-  const inputs = grid(low.y, high.y + xMaxTokens).map((x, i) => ({
-    x, raw: i === 0 ? ends.low : i === GRID_POINTS - 1 ? ends.high : toRaw(x, coin.decimals),
-  }));
+  // S starts exactly at B of the smallest entry, otherwise S(B($50)) is outside the grid. Its x comes from the
+  // quoted amounts, not from the capped buy curve: x and what is quoted must not differ.
+  const bottom = low.quote.amountOut;
+  const top = high.quote.amountOut + toRaw(xMaxTokens, coin.decimals);
+  const whole = (raw: bigint) => Number(raw) / 10 ** coin.decimals;
+  const raws = grid(whole(bottom), whole(top)).map((x, i) =>
+    i === 0 ? bottom : i === GRID_POINTS - 1 ? top : toRaw(x, coin.decimals));
+  // With few decimals neighbours round to the same amount.
+  const inputs = [...new Set(raws)].map((raw) => ({ x: whole(raw), raw }));
   const sells = await sample(inputs, asker(coin.type, USDC.type, USDC.decimals));
   if (sells.length < 2 || sells[0]!.x !== low.y) return null;
 
