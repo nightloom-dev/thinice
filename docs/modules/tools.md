@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`npm run scan` → список токенов; `npm run check` → код выхода 0 или 1 и таблица расхождений; скрипт отмены → digest.
+`npm run scan` → список токенов; `npm run check` → код выхода 0 или 1 и таблица расхождений; `node --env-file=.env tools/abort.ts --sender 0x… [--ok] [--usd 1]` → байты и команда `sui` CLI; digest печатает CLI.
 
 ## Зависит от
 
