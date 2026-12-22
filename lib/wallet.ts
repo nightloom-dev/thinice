@@ -86,7 +86,9 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
   const now = Date.now();
   const source = prices(market, now);
   const diagnoses: Diagnosis[] = [];
-  // Сделки, для которых источник не дал свечей: сумма ошибок без них — нижняя граница.
+  // Сделки, где хотя бы одна нужная проверка не выполнена: источник не дал свечей или пулов.
+  // При отказе pools у сделки Cetus остальные диагнозы могли посчитаться, не проверена переплата за пул.
+  // Поэтому mistakesUsd — нижняя граница.
   const unpriced = new Set<string>();
 
   /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. */
