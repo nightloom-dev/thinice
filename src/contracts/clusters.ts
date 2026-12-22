@@ -17,7 +17,14 @@ export interface Cluster {
 export interface ClusterReport {
   check: Check;                         // id = "clusters"; лаунчпад — unknown (SPEC §5.3, шаг 1)
   clusters: Cluster[];                  // по убыванию supplyPct
-  largestHolder: { address: string; tokens: string; supplyPct: number } | null;
+  largestHolder: { address: string; tokens: string; supplyPct: number;
+                   scannedAt?: string } | null;   // есть — из полного обхода (ADR-0024)
   analysedWallets: number;
+  stamp: Stamp;
+}
+// Полный обход держателей: `holders:<coinType>` в Redis (SPEC §5.4, ADR-0024).
+export interface HolderScan {
+  top: { address: string; tokens: string; supplyPct: number }[];   // до 10, по убыванию
+  objects: number;                      // прочитано объектов Coin
   stamp: Stamp;
 }
