@@ -1,6 +1,6 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
-import type { Cluster, ClusterReport } from '../../src/contracts';
-import { Card, CheckNotice, Notice, Skeleton, usd } from '../ui';
+import type { Cluster, ClusterReport, Stamp } from '../../src/contracts';
+import { Card, CheckNotice, Notice, Skeleton, StampLabel, usd } from '../ui';
 
 export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   funding: 'shared funding source',
@@ -35,13 +35,16 @@ function Address({ address }: { address: string }) {
   );
 }
 
-function Group({ cluster, title, decimals }: { cluster: Cluster; title: string; decimals: number | null }) {
+type GroupProps = { cluster: Cluster; title: string; decimals: number | null; valueLoading: boolean; valueStamp?: Stamp };
+
+function Group({ cluster, title, decimals, valueLoading, valueStamp }: GroupProps) {
   const links = [...new Set(cluster.links.map((link) => LINK_WORDS[link.type]))];
   return (
     <li>
       <h3>{title}</h3>
       <p>Share of supply: {pct(cluster.supplyPct)}</p>
-      <p>Value: {value(cluster.valueUsd)}</p>
+      <p>Value: {valueLoading ? 'loading…' : value(cluster.valueUsd)}</p>
+      {valueStamp && !valueLoading && cluster.valueUsd !== null && <StampLabel stamp={valueStamp} />}
       <p>Change in 24 h: {change24h(cluster.netChange24h, decimals)}</p>
       {links.length > 0 && <p>Connected by: {links.join(', ')}</p>}
       <details>
@@ -62,9 +65,11 @@ interface Props {
   report?: ClusterReport;               // нет ни отчёта, ни ошибки — загрузка
   error?: string;                       // источник не ответил
   decimals: number | null;              // из TokenInfo; null — права не прочитаны
+  valueLoading?: boolean;               // стоимость групп ещё считается
+  valueStamp?: Stamp;                   // источник и время стоимости — кривой (ADR-0015)
 }
 
-export function ClusterList({ report, error, decimals }: Props) {
+export function ClusterList({ report, error, decimals, valueLoading = false, valueStamp }: Props) {
   const title = 'Linked wallets';
   if (error !== undefined) return <Card title={title}><Notice kind="error" reason={error} /></Card>;
   if (!report) return <Card title={title}><Skeleton label="linked wallets" /></Card>;
@@ -78,7 +83,7 @@ export function ClusterList({ report, error, decimals }: Props) {
       {clusters.length > 0 ? (
         <ul>
           {clusters.map((cluster) => (
-            <Group key={cluster.id} cluster={cluster} decimals={decimals}
+            <Group key={cluster.id} cluster={cluster} decimals={decimals} valueLoading={valueLoading} valueStamp={valueStamp}
               title={cluster.kind === 'creator' ? 'Creator group' : `Linked group ${++linked}`} />
           ))}
         </ul>

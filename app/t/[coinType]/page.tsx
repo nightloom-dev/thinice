@@ -1,0 +1,19 @@
+import { TokenScreen } from '../../../components/token-screen';
+import { DEFAULT_AMOUNT_USD } from '../../../lib/thresholds';
+
+interface Props {
+  params: Promise<{ coinType: string }>;
+  searchParams: Promise<{ amount?: string | string[] }>;
+}
+
+export default async function TokenPage({ params, searchParams }: Props) {
+  // `::` в пути приходит закодированным.
+  const coinType = decodeURIComponent((await params).coinType);
+  const asked = Number((await searchParams).amount);
+  const amountUsd = Number.isFinite(asked) && asked > 0 ? asked : DEFAULT_AMOUNT_USD;
+  return (
+    <main className="page">
+      <TokenScreen key={`${coinType} ${amountUsd}`} coinType={coinType} initialAmountUsd={amountUsd} />
+    </main>
+  );
+}
