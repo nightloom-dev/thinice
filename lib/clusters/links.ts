@@ -50,7 +50,7 @@ function funding(data: RawClusterData, buyers: Buyer[], isHub: (a: string) => bo
  * Хаб: адрес из списка либо посторонний с больше чем HUB_RECIPIENTS разных получателей денег или монеты.
  * Ранние покупатели и создатель — предмет проверки (SPEC §5.3, шаг 6): по числу получателей их не отсеиваем.
  */
-function hubs(data: RawClusterData, creator: string | null, knownHubs: ReadonlyMap<string, string>): (a: string) => boolean {
+export function hubs(data: RawClusterData, creator: string | null, knownHubs: ReadonlyMap<string, string> = KNOWN_HUBS): (a: string) => boolean {
   const checked = new Set([creator, ...data.buyers.map((b) => b.address)]);
   const sent = new Map<string, Set<string>>();
   for (const { from, to } of data.transfers) {
