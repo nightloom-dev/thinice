@@ -204,6 +204,45 @@ a {
   }
 }
 
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.range-bar {
+  display: block;
+  width: 100%;
+  height: 16px;
+}
+
+.range-track {
+  fill: var(--surface-raised);
+}
+
+.range-mark {
+  fill: var(--accent);
+}
+
+.range-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
