@@ -91,7 +91,7 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
 
   /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. */
   async function value({ digest, price, token, quote, at }: Trade) {
-    // Cetus: цены в монете пула, в доллары — по свечам. Иначе — только суммы сделки.
+    // Cetus: цены в монете пула, в доллары — по свечам (курс SUI — из главного пула SUI). Иначе — только суммы сделки.
     const average = price && Math.sqrt(price.before * price.after);
     const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;
     const rateCoin = direct ? quote.coinType : price.quoteType;
