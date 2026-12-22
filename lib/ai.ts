@@ -16,10 +16,10 @@ ticker, coinType, amountUsd: only what the text states, otherwise null.
 claims: every promise the text makes about the token. quote must be copied from the text character for character.
 A claim type decides which on-chain check confirms it, so pick a type only if that check covers the whole claim:
 safety: no new tokens can be minted, balances cannot be frozen, the token code cannot be changed, it is not a honeypot.
-holders: supply is not concentrated in linked wallets.
+holders: supply is not concentrated: no whales, no linked wallets.
 liquidity: holders can sell the token.
 price_target: a future price or multiple.
-other: everything else, including anything these checks cannot confirm: locked or burned LP, pool size or depth,
+other: everything else, including anything these checks cannot confirm: "safe", "SAFU", locked or burned LP, pool size or depth,
 team identity, audits, number of holders, listings, partnerships.`;
 
 const EXPLAIN_SYSTEM = `You explain the result of a token risk check to a buyer, in a few short sentences of plain English.
