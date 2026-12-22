@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildCurves, buy, iceHoldsUsd, returnedUsd, sell } from '../../lib/curve.ts';
+import { buildCurves, buy, iceHoldsUsd, queueBestUsd, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import type { Quoter } from '../../src/contracts/market.ts';
 
 const COIN = { type: '0x2::test::TEST', decimals: 9 };
@@ -144,6 +144,30 @@ describe('buildCurves', () => {
     const sold = calls.filter((call) => !call.buying).map((call) => call.amountIn);
     expect(sold).toContain(kept.amountOut + BigInt(xMax) * 10n ** 9n);
     expect(c.sell.map((p) => p.tokens)).toEqual(sold.slice(0, c.sell.length).map((raw) => Number(raw) / 1e9));
+  });
+
+  // A flat tail: above $900 the router pays `tail` dollars, less for the biggest sales when they fall.
+  test.each([
+    ['flat', () => 900n],
+    ['falling', (tokens: bigint) => (tokens > 5_000_000n * 10n ** 9n ? 880n : 900n)],
+  ])('with a %s tail of S selling more never returns less', async (_, tail) => {
+    const { q } = quoter((c) => {
+      const paid = usd(Number(tail(c.amountIn)));
+      return c.buying || c.amountOut < usd(900) ? c.amountOut : paid;
+    });
+    const c = (await build(q))!;
+    const top = c.sell.at(-1)!.tokens;
+    let previous = 0;
+    for (let i = 0; i <= 2_000; i++) {
+      const tokens = c.sell[0]!.tokens * (top / c.sell[0]!.tokens) ** (i / 2_000);
+      const got = sell(c, Math.min(tokens, top))!;
+      expect(got).toBeGreaterThanOrEqual(previous);
+      previous = got;
+    }
+    for (const x of [2_000_000, 3_000_000, 6_000_000, 9_000_000]) {
+      expect(queueUsd(c, 1_000, x)).toBeGreaterThanOrEqual(0);
+      expect(queueBestUsd(c, 1_000, x)).toBeGreaterThanOrEqual(0);
+    }
   });
 
   test('grid points that round to the same amount are quoted once', async () => {

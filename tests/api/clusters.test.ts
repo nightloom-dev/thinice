@@ -75,6 +75,21 @@ test("отчёт по первому пулу: valueUsd всегда null, stamp
   expect(body.stamp.source).toBe("Sui GraphQL");
 });
 
+test("создатель не определён — detail говорит, что группы creator нет", async () => {
+  const live = loom();
+  const sui: SuiReader = {
+    query: <T>(document: string, variables?: Record<string, unknown>) =>
+      document.includes("previousTransaction { sender")
+        ? Promise.resolve({ object: { previousTransaction: null } } as T)
+        : live.query<T>(document, variables),
+    batch: (items, fragment, size) => live.batch(items, fragment, size),
+    simulate: (tx, options) => live.simulate(tx, options),
+  };
+  const { body } = await handle({ sui })();
+  expect(body.check.detail).toContain(". The creator is not identified, so there is no creator group.");
+  expect((await handle()()).body.check.detail).not.toContain("not identified");
+});
+
 test("лаунчпад — unknown", async () => {
   const sui = {
     query: async (document: string) => rightsAnswer(document) ?? (document.startsWith("{ checkpoint")
@@ -122,6 +137,21 @@ test.each(["GeckoTerminal", "Sui GraphQL"])(
     expect((await get()).body).toMatchObject({ check: { status: "unknown" }, clusters: [] });
   },
 );
+
+test("отказ источника на холодном кэше: unknown не держим, следующий запрос считает заново", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  let down = true;
+  const pools = vi.fn(async (coin: string) => {
+    if (down) throw new Error("down");
+    return market.pools(coin);
+  });
+  const get = handle({ market: { ...market, pools } });
+  expect((await get()).body.check.status).toBe("unknown");
+  down = false;
+  expect((await get()).body.clusters).toHaveLength(32);
+  await get();
+  expect(pools).toHaveBeenCalledTimes(2);
+});
 
 test("выпуск монеты неизвестен — unknown, кластеры не ищем", async () => {
   const sui = {

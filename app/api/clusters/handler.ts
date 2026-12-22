@@ -19,9 +19,9 @@ const notSearched = (detail: string, stamp: Stamp): ClusterReport => ({
 });
 
 export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: MarketData }) =>
-  async ({ type }: z.output<typeof schema>, { store }: { store: Store }) =>
-    (await cached<ClusterReport>(store, "clusters", type, CLUSTERS_CACHE_TTL_SEC, async () => {
-      const source = sourceWatch();
+  async ({ type }: z.output<typeof schema>, { store }: { store: Store }) => {
+    const source = sourceWatch();
+    return (await cached<ClusterReport>(store, "clusters", type, CLUSTERS_CACHE_TTL_SEC, async () => {
       const pools: MarketData["pools"] = (coinType) => market.pools(coinType).catch(source.fail);
       const [rights, liquidity] = await Promise.all([readRights(sui, type), readLiquidity({ ...market, pools }, type)]);
       if (!rights) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
@@ -29,7 +29,12 @@ export const clustersHandler = ({ sui, market }: { sui: SuiReader; market: Marke
       const report = !liquidity.firstPool ? notSearched("The first pool of the coin is unknown", liquidity.stamp)
         : supply === 0n ? notSearched("The supply of the coin is unknown", rights.stamp)
         : await findClusters(source.watch(sui), { coinType: type, firstPool: liquidity.firstPool, supply, creator: rights.creator });
+      // Без создателя группы creator нет: detail говорит об этом, а не молчит.
+      if (liquidity.firstPool && supply !== 0n && rights.creator === null)
+        report.check.detail = `${report.check.detail.replace(/\.?$/, ".")} The creator is not identified, so there is no creator group.`;
       // Отказ GeckoTerminal или GraphQL не затирает хороший отчёт (SPEC §13): из этого кэша читает и /api/curve.
       const old = await peek<ClusterReport>(store, "clusters", type);
       return orPrevious<ClusterReport>(report, old ?? undefined, source.failed(), (part) => [part.check]);
-    })).value;
+    // unknown из-за отказа источника свежим не считаем: следующий запрос спросит источник заново.
+    }, (report) => (source.failed() && report.check.status === "unknown" ? 0 : CLUSTERS_CACHE_TTL_SEC))).value;
+  };
