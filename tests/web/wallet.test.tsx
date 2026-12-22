@@ -52,6 +52,19 @@ describe('кошелёк', () => {
     expect(text(out)).toContain('not measured for 3 trades');
   });
 
+  test('pricesMissing: число сделок и нижняя граница; при 0 строки нет', () => {
+    const out = text(html(<Wallet report={{ ...REPORT, pricesMissing: 3 }} />));
+    expect(out).toContain('Prices were not found for 3 trades');
+    expect(out).toContain('The real total may be higher.');
+    expect(text(html(<Wallet report={REPORT} />))).not.toContain('Prices were not found');
+  });
+
+  test('ошибок 0, но цены не найдены — не говорит no mistakes', () => {
+    const out = text(html(<Wallet report={{ ...EMPTY, pricesMissing: 3 }} />));
+    expect(out).toContain('Prices were not found for 3 trades');
+    expect(out).not.toMatch(/no mistakes/i);
+  });
+
   test('пустой кошелёк', () => {
     const out = text(html(<Wallet report={EMPTY} />));
     expect(out).toContain('On paper $0');
