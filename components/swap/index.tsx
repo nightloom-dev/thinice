@@ -79,7 +79,7 @@ function Swap({ input, token, onFreeze }: SwapBlockProps) {
   return <SwapStep state={state} token={token} amountUsd={first.amountUsd} onSign={() => void sign()} onRetry={retry} />;
 }
 
-export function FixTrade({ curve, error, amountUsd, token }: PlanProps & { token: Token }) {
+export function FixTrade({ curve, error, errorKind, amountUsd, token }: PlanProps & { token: Token }) {
   const account = useCurrentAccount({ dAppKit });
   const [frozen, setFrozen] = useState<SwapInput | null>(null);
   const quoted = error === undefined && curve && curve.buy.length > 0 && curve.sell.length > 0 ? curve : null;
@@ -92,7 +92,7 @@ export function FixTrade({ curve, error, amountUsd, token }: PlanProps & { token
     : null;
   const input = frozen ?? next;
   return (
-    <SwapPlan curve={curve} error={error} amountUsd={amountUsd}>
+    <SwapPlan curve={curve} error={error} errorKind={errorKind} amountUsd={amountUsd}>
       {!account && quoted && <Connect />}
       {input && (
         <Swap
