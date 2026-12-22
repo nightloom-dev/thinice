@@ -4,9 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { buildCurves } from '../lib/curve.ts';
 import { createQuoter } from '../lib/market.ts';
+import { createSuiReader } from '../lib/sui.ts';
 import type { Quoter } from '../src/contracts/market.ts';
 import { withDefaultProviders } from './default-providers.ts';
 import { compare, LOFI } from './lofi.ts';
+import { compareQueue, LOFI_QUEUE } from './queue.ts';
 import { timeRoutes } from './routes.ts';
 
 const quoter = createQuoter({
@@ -34,10 +36,18 @@ async function lofi(fixture: string): Promise<{ ok: boolean; report: string }> {
 }
 
 // AC-18 требует воспроизвести эталон роутером по умолчанию; значения без CETUS_TIDE снимаются рядом (A-8),
-// на код выхода не влияют. Новые проверки (AC-12) добавляются в этот список.
+// на код выхода не влияют.
 const checks: { name: string; required: boolean; run: () => Promise<{ ok: boolean; report: string }> }[] = [
   { name: '$LOFI, роутер по умолчанию', required: true, run: () => withDefaultProviders(() => lofi('default')) },
   { name: '$LOFI, без CETUS_TIDE (для сведения)', required: false, run: () => lofi('no-tide') },
+  {
+    name: 'кривая против симуляции (AC-12)',
+    required: true,
+    run: () => compareQueue(
+      createSuiReader({ url: process.env.SUI_GRAPHQL_URL || 'https://graphql.mainnet.sui.io/graphql' }),
+      LOFI_QUEUE,
+    ),
+  },
   {
     name: 'время маршрутов (AC-3)',
     required: true,
