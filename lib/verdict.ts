@@ -23,7 +23,7 @@ export function decide(i: VerdictInput): Verdict {
   const check = (id: CheckId) => i.checks.find((c) => c.id === id);
   const entry = usd(i.entryUsd);
   const lost = (left: number) => Math.max(0, i.entryUsd - left);
-  const exitText = (loss: number) => `Selling right away loses ${usd(loss)} of your ${entry}`;
+  const exitText = (loss: number) => `If price returns to where it was before you bought, you lose ${usd(loss)} of your ${entry}`;
   const found: Finding[] = [];
   const add = (level: Finding["level"], checkId: Reason["checkId"], text: string, lossUsd: number | null = null) =>
     found.push({ level, checkId, text, lossUsd });

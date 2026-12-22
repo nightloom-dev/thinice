@@ -6,7 +6,7 @@ test('всё чисто — solid с причиной в долларах', () =
   expect(decide(input())).toEqual({
     level: 'solid',
     preliminary: false,
-    reason: { checkId: 'exit', text: 'Selling right away loses $10 of your $1,000', lossUsd: 10 },
+    reason: { checkId: 'exit', text: 'If price returns to where it was before you bought, you lose $10 of your $1,000', lossUsd: 10 },
   });
 });
 
