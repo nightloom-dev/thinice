@@ -50,7 +50,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         verdict={m.verdict}
         curve={m.curves}
         exit={m.exit}
-        quoted={m.exact !== undefined}
+        quoted={m.quoted}
         error={curve.error?.message}
         errorKind={m.noMarket ? 'unknown' : 'error'}
         clusters={m.counted}
@@ -61,14 +61,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
       />
       {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
       <AmountSlider
-        // До ответа о правах лёд не рисуем: без проверок он был бы треснувшим.
-        curves={m.noMarket ? null : m.tokenSettled ? m.curves : undefined}
+        {...m.slider}
         error={curveError}
-        checks={m.checks}
-        clusterTokens={m.clusterTokens}
-        clustersSupplyPct={m.clustersSupplyPct}
-        exact={m.exact}
-        judged={m.judged}
         amountUsd={amountUsd}
         onAmount={onAmount}
         onSettled={onSettled}

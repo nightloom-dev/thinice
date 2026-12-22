@@ -173,15 +173,15 @@ test('точная очередь из /api/stress идёт в ползунок 
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
   const m = model(state({ stress }));
-  expect(m.exact).toEqual({ amountUsd: 1_000, returnedUsd: 960, queueUsd: 400, stamp: stress.data.stamp });
+  expect(m.slider).toMatchObject({ quoted: true, returnedUsd: 960, stamp: stress.data.stamp, verdict: m.verdict });
   // Ползунок и вердикт берут ту же точную сумму, что и цифра (A-38).
   const calm = { ...stress, data: { ...stress.data, queueUsd: 955 } };
   expect(model(state({ stress: calm })).verdict!.reason.lossUsd).toBe(40);
   expect(text(render({ stress: calm }))).toContain('you lose about $40');
   expect(m.exit).toMatchObject({ returnedUsd: 960, queueUsd: 400 });
   expect(m.verdict!.level).toBe('broken');
-  expect(model(state({ stress, amountUsd: 2_000 })).exact).toBeUndefined();
-  expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
+  expect(model(state({ stress, amountUsd: 2_000 })).quoted).toBe(false);
+  expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).quoted).toBe(false);
 });
 
 test('значок ползунка совпадает с верхним вердиктом при любом выборе очереди', () => {
@@ -242,7 +242,7 @@ describe('число и время — одного источника', () => {
     expect(m.exit).toEqual(plain.exit);
     expect(m.exit!.returnedUsd).not.toBeNull();
     expect(m.exit!.stamp).toEqual(curveData.stamp);
-    expect(m.exact).toBeUndefined();
+    expect(m.quoted).toBe(false);
   });
 });
 

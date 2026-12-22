@@ -132,13 +132,18 @@ export function model(s: ScreenState) {
   const linkedQuote = linkedX && answerFor(s, amountUsd, linkedX)?.data;
   const judged = linkedX ? linkedQuote : quoted;
   let verdict: Verdict | undefined;
+  // Очередь за группой посчитать нельзя: точная котировка отказала или кривая её не покрывает.
+  let queueGap: 'refused' | 'uncovered' | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
+    // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный.
+    const clusterQueueUsd = clusterTokens === null ? null
+      : (judged ? judged.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN;
+    if (Number.isNaN(clusterQueueUsd)) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
     verdict = decide({
       checks,
       entryUsd: amountUsd,
       returnedUsd: judged ? judged.returnedUsd : fromCurve,
-      clusterQueueUsd: clusterTokens === null ? null
-        : (judged ? judged.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
+      clusterQueueUsd,
       clustersSupplyPct,
     });
   }
@@ -153,13 +158,19 @@ export function model(s: ScreenState) {
   };
 
   return {
-    info, decimals, tokenSettled, source, x, queueReady, recurve, curves, exit, verdict, checks, clusterTokens, clustersSupplyPct,
-    counted, report, noMarket,
+    info, decimals, tokenSettled, source, x, queueReady, recurve, curves, exit, verdict, counted, report, noMarket,
+    quoted: quoted !== undefined,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
-    // Ползунок судит по тем же цифрам, что и verdict: {} — котировки группы ещё нет, берёт кривую.
-    judged: linkedX ? linkedQuote ?? {} : undefined,
-    // queueUsd: undefined — котировка не про крупнейшую группу, ползунок берёт кривую.
-    exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: source.source === 'cluster' ? quoted?.queueUsd : undefined, stamp: quoted.stamp },
+    // Всё, что ползунок показывает о сумме: те же цифры и вердикт, что наверху.
+    slider: {
+      // До ответа о правах лёд не рисуем: без проверок он был бы треснувшим.
+      curves: noMarket ? null : tokenSettled ? curves : undefined,
+      verdict,
+      returnedUsd: exit?.returnedUsd ?? null,
+      stamp: exit?.stamp,
+      quoted: quoted !== undefined,
+      queueGap,
+    },
   };
 }
