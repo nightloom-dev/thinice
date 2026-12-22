@@ -39,7 +39,7 @@ export interface CollectedData extends RawClusterData {
     /** Получатели пересылок сверх EARLY_BUYERS_MAX на переход: есть в `transfers` и `balances`, но их пересылки не ищем. */
     recipients: number;
     /**
-     * Не проверены на хаб: сверх HUB_CHECKS или с обрезанной транзакцией. Связей по деньгам от них нет, переводы
+     * Не проверены на хаб: подозрительные сверх HUB_CHECKS или с обрезанной транзакцией. Связей по деньгам от них нет, переводы
      * в них убраны.
      */
     unchecked: number;

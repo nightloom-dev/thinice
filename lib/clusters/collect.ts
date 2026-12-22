@@ -276,15 +276,25 @@ export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 
   for (const a of late.objects) objects.add(a);
   const transfers = seen.filter((t) => !objects.has(t.to));
   const { suspects, hubs } = hubSuspects(ours, funders, transfers);
-  const checked = await recipients(sui, suspects.slice(0, HUB_CHECKS));
+  const all = new Map([...balances, ...late.balances]);
+  const tokens = (a: string) => all.get(a) ?? 0n;
+  // Крупнейшие балансы получателей, которые монету дальше не слали: биржа среди них раздула бы долю группы.
+  // ponytail: не больше HUB_CHECKS; биржа с балансом меньше них останется в группе.
+  const holders = [...new Set(transfers.map((t) => t.to))]
+    .filter((a) => !ours.has(a) && !hubs.has(a) && !suspects.includes(a) && tokens(a) > 0n)
+    .sort((a, b) => (tokens(a) < tokens(b) ? 1 : tokens(a) > tokens(b) ? -1 : 0))
+    .slice(0, HUB_CHECKS);
+  // Одной пачкой: страницы транзакций всех проверяемых читаются одновременно.
+  const heads = [...suspects.slice(0, HUB_CHECKS), ...holders];
+  const checked = await recipients(sui, heads);
   // Непроверенный адрес может быть биржей: links.ts не свяжет по деньгам без записи, пересылки в него убираем сами.
-  const unchecked = new Set(suspects.filter((a) => !checked.has(a)));
+  const unchecked = new Set([...suspects, ...holders].filter((a) => !checked.has(a)));
   // Хабы записываем по всем пересылкам: без переводов в непроверенных их получателей может остаться меньше предела.
   const funderRecipients = new Map([...checked, ...hubs]);
   // Своих на хаб не проверяем: пустая запись разрешает связь по деньгам.
   for (const f of funders.values()) if (ours.has(f)) funderRecipients.set(f, []);
   return {
-    launchpad, buyers, funders, funderRecipients, balances: new Map([...balances, ...late.balances].filter(([a]) => !objects.has(a))),
+    launchpad, buyers, funders, funderRecipients, balances: new Map([...all].filter(([a]) => !objects.has(a))),
     transfers: transfers.filter((t) => !unchecked.has(t.to)),
     dropped: { recipients: lost.skipped, unchecked: unchecked.size, truncated: truncated + unfunded + lost.truncated },
   };

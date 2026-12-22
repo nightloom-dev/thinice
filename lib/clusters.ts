@@ -7,7 +7,7 @@ import { collectClusterData, pageBack, recipients } from './clusters/collect.ts'
 import { hubs, linkWallets } from './clusters/links.ts';
 import type { CollectedData } from './clusters/types.ts';
 import {
-  CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE, HUB_CHECKS, HUB_TRANSACTIONS, SENT_PER_WALLET,
+  CRACKING_CLUSTER_SUPPLY_PCT, GRAPHQL_PAGE, HUB_TRANSACTIONS, SENT_PER_WALLET,
 } from './thresholds.ts';
 
 type Reader = Pick<SuiReader, 'query' | 'batch'>;
@@ -23,22 +23,6 @@ const check = (status: Status, detail: string): Check =>
 const percent = (pct: number) => (pct > 0 && pct.toFixed(2) === '0.00' ? 'under 0.01%' : `${Number(pct.toFixed(2))}%`);
 
 const byTokens = <T>(tokens: (item: T) => bigint) => (a: T, b: T) => (tokens(a) < tokens(b) ? 1 : tokens(a) > tokens(b) ? -1 : 0);
-
-/**
- * Крупнейшие балансы в группах — не биржа ли это: получатель, который монету дальше не слал, сбором на хаб не
- * проверен. Записи о получателях дописываются в data, по ним hubs() убирает биржу из групп. Возвращает тех, чей
- * хаб исключить не удалось.
- */
-async function checkHolders(sui: Reader, data: CollectedData, wallets: string[], creator: string | null) {
-  const own = new Set([creator, ...data.buyers.map((b) => b.address)]);
-  const tokens = (a: string) => data.balances.get(a) ?? 0n;
-  // ponytail: не больше HUB_CHECKS крупнейших; биржа с балансом меньше них останется в группе.
-  const top = wallets.filter((a) => !own.has(a) && !data.funderRecipients.has(a) && tokens(a) > 0n)
-    .sort(byTokens(tokens)).slice(0, HUB_CHECKS);
-  const found = await recipients(sui, top);
-  for (const [address, to] of found) data.funderRecipients.set(address, to);
-  return new Set(top.filter((a) => !found.has(a)));
-}
 
 /**
  * Крупнейший баланс не у сервисного адреса (биржа — хаб; пулы и контракты сбор в балансы не кладёт). Посторонних,
@@ -93,8 +77,8 @@ async function dayChanges(sui: Reader, addresses: string[], coin: string, now: C
 }
 
 /** Статус по доле групп linked (H). Неполный сбор не даёт зелёного, если непроверенное могло изменить ответ. */
-function verdict(data: CollectedData, unchecked: number, linkedPct: number, analysedPct: number, creatorPct: number, partial: number): Check {
-  const { truncated } = data.dropped;
+function verdict(data: CollectedData, linkedPct: number, analysedPct: number, creatorPct: number, partial: number): Check {
+  const { unchecked, truncated } = data.dropped;
   const scope = `Checked ${data.buyers.length} early buyers; transfers are searched in each wallet's first ${SENT_PER_WALLET} transactions.`
     + (creatorPct > 0 ? ` The creator and the wallets it sent coins to hold ${percent(creatorPct)}.` : '')
     + (partial > 0 ? ` The 24-hour change may be incomplete for ${partial} wallets.` : '');
@@ -137,19 +121,10 @@ export async function findClusters(sui: Reader, input: ClusterInput): Promise<Cl
     if (data.launchpad) return empty('Launchpad tokens are not supported yet: the early history is in the bonding curve', clock.now);
     if (!data.buyers.length) return empty('No early buyers were found in the first pool transactions', clock.now);
 
-    // Изменение за сутки читаем по группам до отсева бирж: запросы друг друга не ждут, лишние кошельки в сумму не попадут.
-    const candidates = linkWallets(data, input.creator).flatMap((g) => g.wallets);
-    const [{ groups, unverified, holder }, { changed, partial }] = await Promise.all([
-      checkHolders(sui, data, candidates, input.creator).then(async (unverified) => {
-        // Непроверенный адрес может быть биржей: переводы в него убираем, как в сборщике.
-        const transfers = data.transfers.filter((t) => !unverified.has(t.to));
-        return {
-          unverified,
-          groups: linkWallets({ ...data, transfers }, input.creator),
-          holder: await largest(sui, data, input.creator),
-        };
-      }),
-      dayChanges(sui, candidates, coin, clock.now, clock.old),
+    const groups = linkWallets(data, input.creator);
+    const [holder, { changed, partial }] = await Promise.all([
+      largest(sui, data, input.creator),
+      dayChanges(sui, groups.flatMap((g) => g.wallets), coin, clock.now, clock.old),
     ]);
 
     const isHub = hubs(data, input.creator);
@@ -172,10 +147,7 @@ export async function findClusters(sui: Reader, input: ClusterInput): Promise<Cl
     const incomplete = groups.flatMap((g) => g.wallets).filter((a) => partial.has(a)).length;
 
     return {
-      check: verdict(
-        data, data.dropped.unchecked + unverified.size,
-        held('linked'), share(sum(balances.keys(), balances)), held('creator'), incomplete,
-      ),
+      check: verdict(data, held('linked'), share(sum(balances.keys(), balances)), held('creator'), incomplete),
       clusters,
       largestHolder: holder && { address: holder[0], tokens: String(holder[1]), supplyPct: share(holder[1]) },
       analysedWallets: balances.size,
