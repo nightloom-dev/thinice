@@ -18,4 +18,5 @@ export interface EntryTiming {
   change4hPct: number | null;
 }
 
-export type EntryTimingFn = (candles: Candle[], at: string) => EntryTiming;
+/** priceUsd — цена прямо перед сделкой; без неё берётся последняя свеча. С ней незакрытый час не читаем (ADR-0013). */
+export type EntryTimingFn = (candles: Candle[], at: string, priceUsd?: number) => EntryTiming;

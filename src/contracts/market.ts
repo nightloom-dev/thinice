@@ -14,7 +14,8 @@ export interface Quote {
 
 export interface MarketData {
   pools(coinType: string): Promise<Pool[]>;
-  candles(pool: string, o: { before?: string; limit: number }): Promise<Candle[]>;  // часовые
+  /** Часовые свечи в USD. coinType — чья цена: пул отдаёт обе монеты (ADR-0013). */
+  candles(pool: string, o: { coinType: string; before?: string; limit: number }): Promise<Candle[]>;
   search(ticker: string): Promise<TokenHit[]>;                                      // A-22
   priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
 }
