@@ -47,12 +47,18 @@ function routeFeePct(paths: Path[]): number {
   return paths.reduce((fee, path) => fee + share(path) * Number(path.feeRate), 0) * 100;
 }
 
-type Deps = Pick<ConstructorParameters<typeof AggregatorClient>[0], 'client' | 'signer'> & { timeoutMs?: number };
+type Deps = Pick<ConstructorParameters<typeof AggregatorClient>[0], 'client' | 'signer'> & {
+  timeoutMs?: number;
+  /** DEX, среди которых ищем маршрут; по умолчанию все. TIDE исключается в любом случае. */
+  providers?: string[];
+};
 
 // timeoutMs — не порог из ТЗ, а защита слота: у SDK нет ни таймаута, ни AbortSignal (как в lib/sui/reader.ts).
-export function createQuoter({ timeoutMs = 10_000, ...deps }: Deps): Quoter {
+export function createQuoter({ timeoutMs = 10_000, providers: wanted = getAllProviders(), ...deps }: Deps): Quoter {
   const aggregator = new AggregatorClient({ ...deps, env: Env.Mainnet });
-  const providers = getAllProviders().filter((p) => !/TIDE/.test(p));
+  const providers = wanted.filter((p) => !/TIDE/.test(p));
+  // Пустой список SDK не отправляет вовсе, и API ищет по всем DEX, включая TIDE.
+  if (providers.length === 0) throw new Error('createQuoter: пустой список providers');
 
   return {
     async quote(from, to, amountIn) {
