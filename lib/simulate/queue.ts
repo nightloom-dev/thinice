@@ -3,12 +3,13 @@ import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress, parseStruct
 import type { Proof, ProofInput } from "../../src/contracts/simulate.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import { ADDRESS_BATCH, GRAPHQL_PAGE } from "../thresholds.ts";
+import { bluefin } from "./bluefin.ts";
 import { cetus } from "./cetus.ts";
 import { SUI, type Dex, type Pool } from "./dex.ts";
 import { turbos } from "./turbos.ts";
 
 /** Сборщик по DEX пула; DEX узнаём по пакету в типе объекта. */
-const DEXES: [Dex, ...Dex[]] = [cetus, turbos];
+const DEXES: [Dex, ...Dex[]] = [cetus, turbos, bluefin];
 
 interface PoolData {
   packageVersions: { nodes: { address: string }[] };
@@ -76,7 +77,7 @@ export async function proveQueue(sui: SuiReader, input: ProofInput): Promise<Pro
     const found = await getPool(sui, id);
     const pair = found && [found.pool.a, found.pool.b];
     if (!found || coin === SUI || !pair!.includes(SUI) || !pair!.includes(coin)) {
-      const names = DEXES.map((d) => d.name).join(" and ");
+      const names = DEXES.map((d) => d.name).join(", ");
       return refuse(`Only ${names} pools of this coin against SUI can be simulated`);
     }
     const { ids, sold } = await pickCoins(sui, coin, sellers, sellTokens);
