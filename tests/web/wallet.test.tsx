@@ -54,14 +54,14 @@ describe('кошелёк', () => {
 
   test('pricesMissing: число сделок и нижняя граница; при 0 строки нет', () => {
     const out = text(html(<Wallet report={{ ...REPORT, pricesMissing: 3 }} />));
-    expect(out).toContain('Prices were not found for 3 trades');
+    expect(out).toContain('3 trades were only partly checked');
     expect(out).toContain('The real total may be higher.');
-    expect(text(html(<Wallet report={REPORT} />))).not.toContain('Prices were not found');
+    expect(text(html(<Wallet report={REPORT} />))).not.toContain('only partly checked');
   });
 
   test('ошибок 0, но цены не найдены — не говорит no mistakes', () => {
     const out = text(html(<Wallet report={{ ...EMPTY, pricesMissing: 3 }} />));
-    expect(out).toContain('Prices were not found for 3 trades');
+    expect(out).toContain('3 trades were only partly checked');
     expect(out).not.toMatch(/no mistakes/i);
   });
 
