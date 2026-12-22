@@ -32,7 +32,7 @@ transaction is cancelled if
 - the deadline has passed.
 
 The fee is read on-chain from the pool inside the same transaction. The package depends on no DEX. Guarded swaps
-currently go through Cetus pools.
+currently go through Cetus pools. The package is not published on mainnet yet; its ID will be listed here.
 
 **It protects you from the market changing between your signature and execution.** It does not protect you from a fake
 website: whoever builds the transaction sets its limits, so check what you sign. It does not promise that a token will
@@ -50,8 +50,8 @@ npm run dev            # http://localhost:3000
 
 | Variable | Needed for |
 | --- | --- |
-| `REDIS_URL`, `REDIS_TOKEN` | response cache, rate limits, shared cards |
-| `ANTHROPIC_API_KEY` | reading posts and writing explanations; templates are used without it |
+| `REDIS_URL`, `REDIS_TOKEN` | response cache, rate limits, shared cards; without them all of this lives in process memory |
+| `ANTHROPIC_API_KEY` | reading pasted posts and writing explanations; without it posts are not read and explanations use a template |
 | `NEXT_PUBLIC_GUARD_PACKAGE_ID` | sending a guarded swap |
 | `COINGECKO_API_KEY` | optional: a higher market data limit |
 | `SUI_GRAPHQL_URL`, `SUI_GRPC_URL` | public Sui mainnet nodes by default |
@@ -61,6 +61,20 @@ npm test               # unit tests, no network
 npm run check          # live check of the curves against reference values and a simulation
 sui move test --path move/thinice --build-env testnet
 ```
+
+## For trading agents
+
+The same check over HTTP, no key needed:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/check \
+  -H 'content-type: application/json' \
+  -d '{"coinType":"0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI","amountUsd":1000}'
+```
+
+The answer holds the verdict (`solid`, `cracking` or `broken`), what comes back from the amount, the size the ice holds,
+the exit queue, every check with its source, and the checkpoint number. While linked wallets are still being searched, that check is
+`unknown` and `queue` is `null`: ask again a little later.
 
 ## How it works
 
