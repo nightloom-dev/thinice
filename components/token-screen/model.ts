@@ -1,0 +1,119 @@
+// Сборка экрана токена: из ответов маршрутов — то, что получают блоки. Без сети и React.
+import { queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
+import { QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
+import { decide } from '../../lib/verdict.ts';
+import type { Remote } from '../load';
+import type {
+  Check, Cluster, ClusterReport, CurveResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
+} from '../../src/contracts';
+
+/** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
+export interface Asked<T> extends Remote<T> { amountUsd: number; x: QueueSource }
+
+export interface ScreenState {
+  token: Remote<TokenResponse>;
+  curve: Remote<CurveResponse>;
+  clusters: Remote<ClusterReport>;
+  wider?: Remote<CurveResponse>;            // повторный /api/curve (ADR-0015)
+  amountUsd: number;
+  choice?: QueueSource;                     // выбор пользователя; нет — по умолчанию
+  stress?: Asked<StressResponse>;
+  proof?: Asked<SimulateResponse & { at: string }>;
+}
+
+const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
+const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
+
+/** Кривая посчиталась раньше кластеров, и крупнейшая группа не влезла в её сетку. */
+function needsWiderCurve({ token, curve, clusters }: ScreenState): boolean {
+  const decimals = token.data?.rights.token.decimals;
+  const biggest = clusters.data?.clusters[0];
+  const top = curve.data?.sell.at(-1);
+  return decimals != null && !!biggest && !!top && toTokens(biggest.tokens, decimals) > top.tokens;
+}
+
+/** Выбор пользователя, пока он возможен; иначе следующий источник SPEC §6.3 (A-26). */
+function queueSource(choice: QueueSource | undefined, report?: ClusterReport): QueueSource {
+  const missing = (s: QueueSource) => report !== undefined
+    && ((s.source === 'cluster' && !largestLinked(report)) || (s.source === 'holder' && !report.largestHolder));
+  if (choice && !missing(choice)) return choice;
+  if (!missing({ source: 'cluster' })) return { source: 'cluster' };
+  return missing({ source: 'holder' }) ? { source: 'preset', supplyPct: QUEUE_PRESETS_PCT[0] } : { source: 'holder' };
+}
+
+export const sameRequest = (a: Asked<unknown>, amountUsd: number, x: QueueSource) =>
+  a.amountUsd === amountUsd && JSON.stringify(a.x) === JSON.stringify(x);
+
+export function model(s: ScreenState) {
+  const { token, clusters, amountUsd } = s;
+  const curve = s.wider?.data ? s.wider : s.curve;
+  const recurve = needsWiderCurve(s);
+  const info = token.data?.rights.token;
+  const decimals = info?.decimals ?? null;
+  const tokenSettled = !!(token.data || token.error);
+  // Отчёт, по которому уже можно считать: без decimals и пока едет широкая кривая — «ещё считаем».
+  const counted = tokenSettled && !(recurve && !s.wider) ? clusters.data : undefined;
+  const source = queueSource(s.choice, clusters.data);
+  const linkedId = largestLinked(clusters.data)?.id;
+  const x: QueueSource = source.source === 'cluster' && linkedId !== undefined ? { source: 'cluster', clusterId: linkedId } : source;
+
+  // NaN — количество есть, но посчитать его нельзя: кривая на нём даёт null.
+  const coins = (raw: string) => (decimals === null ? NaN : toTokens(raw, decimals));
+  const linked = largestLinked(counted);
+  const clusterTokens = linked ? coins(linked.tokens) : null;
+  const clustersSupplyPct = counted && counted.check.status !== 'unknown'
+    ? counted.clusters.filter((c) => c.kind === 'linked').reduce((sum, c) => sum + c.supplyPct, 0) : null;
+
+  let ahead: number | null = null;                                  // X выбранной очереди
+  if (source.source === 'preset') {
+    if (info) ahead = info.supply === null ? NaN : (coins(info.supply) * source.supplyPct) / 100;
+  } else if (source.source === 'holder') {
+    if (counted?.largestHolder) ahead = coins(counted.largestHolder.tokens);
+  } else ahead = clusterTokens;
+
+  const checks: Check[] = token.data
+    ? [...token.data.rights.checks, token.data.sellable, token.data.liquidity.feeCheck, token.data.liquidity.entry.check] : [];
+  if (counted) checks.push(counted.check);
+  // Отказ маршрута — не «ещё считаем»: проверка unknown.
+  else if (clusters.error) checks.push({ id: 'clusters', status: 'unknown', title: 'Linked wallets', detail: clusters.error.message, source: '/api/clusters' });
+
+  const curves = curve.data;
+  const quoted = s.stress && sameRequest(s.stress, amountUsd, x) ? s.stress.data : undefined;
+  const fromCurve = curves ? returnedUsd(curves, amountUsd) : null;
+  const queueFromCurve = curves && ahead !== null ? queueUsd(curves, amountUsd, ahead) : null;
+  const exit = curves && {
+    returnedUsd: quoted?.returnedUsd ?? fromCurve,
+    queueUsd: quoted?.queueUsd ?? queueFromCurve,
+    stamp: quoted?.stamp ?? curves.stamp,
+  };
+  // Вердикт считаем так же, как ползунок: очередь — всегда за крупнейшим linked.
+  const clusterQuote = source.source === 'cluster' ? quoted?.queueUsd ?? null : null;
+  let verdict: Verdict | undefined;
+  if (tokenSettled && (curves || s.curve.error)) {
+    verdict = decide({
+      checks,
+      entryUsd: amountUsd,
+      returnedUsd: fromCurve ?? quoted?.returnedUsd ?? null,
+      clusterQueueUsd: clusterTokens === null ? null
+        : clusterQuote ?? (curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN,
+      clustersSupplyPct,
+    });
+  }
+
+  const noMarket = s.curve.error?.code === 'NO_MARKET';
+  const report = clusters.data && {
+    ...clusters.data,
+    clusters: clusters.data.clusters.map((c) => {
+      const tokens = coins(c.tokens);
+      return { ...c, valueUsd: curves ? sell(curves, tokens) : null };
+    }),
+  };
+
+  return {
+    info, decimals, tokenSettled, source, x, recurve, curves, exit, verdict, checks, clusterTokens, clustersSupplyPct,
+    counted, report, noMarket,
+    // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
+    valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
+    exact: clusterQuote === null ? undefined : { amountUsd, queueUsd: clusterQuote },
+  };
+}

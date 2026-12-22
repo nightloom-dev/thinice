@@ -1,0 +1,155 @@
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { describe, expect, test, vi } from 'vitest';
+import { load } from '../../components/load';
+import { model, type ScreenState } from '../../components/token-screen/model';
+import { TokenView } from '../../components/token-screen/view';
+import { curve, LOFI, simulation, token } from '../../e2e/mocks';
+import type { ClusterReport, TokenResponse } from '../../src/contracts';
+import { text } from './text';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+
+const at = '2026-12-22T12:00:00Z';
+const coins = (n: number) => `${n}000000000`;                      // decimals = 9
+const report = (tokens: string, kind: 'linked' | 'creator' = 'linked'): ClusterReport => ({
+  check: { id: 'clusters', status: 'ok', title: 'Linked wallets', detail: 'Analysed', source: 'Sui GraphQL' },
+  clusters: [{ id: 'g1', kind, wallets: ['0xd1', '0xd2', '0xd3'], links: [], tokens, supplyPct: 0.8, netChange24h: '0', valueUsd: null }],
+  largestHolder: null, analysedWallets: 100, stamp: { source: 'Sui GraphQL', at },
+});
+const NONE: ClusterReport = { ...report('0'), clusters: [] };
+const state = (part: Partial<ScreenState> = {}): ScreenState => ({
+  token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
+});
+const render = (part: Partial<ScreenState> = {}) =>
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} />);
+const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
+const noDecimals = (): TokenResponse => {
+  const t = token();
+  return { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
+};
+
+test('порядок блоков §12; мест под будущие кнопки и объяснение нет', () => {
+  const markup = render();
+  const order = ['Token, wallet or post', 'aria-label="Verdict"', 'aria-label="Your exit"', 'aria-label="Your amount"',
+    'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
+    'aria-label="Pools"', 'aria-label="Entry timing"'].map((part) => markup.indexOf(part));
+  expect(order).not.toContain(-1);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(markup).not.toMatch(/Fix this trade|>Share<|aria-label="Explanation"/);
+});
+
+test('кластеры ещё грузятся: цифры и предварительный вердикт уже есть', () => {
+  const seen = text(render({ clusters: {} }));
+  expect(seen).toContain('Ice holds up to $928');
+  expect(seen).toContain('You keep if price returns $967');
+  expect(seen).toContain('Preliminary verdict: still checking linked wallets.');
+  expect(seen).toContain('Loading exit queue');
+});
+
+describe('отказ одного маршрута не ломает остальные', () => {
+  test('token', () => {
+    const seen = text(render({ token: down, amountUsd: 100 }));
+    expect(seen).toContain('Ice holds up to $928');
+    expect(seen).toContain('Could not verify mint rights');
+    expect(seen).toContain('Linked group 1');
+  });
+  test('curve', () => {
+    const seen = text(render({ curve: down }));
+    expect(seen).toContain('Source error Data source is unavailable');
+    expect(seen).toContain('No one can mint more');
+    expect(seen).toContain('Linked group 1');
+  });
+  test('clusters: вердикт не «ещё считаем»', () => {
+    const seen = text(render({ clusters: down, amountUsd: 100 }));
+    expect(seen).toContain('Ice holds up to $928');
+    expect(seen).toContain('Could not check linked wallets');
+    expect(seen).not.toContain('still checking');
+  });
+  test('рынка нет — unknown, а не ошибка источника', () => {
+    const seen = text(render({ curve: { error: { code: 'NO_MARKET', message: 'No market for this coin' } } }));
+    expect(seen).toContain('Unknown No market for this coin');
+    expect(seen).not.toContain('Source error');
+  });
+});
+
+test('симуляция рядом с кривой того же пула, чекпоинт, источник и время', () => {
+  const x = { source: 'cluster', clusterId: 'g1' } as const;
+  const markup = render({ proof: { amountUsd: 1_000, x, data: { ...simulation, at } } });
+  const seen = text(markup.match(/aria-label="Live simulation">.*?<\/section>/)?.[0] ?? '');
+  expect(seen).toContain('Simulation: $967.70');
+  expect(seen).toContain('Curve of the same pool: $967.74');
+  expect(seen).toContain('Checkpoint 191,234,567');
+  expect(seen).toContain('Sui GraphQL simulation · 2026-12-22 12:00 UTC');
+  // Для другой суммы старый результат не показываем.
+  expect(render({ amountUsd: 2_000, proof: { amountUsd: 1_000, x, data: { ...simulation, at } } })).not.toContain('$967.70');
+});
+
+describe('стоимость группы из кривой (ADR-0015, ADR-0018)', () => {
+  const top = curve.sell.at(-1)!.tokens;
+
+  test('группа в сетке: sell(curve), повторной кривой не нужно', () => {
+    const m = model(state());
+    expect(m.recurve).toBe(false);
+    expect(m.report!.clusters[0]!.valueUsd).toBeGreaterThan(900);
+  });
+
+  test('группа выше сетки: повторная кривая, до ответа загрузка, а не ошибка', () => {
+    const big = { clusters: { data: report(coins(Math.ceil(top) * 2)) } };
+    expect(model(state(big)).recurve).toBe(true);
+    const seen = text(render(big));
+    expect(seen).toContain('Value: loading…');
+    expect(seen).toContain('Loading exit queue');
+    expect(seen).not.toContain('outside the measured range');
+
+    const wider = { ...curve, sell: [...curve.sell, { tokens: top * 4, usd: 55_000 }] };
+    const after = model(state({ ...big, wider: { data: wider } }));
+    expect(after.report!.clusters[0]!.valueUsd).not.toBeNull();
+    expect(after.exit!.queueUsd).not.toBeNull();
+  });
+
+  test('и после повторной за сеткой, или повтор отказал — unknown', () => {
+    const big = { clusters: { data: report(coins(Math.ceil(top) * 2)) }, wider: down };
+    expect(text(render(big))).toContain('Value: unknown');
+  });
+
+  test('decimals === null: ничего не делим', () => {
+    const m = model(state({ token: { data: noDecimals() } }));
+    expect(m.report!.clusters[0]!.valueUsd).toBeNull();
+    expect(m.exit!.queueUsd).toBeNull();
+    expect(text(render({ token: { data: noDecimals() } }))).toContain('Token decimals are unknown');
+  });
+});
+
+describe('источник очереди (A-26)', () => {
+  test('linked-групп нет: крупнейший держатель, без него — 0.2%', () => {
+    const holder = { ...NONE, largestHolder: { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 } };
+    expect(model(state({ clusters: { data: holder } })).source).toEqual({ source: 'holder' });
+    expect(model(state({ clusters: { data: NONE } })).source).toEqual({ source: 'preset', supplyPct: 0.2 });
+    const seen = text(render({ clusters: { data: NONE } }));
+    expect(seen).toContain('No linked wallets found. Hypothetical: assumes 0.2% of supply');
+  });
+
+  test('группа создателя — не linked; выбор пользователя сохраняется', () => {
+    expect(model(state({ clusters: { data: report(coins(1), 'creator') } })).source.source).toBe('preset');
+    const choice = { source: 'preset', supplyPct: 1 } as const;
+    expect(model(state({ choice })).source).toEqual(choice);
+  });
+});
+
+test('точная очередь из /api/stress идёт в ползунок только для своей суммы и группы', () => {
+  const x = { source: 'cluster', clusterId: 'g1' } as const;
+  const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
+  const m = model(state({ stress }));
+  expect(m.exact).toEqual({ amountUsd: 1_000, queueUsd: 400 });
+  expect(m.exit).toMatchObject({ returnedUsd: 960, queueUsd: 400 });
+  expect(m.verdict!.level).toBe('broken');
+  expect(model(state({ stress, amountUsd: 2_000 })).exact).toBeUndefined();
+  expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
+});
+
+test('load: код контракта и обрыв связи', async () => {
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
+  expect(await load('/x', undefined, reply(200, { a: 1 }))).toEqual({ data: { a: 1 } });
+  expect(await load('/x', {}, reply(422, { error: { code: 'NO_MARKET', message: 'm' } }))).toEqual({ error: { code: 'NO_MARKET', message: 'm' } });
+  expect(await load('/x', undefined, (async () => { throw new Error('offline'); }) as typeof fetch)).toMatchObject({ error: { code: 'UPSTREAM_UNAVAILABLE' } });
+});
