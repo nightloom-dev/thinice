@@ -7,7 +7,7 @@ export type Group = Pick<Cluster, 'kind' | 'wallets' | 'links'>;
 type Link = Cluster['links'][number];
 
 // A-24: адреса бирж и мостов, адрес → ссылка на источник. Проверенных адресов пока нет,
-// хабы ловит правило «больше 50 получателей».
+// хабы ловит правило «больше 50 получателей» — одно для денег и для пересылок.
 const KNOWN_HUBS: ReadonlyMap<string, string> = new Map();
 
 /** Пересылки от стартовых адресов и дальше, не глубже TRANSFER_HOPS_MAX переходов. */
@@ -31,7 +31,7 @@ function walk(start: string[], transfers: Transfer[], skip: (a: string) => boole
 }
 
 /** Общий источник денег: звезда от источника, если он сам покупатель, иначе от первого из получивших. */
-function funding(data: RawClusterData, buyers: Buyer[], knownHubs: ReadonlyMap<string, string>): Link[] {
+function funding(data: RawClusterData, buyers: Buyer[], isHub: (a: string) => boolean): Link[] {
   const funded = new Map<string, string[]>();
   for (const { address } of buyers) {
     const funder = data.funders.get(address);
@@ -40,11 +40,22 @@ function funding(data: RawClusterData, buyers: Buyer[], knownHubs: ReadonlyMap<s
   }
   const addresses = new Set(buyers.map((b) => b.address));
   return [...funded].flatMap(([funder, children]) => {
-    const recipients = data.funderRecipients.get(funder);
-    if (knownHubs.has(funder) || !recipients || new Set(recipients).size > HUB_RECIPIENTS) return [];
+    if (!data.funderRecipients.has(funder) || isHub(funder)) return [];
     const [root, ...rest] = addresses.has(funder) ? [funder, ...children] : children;
     return rest.map((to): Link => ({ from: root!, to, type: 'funding' }));
   });
+}
+
+/** Хаб: адрес из списка либо больше HUB_RECIPIENTS разных получателей денег или монеты. */
+function hubs(data: RawClusterData, knownHubs: ReadonlyMap<string, string>): (a: string) => boolean {
+  const sent = new Map<string, Set<string>>();
+  for (const { from, to } of data.transfers) {
+    if (from !== to) sent.set(from, (sent.get(from) ?? new Set()).add(to));
+  }
+  return (a) =>
+    knownHubs.has(a) ||
+    new Set(data.funderRecipients.get(a)).size > HUB_RECIPIENTS ||
+    (sent.get(a)?.size ?? 0) > HUB_RECIPIENTS;
 }
 
 /** Слабые связи: засчитываются только вдвоём — один чекпоинт и размер в пределах CLOSE_SIZE_PCT от меньшего. */
@@ -85,12 +96,13 @@ function components(links: Link[]): { wallets: string[]; links: Link[] }[] {
  * Адреса группы creator в linked не попадают.
  */
 export function linkWallets(data: RawClusterData, creator: string | null, knownHubs = KNOWN_HUBS): Group[] {
-  const isHub = (a: string) => knownHubs.has(a);
-  const given = creator === null ? [] : walk([creator], data.transfers, isHub);
+  const isHub = hubs(data, knownHubs);
+  // Самого создателя по числу получателей не отсеиваем: широкая раздача — это и есть группа creator.
+  const given = creator === null ? [] : walk([creator], data.transfers, (a) => a !== creator && isHub(a));
   const team = new Set(creator === null ? [] : [creator, ...given.map((l) => l.to)]);
-  const buyers = data.buyers.filter((b) => !team.has(b.address) && !isHub(b.address));
+  const buyers = data.buyers.filter((b) => !team.has(b.address) && !knownHubs.has(b.address));
   const links = [
-    ...funding(data, buyers, knownHubs),
+    ...funding(data, buyers, isHub),
     ...walk(buyers.map((b) => b.address), data.transfers, (a) => isHub(a) || team.has(a)),
     ...weak(buyers),
   ];
