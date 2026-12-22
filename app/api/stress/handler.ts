@@ -5,7 +5,7 @@ import { ApiFailure } from "../../../lib/http.ts";
 import { QUEUE_PRESETS_PCT } from "../../../lib/thresholds.ts";
 import { USDC } from "../../../lib/wallet/portfolio.ts";
 import type { QueueSource, StressResponse } from "../../../src/contracts/api.ts";
-import type { ClusterReport } from "../../../src/contracts/clusters.ts";
+import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { schema as coin } from "../curve/handler.ts";
@@ -23,6 +23,10 @@ export const schema = z.object({
 
 const SUPPLY = "query($coin: String!) { coinMetadata(coinType: $coin) { supply } }";
 
+/** Группа по id; без id — крупнейшая linked (ADR-0023): отчёт идёт по убыванию доли, creator — только по id. */
+export const pickCluster = (clusters: Cluster[], clusterId?: string): Cluster | undefined =>
+  clusters.find((cluster) => (clusterId === undefined ? cluster.kind === "linked" : cluster.id === clusterId));
+
 /** X в минимальных единицах монеты. null — выпуск монеты неизвестен, долю от него не взять. */
 async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: QueueSource): Promise<bigint | null> {
   if (x.source === "preset") {
@@ -34,9 +38,7 @@ async function queueTokens(sui: SuiReader, store: Store, coinType: string, x: Qu
   // Кластеры за 2 с не найти (SPEC §9): берём отчёт /api/clusters из кэша.
   const report = await peek<ClusterReport>(store, "clusters", coinType);
   if (!report) throw new ApiFailure("INVALID_INPUT", "Clusters of this coin are not analysed yet: request /api/clusters first");
-  const found = x.source === "holder" ? report.largestHolder
-    : x.clusterId === undefined ? report.clusters[0] // по убыванию доли, первый — крупнейший
-    : report.clusters.find((cluster) => cluster.id === x.clusterId);
+  const found = x.source === "holder" ? report.largestHolder : pickCluster(report.clusters, x.clusterId);
   if (!found) {
     throw new ApiFailure("INVALID_INPUT", x.source === "holder" ? "No largest holder is known for this coin" : "No such cluster for this coin");
   }

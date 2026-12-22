@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/rights.ts`, `tests/rights/`
 - Контракты: `contracts/rights.md`
-- Связанные ADR: ADR-0004, ADR-0018
+- Связанные ADR: ADR-0004, ADR-0018, ADR-0022
 - Для карточки: `read: docs/spec/SPEC.md#5.1, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/ACCEPTANCE.md#AC-1`
 
 ## Назначение
@@ -13,6 +13,7 @@
 ## Публичный API
 
 `readRights(sui, coinType)` → данные токена, три `Check`, адрес создателя, пояснения.
+`readSupply(sui, coinType)` → выпуск монеты с обёрнутым `TreasuryCap` или `null` (ADR-0022).
 
 ## Зависит от
 
@@ -27,3 +28,4 @@
 - У «обновления контракта» нет статуса `danger`.
 - Белый список регулируемых монет (USDC и подобные) ТЗ не перечисляет — A-24.
 - Фикстуры: `$LOFI`, USDC, монета с `TreasuryCap` у обычного адреса, монета с обёрнутым `TreasuryCap`.
+- Выпуск при обёрнутом `TreasuryCap` ищем по типу поля `Supply<монета>`, а не по списку протоколов (ADR-0022).

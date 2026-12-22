@@ -103,6 +103,16 @@ test("AC-5: оба числа по одному курсу и чекпоинт",
   expect(quote).toHaveBeenCalledWith(expect.stringContaining("::usdc::USDC"), "0x2::sui::SUI", 1_000_000_000n);
 });
 
+// creator крупнее linked и стоит в отчёте первым (ADR-0023).
+const creator: ClusterReport["clusters"][number] =
+  { ...report.clusters[0]!, id: "creator-1", kind: "creator", wallets: ["0xc"], tokens: "9000000000000000", supplyPct: 3 };
+
+test("без clusterId продаёт крупнейшая linked, а не creator", async () => {
+  replay();
+  const { body } = await call({}, { report: { ...report, clusters: [creator, ...report.clusters] } });
+  expect(body).toMatchObject({ ok: true, soldTokens: SOLD });
+});
+
 test("доля выпуска: продаём монеты известных кошельков", async () => {
   replay();
   // 0.5% от этого выпуска — ровно записанные 1.5M LOFI.
@@ -129,6 +139,7 @@ test("крупнейший держатель — продаёт он один",
 test.each([
   [{ x: { source: "holder" } }, {}, "No holder"],
   [{ x: { source: "cluster", clusterId: "linked-9" } }, {}, "No such linked group"],
+  [{}, { report: { ...report, clusters: [creator] } }, "No such linked group"],
   [{}, { pools: [POOLS[0]!] }, "Cetus"],
 ])("продавать нечего или негде (%j) — 200 и ok:false с причиной", async (body, options, reason) => {
   const response = await call(body, options);

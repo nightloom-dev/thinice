@@ -2,6 +2,7 @@
 // Экран кошелька (SPEC §11.1, §11.2). Нет ни report, ни error — идёт загрузка.
 import { useEffect, useState } from 'react';
 import type { ApiError, Diagnosis, Position, WalletReport } from '../../src/contracts';
+import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { Badge, Card, Notice, Skeleton, usd } from '../ui';
 
@@ -20,13 +21,8 @@ const NOTES: Record<NonNullable<Position['note']>, 'danger' | 'warn'> = {
 type Answer = { report?: WalletReport; error?: ApiError['error'] };
 
 export async function loadWallet(address: string, request: typeof fetch = fetch): Promise<Answer> {
-  try {
-    const response = await request(`/api/wallet?address=${encodeURIComponent(address)}`);
-    const body: unknown = await response.json();
-    return response.ok ? { report: body as WalletReport } : { error: (body as ApiError).error };
-  } catch {
-    return { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
-  }
+  const { data, error } = await load<WalletReport>(`/api/wallet?address=${encodeURIComponent(address)}`, undefined, request);
+  return data ? { report: data } : { error };
 }
 
 function Total({ name, value }: { name: string; value: number }) {

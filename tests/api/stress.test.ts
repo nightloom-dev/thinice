@@ -28,7 +28,12 @@ const pool: Quoter = {
 
 // X — разные у каждого источника: 50M монет кластера лежат далеко за сеткой кривой.
 const REPORT = {
-  clusters: [{ id: "big", tokens: String(50_000_000n * COIN) }, { id: "small", tokens: String(3_000_000n * COIN) }],
+  // creator крупнее всех: без clusterId его не берут (ADR-0023).
+  clusters: [
+    { id: "team", kind: "creator", tokens: String(90_000_000n * COIN) },
+    { id: "big", kind: "linked", tokens: String(50_000_000n * COIN) },
+    { id: "small", kind: "linked", tokens: String(3_000_000n * COIN) },
+  ],
   largestHolder: { tokens: String(7_000_000n * COIN) },
 };
 
@@ -50,7 +55,8 @@ const usd = (tokens: bigint) => Number(out("usdc", tokens)) / 1e6;
 const queue = (x: bigint) => usd(x + q) - usd(x);
 
 test.each<[string, QueueSource, bigint]>([
-  ["крупнейший кластер", { source: "cluster" }, 50_000_000n],
+  ["крупнейший linked, хотя creator крупнее", { source: "cluster" }, 50_000_000n],
+  ["creator по id", { source: "cluster", clusterId: "team" }, 90_000_000n],
   ["кластер по id", { source: "cluster", clusterId: "small" }, 3_000_000n],
   ["крупнейший держатель", { source: "holder" }, 7_000_000n],
   ["0.2% выпуска", { source: "preset", supplyPct: 0.2 }, 2_000_000n],
@@ -69,6 +75,7 @@ test.each<[string, QueueSource, bigint]>([
 test.each<[string, unknown, object | null]>([
   ["отчёта о кластерах нет", { source: "cluster" }, null],
   ["кластеров не нашлось", { source: "cluster" }, { clusters: [], largestHolder: null }],
+  ["есть только creator", { source: "cluster" }, { clusters: [{ id: "team", kind: "creator", tokens: "1" }], largestHolder: null }],
   ["нет кластера с таким id", { source: "cluster", clusterId: "gone" }, REPORT],
   ["держатель неизвестен", { source: "holder" }, { clusters: [], largestHolder: null }],
 ])("%s — INVALID_INPUT с объяснением", async (_name, x, report) => {

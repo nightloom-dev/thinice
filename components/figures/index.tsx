@@ -29,7 +29,9 @@ interface Props {
   verdict?: Verdict;                                        // нет — загрузка
   curve?: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>;     // нет — загрузка
   exit?: StressResponse;                                    // расчёт по кривой или /api/stress; нет — загрузка
-  error?: string;                                           // источник цен не ответил
+  error?: string;                                           // цен нет: причина
+  errorKind?: 'unknown' | 'error';                          // unknown — рынка нет
+  queueUnknown?: string;                                    // почему очередь за монетами не посчитать
   clusters?: ClusterReport;                                 // нет ни отчёта, ни ошибки — считаются
   clustersError?: string;
   source: QueueSource;
@@ -48,7 +50,8 @@ function Figure({ label, stamp, children }: { label: string; stamp: CurveRespons
 
 const hasLinked = (report: ClusterReport) => report.clusters.some((c) => c.kind === 'linked');
 
-function queueReason({ source, clusters, clustersError }: Props) {
+function queueReason({ source, clusters, clustersError, queueUnknown }: Props) {
+  if (queueUnknown !== undefined) return queueUnknown;
   if (source.source !== 'preset') {
     if (clustersError !== undefined) return clustersError;
     if (source.source === 'holder' && !clusters?.largestHolder) return 'No holder was found among analysed wallets.';
@@ -60,7 +63,7 @@ function queueReason({ source, clusters, clustersError }: Props) {
 }
 
 export function VerdictFigures(props: Props) {
-  const { verdict, curve, exit, error, clusters, clustersError, source, onSourceChange } = props;
+  const { verdict, curve, exit, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
   const linked = !clusters || hasLinked(clusters);
   const holder = !clusters || clusters.largestHolder !== null;
   // Очередь по кластеру или держателю ещё неоткуда взять: это загрузка, а не unknown.
@@ -87,7 +90,7 @@ export function VerdictFigures(props: Props) {
       )}
       <Card title="Your exit">
         {error !== undefined ? (
-          <Notice kind="error" reason={error} />
+          <Notice kind={errorKind} reason={error} />
         ) : (
           <>
             {curve ? (
