@@ -1,37 +1,14 @@
-// Пулы Cetus CLMM: пул по id и шаг flash_swap → repay_flash_swap (SPEC §6.4).
-import type { Transaction, TransactionArgument, TransactionResult } from "@mysten/sui/transactions";
-import { normalizeStructTag, parseStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
+// Сборщик для пулов Cetus CLMM: шаг flash_swap → repay_flash_swap (SPEC §6.4).
+import { Transaction, type TransactionArgument, type TransactionResult } from "@mysten/sui/transactions";
+import { bcs } from "@mysten/sui/bcs";
 import type { SuiReader } from "../../src/contracts/sui.ts";
+import { queueOnCurve, SENDER, SUI, type Dex, type Pool, type Trade } from "./dex.ts";
 
-/** Первая версия пакета: по ней называются типы. Вызывать надо последнюю — старые пул отклоняет. */
 const PACKAGE = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
 const GLOBAL_CONFIG = "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f";
 
-export const SUI = normalizeStructTag(SUI_TYPE_ARG);
-
-export interface CetusPool { package: string; id: string; a: string; b: string }
-
-interface PoolData {
-  packageVersions: { nodes: { address: string }[] };
-  object: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
-}
-
-const POOL = `query ($package: SuiAddress!, $pool: SuiAddress!) {
-  packageVersions(address: $package, last: 1) { nodes { address } }
-  object(address: $pool) { asMoveObject { contents { type { repr } } } }
-}`;
-
-/** Пул по id; null — это не пул Cetus. */
-export async function getPool(sui: SuiReader, id: string): Promise<CetusPool | null> {
-  const data = await sui.query<PoolData>(POOL, { package: PACKAGE, pool: id });
-  const repr = data.object?.asMoveObject?.contents.type.repr;
-  if (!repr?.startsWith(`${PACKAGE}::pool::Pool<`)) return null;
-  const [a, b] = parseStructTag(repr).typeParams.map((t) => normalizeStructTag(t));
-  return { package: data.packageVersions.nodes[0]!.address, id, a: a!, b: b! };
-}
-
 /** Отдаёт balance монеты `from` целиком и получает balance другой монеты пула. */
-export function swapBalance(tx: Transaction, pool: CetusPool, from: string, balance: TransactionResult) {
+function swapBalance(tx: Transaction, pool: Pool, from: string, balance: TransactionResult) {
   const a2b = from === pool.a;
   const to = a2b ? pool.b : pool.a;
   const shared = () => [tx.object(GLOBAL_CONFIG), tx.object(pool.id)];
@@ -59,7 +36,7 @@ export function swapBalance(tx: Transaction, pool: CetusPool, from: string, bala
  * Наш остаток по кривой этого же пула до всех сделок: купили на buyMist, впереди продали sold (ADR-0017).
  * Возвращает номера команд, чьи возвраты разбирает queueOnCurve.
  */
-export function curveQuotes(tx: Transaction, pool: CetusPool, coin: string, buyMist: bigint, sold: bigint) {
+function curveQuotes(tx: Transaction, pool: Pool, coin: string, buyMist: bigint, sold: bigint) {
   const quote = (from: string, byInput: boolean, amount: TransactionArgument) => tx.moveCall({
     target: `${pool.package}::pool::calculate_swap_result`,
     typeArguments: [pool.a, pool.b],
@@ -83,11 +60,42 @@ export function curveQuotes(tx: Transaction, pool: CetusPool, coin: string, buyM
   return commands;
 }
 
-/**
- * Продажи впереди сначала возвращают цену, поднятую нашей покупкой. Продали больше, чем мы купили, — наша
- * продажа идёт с глубины sold − bought: S(sold) − S(sold − bought). Меньше — остаток покупки продаём по пути
- * назад к исходной цене (сколько он стоил, минус комиссия продажи), остальное — S(sold).
- */
-export function queueOnCurve(sold: bigint, [bought, all, deeper, cost, fee]: bigint[]) {
-  return sold >= bought! ? all! - deeper! : all! + (cost! * cost!) / (cost! + fee!);
+/** Транзакция из трёх свопов; result — номер команды с SUI от нашей продажи, curve — команды котировок до них. */
+function queue(pool: Pool, { coin, buyMist, ids, sold }: Trade) {
+  const tx = new Transaction();
+  const curve = curveQuotes(tx, pool, coin, buyMist, sold);
+  const [paid] = tx.splitCoins(tx.gas, [buyMist]);
+  const spend = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [SUI], arguments: [paid!] });
+  const bought = swapBalance(tx, pool, SUI, spend);
+
+  const [first, ...rest] = ids.map((id) => tx.object(id));
+  if (rest.length) tx.mergeCoins(first!, rest);
+  const [part] = tx.splitCoins(first!, [sold]);
+  const dumped = tx.moveCall({ target: "0x2::coin::into_balance", typeArguments: [coin], arguments: [part!] });
+  const theirs = swapBalance(tx, pool, coin, dumped);
+
+  const ours = swapBalance(tx, pool, coin, bought);
+  const result = tx.getData().commands.length;
+  tx.moveCall({ target: "0x2::balance::value", typeArguments: [SUI], arguments: [ours] });
+  const back = [theirs, ours].map((balance) =>
+    tx.moveCall({ target: "0x2::coin::from_balance", typeArguments: [SUI], arguments: [balance] }),
+  );
+  tx.mergeCoins(tx.gas, back);
+  return { tx, result, curve };
 }
+
+async function prove(sui: SuiReader, pool: Pool, trade: Trade) {
+  const { tx, result, curve } = queue(pool, trade);
+  const simulation = await sui.simulate(tx, { sender: SENDER, checksEnabled: false });
+  if (!simulation.ok) return { ok: false as const, error: simulation.error };
+  const u64 = (command: number) => bcs.u64().parse(simulation.returnValues[command]![0]!);
+  return {
+    ok: true as const,
+    leftSui: u64(result),
+    curveSui: queueOnCurve(trade.sold, curve.map((command) => BigInt(u64(command)))),
+    checkpoint: simulation.checkpoint,
+  };
+}
+
+/** package — первая версия пакета: по ней называются типы. */
+export const cetus: Dex = { name: "Cetus", package: PACKAGE, prove };
