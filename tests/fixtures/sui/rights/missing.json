@@ -1,0 +1,22 @@
+{
+ "coinType": "0x2::nope::NOPE",
+ "exchanges": [
+  {
+   "request": {
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }\n}",
+    "variables": {
+     "coin": "0x2::nope::NOPE"
+    }
+   },
+   "response": {
+    "data": {
+     "checkpoint": {
+      "sequenceNumber": 358740085,
+      "timestamp": "2026-12-22T12:56:29.731Z"
+     },
+     "coinMetadata": null
+    }
+   }
+  }
+ ]
+}

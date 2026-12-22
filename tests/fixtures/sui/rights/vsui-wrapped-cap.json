@@ -1,0 +1,323 @@
+{
+ "coinType": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT",
+ "exchanges": [
+  {
+   "request": {
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }\n}",
+    "variables": {
+     "coin": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT"
+    }
+   },
+   "response": {
+    "data": {
+     "checkpoint": {
+      "sequenceNumber": 358740083,
+      "timestamp": "2026-12-22T12:56:29.252Z"
+     },
+     "coinMetadata": {
+      "name": "Volo Staked SUI",
+      "symbol": "vSUI",
+      "decimals": 9,
+      "iconUrl": "https://volo.fi/vSUI.png",
+      "supply": null,
+      "supplyState": null,
+      "regulatedState": "UNREGULATED",
+      "allowGlobalPause": false
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { owner { __typename ... on AddressOwner { address { address } } } } } }",
+    "variables": {
+     "type": "0x2::coin::TreasuryCap<0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT>"
+    }
+   },
+   "response": {
+    "data": {
+     "objects": {
+      "nodes": []
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($package: SuiAddress!, $after: String) {\n  object(address: $package) { previousTransaction { sender { address } effects { objectChanges(first: 50, after: $after) {\n    pageInfo { hasNextPage endCursor }\n    nodes { address idCreated outputState { asMoveObject { contents { type { repr } json } } } }\n  } } } }\n}",
+    "variables": {
+     "package": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+     "after": null
+    }
+   },
+   "response": {
+    "data": {
+     "object": {
+      "previousTransaction": {
+       "sender": {
+        "address": "0x3eea996d909ee5f4d7ef6e53e9c5da3857b2ffcacc5e52ac1c193acf23718c68"
+       },
+       "effects": {
+        "objectChanges": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "OA=="
+         },
+         "nodes": [
+          {
+           "address": "0x43ad8ba94abc7e040b9328c9a2c33c605334ed732663e711a625c68e68e547db",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<u64,u64>"
+              },
+              "json": {
+               "id": "0x43ad8ba94abc7e040b9328c9a2c33c605334ed732663e711a625c68e68e547db",
+               "name": "0",
+               "value": "0"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": null
+           }
+          },
+          {
+           "address": "0x680cd26af32b2bde8d3361e804c53ec1d1cfe24c7f039eb7f549e8dfde389a60",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::Metadata<0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT>"
+              },
+              "json": {
+               "id": "0x680cd26af32b2bde8d3361e804c53ec1d1cfe24c7f039eb7f549e8dfde389a60",
+               "version": "1",
+               "total_supply": {
+                "value": "0"
+               }
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x7079eadfd6603dba95a9377dc8e3eb8c3679c476ac33429937ae09c3fa74d376",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::package::UpgradeCap"
+              },
+              "json": {
+               "id": "0x7079eadfd6603dba95a9377dc8e3eb8c3679c476ac33429937ae09c3fa74d376",
+               "package": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+               "version": "1",
+               "policy": 0
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::native_pool::NativePool"
+              },
+              "json": {
+               "id": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
+               "pending": {
+                "id": "0xa65fba938db700223ead0508077277b8fe90148c7e74878fd368a6dae24e2760",
+                "balance": "0"
+               },
+               "collectable_fee": {
+                "id": "0xeb8acc05c7c3e4499b1c5f79d33cf0e649dadc3de81e418af8f4fde72571d99a",
+                "balance": "0"
+               },
+               "validator_set": {
+                "id": "0xc52e48b7d1ede6f90db92b81f15dd226f4f96829f19dff7e3d167cf3387c8123",
+                "vaults": {
+                 "id": "0xca33126c81641fc5a15f80b447711e965f949feda7ada764ce92dae028668342",
+                 "size": "0"
+                },
+                "validators": {
+                 "contents": []
+                },
+                "sorted_validators": [],
+                "is_sorted": false
+               },
+               "ticket_metadata": {
+                "id": "0x21bf70d3b4e55dce87f5438c49ee18eb1352d5e2e552f4c6f18a437afd690156",
+                "version": "1",
+                "total_supply": "0",
+                "max_history_value": {
+                 "id": "0x4df2ee0b42f68d73a1512e526373591da55012c8ddd4e269b5f120f00fd85055",
+                 "size": "0"
+                }
+               },
+               "total_staked": {
+                "id": "0x02a719f29f0cea7f034f38ef330d9ec0cbf43ecece2deb947b9aeed665e23c9b",
+                "size": "1"
+               },
+               "staked_update_epoch": "0",
+               "base_unstake_fee": "5",
+               "unstake_fee_threshold": "1000",
+               "base_reward_fee": "1000",
+               "version": "1",
+               "paused": false,
+               "min_stake": "1000000000",
+               "total_rewards": "0",
+               "collected_rewards": "0",
+               "rewards_threshold": "100",
+               "rewards_update_ts": "0"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0x8e12ae4cc29c1992eb87b2744eacd516ca4a6d9e30e1a7f046e266667f9ab845",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::ownership::OwnerCap"
+              },
+              "json": {
+               "id": "0x8e12ae4cc29c1992eb87b2744eacd516ca4a6d9e30e1a7f046e266667f9ab845"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xabd84a23467b33854ab25cf862006fd97479f8f6f53e50fe732c43a274d939bd",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::CoinMetadata<0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::cert::CERT>"
+              },
+              "json": {
+               "id": "0xabd84a23467b33854ab25cf862006fd97479f8f6f53e50fe732c43a274d939bd",
+               "decimals": 9,
+               "name": "Volo Staked SUI",
+               "symbol": "vSUI",
+               "description": "Volo's SUI staking solution provides the best user experience and highest level of decentralization, security, combined with an attractive reward mechanism and instant staking liquidity through a bond-like synthetic token called voloSUI.",
+               "icon_url": "https://volo.fi/vSUI.png"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xf93413b4ba6f633f12302517a775ddc21a8be6b31f04a7a8823984ad3069ef07",
+           "idCreated": true,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::ownership::OperatorCap"
+              },
+              "json": {
+               "id": "0xf93413b4ba6f633f12302517a775ddc21a8be6b31f04a7a8823984ad3069ef07"
+              }
+             }
+            }
+           }
+          },
+          {
+           "address": "0xcc88384eb3382768c31cf73884ad5dc7b450d44af9da7d98f820f104a1c46888",
+           "idCreated": false,
+           "outputState": {
+            "asMoveObject": {
+             "contents": {
+              "type": {
+               "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+              },
+              "json": {
+               "id": "0xcc88384eb3382768c31cf73884ad5dc7b450d44af9da7d98f820f104a1c46888",
+               "balance": "19821994120"
+              }
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "query ($cap: SuiAddress!) {\n  object(address: $cap) { owner { __typename ... on AddressOwner { address { address } } } }\n  transactions(last: 1, filter: { affectedObject: $cap }) { nodes { effects { objectChanges(first: 50) { nodes { address idDeleted } } } } }\n}",
+    "variables": {
+     "cap": "0x7079eadfd6603dba95a9377dc8e3eb8c3679c476ac33429937ae09c3fa74d376"
+    }
+   },
+   "response": {
+    "data": {
+     "object": null,
+     "transactions": {
+      "nodes": [
+       {
+        "effects": {
+         "objectChanges": {
+          "nodes": [
+           {
+            "address": "0x086e366d5cc38cc3408d5287961c640ef2e0fc368c60579ccbed34fa01dcbbb4",
+            "idDeleted": false
+           },
+           {
+            "address": "0x097978f8393a3ab556e0fd2bfdf61a470a12e6d1e75dc8eea75ea8bcab79f0ba",
+            "idDeleted": false
+           },
+           {
+            "address": "0x92168ee668fea02307b5cef18f15237d8efd8f406a2b06312255df0fdf7ed741",
+            "idDeleted": false
+           },
+           {
+            "address": "0x94ad21b809bf58a4469e865a8aa72611c46484f6277e3ce5a501e32ed6124b98",
+            "idDeleted": false
+           },
+           {
+            "address": "0xd0cd83f88aa0a99cd2f71e8b1c2c468f6ee257e65e94487b03327a7ca3b9c5c3",
+            "idDeleted": false
+           },
+           {
+            "address": "0xcc88384eb3382768c31cf73884ad5dc7b450d44af9da7d98f820f104a1c46888",
+            "idDeleted": false
+           },
+           {
+            "address": "0x7079eadfd6603dba95a9377dc8e3eb8c3679c476ac33429937ae09c3fa74d376",
+            "idDeleted": false
+           }
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}
