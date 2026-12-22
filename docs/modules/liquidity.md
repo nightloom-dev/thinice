@@ -14,6 +14,8 @@
 
 `readLiquidity(market, coinType, sui?)` → таблица пулов, главный и первый пул, проверка комиссии, момент входа. `entryTiming(candles, at, priceUsd?)` — чистая, её же использует `wallet`.
 
+`lpConcentration(sui, pool)` → проверка `lp` по пулу Cetus (ADR-0010); живые ответы — `tests/fixtures/sui/lp/`.
+
 ## Зависит от
 
 `src/contracts/`, `lib/thresholds.ts`. Сеть — `MarketData`, даты пулов — `SuiReader`.
@@ -25,4 +27,4 @@
 - Первый пул — самый старый. С `sui` дата — первая транзакция пула в сети (ADR-0020), иначе `pool_created_at`. Хоть у одного
   пула даты нет — `firstPool` равен `null` (ADR-0013).
 - Свечей мало (токену меньше суток) — `unknown` с причиной.
-- P1, не делать в P0: концентрация LP и качество объёма. У 69.8% ликвидности LOFI/SUI владелец обёрнут **[проверено]**: статус `unknown`, не `danger`.
+- P1: концентрация LP и качество объёма. У 69.8% ликвидности LOFI/SUI владелец обёрнут **[проверено]**: статус `unknown`, не `danger`.

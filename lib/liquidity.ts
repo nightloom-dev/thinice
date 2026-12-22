@@ -3,7 +3,10 @@ import type { Check, Status } from '../src/contracts/common.ts';
 import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool } from '../src/contracts/market.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
-import { ADDRESS_BATCH, HOUR_MS, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT, WEEK_HOURS } from './thresholds.ts';
+import {
+  ADDRESS_BATCH, EARLY_PAGES_MAX, GRAPHQL_PAGE, HOUR_MS, LP_OWNER_WARN_PCT, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT,
+  POOL_FEE_WARN_PCT, WEEK_HOURS,
+} from './thresholds.ts';
 
 const SOURCE = 'GeckoTerminal';
 
@@ -113,4 +116,95 @@ export async function readLiquidity(
     entry,
     stamp,
   };
+}
+
+// Концентрация LP, SPEC §5.5, ADR-0010.
+
+/** Первая версия пакета Cetus CLMM: по ней называется тип пула. */
+const CETUS_POOL = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<';
+
+const lpCheck = (status: Status, detail: string): Check =>
+  ({ id: 'lp', status, title: 'Liquidity concentration', detail, source: 'Sui GraphQL' });
+
+interface I32 { bits: number }
+interface LpPool {
+  liquidity: string;
+  current_tick_index: I32;
+  position_manager: { positions: { id: string; size: string } };
+}
+interface Position { position_id: string; liquidity: string; tick_lower_index: I32; tick_upper_index: I32 }
+interface PositionPage {
+  address: { dynamicFields: {
+    pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    nodes: { value: { json: { value: Position } } }[];
+  } };
+}
+interface Owned { owner: { address?: { address: string } } | null }
+
+const LP_POOL = `query ($pool: SuiAddress!) {
+  object(address: $pool) { asMoveObject { contents { type { repr } json } } }
+}`;
+const LP_POSITIONS = `query ($table: SuiAddress!, $first: Int!, $after: String) {
+  address(address: $table) { dynamicFields(first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { value { ... on MoveValue { json } } }
+  } }
+}`;
+
+/** Move I32 хранит знаковое число в u32. */
+const tick = (i: I32) => i.bits | 0;
+
+async function concentration(sui: SuiReader, pool: Pool): Promise<Check> {
+  const { object } = await sui.query<{
+    object: { asMoveObject: { contents: { type: { repr: string }; json: LpPool } } | null } | null;
+  }>(LP_POOL, { pool: pool.address });
+  const contents = object?.asMoveObject?.contents;
+  if (!contents?.type.repr.startsWith(CETUS_POOL)) return lpCheck('unknown', 'Checked only for Cetus pools');
+  const { liquidity, current_tick_index, position_manager } = contents.json;
+  const total = BigInt(liquidity);
+  if (total === 0n) return lpCheck('unknown', 'The pool has no active liquidity');
+  const { id: table, size } = position_manager.positions;
+  // ponytail: потолок страниц тот же, что у истории пула (1000 позиций); свой порог в thresholds.ts заводит лид.
+  if (Number(size) > EARLY_PAGES_MAX * GRAPHQL_PAGE) return lpCheck('unknown', `Too many positions to read (${size})`);
+
+  const current = tick(current_tick_index);
+  const active: Position[] = [];
+  let after: string | null = null;
+  do {
+    const page: PositionPage = await sui.query<PositionPage>(LP_POSITIONS, { table, first: GRAPHQL_PAGE, after });
+    const { nodes, pageInfo } = page.address.dynamicFields;
+    for (const { value: { json: { value: p } } } of nodes) {
+      if (tick(p.tick_lower_index) <= current && current < tick(p.tick_upper_index) && p.liquidity !== '0') active.push(p);
+    }
+    after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
+  } while (after);
+  // Пул и позиции читаются разными запросами: не сошлась сумма — доли считать не от чего.
+  if (active.reduce((sum, p) => sum + BigInt(p.liquidity), 0n) !== total) {
+    return lpCheck('unknown', 'Positions do not add up to the pool liquidity');
+  }
+
+  const found = await sui.batch<Position, Owned>(
+    active,
+    (p) => `object(address:${JSON.stringify(p.position_id)}){owner{... on AddressOwner{address{address}} ... on ConsensusAddressOwner{address{address}}}}`,
+    ADDRESS_BATCH,
+  );
+  const owners = new Map<string, bigint>();
+  let wrapped = 0n;
+  active.forEach((p, i) => {
+    // Обёрнутой позиции нет среди объектов; у объекта-владельца (локер, общий объект) адреса в ответе нет.
+    const owner = found[i]?.owner?.address?.address;
+    if (owner) owners.set(owner, (owners.get(owner) ?? 0n) + BigInt(p.liquidity));
+    else wrapped += BigInt(p.liquidity);
+  });
+  const top = [...owners.values()].reduce((max, v) => (v > max ? v : max), 0n);
+
+  const limit = total * BigInt(LP_OWNER_WARN_PCT);
+  const status = top * 100n >= limit ? 'warn' : (top + wrapped) * 100n < limit ? 'ok' : 'unknown';
+  const pct = (v: bigint) => `${(Number((v * 1000n) / total) / 10).toFixed(1)}%`;
+  return lpCheck(status, `Largest known owner holds ${pct(top)} of active liquidity, ${pct(wrapped)} is in wrapped positions`);
+}
+
+/** Доля крупнейшего владельца в активной ликвидности пула Cetus. `danger` не бывает (A-7). */
+export async function lpConcentration(sui: SuiReader, pool: Pool): Promise<Check> {
+  return concentration(sui, pool).catch(() => lpCheck('unknown', 'Sui GraphQL is unavailable'));
 }
