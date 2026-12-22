@@ -17,6 +17,7 @@ const sui = {
     if (!hit) throw new Error("unrecorded query");
     return hit.response.data;
   },
+  batch: async () => [],
 } as unknown as SuiReader;
 const quoter: Quoter = { quote: async () => null };
 

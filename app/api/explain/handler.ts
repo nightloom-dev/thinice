@@ -37,5 +37,5 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
     const request: ExplainInput = { verdict, facts, claims, checks };
     // Лимит AI исчерпан — не ошибка, а шаблон (AC-7).
     const allowed = await rateLimit(store, "ai", ip).then(() => true, () => false);
-    return allowed ? explain(request, ai()) : explain(request, null);
+    return explain(request, allowed ? ai() : null);
   };

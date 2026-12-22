@@ -1,7 +1,12 @@
+import { GRID_EDGE_TOLERANCE_PCT } from '../thresholds.ts';
+
 // SPEC §6.1: between grid points the average price y/x is linear in log x. Outside the grid: null.
 // That line overshoots y1 where the total barely grows, so it is capped at y1: more in never means less out.
+// The top point is B($20,000) + X_max: the same sum in floats may land a hair above it and still means that point.
 export function interpolate(points: [x: number, y: number][], x: number): number | null {
   if (x === 0) return 0; // nothing traded, nothing received
+  const top = points.at(-1)?.[0] ?? 0;
+  if (x > top && x <= top * (1 + GRID_EDGE_TOLERANCE_PCT / 100)) x = top;
   const i = points.findIndex(([px]) => px >= x);
   const right = points[i];
   if (!right) return null;

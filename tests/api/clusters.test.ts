@@ -40,10 +40,26 @@ const loom = () => {
     if (!answer) throw new Error(`no recorded answer: ${body.slice(0, 200)}`);
     return new Response(JSON.stringify(answer));
   });
-  return createSuiReader({ url: "https://graphql.invalid", pauseMs: 0 });
+  const reader = createSuiReader({ url: "https://graphql.invalid", pauseMs: 0 });
+  // Даты пулов (ADR-0020) в записи нет: по умолчанию нода пулы не знает, остаётся дата источника.
+  return { ...reader, batch: dated({}, reader.batch) };
 };
 
-const pool = (address: string, createdAt: string): Pool =>
+/** batch, у которого на запрос даты пула отвечает `dates`, остальное — `rest`. */
+const dated = (dates: Record<string, string>, rest: SuiReader["batch"]): SuiReader["batch"] =>
+  async <I, T>(items: I[], fragment: (item: I) => string, size: number) => {
+    const asked = items.map((item) => /affectedObject:"(\w+)"/.exec(fragment(item))?.[1]);
+    if (!asked[0]) return rest<I, T>(items, fragment, size);
+    return asked.map((address) => {
+      const timestamp = dates[address!];
+      return { nodes: timestamp ? [{ effects: { timestamp } }] : [] } as T;
+    });
+  };
+
+// Для поддельных читателей без сети: ни одного пула нода не знает.
+const noDates = dated({}, async () => []);
+
+const pool = (address: string, createdAt: string | null): Pool =>
   ({ address, dex: "cetus", pair: "LOOM / SUI", feePct: 0.25, tvlUsd: 100, volume24hUsd: 1, createdAt });
 // Первый пул — самый старый, а не первый в списке. MarketData.price нет: маршрут цену не запрашивает (ADR-0015).
 const market = {
@@ -97,6 +113,7 @@ test("лаунчпад — unknown", async () => {
           timestamp: document.includes("sequenceNumber:") ? "2026-12-19T00:00:00Z" : "2026-12-22T00:00:00Z" } }
       : { object: { asMoveObject: { contents: { type: { repr: "0x1::move_pump::Pool<0x2::m::M>" } } } },
           transactions: { pageInfo: { hasNextPage: false }, nodes: [] } }),
+    batch: noDates,
   } as unknown as SuiReader;
   const { body } = await handle({ sui })();
   expect(body.check).toMatchObject({ status: "unknown", detail: expect.stringContaining("Launchpad") });
@@ -153,11 +170,46 @@ test("отказ источника на холодном кэше: unknown не
   expect(pools).toHaveBeenCalledTimes(2);
 });
 
+// У первого пула источник даты не знает.
+const undated = {
+  ...market,
+  pools: async () => [pool("0x1", "2026-01-01T00:00:00Z"), pool(input.firstPool, null)],
+} as MarketData;
+const chainDates = { [input.firstPool]: "2025-01-01T00:00:00Z" };
+
+test("пул без даты у источника получает дату из сети, свечи не запрашиваются", async () => {
+  const candles = vi.fn(market.candles);
+  const live = loom();
+  const sui: SuiReader = { ...live, batch: dated(chainDates, live.batch) };
+  const { body } = await handle({ sui, market: { ...undated, candles } })();
+  expect(body.clusters).toHaveLength(32);
+  expect(candles).not.toHaveBeenCalled();
+});
+
+test("сеть отказала на датах пулов — прошлый отчёт с прежним stamp", async () => {
+  const recordedAt = (await handle()()).body.stamp.at;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(recordedAt) });
+  let down = false;
+  const live = loom();
+  const batch = dated(chainDates, live.batch);
+  const sui: SuiReader = {
+    ...live,
+    batch: (items, fragment, size) => (down ? Promise.reject(new Error("429")) : batch(items, fragment, size)),
+  };
+  const get = handle({ sui, market: undated });
+  const good = (await get()).body;
+  expect(good.clusters).toHaveLength(32);
+  down = true;
+  vi.advanceTimersByTime(601_000);
+  expect((await get()).body).toEqual(good);
+});
+
 test("выпуск монеты неизвестен — unknown, кластеры не ищем", async () => {
   const sui = {
     query: async (document: string) => (document.includes("coinMetadata")
       ? { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: { decimals: 9, supply: null } }
       : rightsAnswer(document)),
+    batch: noDates,
   } as unknown as SuiReader;
   const { body } = await handle({ sui })();
   expect(body.check).toMatchObject({ status: "unknown", detail: expect.stringContaining("supply") });
@@ -169,6 +221,7 @@ test("монеты нет — TOKEN_NOT_FOUND", async () => {
     query: async (document: string) => (document.includes("coinMetadata")
       ? { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: null }
       : rightsAnswer(document)),
+    batch: noDates,
   } as unknown as SuiReader;
   expect(await handle({ sui })()).toMatchObject({ status: 404, body: { error: { code: "TOKEN_NOT_FOUND" } } });
 });

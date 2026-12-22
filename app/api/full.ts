@@ -1,16 +1,13 @@
 // Полный расчёт для маршрутов: token, clusters и curve с их кэшем, потом decide(). От клиента — монета и сумма.
-import type { AggregatorClient } from "@cetusprotocol/aggregator-sdk";
 import type { Store } from "../../lib/cache.ts";
 import { queueUsd, returnedUsd } from "../../lib/curve.ts";
 import { decide } from "../../lib/verdict.ts";
 import type { Check } from "../../src/contracts/common.ts";
-import type { MarketData, Quoter } from "../../src/contracts/market.ts";
-import type { SuiReader } from "../../src/contracts/sui.ts";
 import { clustersHandler } from "./clusters/handler.ts";
 import { curveHandler } from "./curve/handler.ts";
-import { tokenHandler } from "./token/handler.ts";
+import { tokenHandler, type Deps } from "./token/handler.ts";
 
-export interface Deps { sui: SuiReader; quoter: Quoter; aggregator: AggregatorClient; market: MarketData }
+export type { Deps };
 
 const noClusters = (detail: string): Check =>
   ({ id: "clusters", status: "unknown", title: "Linked wallets", detail, source: "Sui GraphQL" });
