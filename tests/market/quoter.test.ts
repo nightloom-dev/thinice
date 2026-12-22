@@ -46,6 +46,18 @@ test('feePct: сплиты взвешены долей входа, второй 
   expect(result?.dexes).toEqual(['DEEPBOOKV3', 'TURBOS', 'BOLT', 'CETUS']);
 });
 
+test('feePct: маршрут с циклом DEEP -> WAL -> DEEP', async () => {
+  // Через DEEP проходит 120 (100 с входа и 20 с круга), через WAL — 60.
+  const hops = [['SUI', 'DEEP', 100, 0.001], ['DEEP', 'WAL', 60, 0.002], ['WAL', 'DEEP', 20, 0.003], ['WAL', 'USDC', 40, 0.004], ['DEEP', 'USDC', 60, 0.005]];
+  const paths = hops.map(([from, target, amount, fee]) => ({
+    id: '0x1', provider: 'CETUS', from: `0x2::a::${from}`, target: `0x2::a::${target}`, direction: true,
+    fee_rate: String(fee), lot_size: 0, amount_in: amount, amount_out: amount, published_at: '0x1',
+  }));
+  fetchMock.mockImplementation(async () => Response.json({ code: 200, msg: 'Success', data: { request_id: 'r', amount_in: 100, amount_out: 100, paths } }));
+  const fee = 0.001 + 0.6 * 0.002 + 0.2 * 0.003 + 0.4 * 0.004 + 0.6 * 0.005;
+  expect((await quote())?.feePct).toBeCloseTo(fee * 100, 8);
+});
+
 test('CETUS_TIDE не попадает в providers', async () => {
   fetchMock.mockImplementation(reply('sui-usdc'));
   await quote();
