@@ -1,5 +1,7 @@
 // Кэш, счётчики лимитов и «один расчёт на всех» (ADR-0009). Ключи — contracts/api.md, «Ключи Redis».
 import { Redis } from "@upstash/redis";
+import type { Check, Stamp } from "../src/contracts/common.ts";
+import type { SuiReader } from "../src/contracts/sui.ts";
 import { STALE_TTL_SEC } from "./thresholds.ts";
 
 export interface Store {
@@ -120,4 +122,43 @@ export function cached<T>(
 export async function peek<T>(store: Store, route: string, input: string): Promise<Json<T> | null> {
   const raw = await store.get(`cache:${route}:${input}`).catch(() => null);
   return raw === null ? null : (JSON.parse(raw) as { value: Json<T> }).value;
+}
+
+/**
+ * Части ответа сами превращают отказ источника в unknown, и cached() его не видит: отмечаем отказ на входе.
+ * `fail` — для `.catch()` на вызове источника; `watch` — тот же читатель, отмечающий отказы query и batch.
+ */
+export function sourceWatch() {
+  let failed = false;
+  const fail = (error: unknown): never => {
+    failed = true;
+    throw error;
+  };
+  const watch = (sui: SuiReader): SuiReader => ({
+    query: <T>(document: string, variables?: Record<string, unknown>) => sui.query<T>(document, variables).catch(fail),
+    batch: <I, T>(items: I[], fragment: (item: I) => string, size: number) =>
+      sui.batch<I, T>(items, fragment, size).catch(fail),
+    simulate: (tx, options) => sui.simulate(tx, options),
+  });
+  const mark = () => {
+    failed = true;
+  };
+  return { fail, mark, watch, failed: () => failed };
+}
+
+// Строгость проверки: unknown ниже ok — любой свежий ответ важнее неизвестного.
+const STRICTNESS: Record<Check["status"], number> = { unknown: 0, ok: 1, warn: 2, danger: 3 };
+
+/**
+ * При отказе источника берём прошлую часть из кэша с её stamp (SPEC §13) — если в ней меньше unknown,
+ * она не старше срока просроченного ответа и ни одна свежая проверка не строже прошлой.
+ */
+export function orPrevious<T extends { stamp: Stamp }>(
+  fresh: T, old: T | undefined, failed: boolean, checks: (part: T) => Check[],
+): T {
+  if (!failed || !old || Date.now() - Date.parse(old.stamp.at) >= STALE_TTL_SEC * 1000) return fresh;
+  const unknowns = (part: T) => checks(part).filter((check) => check.status === "unknown").length;
+  const previous = new Map(checks(old).map((check) => [check.id, STRICTNESS[check.status]]));
+  const stricter = checks(fresh).some((check) => STRICTNESS[check.status] > (previous.get(check.id) ?? 0));
+  return !stricter && unknowns(old) < unknowns(fresh) ? old : fresh;
 }

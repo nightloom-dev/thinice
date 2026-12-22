@@ -96,6 +96,44 @@ test("первый пул не найден — unknown, кластеры не �
   expect(body.analysedWallets).toBe(0);
 });
 
+test.each(["GeckoTerminal", "Sui GraphQL"])(
+  "отказ %s после хорошего ответа — прошлый отчёт с прежним stamp, старше суток — unknown",
+  async (failing) => {
+    // Время отчёта — время чекпоинта из записи, поэтому часы ставим по нему.
+    const recordedAt = (await handle()()).body.stamp.at;
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(recordedAt) });
+    let down = false;
+    const live = loom();
+    const fail = () => Promise.reject(Object.assign(new Error("429"), { code: "UPSTREAM_UNAVAILABLE" }));
+    // Права читаются (query с ними живой), отказывают только запросы самих кластеров.
+    const sui: SuiReader = {
+      query: <T>(document: string, variables?: Record<string, unknown>) =>
+        down && failing === "Sui GraphQL" && !rightsAnswer(document) ? fail() : live.query<T>(document, variables),
+      batch: (items, fragment, size) => (down && failing === "Sui GraphQL" ? fail() : live.batch(items, fragment, size)),
+      simulate: (tx, options) => live.simulate(tx, options),
+    };
+    const get = handle({ sui, market: { ...market, pools: (coin) => (down && failing === "GeckoTerminal" ? fail() : market.pools(coin)) } });
+    const good = (await get()).body;
+    expect(good.check.status).not.toBe("unknown");
+    down = true;
+    vi.advanceTimersByTime(601_000);
+    expect((await get()).body).toEqual(good);
+    vi.advanceTimersByTime(86_400_000);
+    expect((await get()).body).toMatchObject({ check: { status: "unknown" }, clusters: [] });
+  },
+);
+
+test("выпуск монеты неизвестен — unknown, кластеры не ищем", async () => {
+  const sui = {
+    query: async (document: string) => (document.includes("coinMetadata")
+      ? { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: { decimals: 9, supply: null } }
+      : rightsAnswer(document)),
+  } as unknown as SuiReader;
+  const { body } = await handle({ sui })();
+  expect(body.check).toMatchObject({ status: "unknown", detail: expect.stringContaining("supply") });
+  expect(body.analysedWallets).toBe(0);
+});
+
 test("монеты нет — TOKEN_NOT_FOUND", async () => {
   const sui = {
     query: async (document: string) => (document.includes("coinMetadata")
