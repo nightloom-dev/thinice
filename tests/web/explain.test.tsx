@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Claims } from '../../components/claims';
 import { Explain } from '../../components/explain';
 import type { Explanation, Stamp } from '../../src/contracts';
+import { text } from './text';
 
 const STAMP: Stamp = { source: 'THINICE', at: '2026-12-22T12:00:00Z' };
 const sample = (by: Explanation['by'], quote = 'going to 10x'): Explanation => ({
@@ -14,8 +15,6 @@ const sample = (by: Explanation['by'], quote = 'going to 10x'): Explanation => (
     { quote: 'liquidity is deep', status: 'contradicted' },
   ],
 });
-
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('объяснение', () => {
   test.each([

@@ -2,6 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TokenRights } from '../../components/rights';
 import type { Check, TokenResponse } from '../../src/contracts';
+import { text } from './text';
 
 const NOTE = 'UpgradeCap is held by the creator. It cannot change supply or freeze balances.';
 const check = (id: Check['id'], title: string, detail: string, status: Check['status'] = 'ok'): Check =>
@@ -18,7 +19,6 @@ const sample = (mint = check('mint', 'Minting', 'No one can mint more')): Pick<T
   sellable: check('sellable', 'Sellable', 'A test sale went through'),
 });
 
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const items = (markup: string) => [...markup.matchAll(/<li.*?<\/li>/g)].map(([item]) => text(item));
 
 describe('права и продаваемость', () => {

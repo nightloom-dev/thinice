@@ -2,8 +2,8 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { toQueueSource, VerdictFigures } from '../../components/figures';
 import type { ClusterReport, Stamp, Verdict } from '../../src/contracts';
+import { text } from './text';
 
-const text = (markup: string) => markup.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' };
 const VERDICT: Verdict = {
   level: 'solid', preliminary: false,

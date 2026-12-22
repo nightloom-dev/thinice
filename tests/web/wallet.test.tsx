@@ -2,8 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { loadWallet, Wallet } from '../../components/wallet';
 import type { WalletReport } from '../../src/contracts';
-
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+import { text } from './text';
 
 const REPORT: WalletReport = {
   address: '0xa1',

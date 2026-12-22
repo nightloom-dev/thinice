@@ -5,9 +5,9 @@ import RootLayout from '../../app/layout';
 import PrivacyPage from '../../app/privacy/page';
 import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
 import type { Stamp } from '../../src/contracts';
+import { gluedText as text } from './text';
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
-const text = (markup: string) => markup.replace(/<[^>]+>/g, '');
 
 describe('бейдж', () => {
   test.each([

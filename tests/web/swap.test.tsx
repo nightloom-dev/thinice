@@ -5,8 +5,7 @@ import { FixTrade } from '../../components/swap';
 import { build, frozenInput, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
 import { swapAmountUsd, SwapPlan, SwapStep } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
-
-const text = (markup: string) => markup.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+import { text } from './text';
 
 const grid = (from: number, to: number) => Array.from({ length: 12 }, (_, i) => from * (to / from) ** (i / 11));
 const tokensFor = (usd: number) => (60_000_000 * usd) / (60_000 + usd);

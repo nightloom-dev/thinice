@@ -2,8 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { ClusterList } from '../../components/clusters';
 import type { Cluster, ClusterReport } from '../../src/contracts';
-
-const text = (markup: string) => markup.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+import { text } from './text';
 
 const LINKED: Cluster = {
   id: 'a', kind: 'linked', wallets: ['0xa1', '0xa2', '0xa3'],
