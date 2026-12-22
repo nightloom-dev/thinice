@@ -1,0 +1,49 @@
+{
+ "package": {
+  "data": {
+   "object": {
+    "asMovePackage": {
+     "modules": {
+      "nodes": [
+       {
+        "name": "LOFI",
+        "datatypes": {
+         "nodes": [
+          {
+           "name": "LOFI"
+          }
+         ],
+         "pageInfo": {
+          "hasNextPage": false
+         }
+        }
+       }
+      ],
+      "pageInfo": {
+       "hasNextPage": false
+      }
+     }
+    }
+   }
+  }
+ },
+ "coins": {
+  "data": {
+   "q0": {
+    "symbol": "LOFI"
+   }
+  }
+ },
+ "wallet": {
+  "data": {
+   "object": null
+  }
+ },
+ "object": {
+  "data": {
+   "object": {
+    "asMovePackage": null
+   }
+  }
+ }
+}
