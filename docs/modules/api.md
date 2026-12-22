@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `app/api/`, `lib/cache.ts`, `lib/http.ts`, `lib/resolve.ts`, `lib/card.ts`, `tests/api/`
 - Контракты: `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0009
+- Связанные ADR: ADR-0003, ADR-0009, ADR-0012, ADR-0014, ADR-0015, ADR-0016, ADR-0017, ADR-0018; P1 — ADR-0010, ADR-0011
 - Для карточки: `read: docs/spec/SPEC.md#9. API, docs/spec/SPEC.md#4. Умная строка, docs/spec/SPEC.md#13. Нефункциональные, docs/architecture/contracts/common.md#Контракт` и контракт собираемого модуля
 
 ## Назначение
@@ -12,15 +12,17 @@
 
 ## Публичный API
 
-Маршруты из `contracts/api.md`; `readCard(id)` для страницы карточки.
+Маршруты из `contracts/api.md`; `readCard(id)` для страницы карточки (`lib/card.ts` ещё нет — thinice-dfn.5).
+
+Внутри модуля: `route(schema, handler)` из `lib/http.ts` — проверка входа, лимит, ошибки; `cached` и `peek` из `lib/cache.ts`; клиенты сети — `app/api/clients.ts`.
 
 ## Зависит от
 
-Все модули `lib/`, `src/contracts/`, `zod`, Redis. Env: `REDIS_URL`, `REDIS_TOKEN`.
+Все модули `lib/`, `src/contracts/`, `zod`, `@upstash/redis`; `@mysten/sui`, `@cetusprotocol/aggregator-sdk`, `@anthropic-ai/sdk` — здесь создаются клиенты для модулей (ADR-0014). Env: все серверные, таблица — в `ARCHITECTURE.md`.
 
 ## Заметки для воркера
 
-- Один маршрут — один файл и одна задача. Общее (`cache`, `http`) — первой задачей.
+- Один маршрут — один каталог и одна задача: `route.ts` создаёт клиентов, `handler.ts` — схема входа и логика, тест зовёт её с поддельными клиентами. Общее (`cache`, `http`) — первой задачей.
 - Несколько человек открыли один токен — один расчёт на всех.
 - Источник отказал — его часть ответа `unknown`, остальное отдаём. Лимит API исчерпан — кэш с пометкой времени.
 - Лимит на IP: 30 проверок и 10 AI-запросов в минуту.

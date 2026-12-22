@@ -12,11 +12,11 @@
 
 ## Публичный API
 
-Вход: документ GraphQL или транзакция. Выход: данные, `Simulation`. Реализует `SuiReader`.
+Вход: документ GraphQL или транзакция. Выход: данные, `Simulation`. `createSuiReader({ url })` → `SuiReader`.
 
 ## Зависит от
 
-`src/contracts/`, `@mysten/sui`. Env: `SUI_GRAPHQL_URL`.
+`src/contracts/`, `lib/thresholds.ts`, `@mysten/sui`. Адрес ноды — аргумент `url`, `SUI_GRAPHQL_URL` читают `api` и `tools`.
 
 ## Заметки для воркера
 

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/curve.ts`, `lib/curve/`, `tests/curve/`
 - Контракты: `contracts/curve.md`
-- Связанные ADR: ADR-0006
+- Связанные ADR: ADR-0006, ADR-0012 (`depthUsd`), ADR-0015 (`sell` для стоимости группы)
 - Для карточки: `read: docs/spec/SPEC.md#1.1, docs/spec/SPEC.md#6.1, docs/spec/SPEC.md#6.2, docs/spec/SPEC.md#7.1, docs/spec/ACCEPTANCE.md#AC-11, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение

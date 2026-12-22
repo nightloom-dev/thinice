@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/clusters.ts`, `lib/clusters/`, `tests/clusters/`
 - Контракты: `contracts/clusters.md`
-- Связанные ADR: ADR-0004
+- Связанные ADR: ADR-0004, ADR-0015
 - Для карточки: `read: docs/spec/SPEC.md#5.3, docs/spec/SPEC.md#5.4, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/spec/ACCEPTANCE.md#AC-14, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -12,11 +12,11 @@
 
 ## Публичный API
 
-`findClusters(sui, input)` → группы, связи для графа, `largestHolder`, статус. Стоимость в долларах добавляет `api`.
+`findClusters(sui, input)` → группы, связи для графа, `largestHolder`, статус. `valueUsd` — всегда `null`: стоимость группы считает экран по кривой (ADR-0015).
 
 ## Зависит от
 
-`src/contracts/`, `lib/thresholds.ts`. Сеть — `SuiReader`. Первый пул даёт `liquidity`, создателя — `rights`.
+`src/contracts/`, `lib/thresholds.ts`, `@mysten/sui` (утилиты). Сеть — `SuiReader`. Первый пул даёт `liquidity`, создателя — `rights`.
 
 ## Заметки для воркера
 
@@ -25,7 +25,7 @@
 - Без фильтра хабов все клиенты одной биржи склеятся. Список известных бирж ТЗ не даёт — A-24.
 - Наследники (до двух переходов) обязательны: у LOOM и AOP все ранние покупатели с нулевым балансом и разными источниками **[проверено]**.
 - Токен с лаунчпада — `unknown`, пока поддержки нет (P1).
-- `$LOFI` **[проверено]**: 300 транзакций и 146 покупателей за 3.2 с, 6 общих источников, группы от 7 до 13 адресов, на руках 0.002% — честный зелёный результат.
+- `$LOFI` **[проверено]**: 300 транзакций и 146 покупателей за 3.2 с, 6 общих источников, группы от 7 до 13 адресов. ТЗ ждало на руках 0.002% и зелёный, код 22.12 даёт `warn`, 6.69–6.79%: числа не подгоняем, решает человек (Q-10).
 - `totalBalance` уже включает address balances, второй раз не складывать.
 - Доля и `netChange24h` — на сейчас, не на момент запуска.
 - Слов «scam» и «insider» нет ни в данных, ни в текстах: «linked wallets», «shared funding source».

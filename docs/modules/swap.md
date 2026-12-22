@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/swap.ts`, `lib/swap/`, `tests/swap/`
 - Контракты: `contracts/swap.md`
-- Связанные ADR: ADR-0005, ADR-0008
+- Связанные ADR: ADR-0005, ADR-0008, ADR-0014
 - Для карточки: `read: docs/spec/SPEC.md#7.2, docs/spec/SPEC.md#7.3, docs/architecture/contracts/guard.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/spec/ACCEPTANCE.md#AC-17`
 
 ## Назначение
@@ -12,11 +12,11 @@
 
 ## Публичный API
 
-`buildSwap(deps, input)` → сериализованная транзакция и минимум на выходе либо причина отказа.
+`buildSwap({ sui, quoter, aggregator, guardPackageId }, input)` → сериализованная транзакция и минимум на выходе либо причина отказа.
 
 ## Зависит от
 
-`src/contracts/`, `lib/thresholds.ts`, `@cetusprotocol/aggregator-sdk`, `@mysten/sui`. Сеть — `SuiReader`, `Quoter`. Env: `NEXT_PUBLIC_GUARD_PACKAGE_ID`.
+`src/contracts/`, `lib/thresholds.ts`, `@cetusprotocol/aggregator-sdk`, `@mysten/sui`. Сеть — `SuiReader`, `Quoter`. Клиент агрегатора и `guardPackageId` — аргументами, `NEXT_PUBLIC_GUARD_PACKAGE_ID` читают `api` и `tools`.
 
 ## Заметки для воркера
 
