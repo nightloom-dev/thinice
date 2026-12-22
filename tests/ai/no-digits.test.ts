@@ -27,6 +27,8 @@ describe('AI не придумывает числа (AC-15, INV-15)', () => {
     ['метка из прототипа', 'You keep {{constructor}}.'],
     ['незакрытая метка', 'You keep {{exit_usd.'],
     ['пустой ответ', '  '],
+    ['слово «scam»', 'This looks like a Scam.'],
+    ['слово «insider»', 'INSIDERS hold {{exit_usd}}.'],
   ])('%s → шаблон', (_, text) => {
     expect(render(text, input.facts)).toBeNull();
     expect(explanation(input, text)).toEqual(explanation(input, null));
