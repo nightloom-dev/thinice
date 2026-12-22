@@ -17,13 +17,10 @@ interface DayTx {
 }
 
 const SOURCE = 'Sui GraphQL';
-const DAY_MS = 86_400_000;
-const RATE_SAMPLE = 300_000;   // чекпоинтов, по которым меряем их темп
-const HOLDER_CANDIDATES = 3;    // сколько крупнейших балансов проверяем за заход: проверка на хаб — тяжёлый запрос
 
 const check = (status: Status, detail: string): Check =>
   ({ id: 'clusters', status, title: 'Linked wallets', detail, source: SOURCE });
-const percent = (pct: number) => (pct > 0 && pct < 0.01 ? 'under 0.01%' : `${Number(pct.toFixed(2))}%`);
+const percent = (pct: number) => (pct > 0 && pct.toFixed(2) === '0.00' ? 'under 0.01%' : `${Number(pct.toFixed(2))}%`);
 
 /**
  * Крупнейший баланс не у пула и не у сервисного адреса. Пул и контракт — адрес объекта; биржа — хаб. Посторонних,
@@ -32,17 +29,18 @@ const percent = (pct: number) => (pct > 0 && pct < 0.01 ? 'under 0.01%' : `${Num
 async function largest(sui: Reader, data: CollectedData, creator: string | null) {
   const ranked = [...data.balances].filter(([, tokens]) => tokens > 0n).sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
   const own = new Set([creator, ...data.buyers.map((b) => b.address)]);
-  for (let from = 0; from < ranked.length; from += HOLDER_CANDIDATES) {
-    const top = ranked.slice(from, from + HOLDER_CANDIDATES);
-    const [objects, checked] = await Promise.all([
-      sui.batch<(typeof top)[number], { asObject: { address: string } | null }>(
-        top, ([a]) => `${at(a)}{asObject{address}}`, ADDRESS_BATCH,
-      ),
-      recipients(sui, top.map(([a]) => a).filter((a) => !own.has(a) && !data.funderRecipients.has(a))),
-    ]);
-    const isHub = hubs({ ...data, funderRecipients: new Map([...data.funderRecipients, ...checked]) }, creator);
-    const holder = top.find(([a], i) => !objects[i]?.asObject && !isHub(a));
-    if (holder) return holder;
+  for (let from = 0; from < ranked.length; from += ADDRESS_BATCH) {
+    const top = ranked.slice(from, from + ADDRESS_BATCH);
+    const objects = await sui.batch<(typeof top)[number], { asObject: { address: string } | null }>(
+      top, ([a]) => `${at(a)}{asObject{address}}`, ADDRESS_BATCH,
+    );
+    // Проверка на хаб — тяжёлый запрос: по одному кандидату, обычно хватает первого.
+    for (const [i, holder] of top.entries()) {
+      const [address] = holder;
+      if (objects[i]?.asObject) continue;
+      const checked = own.has(address) || data.funderRecipients.has(address) ? [] : await recipients(sui, [address]);
+      if (!hubs({ ...data, funderRecipients: new Map([...data.funderRecipients, ...checked]) }, creator)(address)) return holder;
+    }
   }
   return null;
 }
@@ -51,14 +49,15 @@ async function largest(sui: Reader, data: CollectedData, creator: string | null)
 async function dayChanges(sui: Reader, addresses: string[], coin: string, now: Checkpoint): Promise<Map<string, bigint>> {
   const changed = new Map<string, bigint>();
   if (!addresses.length) return changed;
-  const sample = Math.max(now.sequenceNumber - RATE_SAMPLE, 0);
+  const sample = Math.max(now.sequenceNumber - 300_000, 0);   // по стольким чекпоинтам меряем их темп
   const { checkpoint: old } = await sui.query<{ checkpoint: Checkpoint }>(
     `{ checkpoint(sequenceNumber: ${sample}) { sequenceNumber timestamp } }`,
   );
-  const since = Date.parse(now.timestamp) - DAY_MS;
+  const day = 24 * 60 * 60 * 1000;
+  const since = Date.parse(now.timestamp) - day;
   const perMs = (now.sequenceNumber - old.sequenceNumber) / (Date.parse(now.timestamp) - Date.parse(old.timestamp));
   // Окно с запасом в четверть на неровный темп чекпоинтов; точную границу режет время транзакции.
-  const after = Math.max(Math.floor(now.sequenceNumber - DAY_MS * 1.25 * perMs), 0);
+  const after = Math.max(Math.floor(now.sequenceNumber - day * 1.25 * perMs), 0);
 
   // ponytail: не больше HUB_TRANSACTIONS транзакций за сутки на адрес; у бота с большим числом изменение неполное.
   await pageBack<DayTx>(

@@ -64,7 +64,8 @@ function network(o: {
   objects?: string[];
 }): Pick<SuiReader, 'query' | 'batch'> {
   return {
-    query: async <T>(document: string) => (document.startsWith('{ checkpoint')
+    // Команды первой транзакции пула не нужны: пустой ответ — пул открыт не лаунчпадом.
+    query: async <T>(document: string) => (document.includes('commands(') ? { transactions: { nodes: [] } } as T : document.startsWith('{ checkpoint')
       ? { checkpoint: { sequenceNumber: document.includes('sequenceNumber:') ? 0 : 1_000_000, timestamp: document.includes('sequenceNumber:') ? '2026-12-19T12:00:00.000Z' : NOW } }
       : {
         object: o.poolType ? { asMoveObject: { contents: { type: { repr: o.poolType } } } } : null,
