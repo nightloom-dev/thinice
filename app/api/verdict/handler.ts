@@ -7,7 +7,6 @@ import { ApiFailure } from "../../../lib/http.ts";
 import { GRID_MAX_USD, GRID_MIN_USD } from "../../../lib/thresholds.ts";
 import { schema as coin } from "../curve/handler.ts";
 import { fullCalc, type Deps } from "../full.ts";
-import { pickCluster } from "../stress/handler.ts";
 
 // strictObject: число, которого нет в контракте, отклоняется (INV-18).
 export const schema = z.strictObject({
@@ -18,7 +17,7 @@ export const schema = z.strictObject({
 
 export const verdictHandler = (deps: Deps) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }) => {
-    const { token, clusters, curves, curveError, returned, queueAt, verdict } =
+    const { token, curves, curveError, returned, queue, verdict } =
       await fullCalc(deps, { coinType, amountUsd }, store);
     const { symbol, decimals } = token.rights.token;
     const { checkpoint } = token.rights.stamp;
@@ -29,13 +28,12 @@ export const verdictHandler = (deps: Deps) =>
     if (!curves) throw curveError;
     if (returned === null) throw new ApiFailure("NO_MARKET", "No exit price for this amount");
 
-    const linked = clusters && pickCluster(clusters.clusters);
     const id = await saveCard({
       coinType, symbol, amountUsd, verdict, checkpoint,
       iceHoldsUsd: curves.iceHoldsUsd,
       returnedUsd: returned,
       pricesAt: curves.stamp.at,
-      queueUsd: linked ? queueAt(linked.tokens) : null,
+      queueUsd: Number.isFinite(queue) ? queue : null,
     }, store);
     return { id };
   };

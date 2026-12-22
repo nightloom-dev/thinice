@@ -5,6 +5,7 @@ import { decide } from "../../lib/verdict.ts";
 import type { Check } from "../../src/contracts/common.ts";
 import { clustersHandler } from "./clusters/handler.ts";
 import { curveHandler } from "./curve/handler.ts";
+import { entryQuote, queueQuoteUsd, sellUsd } from "./quote.ts";
 import { tokenHandler, type Deps } from "./token/handler.ts";
 
 export type { Deps };
@@ -45,7 +46,7 @@ export async function fullCalc(
     ?? noClusters(found === "late" ? "Preliminary: still checking linked wallets" : "Could not check linked wallets");
   const checks = [...token.rights.checks, token.sellable, clustersCheck, token.liquidity.entry.check, token.liquidity.feeCheck];
 
-  // Те же входы decide(), что у ползунка: крупнейший linked, сумма по linked, NaN — кривая кластер не покрывает.
+  // Те же входы decide(), что у ползунка: крупнейший linked, сумма по linked, NaN — очередь не посчитать.
   const linked = clusters?.clusters.filter((cluster) => cluster.kind === "linked") ?? [];
   const supplyPct = linked.reduce((sum, cluster) => sum + cluster.supplyPct, 0);
   const { decimals } = token.rights.token;
@@ -53,7 +54,20 @@ export async function fullCalc(
   const queueAt = (tokens: string | number) =>
     curves && decimals !== null ? queueUsd(curves, amountUsd, Number(tokens) / 10 ** decimals) : null;
   const returned = curves ? returnedUsd(curves, amountUsd) : null;
-  const queue = curves && linked[0] ? queueAt(linked[0].tokens) ?? NaN : null;
+  // Кривая не покрывает группу (дешевле первой точки сетки) — точная котировка, как у /api/stress на экране.
+  const quotedQueue = async (tokens: string) => {
+    const entry = await entryQuote(quoter, coinType, amountUsd);
+    if (!entry || entry.amountOut === 0n) return null;
+    return queueQuoteUsd(sellUsd(quoter, coinType), BigInt(tokens), entry.amountOut);
+  };
+  const queue = curves && linked[0]
+    ? queueAt(linked[0].tokens)
+      ?? await quotedQueue(linked[0].tokens).catch((error: unknown) => {
+        console.error(error);
+        return null;
+      })
+      ?? NaN
+    : null;
   const verdict = decide({
     // A-27: пока кластеры ищутся, decide() их проверку не получает — отсюда verdict.preliminary.
     checks: found === "late" ? checks.filter((check) => check !== clustersCheck) : checks,

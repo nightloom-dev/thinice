@@ -9,6 +9,7 @@ import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts"
 import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { schema as coin } from "../curve/handler.ts";
+import { entryQuote, queueQuoteUsd, sellUsd } from "../quote.ts";
 import { presetTokens, supplyOf } from "../supply.ts";
 
 /** Источник X, общий с /api/simulate. strictObject: лишних чисел от клиента не берём. */
@@ -60,25 +61,18 @@ export const stressHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter 
   async ({ coinType, amountUsd, x }: z.output<typeof schema>, { store }: { store: Store }): Promise<StressResponse> => {
     const [ahead, entry] = await Promise.all([
       queueTokens(sui, store, coinType, x).catch(unknown),
-      quoter.quote(USDC.type, coinType, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
+      entryQuote(quoter, coinType, amountUsd),
     ]);
     if (!entry || entry.amountOut === 0n) throw new ApiFailure("NO_MARKET", "No market for this coin");
-    // S(tokens) в долларах; null — маршрута продажи нет.
-    const sell = async (tokens: bigint) => {
-      if (tokens === 0n) return 0;
-      const quote = await quoter.quote(coinType, USDC.type, tokens);
-      return quote && Number(quote.amountOut) / 10 ** USDC.decimals;
-    };
+    const sell = sellUsd(quoter, coinType);
     const q = entry.amountOut;
-    const [returnedUsd, before, after] = await Promise.all([
+    const [returnedUsd, queueUsd] = await Promise.all([
       sell(q),
-      ahead === null ? null : sell(ahead).catch(unknown),
-      ahead === null ? null : sell(ahead + q).catch(unknown),
+      ahead === null ? null : queueQuoteUsd(sell, ahead, q).catch(unknown),
     ]);
     return {
       returnedUsd,
-      // S(X + Q) − S(X), SPEC §6.2. Шум маршрутизатора не должен давать отрицательную сумму.
-      queueUsd: before === null || after === null ? null : Math.max(0, after - before),
+      queueUsd,
       stamp: { source: "Cetus Aggregator", at: entry.at },
     };
   };
