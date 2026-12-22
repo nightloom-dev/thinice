@@ -13,7 +13,7 @@ import { TokenRights } from '../rights';
 import { AmountSlider } from '../slider';
 import { SmartInput, UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
-import { Button, Notice } from '../ui';
+import { Button, Card, Notice } from '../ui';
 import { model, sameRequest, type ScreenState } from './model';
 
 export interface ViewProps {
@@ -25,14 +25,15 @@ export interface ViewProps {
   onCheck: () => void;
   onFix: () => void;
   onShare: () => void;
+  onExplain: () => void;
 }
 
-export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix, onShare }: ViewProps) {
+export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix, onShare, onExplain }: ViewProps) {
   const m = model(state);
   const { token, curve, clusters, stress, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
-  // Объяснение другой суммы не показываем: в тексте её цифры.
-  const explained = state.explain?.amountUsd === amountUsd ? state.explain : undefined;
+  // Объяснение другой суммы не показываем: в тексте её цифры. Статусы обещаний от суммы не зависят (ADR-0012).
+  const stale = !!state.explain && state.explain.amountUsd !== amountUsd;
   const post = state.explain?.post;
   const checkedAt = token.data?.rights.stamp.at;
   const sharing = !!state.share && !state.share.error;
@@ -98,13 +99,19 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
       <Pools report={token.data?.liquidity} error={token.error?.message}
         curves={m.noMarket ? null : m.curves} curvesError={curveError} />
       <Entry report={token.data?.liquidity} error={token.error?.message} />
-      <Explain data={explained?.data} error={explained?.error?.message} checkedAt={checkedAt} />
+      {stale ? (
+        <Card title="Explanation">
+          <Button onClick={onExplain}>Explain this amount</Button>
+        </Card>
+      ) : (
+        <Explain data={state.explain?.data} error={state.explain?.error?.message} checkedAt={checkedAt} />
+      )}
       {post && (
         <>
           {post.truncated && (
             <p role="status">The post is longer than {AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.</p>
           )}
-          <Claims data={explained?.data?.claims} error={explained?.error?.message}
+          <Claims data={state.explain?.data?.claims} error={state.explain?.error?.message}
             stamp={checkedAt ? { source: 'Checks on this screen', at: checkedAt } : undefined} />
         </>
       )}

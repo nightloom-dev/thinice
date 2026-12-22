@@ -22,6 +22,7 @@ export interface ScreenState {
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
   stress?: Asked<StressResponse>;
   proof?: Asked<SimulateResponse & { at: string }>;
+  explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
   explain?: Remote<Explanation> & { amountUsd: number; post?: Post };
   share?: Remote<{ id: string }>;           // запрос /api/verdict: пусто — в пути
 }

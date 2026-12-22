@@ -41,8 +41,9 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       setState((s) => (s.stress && sameRequest(s.stress, amountUsd, x) ? { ...s, stress: { ...s.stress, ...answer } } : s)));
   }, [dueKey, coinType]);
 
-  // Объяснение — на сумму, на которой открыли или остановили. Ждёт кластеры: сервер берёт их из кэша.
-  const explainUsd = state.settled ?? initialAmountUsd;
+  // Объяснение — на сумму, на которой открыли; другую — по кнопке: после остановки ползунка идёт только котировка (AC-4).
+  // Ждёт кластеры: сервер берёт их из кэша.
+  const explainUsd = state.explainUsd ?? initialAmountUsd;
   const clustersDone = !!(state.clusters.data || state.clusters.error);
   useEffect(() => {
     if (!clustersDone) return;
@@ -84,6 +85,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onSource={(choice) => patch({ choice })}
       onCheck={check}
       onShare={() => void share()}
+      onExplain={() => patch({ explainUsd: state.amountUsd })}
     />
   );
 }

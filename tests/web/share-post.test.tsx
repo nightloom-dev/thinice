@@ -48,7 +48,7 @@ describe('AC-6: пост ведёт на экран с обещаниями', ()
 const data: Explanation = { text: 'Selling moves this pool a lot.', by: 'ai', claims: [{ quote: claims[1]!.quote, status: 'supported' }] };
 const render = (part: Partial<ScreenState>) => html(
   <TokenView coinType={LOFI} state={{ token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500, ...part }}
-    onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} />);
+    onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} onExplain={() => {}} />);
 
 describe('объяснение и обещания на экране токена', () => {
   test('из поста: статусы, источник и время, пометка об обрезке', () => {
@@ -59,9 +59,9 @@ describe('объяснение и обещания на экране токен�
     expect(seen).toContain('longer than 4,000 characters');
   });
 
-  test('без поста обещаний нет; ответ про другую сумму не показываем', () => {
+  test('без поста обещаний нет; текст про другую сумму не показываем, предлагаем запросить', () => {
     const seen = text(render({ amountUsd: 900, explain: { amountUsd: 500, data } }));
-    expect(seen).toContain('Loading explanation');
+    expect(seen).toContain('Explain this amount');
     expect(seen).not.toContain(data.text);
     expect(seen).not.toContain('Claims in the post');
   });
