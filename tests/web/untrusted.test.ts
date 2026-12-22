@@ -25,7 +25,7 @@ test('символ и адрес с разметкой выводятся тек
   const evil = '"><script>alert(1)</script>';
   const option = { coinType: evil, symbol: evil, liquidityUsd: 1, createdAt: evil };
   const markup = html(createElement(ResolveAnswer, {
-    answer: { status: 'done', at: '2026-12-22T12:00:00Z', result: { kind: 'choose', amountUsd: 1, options: [option] } },
+    answer: { status: 'done', result: { kind: 'choose', amountUsd: 1, options: [option], stamp: { source: evil, at: '2026-12-22T12:00:00Z' } } },
   }));
   expect(markup).not.toContain('<script');
   expect(markup).toContain('&lt;script&gt;');

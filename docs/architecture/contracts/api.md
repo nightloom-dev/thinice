@@ -28,7 +28,8 @@ type QueueSource =
 
 type ResolveResult =
   | { kind: "token"; coinType: string; amountUsd: number }
-  | { kind: "choose"; options: TokenHit[]; amountUsd: number }        // до 5
+  | { kind: "choose"; options: TokenHit[]; amountUsd: number; stamp: Stamp;   // до 5
+      claims?: ParsedInput["claims"]; truncated?: boolean }            // только из поста, ADR-0016
   | { kind: "wallet"; address: string }
   | { kind: "trade"; digest: string }                                  // P1, ADR-0010; в P0 не отдаём
   | { kind: "post"; coinType: string | null; amountUsd: number; claims: ParsedInput["claims"]; truncated: boolean }

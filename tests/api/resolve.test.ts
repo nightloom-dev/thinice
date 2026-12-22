@@ -61,8 +61,10 @@ test("нулевая сумма — INVALID_INPUT", async () => {
 });
 
 test("два похожих тикера — choose, не больше 5", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T12:00:00Z"), toFake: ["Date"] });
   const hits = [hit("LOFI", 900, 1), hit("LOFI", 100, 2)];
-  expect(await resolve("lofi 2k", hits)).toEqual({ kind: "choose", options: hits, amountUsd: 2_000 });
+  expect(await resolve("lofi 2k", hits)).toEqual({ kind: "choose", options: hits, amountUsd: 2_000,
+    stamp: { source: "GeckoTerminal", at: "2026-12-22T12:00:00.000Z" } });
   const many = [6, 5, 4, 3, 2, 1].map((n) => hit("LOFI", n * 100, n));
   expect(await resolve("lofi", many)).toMatchObject({ kind: "choose", options: many.slice(0, 5) });
 });
@@ -122,7 +124,10 @@ test("пост: тикер, сумма и обещания", async () => {
   expect(await resolveParsed({ ticker: null, amountUsd: -5, truncated: true }))
     .toEqual({ kind: "post", coinType: null, amountUsd: 1_000, claims: CLAIMS, truncated: true });
   expect(await resolveParsed({}, [])).toMatchObject({ kind: "post", coinType: null });
-  expect(await resolveParsed({}, [hit("LOFI", 2, 1), hit("LOFI", 1, 2)])).toMatchObject({ kind: "choose", amountUsd: 500 });
+  const similar = [hit("LOFI", 2, 1), hit("LOFI", 1, 2)];
+  expect(await resolveParsed({ truncated: true }, similar))
+    .toMatchObject({ kind: "choose", amountUsd: 500, claims: CLAIMS, truncated: true });
+  expect(await resolveParsed({ kind: "token" }, similar)).not.toHaveProperty("claims");
 });
 
 test("token из свободного текста; тип монеты — только если он есть в тексте", async () => {

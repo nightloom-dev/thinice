@@ -9,7 +9,7 @@ import { Button, Card, Notice, Skeleton } from '../ui';
 export type Answer =
   | { status: 'loading' }
   | { status: 'failed'; error: ApiError['error'] }
-  | { status: 'done'; result: ResolveResult; at: string };
+  | { status: 'done'; result: ResolveResult };
 
 const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one can mint more. Aping $500'];
 // Источник ответил, но проверить нечего — unknown. Остальные коды — ошибка источника.
@@ -36,7 +36,7 @@ export async function ask(text: string, request: typeof fetch = fetch): Promise<
     });
     const body: unknown = await response.json();
     if (!response.ok) return { status: 'failed', error: (body as ApiError).error };
-    return { status: 'done', result: body as ResolveResult, at: new Date().toISOString() };
+    return { status: 'done', result: body as ResolveResult };
   } catch {
     return { status: 'failed', error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' } };
   }
@@ -49,12 +49,11 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
     return <Notice kind={UNKNOWN.includes(code) ? 'unknown' : 'error'} reason={message} />;
   }
 
-  const { result, at } = answer;
+  const { result } = answer;
   if (result.kind === 'choose') {
     if (result.options.length === 0) return <Notice kind="unknown" reason="No token with a market matches this ticker." />;
     return (
-      // ponytail: в ResolveResult нет stamp — источник по A-22, время получения ответа; точнее — поле в контракте api.
-      <Card title="Which token?" stamp={{ source: 'GeckoTerminal', at }}>
+      <Card title="Which token?" stamp={result.stamp}>
         <ul className="options">
           {result.options.slice(0, 5).map((option) => (
             <li key={option.coinType}>

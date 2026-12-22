@@ -37,7 +37,8 @@ function pick(hits: TokenHit[], amountUsd: number): ResolveResult {
     (first.liquidityUsd > 0 && first.liquidityUsd >= TICKER_LIQUIDITY_LEAD * second.liquidityUsd));
   return leads
     ? { kind: "token", coinType: normalizeStructTag(first.coinType), amountUsd }
-    : { kind: "choose", options: hits.slice(0, TICKER_MAX_OPTIONS), amountUsd };
+    : { kind: "choose", options: hits.slice(0, TICKER_MAX_OPTIONS), amountUsd,
+        stamp: { source: "GeckoTerminal", at: new Date().toISOString() } };
 }
 
 interface Page<T> { pageInfo: { hasNextPage: boolean }; nodes: T[] }
@@ -106,8 +107,10 @@ async function resolveText(text: string, { parse, market }: ResolveDeps): Promis
     : ticker ? pick(await market.search(ticker), amountUsd) : null;
 
   if (parsed.kind === "token") return found ?? { kind: "unclear" };
-  // Несколько похожих монет — выбирает человек (SPEC §4); в `choose` обещания не помещаются.
-  if (found?.kind === "choose" && found.options.length) return found;
+  // Несколько похожих монет — выбирает человек (SPEC §4); обещания поста едут вместе с выбором.
+  if (found?.kind === "choose" && found.options.length) {
+    return { ...found, claims: parsed.claims, truncated: parsed.truncated };
+  }
   const coinType = found?.kind === "token" ? found.coinType : null;
   return { kind: "post", coinType, amountUsd, claims: parsed.claims, truncated: parsed.truncated };
 }

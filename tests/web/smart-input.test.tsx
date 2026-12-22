@@ -1,5 +1,5 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import HomePage from '../../app/page';
 import { ask, hrefFor, ResolveAnswer } from '../../components/smart-input';
 import type { ErrorCode, ResolveResult } from '../../src/contracts';
@@ -7,11 +7,10 @@ import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
-afterEach(() => vi.useRealTimers());
 
 const COIN = '0xabc::lofi::LOFI';
-const AT = '2026-12-22T12:00:00.000Z';
-const done = (result: ResolveResult) => html(<ResolveAnswer answer={{ status: 'done', result, at: AT }} />);
+const stamp = { source: 'GeckoTerminal', at: '2026-12-22T12:00:00.000Z' };
+const done = (result: ResolveResult) => html(<ResolveAnswer answer={{ status: 'done', result }} />);
 const hit = (i: number) => ({ coinType: `0x${i}::lofi::LOFI`, symbol: 'LOFI', liquidityUsd: 120_000.4, createdAt: '2026-11-01T00:00:00Z' });
 const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: false };
 
@@ -34,7 +33,7 @@ describe('виды ответа', () => {
   });
 
   test('choose: не больше пяти, у каждого адрес, ликвидность, возраст; источник и время', () => {
-    const result: ResolveResult = { kind: 'choose', amountUsd: 500, options: [1, 2, 3, 4, 5, 6].map(hit) };
+    const result: ResolveResult = { kind: 'choose', amountUsd: 500, stamp, options: [1, 2, 3, 4, 5, 6].map(hit) };
     const markup = done(result);
     expect(hrefFor(result)).toBeNull();
     expect(markup.match(/<li>/g)).toHaveLength(5);
@@ -45,7 +44,7 @@ describe('виды ответа', () => {
   });
 
   test('choose без вариантов — unknown с причиной', () => {
-    expect(text(done({ kind: 'choose', amountUsd: 1, options: [] }))).toBe('UnknownNo token with a market matches this ticker.');
+    expect(text(done({ kind: 'choose', amountUsd: 1, stamp, options: [] }))).toBe('UnknownNo token with a market matches this ticker.');
   });
 
   test.each([
@@ -74,7 +73,7 @@ describe('виды ответа', () => {
   });
 
   test('имя токена с HTML выводится текстом', () => {
-    const markup = done({ kind: 'choose', amountUsd: 1, options: [{ ...hit(1), symbol: '<img src=x onerror=alert(1)>' }] });
+    const markup = done({ kind: 'choose', amountUsd: 1, stamp, options: [{ ...hit(1), symbol: '<img src=x onerror=alert(1)>' }] });
     expect(markup).not.toContain('<img');
     expect(markup).toContain('&lt;img');
   });
@@ -83,15 +82,14 @@ describe('виды ответа', () => {
 describe('запрос /api/resolve', () => {
   const reply = (body: string, status = 200): typeof fetch => async () => new Response(body, { status });
 
-  test('отправляет текст, ответ помечен временем получения', async () => {
-    vi.useFakeTimers({ now: new Date(AT) });
+  test('отправляет текст, ответ отдаёт как есть', async () => {
     const calls: unknown[] = [];
     const answer = await ask('lofi 2k', async (url, init) => {
       calls.push([url, init?.method, init?.body]);
       return new Response('{"kind":"unclear"}');
     });
     expect(calls).toEqual([['/api/resolve', 'POST', '{"text":"lofi 2k"}']]);
-    expect(answer).toEqual({ status: 'done', result: { kind: 'unclear' }, at: AT });
+    expect(answer).toEqual({ status: 'done', result: { kind: 'unclear' } });
   });
 
   test('ошибка маршрута доходит с кодом', async () => {
