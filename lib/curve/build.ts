@@ -4,8 +4,7 @@ import type { Quote, Quoter } from '../../src/contracts/market.ts';
 import { GRID_MAX_USD, GRID_MIN_USD, GRID_POINTS } from '../thresholds.ts';
 
 // A-28: both curves are measured in USDC.
-const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-const USDC_DECIMALS = 6;
+const USDC = { decimals: 6, type: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC' };
 
 // x is what goes in, in whole units (raw is the same in minimal units); y is what comes out.
 type Input = { x: number; raw: bigint };
@@ -46,8 +45,8 @@ export async function buildCurves(
   };
 
   const buys = await sample(
-    grid(GRID_MIN_USD, GRID_MAX_USD).map((x) => ({ x, raw: toRaw(x, USDC_DECIMALS) })),
-    asker(USDC, coin.type, coin.decimals),
+    grid(GRID_MIN_USD, GRID_MAX_USD).map((x) => ({ x, raw: toRaw(x, USDC.decimals) })),
+    asker(USDC.type, coin.type, coin.decimals),
   );
   const low = buys[0];
   const high = buys.at(-1);
@@ -58,7 +57,7 @@ export async function buildCurves(
   const inputs = grid(low.y, high.y + xMaxTokens).map((x, i) => ({
     x, raw: i === 0 ? ends.low : i === GRID_POINTS - 1 ? ends.high : toRaw(x, coin.decimals),
   }));
-  const sells = await sample(inputs, asker(coin.type, USDC, USDC_DECIMALS));
+  const sells = await sample(inputs, asker(coin.type, USDC.type, USDC.decimals));
   if (sells.length < 2 || sells[0]!.x !== low.y) return null;
 
   return {
