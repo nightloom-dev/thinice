@@ -40,6 +40,14 @@ describe('страница', () => {
     expect(seen).not.toContain('Preliminary');
   });
 
+  test('«Ice holds up to» на странице и картинке округляется вниз', () => {
+    const card = { ...CARD, iceHoldsUsd: 149.6 };
+    expect(text(page(card))).toContain('Ice holds up to $149 ');
+    const image = text(html(<SnapshotImage card={card} colors={{}} />));
+    expect(image).toContain('$149');
+    expect(image).not.toContain('$150');
+  });
+
   test('дата, чекпоинт и время цен', () => {
     expect(text(page())).toMatch(/Snapshot from 2026-12-22 14:32 UTC · Sui checkpoint 123456789 · prices from 2026-12-22 09:10 UTC/);
   });

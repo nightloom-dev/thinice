@@ -41,6 +41,10 @@ test.each([
   expect(verdict).toContain('<svg');
 });
 
+test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
+  expect(figure(render({ curve: { iceHoldsUsd: 149.6, stamp: STAMP } }), 'Ice holds up to')).toContain('$149 Sui GraphQL');
+});
+
 test('три цифры, у каждой источник и время; подпись главной', () => {
   const markup = render();
   expect(figure(markup, 'Ice holds up to')).toContain('$928 Sui GraphQL · 2026-12-22 14:32 UTC');

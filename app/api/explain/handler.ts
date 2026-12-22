@@ -30,7 +30,7 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
     const facts: Fact[] = [{ id: "amount_usd", about: "Your amount", value: money(amountUsd) }];
     const fact = (id: string, about: string, value: string) => facts.push({ id, about, value });
     if (returned !== null) fact("exit_usd", "You keep if price returns to where it was before you bought", money(returned));
-    if (curves && curves.iceHoldsUsd !== null) fact("ice_holds_usd", "Ice holds up to", money(curves.iceHoldsUsd));
+    if (curves && curves.iceHoldsUsd !== null) fact("ice_holds_usd", "Ice holds up to", money(Math.floor(curves.iceHoldsUsd))); // вниз, как usdFloor на экране
     if (queue !== null && Number.isFinite(queue)) fact("queue_usd", "You keep if linked wallets sell first", money(queue));
     if (linked.length) fact("linked_supply_pct", "Supply held by linked wallets", `${supplyPct.toFixed(1)}%`);
 

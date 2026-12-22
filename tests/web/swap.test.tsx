@@ -38,6 +38,10 @@ const fakeSigner = () => ({
 afterEach(() => vi.useRealTimers());
 
 describe('план без кошелька', () => {
+  test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
+    expect(plan(100, { ...CURVE, iceHoldsUsd: 149.6 })).toContain('Ice holds up to $149 ');
+  });
+
   test('A > N: сумма, разбиение, проскальзывание, источник и кнопка кошелька без подписи', () => {
     const shown = plan(3_000);
     expect(shown).toContain('Cracking ice Ice holds up to $928');

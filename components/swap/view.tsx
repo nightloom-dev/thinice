@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { CurveResponse } from '../../src/contracts';
 import { splitPlan } from '../../lib/curve';
 import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
-import { Badge, Button, Card, Notice, Skeleton, StampLabel, usdCents as usd } from '../ui';
+import { Badge, Button, Card, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor } from '../ui';
 import type { Quote, SwapState } from './send';
 
 export interface Token { symbol: string; decimals: number | null }
@@ -30,7 +30,7 @@ function Plan({ curve, amountUsd }: { curve: CurveResponse; amountUsd: number })
   return (
     <div className="notice">
       <Badge kind={amountUsd > ice ? 'cracking' : 'solid'} />
-      <p><strong>Ice holds up to {usd(Math.floor(ice))}</strong></p>
+      <p><strong>Ice holds up to {usdFloor(ice)}</strong></p>
       {plan ? (
         <p>
           Split {usd(amountUsd)} into {plan.steps} steps of {usd(plan.stepUsd)}: you save about{' '}
