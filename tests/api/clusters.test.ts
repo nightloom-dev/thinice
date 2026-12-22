@@ -106,6 +106,29 @@ test("создатель не определён — detail говорит, чт
   expect((await handle()()).body.check.detail).not.toContain("not identified");
 });
 
+test("отказ чтения публикации: unknown о создателе не кэшируется и не затирает хороший отчёт", async () => {
+  const recordedAt = (await handle()()).body.stamp.at;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(recordedAt) });
+  let down = true;
+  const live = loom();
+  const sui: SuiReader = {
+    query: <T>(document: string, variables?: Record<string, unknown>) =>
+      down && document.includes("previousTransaction { sender")
+        ? Promise.reject(new Error("429"))
+        : live.query<T>(document, variables),
+    batch: (items, fragment, size) => live.batch(items, fragment, size),
+    simulate: (tx, options) => live.simulate(tx, options),
+  };
+  const get = handle({ sui });
+  expect((await get()).body.check.detail).toContain("could not be looked up");
+  down = false;
+  const good = (await get()).body;
+  expect(good.check.detail).not.toContain("creator group");
+  down = true;
+  vi.advanceTimersByTime(601_000);
+  expect((await get()).body).toEqual(good);
+});
+
 test("лаунчпад — unknown", async () => {
   const sui = {
     query: async (document: string) => rightsAnswer(document) ?? (document.startsWith("{ checkpoint")
