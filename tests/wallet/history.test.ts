@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import { readTrades } from "../../lib/wallet/history.ts";
+import { METADATA_BATCH } from "../../lib/thresholds.ts";
 import recorded from "../fixtures/sui/wallet/history.json";
 
 const NOW = Date.parse(recorded.recordedAt);
@@ -152,4 +153,15 @@ test("не больше 300 последних транзакций", async () =
   expect(trades).toHaveLength(300);
   expect([trades[0]!.digest, trades.at(-1)!.digest]).toEqual(["t299", "t0"]);
   expect(pages).toEqual([50, 50, 50, 50, 50, 50]);
+});
+
+test("coinMetadata запрашиваем пачками METADATA_BATCH: больше нода не принимает", async () => {
+  const { sui } = chain([{ digest: "d" }]);
+  const sizes: (number | undefined)[] = [];
+  const batch: SuiReader["batch"] = (items, fragment, size) => {
+    if (fragment(items[0]!).startsWith("coinMetadata")) sizes.push(size);
+    return sui.batch(items, fragment, size);
+  };
+  await readTrades({ ...sui, batch }, ME);
+  expect(sizes).toEqual([METADATA_BATCH]);
 });
