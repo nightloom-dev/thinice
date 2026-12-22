@@ -4,7 +4,6 @@
   "dolt_mode": "server",
   "dolt_server_host": "longhaul-vps",
   "dolt_server_port": 3306,
-  "dolt_server_user": "naezo",
   "dolt_database": "thinice",
   "project_id": "8a2657c8-c01b-471b-be24-095454c95657"
 }

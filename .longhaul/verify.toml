@@ -1,0 +1,90 @@
+# Шаги стека для scripts/verify (профиль ts). Порядок = порядок выполнения.
+# `fast` — шаг входит в `verify --fast` (локальный набор воркера; строка — своя команда для него),
+# остальное идёт в CI. `report` + `format` (jscpd | knip) — красный только за находки в строках этой ветки.
+# `needs_env` — шаг без этой переменной не запускается и попадает в «не прогнано». Env шагов:
+# $LONGHAUL_BASE_SHA, $LONGHAUL_MODULE, $LONGHAUL_PATHS (пути модуля ветки воркера из OWNERS).
+# Пути, которые ветка воркера не меняет (в дополнение к базовым из scripts/lhlib.py).
+worker_protected = ["src/contracts/", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts", "knip.json", ".gitleaks.toml", ".gitleaksignore"]
+
+[[step]]
+name = "build"
+run = "npm run -s build"
+fast = true
+
+[[step]]
+name = "lint"
+run = "npm run -s lint"
+fast = true
+
+[[step]]
+name = "arch"
+run = "npm run -s arch"
+
+[[step]]
+name = "test"
+run = "npm run -s test"
+fast = "npx vitest run --passWithNoTests $LONGHAUL_PATHS"
+
+# Дубли кода (L27): новый клон в строках ветки — красный.
+[[step]]
+name = "duplicates"
+run = "npx jscpd --silent --absolute --reporters json --output .longhaul/tmp/jscpd src"
+report = ".longhaul/tmp/jscpd/jscpd-report.json"
+format = "jscpd"
+
+# Мёртвый код: неиспользуемые файлы, экспорты, зависимости (knip.json — точки входа модулей).
+[[step]]
+name = "deadcode"
+run = "npx knip --reporter json --no-exit-code"
+report = "-"
+format = "knip"
+
+# Секреты в коммитах ветки; без gitleaks локально — «не прогнано», в CI обязателен.
+[[step]]
+name = "secrets"
+run = "if command -v gitleaks >/dev/null; then gitleaks git --no-banner --redact --log-opts=\"${LONGHAUL_BASE_SHA:+$LONGHAUL_BASE_SHA..}HEAD\" .; elif [ -n \"$CI\" ]; then echo 'gitleaks не установлен'; exit 1; else echo 'longhaul:skip gitleaks не установлен — проверит CI'; fi"
+fast = true
+
+[[step]]
+name = "e2e"
+run = "npx playwright test"
+when = "e2e/*.spec.ts"
+
+[test_count]
+run = "npx vitest list --json --passWithNoTests 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'"
+
+# Известные флаки: шаг повторяется один раз, повтор виден в выводе. <шаг> = "<задача bd: что мигает>"
+[flaky]
+# e2e = "demo-x1: ac-29 мигает под нагрузкой"
+
+# Процесс проекта (scripts/hydrate, scripts/land).
+[process]
+gates = true          # false: вехи без гейтов людей (хакатон), демо — сообщением to:human
+state_chars = 4000    # лимит STATE машины в bd
+verify = "ci"         # ci: воркер — verify --fast и push, полный verify — CI на SHA; local: CI не стартует (биллинг)
+neighbor_timeout = 4  # ч: сосед молчит дольше — вопрос уходит людям (to:human)
+contracts = ["src/contracts/"]  # правка — только с peer_approve соседа (scripts/land)
+
+# Тяжёлое — только в CI (при verify = "ci"): хук guard отказывает Bash-командам Claude вне CI ($CI пуст), если
+# команда или тело npm-скрипта, который она запускает (`npm test`, `npm run e2e`), совпала с шаблоном из `deny`
+# (регэксп Python; текст в кавычках не считается). `scripts/verify --local` Claude запрещён всегда. Человек в
+# своём терминале запускает что угодно.
+[heavy]
+deny = ['playwright\s+(--\s+)?test\b']  # `npx playwright test`, `npm exec playwright test`, npm-скрипты с ним
+# serial = 'e2e/live'   # живые e2e, пока для них нет CI-workflow (реальный LLM, секреты): только с `--workers=1`
+# hint = "gh workflow run live -f spec=<файл>"   # как запустить тяжёлое в CI руками — в ответе хука
+
+# Лимиты доков в символах сверх встроенных (AGENTS.md 12000, модули 8000, ADR 4000, ...).
+# Красный — только если ветка раздувает файл сверх лимита.
+[limits]
+# "docs/spec/ASSUMPTIONS.md" = 20000
+# diff_exclude = ["src/generated/**"]   # не считать в размере диффа ветки (diff-size: >400 ⚠, >800 красный)
+
+# Номера, которые две ветки не должны занять одновременно (ADR проверяются всегда).
+[unique_numbers]
+dirs = []             # например ["migrations"]
+ids = []              # например [{ file = "docs/spec/ASSUMPTIONS.md", regex = '^## (A-\d+)' }]
+
+# Проектная уборка для `scripts/hydrate gc` (контейнеры, кэши сборки).
+[gc]
+# run = "docker compose -p thinice down --remove-orphans"
