@@ -3,7 +3,7 @@
  "exchanges": [
   {
    "request": {
-    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }\n}",
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause denyCap { contents { json } } }\n}",
     "variables": {
      "coin": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
     }
@@ -22,7 +22,8 @@
       "supply": "1000000000000000000",
       "supplyState": "FIXED",
       "regulatedState": "UNREGULATED",
-      "allowGlobalPause": false
+      "allowGlobalPause": false,
+      "denyCap": null
      }
     }
    }
