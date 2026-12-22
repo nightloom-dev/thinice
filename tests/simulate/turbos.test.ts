@@ -110,6 +110,6 @@ test("неизвестный DEX — ok:false с причиной, без сим
   first!.response.data.object.asMoveObject.contents.type.repr = `0x2::pool::Pool<${MAGMA}, 0x2::sui::SUI>`;
   replay([first!]);
   expect(await run(100_000_000_000n, 1_000_000_000_000n))
-    .toEqual({ ok: false, reason: "Only Cetus, Turbos, Bluefin pools of this coin against SUI can be simulated" });
+    .toEqual({ ok: false, reason: "Only Cetus, Turbos, Bluefin, Momentum pools of this coin against SUI can be simulated" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
