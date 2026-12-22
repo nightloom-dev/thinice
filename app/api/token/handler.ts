@@ -6,7 +6,7 @@ import { ApiFailure } from "../../../lib/http.ts";
 import { lpConcentration, readLiquidity, volumeQuality } from "../../../lib/liquidity.ts";
 import { readRights } from "../../../lib/rights.ts";
 import { checkSellable } from "../../../lib/simulate.ts";
-import { LP_VOLUME_BUDGET_MS, TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
+import { LP_VOLUME_BUDGET_MS, STALE_TTL_SEC, TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import type { TokenResponse } from "../../../src/contracts/api.ts";
 import type { Check } from "../../../src/contracts/common.ts";
 import type { LiquidityReport } from "../../../src/contracts/liquidity.ts";
@@ -32,20 +32,46 @@ function unknownRights(coinType: string): RightsReport {
   };
 }
 
-/** Проверки главного пула (ADR-0010). Не успели за бюджет или источник отказал — unknown. */
-async function poolChecks(sui: SuiReader, feed: TradeFeed, coinType: string, { pools, mainPool }: LiquidityReport) {
+/**
+ * Проверки главного пула (ADR-0010). Не успели за бюджет или источник отказал — unknown и отметка в `failed`.
+ * `poolsFailed` — пулы не прочитались: это не то же, что пулов нет.
+ */
+async function poolChecks(
+  sui: SuiReader, feed: TradeFeed, coinType: string, { pools, mainPool }: LiquidityReport, poolsFailed: () => boolean,
+) {
   const main = pools.find((pool) => pool.address === mainPool);
   const lpUnknown = (detail: string): Check =>
     ({ id: "lp", title: "Liquidity concentration", status: "unknown", detail, source: "Sui GraphQL" });
-  if (!main) return { lp: lpUnknown("No pools found"), volume: volumeQuality([]) };
+  if (!main) {
+    const failed = poolsFailed();
+    const volume = volumeQuality([]);
+    if (!failed) return { lp: lpUnknown("No pools found"), volume, failed: { lp: false, volume: false } };
+    const detail = "Could not read the pools: GeckoTerminal is unavailable";
+    return { lp: lpUnknown(detail), volume: { ...volume, detail }, failed: { lp: true, volume: true } };
+  }
+  const lpSource = sourceWatch();
+  const tradeSource = sourceWatch();
   const [lp, trades] = await Promise.all([
-    within(lpConcentration(sui, main), LP_VOLUME_BUDGET_MS),
-    within(feed.trades(main.address, coinType).catch(() => []), LP_VOLUME_BUDGET_MS),
+    within(lpConcentration(lpSource.watch(sui), main), LP_VOLUME_BUDGET_MS),
+    within(feed.trades(main.address, coinType).catch(tradeSource.fail).catch(() => []), LP_VOLUME_BUDGET_MS),
   ]);
   return {
     lp: lp === "late" ? lpUnknown("Sui GraphQL did not answer in time") : lp,
     volume: volumeQuality(trades === "late" ? [] : trades),
+    failed: { lp: lp === "late" || lpSource.failed(), volume: trades === "late" || tradeSource.failed() },
   };
+}
+
+/**
+ * Отказ источника — прежняя проверка того же пула (SPEC §13), не старше срока просроченного ответа от её чтения.
+ * `at` есть только у прочитанной: честный unknown (доли в обёртках) — тоже результат, а отказ — нет.
+ * Своей отметки времени у Check нет — пишем её в detail.
+ */
+function keptCheck(fresh: Check, old: Check | undefined, readAt: string | undefined, failed: boolean) {
+  if (!failed) return { check: fresh, at: new Date().toISOString() };
+  if (!old || !readAt || Date.now() - Date.parse(readAt) >= STALE_TTL_SEC * 1000) return { check: fresh, at: undefined };
+  const mark = "; as of ";
+  return { check: old.detail.includes(mark) ? old : { ...old, detail: `${old.detail}${mark}${readAt}` }, at: readAt };
 }
 
 /**
@@ -84,7 +110,7 @@ export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
         ),
         checkSellable(sui, quoter, type, aggregator),
         pools,
-        pools.then((report) => poolChecks(sui, market, type, report)),
+        pools.then((report) => poolChecks(sui, market, type, report, marketSource.failed)),
       ]);
       const old = await peek<TokenEntry>(store, "token", type);
       const kept = orPrevious(rights, old?.rights, rightsSource.failed(), (part) => part.checks);
@@ -93,16 +119,28 @@ export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
       const previous = seenSupply(old);
       const carried = kept !== rights || (kept.token.supply === null && rightsSource.failed());
       const supply = carried ? previous?.supply ?? rights.token.supply : kept.token.supply;
+      const keptLiquidity =
+        orPrevious(liquidity, old?.liquidity, marketSource.failed(), (part) => [part.feeCheck, part.entry.check]);
+      // lp и volume — о главном пуле: прежние годятся, только если он тот же.
+      const mainPool = liquidity.mainPool ?? keptLiquidity.mainPool;
+      const samePool = old && mainPool && old.liquidity.mainPool === mainPool ? old : undefined;
+      const lp = keptCheck(checks.lp, samePool?.lp, samePool?.lpAt, checks.failed.lp);
+      const volume = keptCheck(checks.volume, samePool?.volume, samePool?.volumeAt, checks.failed.volume);
       return {
         rights: { ...kept, token: { ...kept.token, supply } },
         sellable,
-        liquidity: orPrevious(liquidity, old?.liquidity, marketSource.failed(), (part) => [part.feeCheck, part.entry.check]),
-        ...checks,
+        liquidity: keptLiquidity,
+        lp: lp.check,
+        volume: volume.check,
+        lpAt: lp.at,
+        volumeAt: volume.at,
         supplyAt: carried ? previous?.at : undefined,
       };
     });
     // Копия: тот же объект отдаётся всем, кто ждал этот расчёт.
     const response = { ...value };
     delete response.supplyAt;
+    delete response.lpAt;
+    delete response.volumeAt;
     return response;
   };

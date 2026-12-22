@@ -13,8 +13,11 @@ export const presetTokens = (supply: string, supplyPct: number): bigint =>
   // Десятые доли процента: 0.2 — это 2 из 1000.
   (BigInt(supply) * BigInt(supplyPct * 10)) / 1000n;
 
-/** В кэше рядом с ответом: когда прочитан перенесённый выпуск; нет поля — вместе с правами. Наружу не отдаём. */
-export type TokenEntry = TokenResponse & { supplyAt?: string };
+/**
+ * В кэше рядом с ответом, наружу не отдаём: когда прочитаны перенесённый выпуск (нет поля — вместе с правами)
+ * и проверки lp и volume.
+ */
+export type TokenEntry = TokenResponse & { supplyAt?: string; lpAt?: string; volumeAt?: string };
 
 /** Выпуск из записи cache:token не старше STALE_TTL_SEC от его чтения: сам ключ живёт дольше. */
 export function seenSupply(entry: TokenEntry | null): { supply: string; at: string } | null {
