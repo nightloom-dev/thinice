@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
-import { Button, Card, Notice, Skeleton } from '../ui';
+import { Button, Card, Notice, Skeleton, tokenHref } from '../ui';
 
 export type Answer =
   | { status: 'loading' }
@@ -17,8 +17,6 @@ const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one 
 export const UNKNOWN: ErrorCode[] = ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'];
 const PASTE_TEXT = 'We cannot read X links. Paste the text of the post instead.';
 const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address or the text of a post.';
-
-const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** Куда уходим сразу. null — остаёмся на главной: выбор или подсказка. */
 export function hrefFor(result: ResolveResult): string | null {

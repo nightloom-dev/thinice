@@ -7,7 +7,7 @@ type Tone = Verdict['level'] | 'unknown';
 type BadgeKind = Status | Verdict['level'] | 'error';
 
 // У каждого вида есть слово по умолчанию: цвет без слова собрать нельзя.
-const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
+export const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
   ok: { tone: 'solid', word: 'OK' },
   warn: { tone: 'cracking', word: 'Warning' },
   danger: { tone: 'broken', word: 'Danger' },
@@ -37,12 +37,15 @@ export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 /** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
 export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
+export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
+
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
 export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] }) {
   const { tone, word: fallback } = BADGES[kind];
   return (
-    <span className={`badge tone-${tone}`}>
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    // Отступ и размер иконки — здесь, в em: next/og классов не видит, а значок на картинке карточки тот же.
+    <span className={`badge tone-${tone}`} style={{ alignItems: 'center', gap: '0.25em' }}>
+      <svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {ICONS[tone]}
       </svg>
       {word ?? fallback}
@@ -109,6 +112,11 @@ export function CheckNotice({ check }: { check: Pick<Check, 'status' | 'detail'>
 
 export function Button({ primary = false, ...props }: Omit<ComponentProps<'button'>, 'className'> & { primary?: boolean }) {
   return <button type="button" {...props} className={primary ? 'button button-primary' : 'button'} />;
+}
+
+/** Ссылка в виде кнопки: ведёт на другую страницу или скачивает файл. */
+export function ButtonLink({ primary = false, ...props }: Omit<ComponentProps<'a'>, 'className'> & { primary?: boolean }) {
+  return <a {...props} className={primary ? 'button button-primary' : 'button'} />;
 }
 
 export function Footer() {
