@@ -48,8 +48,8 @@ const BUY: [string, bigint][] = [[SUI, -1_000_000_000n], [TOKEN, 5_000_000n]];
 
 const pool = (a: string, b: string, before: bigint, after: bigint, pkg = CETUS, address = `${a}-${b}`) => ({
   address,
-  inputState: { asMoveObject: { contents: { type: { repr: `${pkg}<${a},${b}>` }, json: { current_sqrt_price: String(before) } } } },
-  outputState: { asMoveObject: { contents: { json: { current_sqrt_price: String(after) } } } },
+  inputState: { asMoveObject: { contents: { type: { repr: `${pkg}<${a},${b}>` }, price: { json: String(before) } } } },
+  outputState: { asMoveObject: { contents: { price: { json: String(after) } } } },
 });
 
 /** txs — новые впереди; changesPage — сколько objectChanges нода отдаёт за раз. */

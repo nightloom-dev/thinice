@@ -11,6 +11,7 @@ interface WalletReport {
   diagnoses: Diagnosis[];
   mistakesUsd: number;                   // у сделки с несколькими диагнозами — самый дорогой
   thinIceNotMeasured: number;            // сделок не в пулах Cetus
+  pricesMissing: number;                 // сделок, для которых источник не дал свечей: mistakesUsd — нижняя граница (ADR-0019)
   stamp: Stamp;
 }
 interface Position { coinType: string; symbol: string; amount: string;
@@ -34,5 +35,6 @@ function readTrade(d: Parameters<typeof readWallet>[0], digest: string): Promise
 ~~~
 
 - Нет маршрута — `handUsd: 0` и «no exit market».
+- `pricesMissing > 0` — экран пишет, сколько сделок не проверено. Считаются покупки и продажи, нужные диагнозам.
 - `estimate: true` — у `overpaid_pool` (SPEC §11.2).
 - Под итогом экран пишет, что LP, стейкинг и лендинг не учтены.

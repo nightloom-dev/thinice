@@ -83,14 +83,14 @@ test('отчёт на записанной истории: тонкий лёд �
   expect(report.diagnoses.filter((d) => d.kind === 'thin_ice')).toHaveLength(1);
   const others = report.diagnoses.filter((d) => d.digest !== DIGEST);
   expect(report.mistakesUsd).toBeCloseTo(amountUsd / 2 + others.reduce((s, d) => s + d.costUsd, 0), 6);
-  expect(report).toMatchObject({ address: recorded.address, thinIceNotMeasured: 6, positions: [], paperUsd: 0 });
+  expect(report).toMatchObject({ address: recorded.address, thinIceNotMeasured: 6, pricesMissing: 5, positions: [], paperUsd: 0 });
   expect(report.unpriced).toHaveLength(balances.response.data.address.balances.nodes.length);
 });
 
 test('свечей нет — диагнозов нет, а не нули; источник лёг целиком — отчёта нет', async () => {
   const empty = { ...market(() => 1), candles: async () => [] };
   const quiet = await readWallet({ sui: reader(), quoter, market: empty, entryTiming }, recorded.address);
-  expect(quiet).toMatchObject({ diagnoses: [], mistakesUsd: 0 });
+  expect(quiet).toMatchObject({ diagnoses: [], mistakesUsd: 0, pricesMissing: 44 });
 
   const fail = () => Promise.reject(new UpstreamError('GeckoTerminal не ответил'));
   const down = { ...market(() => 1), candles: fail, pools: fail };
@@ -100,13 +100,35 @@ test('свечей нет — диагнозов нет, а не нули; ис�
 
 test('лимит источника кончился после первого ответа — тонкий лёд всё равно посчитан', async () => {
   const full = market(() => 1);
-  let left = 1;
+  const asked: string[] = [];
   const limited: MarketData = {
     ...full,
-    candles: (...a) => (left-- > 0 ? full.candles(...a) : Promise.reject(new UpstreamError('429'))),
+    candles: (pool, o) => {
+      asked.push(`${pool} ${o.coinType}`);
+      return asked.length === 1 ? full.candles(pool, o) : Promise.reject(new UpstreamError('429'));
+    },
   };
   const report = await readWallet({ sui: reader(), quoter, market: limited, entryTiming }, recorded.address);
   expect(report.diagnoses.map((d) => [d.kind, d.digest])).toEqual([['thin_ice', DIGEST]]);
+  expect(report.pricesMissing).toBeGreaterThan(0);
+  // После отказа ту же монету того же пула не спрашиваем на каждой сделке заново.
+  expect(asked.slice(1)).toEqual([...new Set(asked.slice(1))]);
+});
+
+test('источник отвечает медленно — свечи запрашиваем, пока не вышел бюджет, остальное считаем непроверенным', async () => {
+  const full = market(() => 1);
+  let calls = 0;
+  const slow: MarketData = {
+    ...full,
+    candles: async (...a) => {
+      calls++;
+      vi.setSystemTime(Date.now() + 3_000);
+      return full.candles(...a);
+    },
+  };
+  const report = await readWallet({ sui: reader(), quoter, market: slow, entryTiming }, recorded.address);
+  expect(calls).toBe(3);
+  expect(report.pricesMissing).toBeGreaterThan(0);
 });
 
 // Синтетические сделки: ветки денег, которых нет в записанной истории. Одна покупка TOK трое суток назад.
@@ -126,7 +148,7 @@ function bought(spent: [string, number], received: number, pool?: [number, numbe
   const change = (coin: string, units: number) =>
     ({ owner: { address: ME }, coinType: { repr: coin }, amount: String(units * 10 ** DECIMALS[coin]!) });
   const state = (price: number) => ({ asMoveObject: { contents: {
-    type: { repr: `${CETUS}<${TOK},${SUI}>` }, json: { current_sqrt_price: sqrtOf(price) },
+    type: { repr: `${CETUS}<${TOK},${SUI}>` }, price: { json: sqrtOf(price) },
   } } });
   const transaction = {
     digest: 'synthetic',
@@ -194,4 +216,19 @@ test('переплата за пул: комиссия пула сделки п�
     ({ address, feePct, pair: 'TOK / SUI', tvlUsd: 50 }) as Pool);
   const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), { ...market(() => SUI_USD), pools: async () => pools });
   expect(report.byKind).toEqual({ overpaid_pool: (220 * 0.75) / 100 });
+});
+
+test('отказ pools — переплата не проверена: сделка в pricesMissing, второго запроса нет', async () => {
+  const asked: string[] = [];
+  const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), {
+    ...market(() => SUI_USD),
+    pools: (coinType) => {
+      asked.push(coinType);
+      return Promise.reject(new UpstreamError('429'));
+    },
+  });
+  expect(report.pricesMissing).toBe(1);
+  expect(report.byKind).toEqual({});
+  // Курс SUI и переплата по TOK — по одному запросу на монету.
+  expect(asked).toEqual([SUI, TOK]);
 });

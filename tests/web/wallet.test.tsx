@@ -19,6 +19,7 @@ const REPORT: WalletReport = {
   ],
   mistakesUsd: 432,
   thinIceNotMeasured: 3,
+  pricesMissing: 0,
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
 const EMPTY: WalletReport = {
