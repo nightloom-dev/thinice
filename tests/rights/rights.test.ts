@@ -51,8 +51,18 @@ test("AC-2: TreasuryCap у обычного адреса — danger, UpgradeCap 
   expect(report?.notes).toEqual([]);
 });
 
-test("USDC: cap у объекта и белый список регулируемых — warn", async () => {
-  expect(await statuses("usdc")).toEqual(["warn", "warn", "warn"]);
+test("USDC: cap у объекта и белый список регулируемых — warn, пауза из denyCap названа", async () => {
+  const report = await read("usdc");
+  expect(report?.checks.map((c) => c.status)).toEqual(["warn", "warn", "warn"]);
+  expect(report?.checks[1].detail).toContain("can also pause all transfers");
+});
+
+test("нет данных о глобальной паузе — в detail сказано, что она не проверена", async () => {
+  const report = await read("usdc", (data, query) => {
+    if (isMetadata(query)) data.coinMetadata.denyCap = null;
+    return data;
+  });
+  expect(report?.checks[1]).toMatchObject({ status: "warn", detail: expect.stringContaining("was not checked") });
 });
 
 test("обёрнутые TreasuryCap и UpgradeCap — unknown", async () => {

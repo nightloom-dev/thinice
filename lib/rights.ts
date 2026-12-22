@@ -19,7 +19,7 @@ const OWNER = "owner { __typename ... on AddressOwner { address { address } } }"
 
 const METADATA = `query ($coin: String!) {
   checkpoint { sequenceNumber timestamp }
-  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }
+  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause denyCap { contents { json } } }
 }`;
 
 const TREASURY = `query ($type: String!) { objects(first: 1, filter: { type: $type }) { nodes { ${OWNER} } } }`;
@@ -44,6 +44,7 @@ interface Metadata {
     name: string | null; symbol: string | null; decimals: number | null; iconUrl: string | null;
     supply: string | null; supplyState: "FIXED" | "BURN_ONLY" | null;
     regulatedState: "REGULATED" | "UNREGULATED" | null; allowGlobalPause: boolean | null;
+    denyCap: { contents: { json: { allow_global_pause?: boolean } } | null } | null;
   } | null;
 }
 
@@ -110,7 +111,9 @@ function mint(supplyState: string | null, cap: Owner | null, capFailed: boolean)
 function freeze(coinType: string, state: string | null, globalPause: boolean | null): Verdict {
   if (state === "UNREGULATED") return ["ok", "No deny list: balances cannot be frozen"];
   if (state !== "REGULATED") return ["unknown", "The network does not say whether the coin is regulated"];
-  const pause = globalPause ? ". The issuer can also pause all transfers" : "";
+  const pause = globalPause === null
+    ? ". Whether the issuer can also pause all transfers was not checked"
+    : globalPause ? ". The issuer can also pause all transfers" : "";
   return KNOWN_REGULATED.includes(normalizeStructTag(coinType))
     ? ["warn", `A known regulated coin: the issuer can freeze balances${pause}`]
     : ["danger", `The issuer can freeze balances${pause}`];
@@ -156,6 +159,8 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
     readPublication(sui, normalizeSuiAddress(coinType.split("::")[0]!)).catch(() => null),
   ]);
 
+  // У USDC allowGlobalPause = null, а разрешение лежит только в denyCap.
+  const globalPause = meta.allowGlobalPause ?? meta.denyCap?.contents?.json.allow_global_pause ?? null;
   const minting = mint(meta.supplyState, treasury?.objects.nodes[0]?.owner ?? null, !treasury);
   const upgrading = publication
     ? await upgrade(sui, publication.capId, publication.creator, minting[0] === "ok")
@@ -178,7 +183,7 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
     },
     checks: [
       check("mint", "Minting", minting),
-      check("freeze", "Freezing", freeze(coinType, meta.regulatedState, meta.allowGlobalPause)),
+      check("freeze", "Freezing", freeze(coinType, meta.regulatedState, globalPause)),
       check("upgrade", "Upgrades", upgrading.verdict),
     ],
     creator: publication?.creator ?? null,

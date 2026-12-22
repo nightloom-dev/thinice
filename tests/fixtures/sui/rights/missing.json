@@ -3,7 +3,7 @@
  "exchanges": [
   {
    "request": {
-    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause }\n}",
+    "query": "query ($coin: String!) {\n  checkpoint { sequenceNumber timestamp }\n  coinMetadata(coinType: $coin) { name symbol decimals iconUrl supply supplyState regulatedState allowGlobalPause denyCap { contents { json } } }\n}",
     "variables": {
      "coin": "0x2::nope::NOPE"
     }
