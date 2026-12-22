@@ -46,14 +46,17 @@ function toPool({ attributes: a, relationships }: GtPool): Pool {
 }
 
 // timeoutMs — не порог из ТЗ, а защита маршрута от зависшего запроса (как в quoter.ts и lib/sui/reader.ts).
-export function createMarketData({ baseUrl, timeoutMs = 10_000 }: { baseUrl: string; timeoutMs?: number }): MarketData {
+// demoKey — ключ CoinGecko Demo: те же ответы по адресу api.coingecko.com/api/v3/onchain, лимит выше (A-5, Q-11).
+export function createMarketData(
+  { baseUrl, demoKey, timeoutMs = 10_000 }: { baseUrl: string; demoKey?: string; timeoutMs?: number },
+): MarketData {
   /** null — 404: такой монеты или пула у источника нет. */
   async function get<T>(path: string): Promise<T | null> {
     try {
       const response = await retry429(
         () =>
           fetch(`${baseUrl}${path}`, {
-            headers: { accept: 'application/json' },
+            headers: { accept: 'application/json', ...(demoKey && { 'x-cg-demo-api-key': demoKey }) },
             signal: AbortSignal.timeout(timeoutMs),
           }),
         (r) => r.status === 429,
