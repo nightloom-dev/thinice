@@ -59,13 +59,13 @@ describe('FOMO', () => {
 
 describe('тильт', () => {
   const MIN = 60_000;
-  const deal = (digest: string, side: Trade['side'], coin: string, minute: number, usd: number | null, qty = 100) => ({
+  const deal = (digest: string, side: Trade['side'], coin: string, minute: number, usd: number | null, qty = 100, decimals = 0) => ({
     usd,
     trade: {
       ...buy(null, side),
       digest,
       at: new Date(AT + minute * MIN).toISOString(),
-      token: { coinType: coin, symbol: coin, decimals: 0, amount: BigInt(qty) },
+      token: { coinType: coin, symbol: coin, decimals, amount: BigInt(qty) },
     },
   });
   /** Вход в A за $500, выход за `back`; покупка B через `minute` минут на `size` и продажа B за половину. */
@@ -110,6 +110,19 @@ describe('тильт', () => {
     expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, 100, 50), deal('more', 'buy', 'B', 200, null)])).toEqual([]); // половина не продана
     expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, 250), deal('more', 'buy', 'B', 200, null)]))
       .toMatchObject([{ digest: 'revenge', costUsd: 250 }]);
+  });
+
+  test('дробные количества: 0.1 и 0.2, проданные разом на 0.3, распроданы без остатка', () => {
+    const found = tilt([
+      ...story().slice(0, 2),
+      deal('first', 'buy', 'B', 1, 500, 1, 1),
+      deal('second', 'buy', 'B', 2, 1000, 2, 1),
+      deal('exit', 'sell', 'B', 100, 900, 3, 1),
+      deal('gap', 'buy', 'B', 200, null, 1, 1),
+    ]);
+    expect(found).toMatchObject([{ digest: 'first' }, { digest: 'second' }]);
+    expect(found[0]!.costUsd).toBeCloseTo(200, 9);
+    expect(found[1]!.costUsd).toBeCloseTo(400, 9);
   });
 
   test('после сделки без цены монета остаётся неизвестной, и новая покупка не начинает позицию с нуля', () => {
