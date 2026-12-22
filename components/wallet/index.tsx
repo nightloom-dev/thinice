@@ -48,7 +48,7 @@ export function Wallet({ report, error }: Answer) {
   }
   if (!report) return <Card title="Totals"><Skeleton label="wallet" /></Card>;
 
-  const { paperUsd, handUsd, positions, unpriced, diagnoses, mistakesUsd, thinIceNotMeasured, stamp } = report;
+  const { paperUsd, handUsd, positions, unpriced, diagnoses, mistakesUsd, thinIceNotMeasured, pricesMissing, stamp } = report;
   return (
     <>
       <Card title="Totals" stamp={stamp}>
@@ -96,7 +96,7 @@ export function Wallet({ report, error }: Answer) {
 
       <Card title="Mistakes" stamp={stamp}>
         {diagnoses.length === 0 ? (
-          <p>No mistakes found in the analysed trades.</p>
+          pricesMissing === 0 && <p>No mistakes found in the analysed trades.</p>
         ) : (
           <>
             <p>Total cost: {usd(mistakesUsd)}. A trade with several diagnoses counts once, at its highest cost.</p>
@@ -115,6 +115,12 @@ export function Wallet({ report, error }: Answer) {
               ))}
             </ul>
           </>
+        )}
+        {pricesMissing > 0 && (
+          <p>
+            Prices were not found for {pricesMissing} {pricesMissing === 1 ? 'trade' : 'trades'}, so the check is incomplete.{' '}
+            {diagnoses.length === 0 ? 'There may be mistakes we did not see.' : 'The real total may be higher.'}
+          </p>
         )}
         {thinIceNotMeasured > 0 && (
           <p>Thin ice: not measured for {thinIceNotMeasured} {thinIceNotMeasured === 1 ? 'trade' : 'trades'} outside Cetus pools.</p>
