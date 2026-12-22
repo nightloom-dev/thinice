@@ -70,9 +70,10 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
   }
 
   const returned = curves ? returnedUsd(curves, amountUsd) : null;
+  // Для decide() null — «кластера нет». Кластер есть, но кривая его не покрывает — NaN: лёд не зелёный.
+  const queue = curves && clusterTokens !== null ? queueUsd(curves, amountUsd, clusterTokens) ?? NaN : null;
   const verdict = returned === null ? null : decide({
-    checks, entryUsd: amountUsd, returnedUsd: returned, clustersSupplyPct,
-    clusterQueueUsd: curves && clusterTokens !== null ? queueUsd(curves, amountUsd, clusterTokens) : null,
+    checks, entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: queue, clustersSupplyPct,
   });
   const lossUsd = Math.max(0, amountUsd - (returned ?? 0));
   const lossPct = (lossUsd * 100) / amountUsd;
@@ -91,6 +92,7 @@ export function AmountSlider({ curves, error, checks, clusterTokens, clustersSup
         {verdict.preliminary && <p className="stamp">Preliminary: still checking linked wallets</p>}
         <p>If price returns to where it was before you bought, you lose {lossUsd < 1 ? 'less than $1' : `about ${usd(lossUsd)}`} ({lossPct.toFixed(1)}%).</p>
       </div>
+      {Number.isNaN(queue) && <Notice kind="unknown" reason="What you keep if linked wallets sell first is outside the measured range. It needs an exact quote." />}
     </>
   );
 

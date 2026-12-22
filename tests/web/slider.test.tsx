@@ -141,6 +141,34 @@ describe('лёд', () => {
     expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, cracking ice');
   });
 
+  // В пуле 50M монет и $1M, выпуск 1B: кривая построена до 1% выпуска, крупнейший кластер держит 4%.
+  describe('кластер за сеткой кривой', () => {
+    const POOL = { tokens: 50_000_000, usd: 1_000_000, feePct: 0.25 };
+    const linked = { clusterTokens: 40_000_000, clustersSupplyPct: 4 };
+    const short = pool({ ...POOL, xMax: 10_000_000 }).curves;
+    const UNCOVERED = 'Unknown What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.';
+
+    test.each([100, 1_000, 5_000])('$%d — не solid, причина видна', (amountUsd) => {
+      expect(valueText(render({ curves: short, amountUsd }))).toContain('solid ice');
+      const markup = render({ curves: short, amountUsd, ...linked });
+      expect(valueText(markup)).toContain('cracking ice');
+      expect(text(markup)).toContain(UNCOVERED);
+    });
+
+    test('broken по другой причине остаётся broken', () => {
+      const markup = render({ curves: short, amountUsd: 100, ...linked, checks: clean({}, { mint: 'danger' }).checks });
+      expect(valueText(markup)).toBe('$100, broken ice');
+      expect(text(markup)).toContain(UNCOVERED);
+    });
+
+    test('кривая дошла до кластера — очередь посчитана: broken без пометки', () => {
+      const full = pool({ ...POOL, xMax: linked.clusterTokens }).curves;
+      const markup = render({ curves: full, amountUsd: 100, ...linked });
+      expect(valueText(markup)).toBe('$100, broken ice');
+      expect(text(markup)).not.toContain('exact quote');
+    });
+  });
+
   test('опасные права — broken при любой сумме', () => {
     expect(valueText(render({ amountUsd: 100, checks: clean({}, { mint: 'danger' }).checks }))).toBe('$100, broken ice');
   });
