@@ -1,4 +1,5 @@
 // Граф связанных кошельков (SPEC §5.3): узлы — кошельки, рёбра — вид связи. Список — components/clusters.
+import { memo } from 'react';
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import type { Cluster, ClusterReport } from '../../src/contracts';
 import { LINK_WORDS } from '../clusters';
@@ -102,7 +103,8 @@ interface Props {
   error?: string;                       // источник не ответил
 }
 
-export function ClusterGraph({ report, error }: Props) {
+// memo: раскладка на 100 узлах — около 120 мс, перерисовка родителя с тем же отчётом не должна её повторять.
+export const ClusterGraph = memo(function ClusterGraph({ report, error }: Props) {
   const title = 'Wallet graph';
   if (error !== undefined) return <Card title={title}><Notice kind="error" reason={error} /></Card>;
   if (!report) return <Card title={title}><Skeleton label="wallet graph" /></Card>;
@@ -118,4 +120,4 @@ export function ClusterGraph({ report, error }: Props) {
       )}
     </Card>
   );
-}
+});
