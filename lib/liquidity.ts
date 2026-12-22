@@ -5,8 +5,9 @@ import type { Candle, MarketData, Pool } from '../src/contracts/market.ts';
 import { PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT, POOL_FEE_WARN_PCT } from './thresholds.ts';
 
 const SOURCE = 'GeckoTerminal';
-const HOUR = 3_600_000;
-const WEEK_CANDLES = 7 * 24;
+// Единицы и окна из названий полей контракта (24h, 7d, 4h), не пороги INV-12.
+const hourMs = 3_600_000;
+const weekHours = 7 * 24;
 
 const entryCheck = (status: Status, detail: string): Check =>
   ({ id: 'entry', status, title: 'Entry timing', detail, source: SOURCE });
@@ -34,13 +35,13 @@ export function entryTiming(candles: Candle[], at: string): EntryTiming {
     .sort((a, b) => a.time - b.time);
   // Часы без сделок GeckoTerminal пропускает, поэтому возраст считаем по первой свече, а не по их числу.
   const first = past[0];
-  if (!first || first.time > now - 23 * HOUR) return unknownEntry('Less than 24 hours of price history');
+  if (!first || first.time > now - 23 * hourMs) return unknownEntry('Less than 24 hours of price history');
   const last = past[past.length - 1]!;
-  const day = past.filter((c) => c.time > now - 24 * HOUR);
+  const day = past.filter((c) => c.time > now - 24 * hourMs);
   if (day.length === 0) return unknownEntry('No trades in the last 24 hours');
 
   // Пустые часы цену не меняют: берём последнюю свечу не позже чем за 4 часа до текущей.
-  const before = past.findLast((c) => c.time <= now - (now % HOUR) - 4 * HOUR)!;
+  const before = past.findLast((c) => c.time <= now - (now % hourMs) - 4 * hourMs)!;
   const change4hPct = ((last.close - before.close) * 100) / before.close;
   const range24hPct = rangePct(day, last.close);
   const peak =
@@ -50,7 +51,7 @@ export function entryTiming(candles: Candle[], at: string): EntryTiming {
   return {
     check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1)}% in 4h`),
     range24hPct,
-    range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_CANDLES * HOUR), last.close),
+    range7dPct: rangePct(past.filter((c) => c.time > now - weekHours * hourMs), last.close),
     change4hPct,
   };
 }
@@ -79,7 +80,7 @@ export async function readLiquidity(market: MarketData, coinType: string): Promi
   const first = [...pools].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
   const entry = !main
     ? unknownEntry('No pools found')
-    : await market.candles(main.address, { limit: WEEK_CANDLES }).then(
+    : await market.candles(main.address, { limit: weekHours }).then(
         (candles) => entryTiming(candles, at),
         () => unknownEntry(`${SOURCE} candles are unavailable`),
       );
