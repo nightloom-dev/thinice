@@ -2,7 +2,7 @@
 import type { Cluster, ClusterReport } from '../../src/contracts';
 import { Badge, Card, Notice, Skeleton, usd } from '../ui';
 
-const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
+export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   funding: 'shared funding source',
   transfer: 'direct token transfer',
   checkpoint: 'bought in the same checkpoint',

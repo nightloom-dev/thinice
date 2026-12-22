@@ -350,6 +350,29 @@ a {
   line-height: 1.2;
 }
 
+.graph {
+  width: 100%;
+  max-height: 420px;
+}
+
+.graph-wallet {
+  fill: var(--accent);
+}
+
+.graph-creator {
+  fill: var(--text);
+}
+
+.graph-link {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.graph-checkpoint,
+.graph-size {
+  stroke-dasharray: 4 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
