@@ -1,0 +1,81 @@
+[
+  {
+    "request": {
+      "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+      "variables": {
+        "transaction": {
+          "version": 1,
+          "kind": {
+            "programmableTransaction": {
+              "inputs": [
+                {
+                  "objectId": "0x2222222222222222222222222222222222222222222222222222222222222222"
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "ERERERERERERERERERERERERERERERERERERERERERE="
+                }
+              ],
+              "commands": [
+                {
+                  "transferObjects": {
+                    "objects": [
+                      {
+                        "kind": "INPUT",
+                        "input": 0
+                      }
+                    ],
+                    "address": {
+                      "kind": "INPUT",
+                      "input": 1
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "sender": "0x1111111111111111111111111111111111111111111111111111111111111111",
+          "gasPayment": {
+            "owner": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "doGasSelection": false,
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": null,
+      "errors": [
+        {
+          "message": "Invalid argument: Object 0x2222222222222222222222222222222222222222222222222222222222222222 not found",
+          "locations": [
+            {
+              "line": 3,
+              "column": 3
+            }
+          ],
+          "path": [
+            "simulateTransaction"
+          ],
+          "extensions": {
+            "code": "BAD_USER_INPUT"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "query": "{ checkpoint { sequenceNumber } }"
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358738335
+        }
+      }
+    }
+  }
+]

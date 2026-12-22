@@ -1,0 +1,45 @@
+[
+  {
+    "request": {
+      "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "epoch": {
+          "referenceGasPrice": "100"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: false) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+      "variables": {
+        "transaction": {
+          "bcs": {
+            "value": "AAABAAjoAwAAAAAAAAICAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIEY29pbgxkZXN0cm95X3plcm8BBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkAAQMAAAAAEREREREREREREREREREREREREREREREREREREREREREAERERERERERERERERERERERERERERERERERERERERERFkAAAAAAAAAAB0O6QLAAAAAA=="
+          }
+        },
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358738331
+        },
+        "simulateTransaction": {
+          "effects": {
+            "status": "FAILURE",
+            "executionError": {
+              "message": "Error in 2nd command, from '0x0000000000000000000000000000000000000000000000000000000000000002::balance::destroy_zero' (instruction 8), abort code: 0"
+            }
+          },
+          "outputs": []
+        }
+      }
+    }
+  }
+]

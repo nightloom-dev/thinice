@@ -1,0 +1,186 @@
+[
+  {
+    "request": {
+      "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+      "variables": {
+        "transaction": {
+          "version": 1,
+          "kind": {
+            "programmableTransaction": {
+              "inputs": [
+                {
+                  "kind": "PURE",
+                  "pure": "6AMAAAAAAAA="
+                },
+                {
+                  "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006"
+                },
+                {
+                  "kind": "PURE",
+                  "pure": "ERERERERERERERERERERERERERERERERERERERERERE="
+                }
+              ],
+              "commands": [
+                {
+                  "splitCoins": {
+                    "coin": {
+                      "kind": "GAS"
+                    },
+                    "amounts": [
+                      {
+                        "kind": "INPUT",
+                        "input": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "coin",
+                    "function": "value",
+                    "typeArguments": [
+                      "0x2::sui::SUI"
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "RESULT",
+                        "result": 0,
+                        "subresult": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "clock",
+                    "function": "timestamp_ms",
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "transferObjects": {
+                    "objects": [
+                      {
+                        "kind": "RESULT",
+                        "result": 0,
+                        "subresult": 0
+                      }
+                    ],
+                    "address": {
+                      "kind": "INPUT",
+                      "input": 2
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "sender": "0x1111111111111111111111111111111111111111111111111111111111111111",
+          "gasPayment": {
+            "owner": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "doGasSelection": false,
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "simulateTransaction": {
+          "effects": {
+            "transaction": {
+              "transactionBcs": "AAADAAjoAwAAAAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAAAIBERERERERERERERERERERERERERERERERERERERERERBAIAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgRjb2luBXZhbHVlAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQEBAAEBAwAAAAABAgAREREREREREREREREREREREREREREREREREREREREREQAREREREREREREREREREREREREREREREREREREREREREWQAAAAAAAAAACA9iHktAAAA",
+              "effects": {
+                "epoch": {
+                  "epochId": 1349
+                },
+                "status": "SUCCESS",
+                "executionError": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "epoch": {
+          "referenceGasPrice": "100"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: false) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+      "variables": {
+        "transaction": {
+          "bcs": {
+            "value": "AAADAAjoAwAAAAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAAAIBERERERERERERERERERERERERERERERERERERERERERBAIAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgRjb2luBXZhbHVlAQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNzdWkDU1VJAAEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQEBAAEBAwAAAAABAgAREREREREREREREREREREREREREREREREREREREREREQAREREREREREREREREREREREREREREREREREREREREREWQAAAAAAAAAAHQ7pAsAAAAA"
+          }
+        },
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358738329
+        },
+        "simulateTransaction": {
+          "effects": {
+            "status": "SUCCESS",
+            "executionError": null
+          },
+          "outputs": [
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "hd52qThyxKr02R0MisVeiKR4XpBr7drl3wwY2vq7TIToAwAAAAAAAA=="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "6AMAAAAAAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": [
+                {
+                  "value": {
+                    "bcs": "WqzMnaIBAAA="
+                  }
+                }
+              ]
+            },
+            {
+              "returnValues": []
+            }
+          ]
+        }
+      }
+    }
+  }
+]
