@@ -188,3 +188,10 @@ test('маршрут через третью монету: сумма — по �
   expect(report.byKind.thin_ice).toBeCloseTo(amountUsd * (1 - 1 / 1.1), 6);
   expect(report.byKind.fomo).toBeCloseTo(amountUsd / 2, 6);
 });
+
+test('переплата за пул: комиссия пула сделки против дешёвого пула пары', async () => {
+  const pools = ([['cetus', 1], ['cheap', 0.25]] as const).map(([address, feePct]) =>
+    ({ address, feePct, pair: 'TOK / SUI', tvlUsd: 50 }) as Pool);
+  const report = await costs(bought([USDC.type, 220], 100, [1, 1.01]), { ...market(() => SUI_USD), pools: async () => pools });
+  expect(report.byKind).toEqual({ overpaid_pool: (220 * 0.75) / 100 });
+});

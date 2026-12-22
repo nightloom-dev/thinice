@@ -1,8 +1,8 @@
-// Чистые диагнозы прошлых сделок. SPEC §11.2; contracts/wallet.md. Переплата за пул — отдельная задача.
-import type { Candle } from '../../src/contracts/market.ts';
+// Чистые диагнозы прошлых сделок. SPEC §11.2; contracts/wallet.md.
+import type { Candle, Pool } from '../../src/contracts/market.ts';
 import type { EntryTimingFn } from '../../src/contracts/liquidity.ts';
 import type { Diagnosis } from '../../src/contracts/wallet.ts';
-import { HOUR_MS, THIN_ICE_PCT, TILT_LOSS_PCT, TILT_LOSS_USD, TILT_WINDOW_MIN } from '../thresholds.ts';
+import { CHEAP_POOL_LIQUIDITY_PCT, HOUR_MS, THIN_ICE_PCT, TILT_LOSS_PCT, TILT_LOSS_USD, TILT_WINDOW_MIN } from '../thresholds.ts';
 import type { Trade } from './history.ts';
 import { USDC } from './portfolio.ts';
 
@@ -37,6 +37,28 @@ export function fomo(trade: Trade, e: Entry, entryTiming: EntryTimingFn, now: nu
   if (!later || Date.parse(later.at) + HOUR_MS <= at) return null;
   return found(trade, 'fomo', e.amountUsd * Math.max(0, 1 - later.close / e.priceUsd));
 }
+
+/** Пара без учёта порядка: у другого пула наша монета может стоять второй. */
+const pairKey = (pair: string) => pair.split(' / ').sort().join(' / ');
+
+/**
+ * На сколько процентных пунктов комиссия пула `used` выше самого дешёвого пула пары с заметной долей ликвидности.
+ * 0 — не выше или сравнить не с чем.
+ * ponytail: пара — по символам из имени пула (типов монет в Pool нет); тёзка с такой долей сойдёт за ту же пару.
+ */
+export function feeGap(pools: Pool[], used: string): number {
+  const own = pools.find((p) => p.address === used);
+  if (own?.feePct == null) return 0;
+  const pair = pools.filter((p) => pairKey(p.pair) === pairKey(own.pair));
+  const total = pair.reduce((sum, p) => sum + p.tvlUsd, 0);
+  const fees = pair.flatMap((p) =>
+    p.feePct !== null && p.tvlUsd * 100 >= CHEAP_POOL_LIQUIDITY_PCT * total ? [p.feePct] : []);
+  return own.feePct - Math.min(own.feePct, ...fees);
+}
+
+/** Оценка: комиссии и ликвидность пулов — сегодняшние, а не на момент сделки. */
+export const overpaidPool = (trade: Trade, gapPct: number, amountUsd: number): Diagnosis =>
+  ({ ...found(trade, 'overpaid_pool', (amountUsd * gapPct) / 100), estimate: true });
 
 /** Последний час, закрывшийся к моменту `time`. */
 export function lastClosed(candles: Candle[], time: number): Candle | undefined {
