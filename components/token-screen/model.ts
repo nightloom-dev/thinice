@@ -129,7 +129,8 @@ export function model(s: ScreenState) {
     stamp: curves.stamp,
   });
   // Вердикт от переключателя не зависит: есть крупнейший linked — только его котировка, пока её нет — кривая.
-  const judged = linkedX ? answerFor(s, amountUsd, linkedX)?.data : quoted;
+  const linkedQuote = linkedX && answerFor(s, amountUsd, linkedX)?.data;
+  const judged = linkedX ? linkedQuote : quoted;
   let verdict: Verdict | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
     verdict = decide({
@@ -156,6 +157,8 @@ export function model(s: ScreenState) {
     counted, report, noMarket,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
+    // Ползунок судит по тем же цифрам, что и verdict: {} — котировки группы ещё нет, берёт кривую.
+    judged: linkedX ? linkedQuote ?? {} : undefined,
     // queueUsd: undefined — котировка не про крупнейшую группу, ползунок берёт кривую.
     exact: quoted && { amountUsd, returnedUsd: quoted.returnedUsd, queueUsd: source.source === 'cluster' ? quoted?.queueUsd : undefined, stamp: quoted.stamp },
   };

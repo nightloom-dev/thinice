@@ -4,7 +4,7 @@ import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
-import type { ClusterReport, TokenResponse } from '../../src/contracts';
+import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -182,6 +182,27 @@ test('точная очередь из /api/stress идёт в ползунок 
   expect(m.verdict!.level).toBe('broken');
   expect(model(state({ stress, amountUsd: 2_000 })).exact).toBeUndefined();
   expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).exact).toBeUndefined();
+});
+
+test('значок ползунка совпадает с верхним вердиктом при любом выборе очереди', () => {
+  const stamp = { source: 'Cetus Aggregator', at };
+  const tiny = { ...report(coins(1)), largestHolder: { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 } };
+  const group = { source: 'cluster', clusterId: 'g1' } as const;
+  const linked = { amountUsd: 1_000, x: group, data: { returnedUsd: 990, queueUsd: 985, stamp } };
+  const badges = (choice: QueueSource, part: Partial<ScreenState>) => {
+    // Котировка выбранного источника расходится с котировкой группы.
+    const stress = choice.source === 'cluster' ? undefined : { amountUsd: 1_000, x: choice, data: { returnedUsd: 400, queueUsd: 300, stamp } };
+    const markup = render({ clusters: { data: tiny }, choice, stress, ...part });
+    // Сверху — от блока Verdict до цифр, снизу — блок ползунка.
+    return [/aria-label="Verdict".*?(?=aria-label="Your exit")/, /aria-label="Your amount".*?<\/section>/].map((block) =>
+      text(markup.match(block)![0]).match(/Solid ice|Cracking ice|Broken ice/)?.[0]);
+  };
+  for (const choice of [group, { source: 'holder' }, { source: 'preset', supplyPct: 0.2 }] as const) {
+    expect(badges(choice, { linked })).toEqual(['Solid ice', 'Solid ice']);
+    const [top, slider] = badges(choice, {});
+    expect(top).toBeDefined();
+    expect(slider).toBe(top);
+  }
 });
 
 describe('число и время — одного источника', () => {

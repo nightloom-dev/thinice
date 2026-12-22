@@ -68,6 +68,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         clusterTokens={m.clusterTokens}
         clustersSupplyPct={m.clustersSupplyPct}
         exact={m.exact}
+        judged={m.judged}
         amountUsd={amountUsd}
         onAmount={onAmount}
         onSettled={onSettled}
