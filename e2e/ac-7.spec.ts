@@ -1,0 +1,16 @@
+import { expect, test } from "@playwright/test";
+import { mockApi, tokenUrl } from "./mocks";
+
+test.fixme("AC-7: без Claude API цифры и вердикт те же, текст из шаблона", async ({ page }) => {
+  const read = async (by: "ai" | "template", label: string) => {
+    await page.unrouteAll();
+    await mockApi(page, { ai: by });
+    await page.goto(tokenUrl());
+    await expect(page.getByRole("region", { name: "Explanation" })).toContainText(label);
+    return [
+      await page.getByRole("status", { name: "Verdict" }).innerText(),
+      await page.getByRole("group", { name: "You keep if price returns" }).innerText(),
+    ];
+  };
+  expect(await read("template", "template")).toEqual(await read("ai", "written by AI"));
+});
