@@ -1,9 +1,10 @@
-// Чистые диагнозы прошлых сделок. SPEC §11.2; contracts/wallet.md. Тильт и переплата за пул — отдельные задачи.
+// Чистые диагнозы прошлых сделок. SPEC §11.2; contracts/wallet.md. Переплата за пул — отдельная задача.
 import type { Candle } from '../../src/contracts/market.ts';
 import type { EntryTimingFn } from '../../src/contracts/liquidity.ts';
 import type { Diagnosis } from '../../src/contracts/wallet.ts';
-import { HOUR_MS, THIN_ICE_PCT } from '../thresholds.ts';
+import { HOUR_MS, THIN_ICE_PCT, TILT_LOSS_PCT, TILT_LOSS_USD, TILT_WINDOW_MIN } from '../thresholds.ts';
 import type { Trade } from './history.ts';
+import { USDC } from './portfolio.ts';
 
 const found = (trade: Trade, kind: Diagnosis['kind'], costUsd: number): Diagnosis =>
   ({ kind, digest: trade.digest, at: trade.at, symbol: trade.token.symbol, costUsd, estimate: false });
@@ -43,6 +44,76 @@ export function lastClosed(candles: Candle[], time: number): Candle | undefined 
     .filter((c) => Date.parse(c.at) + HOUR_MS <= time)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
+}
+
+export const units = (leg: Trade['quote']): number => Number(leg.amount) / 10 ** leg.decimals;
+
+const inTiltWindow = (close: string, buy: string) => Date.parse(buy) - Date.parse(close) <= TILT_WINDOW_MIN * (HOUR_MS / 60);
+
+/**
+ * Монеты, чья история нужна для тильта: куплены или проданы рядом с парой «продажа, затем покупка в окне».
+ * Остальным сделкам цена в долларах не нужна. trades — старые впереди. USDC — не позиция: уход в стейбл не сделка.
+ */
+export function tiltTokens(trades: Trade[]): Set<string> {
+  const coins = new Set<string>();
+  const sells: Trade[] = [];
+  for (const trade of trades) {
+    if (trade.token.coinType === USDC.type) continue;
+    if (trade.side === 'sell') sells.push(trade);
+    else for (const sell of sells.filter((s) => inTiltWindow(s.at, trade.at))) {
+      coins.add(sell.token.coinType).add(trade.token.coinType);
+    }
+  }
+  return coins;
+}
+
+/**
+ * Покупка вскоре после убыточного закрытия, не меньше закрытой позиции (по цене входа).
+ * Цена ошибки — реализованный убыток этой покупки: её доля в убытках следующих продаж по средней цене входа.
+ * trades — старые впереди, usd — сколько потрачено или получено; null — оценить нечем, цена входа монеты неизвестна.
+ * ponytail: монета, отданная в обмен на другую монету (без SUI и USDC), продажей не считается.
+ */
+export function tilt(trades: { trade: Trade; usd: number | null }[]): Diagnosis[] {
+  interface Lot { trade: Trade; qty: number; pnl: number }
+  const positions = new Map<string, { qty: number; cost: number; lots: Lot[] }>();
+  const lots: Lot[] = [];
+  let loss: { at: string; size: number } | null = null;
+  for (const { trade, usd } of trades) {
+    const coin = trade.token.coinType;
+    if (coin === USDC.type) continue;
+    if (usd === null) {
+      positions.delete(coin);
+      continue;
+    }
+    const position = positions.get(coin) ?? { qty: 0, cost: 0, lots: [] };
+    positions.set(coin, position);
+    const qty = units(trade.token);
+    if (trade.side === 'buy') {
+      if (loss && inTiltWindow(loss.at, trade.at) && usd >= loss.size) {
+        const lot = { trade, qty, pnl: 0 };
+        lots.push(lot);
+        position.lots.push(lot);
+      }
+      position.qty += qty;
+      position.cost += usd;
+      continue;
+    }
+    // Проданное сверх купленного за эту историю в счёт не идёт: цена входа неизвестна.
+    const sold = Math.min(qty, position.qty);
+    if (sold === 0) continue;
+    const share = sold / position.qty;
+    const cost = position.cost * share;
+    const pnl = usd * (sold / qty) - cost;
+    for (const lot of position.lots) {
+      const part = lot.qty * share;
+      lot.pnl += pnl * (part / sold);
+      lot.qty -= part;
+    }
+    position.qty -= sold;
+    position.cost -= cost;
+    if (-pnl >= TILT_LOSS_USD && -pnl * 100 >= TILT_LOSS_PCT * cost) loss = { at: trade.at, size: cost };
+  }
+  return lots.map(({ trade, pnl }) => found(trade, 'tilt', Math.max(0, -pnl)));
 }
 
 /** Итог ошибок: у сделки с несколькими диагнозами — самый дорогой, а не сумма. */

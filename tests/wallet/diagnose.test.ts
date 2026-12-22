@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
-import { fomo, mistakesUsd, thinIce } from '../../lib/wallet/diagnose.ts';
+import { fomo, mistakesUsd, thinIce, tilt, tiltTokens } from '../../lib/wallet/diagnose.ts';
 import type { Trade } from '../../lib/wallet/history.ts';
 import type { Candle } from '../../src/contracts/market.ts';
 import type { Diagnosis } from '../../src/contracts/wallet.ts';
@@ -54,6 +54,61 @@ describe('FOMO', () => {
     expect(run(candles().slice(0, 3))).toBeNull();
     expect(run([])).toBeNull();
     expect(run(candles(), NOW, buy({}, 'sell'))).toBeNull();
+  });
+});
+
+describe('тильт', () => {
+  const MIN = 60_000;
+  const deal = (digest: string, side: Trade['side'], coin: string, minute: number, usd: number | null, qty = 100) => ({
+    usd,
+    trade: {
+      ...buy(null, side),
+      digest,
+      at: new Date(AT + minute * MIN).toISOString(),
+      token: { coinType: coin, symbol: coin, decimals: 0, amount: BigInt(qty) },
+    },
+  });
+  /** Вход в A за $500, выход за `back`; покупка B через `minute` минут на `size` и продажа B за половину. */
+  const story = ({ back = 450, minute = 30, size = 500, paid = 500 } = {}) => [
+    deal('in', 'buy', 'A', -60, paid),
+    deal('out', 'sell', 'A', 0, back),
+    deal('revenge', 'buy', 'B', minute, size),
+    deal('exit', 'sell', 'B', minute + 90, size / 2),
+  ];
+
+  test('ровно 30 минут, убыток ровно 10% и $50, размер ровно прежний — цена ошибки: убыток этой покупки', () => {
+    expect(tilt(story())).toEqual([expect.objectContaining({ kind: 'tilt', digest: 'revenge', costUsd: 250, estimate: false })]);
+  });
+
+  test('31-я минута, убыток меньше 10% или $50, размер меньше прежнего — диагноза нет', () => {
+    expect(tilt(story({ minute: 30.001 }))).toEqual([]);
+    expect(tilt(story({ back: 450.01 }))).toEqual([]);                    // меньше $50 и меньше 10%
+    expect(tilt(story({ paid: 600, back: 541, size: 600 }))).toEqual([]); // $59, но меньше 10%
+    expect(tilt(story({ paid: 400, back: 355, size: 400 }))).toEqual([]); // 11%, но $45
+    expect(tilt(story({ size: 499.99 }))).toEqual([]);
+  });
+
+  test('средняя цена входа: докупка и частичная продажа делят убыток пропорционально', () => {
+    const [found] = tilt([
+      ...story().slice(0, 2),
+      deal('held', 'buy', 'B', -90, 100),              // 100 B по $1, ещё до убытка
+      deal('revenge', 'buy', 'B', 1, 900),             // 100 B по $9, средняя $5
+      deal('exit', 'sell', 'B', 100, 300, 100),        // половина позиции: убыток $200, на покупку — половина
+    ]);
+    expect(found).toMatchObject({ digest: 'revenge', costUsd: 100 });
+  });
+
+  test('не продано или продано в плюс — убыток не реализован; цена входа неизвестна — закрытие не считаем', () => {
+    expect(tilt(story().slice(0, 3))).toMatchObject([{ costUsd: 0 }]);
+    expect(tilt([...story().slice(0, 3), deal('exit', 'sell', 'B', 100, 900)])).toMatchObject([{ costUsd: 0 }]);
+    expect(tilt(story().slice(1))).toEqual([]);
+    expect(tilt([story()[0]!, deal('gap', 'buy', 'A', -30, null), ...story().slice(1)])).toEqual([]);
+  });
+
+  test('цены нужны только монетам пары «продажа — покупка в окне»', () => {
+    const trades = [...story(), deal('other', 'buy', 'C', 500, 1)].map((d) => d.trade);
+    expect([...tiltTokens(trades)].sort()).toEqual(['A', 'B']);
+    expect(tiltTokens(story({ minute: 31 }).map((d) => d.trade)).size).toBe(0);
   });
 });
 
