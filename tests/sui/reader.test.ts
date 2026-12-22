@@ -113,6 +113,26 @@ test("batch делит вход на пачки, держит лимит пар�
   expect(peak).toBe(2);
 });
 
+test("batch: пачку длиннее предела ноды делит, порядок тот же, одиночный запрос уходит как есть", async () => {
+  const bodies: number[] = [];
+  fetchMock.mockImplementation(async (_, init) => {
+    const body = String(init?.body);
+    bodies.push(body.length);
+    const fields = [...JSON.parse(body).query.matchAll(/(q\d+): coin\(n: (\d+)/g)];
+    return reply({ data: Object.fromEntries(fields.map(([, alias, n]) => [alias, Number(n)])) });
+  });
+  const items = Array.from({ length: 10 }, (_, i) => i);
+  // Имя монеты в 1300 символов: в 5000 байт входят три, а не десять.
+  const coin = (n: number) => `coin(n: ${n}, type: "${"X".repeat(1_300)}")`;
+  const reader = createSuiReader({ url: URL });
+  expect(await settle(reader.batch(items, coin, 10))).toEqual(items);
+  expect(Math.max(...bodies)).toBeLessThanOrEqual(5_000);
+
+  bodies.length = 0;
+  await settle(reader.batch([1], () => `coin(n: 1, type: "${"X".repeat(6_000)}")`, 10));
+  expect(bodies).toHaveLength(1);
+});
+
 test("batch без входа не ходит в сеть", async () => {
   expect(await createSuiReader({ url: URL }).batch([], String, 10)).toEqual([]);
   expect(fetchMock).not.toHaveBeenCalled();
