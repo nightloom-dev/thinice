@@ -112,6 +112,7 @@ export function Footer() {
   return (
     <footer className="footer">
       Not an official Lofi product. Not financial advice. <Link href="/privacy">Privacy</Link>
+      <div>Market data by <a href="https://www.geckoterminal.com">GeckoTerminal</a></div>
     </footer>
   );
 }
