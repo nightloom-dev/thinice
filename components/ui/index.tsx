@@ -33,8 +33,9 @@ const ICONS: Record<Tone, ReactNode> = {
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
-export function Badge({ kind }: { kind: BadgeKind }) {
-  const { tone, word } = BADGES[kind];
+/** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
+export function Badge({ kind, word = BADGES[kind].word }: { kind: BadgeKind; word?: string }) {
+  const { tone } = BADGES[kind];
   return (
     <span className={`badge tone-${tone}`}>
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
