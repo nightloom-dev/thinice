@@ -4,31 +4,27 @@ import { z } from "zod";
 import type { Store } from "../../../lib/cache.ts";
 import { saveCard } from "../../../lib/card.ts";
 import { ApiFailure } from "../../../lib/http.ts";
-import { GRID_MAX_USD, GRID_MIN_USD, QUEUE_PRESETS_PCT } from "../../../lib/thresholds.ts";
+import { GRID_MAX_USD, GRID_MIN_USD } from "../../../lib/thresholds.ts";
 import type { QueueSource } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import { schema as coin } from "../curve/handler.ts";
 import { fullCalc, type Deps } from "../full.ts";
+import { pickCluster, xSchema } from "../stress/handler.ts";
 
 // strictObject: число, которого нет в контракте, отклоняется (INV-18).
 export const schema = z.strictObject({
   coinType: coin.shape.type,
   // Вне сетки кривой считать нечего.
   amountUsd: z.number().min(GRID_MIN_USD).max(GRID_MAX_USD),
-  x: z.discriminatedUnion("source", [
-    z.strictObject({ source: z.literal("cluster"), clusterId: z.string().optional() }),
-    z.strictObject({ source: z.literal("holder") }),
-    z.strictObject({ source: z.literal("preset"), supplyPct: z.literal(QUEUE_PRESETS_PCT) }),
-  ]) satisfies z.ZodType<QueueSource>,
+  x: xSchema,
 });
 
 /** X в минимальных единицах монеты. null — такого источника не нашли или выпуск неизвестен. */
 function ahead(x: QueueSource, clusters: ClusterReport | null, supply: string | null): number | null {
   if (x.source === "preset") return supply === null ? null : (Number(supply) * x.supplyPct) / 100;
   if (x.source === "holder") return clusters?.largestHolder ? Number(clusters.largestHolder.tokens) : null;
-  if (x.clusterId === undefined) return clusters?.clusters[0] ? Number(clusters.clusters[0].tokens) : null;
-  const cluster = clusters?.clusters.find((c) => c.id === x.clusterId);
-  if (clusters && !cluster) throw new ApiFailure("INVALID_INPUT", "No such cluster for this coin");
+  const cluster = clusters && pickCluster(clusters.clusters, x.clusterId);
+  if (clusters && !cluster && x.clusterId !== undefined) throw new ApiFailure("INVALID_INPUT", "No such cluster for this coin");
   return cluster ? Number(cluster.tokens) : null;
 }
 
@@ -50,6 +46,7 @@ export const verdictHandler = (deps: Deps) =>
       coinType, symbol, amountUsd, verdict, checkpoint,
       iceHoldsUsd: curves.iceHoldsUsd,
       returnedUsd: returned,
+      pricesAt: curves.stamp.at,
       queueUsd: source === null ? null : queueAt(source),
     }, store);
     return { id };

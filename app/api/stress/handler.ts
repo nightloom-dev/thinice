@@ -10,15 +10,18 @@ import type { Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { schema as coin } from "../curve/handler.ts";
 
+/** Источник X, общий с /api/simulate и /api/verdict. strictObject: лишних чисел от клиента не берём. */
+export const xSchema = z.discriminatedUnion("source", [
+  z.strictObject({ source: z.literal("cluster"), clusterId: z.string().optional() }),
+  z.strictObject({ source: z.literal("holder") }),
+  z.strictObject({ source: z.literal("preset"), supplyPct: z.literal(QUEUE_PRESETS_PCT) }),
+]) satisfies z.ZodType<QueueSource>;
+
 export const schema = z.object({
   coinType: coin.shape.type,
   // Нижняя граница — чтобы в единицах USDC не вышел ноль, верхняя — чтобы сумма оставалась точным целым.
   amountUsd: z.number().min(0.01).max(Number.MAX_SAFE_INTEGER / 10 ** USDC.decimals),
-  x: z.discriminatedUnion("source", [
-    z.object({ source: z.literal("cluster"), clusterId: z.string().optional() }),
-    z.object({ source: z.literal("holder") }),
-    z.object({ source: z.literal("preset"), supplyPct: z.literal(QUEUE_PRESETS_PCT) }),
-  ]) satisfies z.ZodType<QueueSource>,
+  x: xSchema,
 });
 
 const SUPPLY = "query($coin: String!) { coinMetadata(coinType: $coin) { supply } }";

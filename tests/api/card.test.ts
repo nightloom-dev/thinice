@@ -13,10 +13,12 @@ const { coinType, exchanges } = JSON.parse(readFileSync("tests/fixtures/sui/righ
   coinType: string; exchanges: Exchange[];
 };
 
+const METADATA_QUERY = /coinMetadata\(coinType: \$coin\) \{ decimals supply \}/;
+
 /** Записанные ответы mainnet на readRights плюс короткий запрос метаданных кривой. */
 const lofi = {
   async query(document: string) {
-    if (/coinMetadata\(coinType: \$coin\) \{ decimals supply \}/.test(document)) {
+    if (METADATA_QUERY.test(document)) {
       return { coinMetadata: { decimals: 9, supply: String(10n ** 18n) } };
     }
     const hit = exchanges.find((e) => e.request.query === document);
@@ -24,7 +26,13 @@ const lofi = {
     return hit.response.data;
   },
 } as unknown as SuiReader;
-const downSui = { query: async () => { throw new Error("down"); } } as unknown as SuiReader;
+// Отказывают только права: метаданные для кривой читаются, цены есть.
+const noRights = {
+  async query(document: string) {
+    if (METADATA_QUERY.test(document)) return lofi.query(document);
+    throw new Error("down");
+  },
+} as unknown as SuiReader;
 
 // Пул с постоянным произведением: 1 000 000 USDC против 10 000 000 монет.
 const amm: Quoter = {
@@ -44,9 +52,9 @@ const report = {
   largestHolder: null, analysedWallets: 10, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
 };
 
-async function setup(sui: SuiReader = lofi) {
+async function setup(sui: SuiReader = lofi, clusters: object = report) {
   const store: Store = memoryStore();
-  await store.set(`cache:clusters:${coinType}`, JSON.stringify({ value: report, at: new Date().toISOString() }), 600);
+  await store.set(`cache:clusters:${coinType}`, JSON.stringify({ value: clusters, at: new Date().toISOString() }), 600);
   const post = route(schema, verdictHandler({ sui, quoter: amm, market, aggregator: {} as AggregatorClient }), { store });
   const send = async (body: object = {}) => {
     const response = await post(new Request("http://t/api/verdict", {
@@ -100,6 +108,31 @@ test("источник X меняет только очередь: вердик�
   expect((await card({ source: "holder" })).queueUsd).toBeNull();
 });
 
+test("без id — крупнейший linked, даже если creator больше; один creator — очереди нет", async () => {
+  const creator = { ...cluster("team", 9, 9_000_000n), kind: "creator" };
+  const queueOf = async (clusters: object[], x: object = { source: "cluster" }) => {
+    const { store, send } = await setup(lofi, { ...report, clusters });
+    return (await readCard((await send({ x })).body.id, store))!.queueUsd;
+  };
+  const mixed = [creator, ...report.clusters];
+  const linked = await queueOf(mixed, { source: "cluster", clusterId: "a" });
+  expect(await queueOf(mixed)).toBe(linked);
+  expect(await queueOf(mixed, { source: "cluster", clusterId: "team" })).toBeLessThan(linked!);
+  expect(await queueOf([creator])).toBeNull();
+});
+
+test("кривая из кэша старше карточки: pricesAt — время кривой, createdAt — время выпуска", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T10:00:00Z") });
+  const { store, send } = await setup();
+  const issue = async () => (await readCard((await send()).body.id, store))!;
+  const first = await issue();
+  vi.advanceTimersByTime(20_000); // кривая ещё в кэше
+  const second = await issue();
+  expect(second.createdAt).toBe("2026-12-22T10:00:20.000Z");
+  expect(second.pricesAt).toBe(first.pricesAt);
+  expect(second.pricesAt).not.toBe(second.createdAt);
+});
+
 test("нет карточки — null", async () => {
   expect(await readCard("nope", memoryStore())).toBeNull();
 });
@@ -118,7 +151,7 @@ test.each([
 });
 
 test("права не прочитались — карточку не выпускаем", async () => {
-  const { send } = await setup(downSui);
+  const { send } = await setup(noRights);
   expect(await send()).toMatchObject({ status: 503, body: { error: { code: "UPSTREAM_UNAVAILABLE" } } });
 });
 
