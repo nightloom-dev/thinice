@@ -22,7 +22,7 @@
 
 ~~~ts
 type QueueSource =
-  | { source: "cluster"; clusterId?: string }   // без id — крупнейший
+  | { source: "cluster"; clusterId?: string }   // без id — крупнейший linked (ADR-0023)
   | { source: "holder" }
   | { source: "preset"; supplyPct: 0.2 | 0.5 | 1 };
 
@@ -53,6 +53,7 @@ interface CardSnapshot {              // SPEC §11.3
   id: string; coinType: string; symbol: string; amountUsd: number;
   verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number; queueUsd: number | null;
   checkpoint: number; createdAt: string;
+  pricesAt: string;                   // stamp.at кривой: из кэша она бывает старше карточки (ADR-0023)
 }
 ~~~
 
