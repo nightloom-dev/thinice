@@ -4,7 +4,7 @@ import type { Candle, MarketData, Quoter } from '../src/contracts/market.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import type { Diagnosis, WalletReport } from '../src/contracts/wallet.ts';
 import { HOUR_MS, WEEK_HOURS } from './thresholds.ts';
-import { fomo, lastClosed, mistakesUsd, movedThePrice, thinIce } from './wallet/diagnose.ts';
+import { fomo, lastClosed, mistakesUsd, movedThePrice, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
 import { readTrades, type Trade } from './wallet/history.ts';
 import { readPortfolio, USDC } from './wallet/portfolio.ts';
 
@@ -73,24 +73,31 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
   const now = Date.now();
   const source = prices(market, now);
   const diagnoses: Diagnosis[] = [];
-  // Новые впереди: окно свечей, взятое для поздней сделки, накрывает и более ранние.
-  // Сначала тонкий лёд: таких сделок мало, и лимит источника не должен кончиться раньше них.
-  const order = [...trades].reverse().sort((a, b) => Number(movedThePrice(b)) - Number(movedThePrice(a)));
-  for (const trade of order) {
-    const { side, price, token, quote } = trade;
-    const at = Date.parse(trade.at);
-    // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
-    if (side !== 'buy' || (!movedThePrice(trade) && at + 24 * HOUR_MS > now)) continue;
 
-    const units = (leg: Trade['quote']) => Number(leg.amount) / 10 ** leg.decimals;
+  /** Потраченное или полученное в сделке в долларах; null — свечей нет. */
+  async function value({ price, token, quote, at }: Trade) {
     // Cetus: цены в монете пула, в доллары — по свечам того же пула. Иначе — только суммы сделки.
     const average = price && Math.sqrt(price.before * price.after);
     const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;
     const rateCoin = direct ? quote.coinType : price.quoteType;
-    const rate = await source.rate(rateCoin, at, price && rateCoin === price.quoteType ? price.pool : null);
-    if (rate === null) continue;
+    const rate = await source.rate(rateCoin, Date.parse(at), price && rateCoin === price.quoteType ? price.pool : null);
+    if (rate === null) return null;
     // Маршрут через третью монету: потраченное оцениваем по полученному и цене пула.
-    const amountUsd = (direct ? units(quote) : units(token) * average!) * rate;
+    return { average, rateCoin, rate, amountUsd: (direct ? units(quote) : units(token) * average!) * rate };
+  }
+
+  // Новые впереди: окно свечей, взятое для поздней сделки, накрывает и более ранние.
+  // Сначала тонкий лёд: таких сделок мало, и лимит источника не должен кончиться раньше них.
+  const order = [...trades].reverse().sort((a, b) => Number(movedThePrice(b)) - Number(movedThePrice(a)));
+  for (const trade of order) {
+    const { side, price, token } = trade;
+    const at = Date.parse(trade.at);
+    // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
+    if (side !== 'buy' || (!movedThePrice(trade) && at + 24 * HOUR_MS > now)) continue;
+
+    const valued = await value(trade);
+    if (!valued) continue;
+    const { average, rateCoin, rate, amountUsd } = valued;
 
     const ice = thinIce(trade, amountUsd);
     if (ice) diagnoses.push(ice);
@@ -110,6 +117,13 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
     }, entryTiming, now);
     if (peak) diagnoses.push(peak);
   }
+  // Тильт — последним: ему цены нужны на большем числе сделок (SPEC §14).
+  const coins = tiltTokens(trades);
+  const priced: Parameters<typeof tilt>[0] = [];
+  for (const trade of trades.filter((t) => coins.has(t.token.coinType)).reverse()) {
+    priced.unshift({ trade, usd: (await value(trade))?.amountUsd ?? null });
+  }
+  diagnoses.push(...tilt(priced));
   source.assertAnswered();
   // Старые впереди; у одной сделки порядок диагнозов сохраняется.
   return diagnoses.sort((a, b) => a.at.localeCompare(b.at));

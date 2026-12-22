@@ -149,8 +149,12 @@ const BUCK_PACKAGE = "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca3
 const BKT = `${BUCK_PACKAGE}::bkt::BKT`;
 const BUCK = `${BUCK_PACKAGE}::buck::BUCK`;
 
-test("пакет с несколькими монетами: записанный BUCK — берём монету с пулами, метаданные пачками по 10", async () => {
+test("пакет с несколькими монетами: записанный BUCK — берём монету с пулами, метаданные пачками по METADATA_BATCH", async () => {
   const sizes: number[] = [];
+  const types = buck.package.data.object.asMovePackage.modules.nodes
+    .flatMap((m) => m.datatypes.nodes.map((t) => `${BUCK_PACKAGE}::${m.name}::${t.name}`));
+  // Ответы записаны пачками по 10 — раскладываем по типам, чтобы не зависеть от размера пачки.
+  const recorded = (buck.coins as { data: object }[]).flatMap((response) => Object.values(response.data));
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = decodeURIComponent(String(input instanceof Request ? input.url : input));
     if (url.includes("geckoterminal")) {
@@ -160,19 +164,17 @@ test("пакет с несколькими монетами: записанны�
     }
     const { query } = JSON.parse(String(init?.body)) as { query: string };
     if (!query.includes("coinMetadata")) return new Response(JSON.stringify(buck.package));
-    // Пачки идут параллельно — ответ выбираем по первому типу в запросе.
-    sizes.push(query.match(/coinMetadata/g)!.length);
-    const [, type] = /coinType: "([^"]+)"/.exec(query)!;
-    const first = buck.package.data.object.asMovePackage.modules.nodes
-      .flatMap((m) => m.datatypes.nodes.map((t) => `${BUCK_PACKAGE}::${m.name}::${t.name}`)).indexOf(type!);
-    return new Response(JSON.stringify(buck.coins[first / 10]));
+    const asked = [...query.matchAll(/coinType: "([^"]+)"/g)];
+    sizes.push(asked.length);
+    const data = Object.fromEntries(asked.map(([, type], i) => [`q${i}`, recorded[types.indexOf(type!)]]));
+    return new Response(JSON.stringify({ data }));
   });
   const result = await resolveInput(BUCK_PACKAGE, {
     sui: createSuiReader({ url: "https://sui.test/graphql" }),
     market: createMarketData({ baseUrl: "https://geckoterminal.test" }),
   });
   expect(result).toEqual({ kind: "token", coinType: BUCK, amountUsd: 1_000 });
-  expect(sizes).toEqual([10, 10, 10, 10, 3]);
+  expect(sizes).toEqual([7, 7, 7, 7, 7, 7, 1]);
 });
 
 /** Пакет BUCK с его двумя монетами и заданной ликвидностью пулов; без значения пулов нет. */

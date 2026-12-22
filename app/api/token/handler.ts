@@ -16,13 +16,13 @@ import type { schema } from "../curve/handler.ts"; // вход тот же: `typ
 
 interface Deps { sui: SuiReader; quoter: Quoter; aggregator: AggregatorClient; market: MarketData }
 
-/** Права не прочитались: все три unknown, о монете известен только тип (decimals 0 — заглушка). */
+/** Права не прочитались: все три unknown, о монете известен только тип (ADR-0018). */
 function unknownRights(coinType: string): RightsReport {
   const source = "Sui GraphQL";
   const check = (id: Check["id"], title: string): Check =>
     ({ id, title, status: "unknown", detail: `Could not read the rights: ${source} is unavailable`, source });
   return {
-    token: { coinType, name: "", symbol: "", decimals: 0, iconUrl: null, supply: null },
+    token: { coinType, name: "", symbol: "", decimals: null, iconUrl: null, supply: null },
     checks: [check("mint", "Minting"), check("freeze", "Freezing"), check("upgrade", "Upgrades")],
     creator: null,
     notes: [],

@@ -90,6 +90,11 @@ test("неверный вход — INVALID_INPUT", async () => {
   expect(await handle()("SUI")).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
 });
 
+test("права не прочитались — decimals null, а не 0 (ADR-0018)", async () => {
+  const { body } = await handle({ sui: downSui })();
+  expect(body.rights.token.decimals).toBeNull();
+});
+
 test("источник отказал после хорошего ответа — прошлые права и ликвидность с их stamp, но не старше суток", async () => {
   // Время прав — время чекпоинта из записи.
   const recorded = (await handle()()).body.rights.stamp.at;
