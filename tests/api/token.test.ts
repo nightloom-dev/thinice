@@ -89,3 +89,8 @@ test("повтор берётся из кэша, через 60 с считает
 test("неверный вход — INVALID_INPUT", async () => {
   expect(await handle()("SUI")).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
 });
+
+test("права не прочитались — decimals null, а не 0 (ADR-0018)", async () => {
+  const { body } = await handle({ sui: downSui })();
+  expect(body.rights.token.decimals).toBeNull();
+});
