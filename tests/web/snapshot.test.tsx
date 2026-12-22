@@ -106,11 +106,19 @@ describe('картинка', () => {
   });
 
   test('эмодзи в символе: картинка собирается без сети, символ — без эмодзи', async () => {
-    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    // next/og грузит свой wasm через fetch('data:…') при первой отрисовке — это не сеть.
+    const real = globalThis.fetch;
+    const network: string[] = [];
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const target = input instanceof Request ? input.url : String(input);
+      if (!/^https?:/i.test(target)) return real(input, init);
+      network.push(target);
+      return Promise.reject(new Error('offline'));
+    });
     try {
       const response = await image({ ...CARD, symbol: '🐶 LOFI1️⃣ 👨‍👩‍👧🇺🇸❤️👍🏽' });
       expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
-      expect(fetched).not.toHaveBeenCalled();
+      expect(network).toEqual([]);
     } finally {
       fetched.mockRestore();
     }
