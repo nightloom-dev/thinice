@@ -158,15 +158,14 @@ async function upgrade(sui: SuiReader, capId: string | null, creator: string | n
 }
 
 export async function readRights(sui: SuiReader, coinType: string): Promise<RightsReport | null> {
-  // Без метаданных отчёта нет: отказ здесь уходит наружу как UPSTREAM_UNAVAILABLE.
-  const { checkpoint, coinMetadata: meta } = await sui.query<Metadata>(METADATA, { coin: coinType });
-  if (!meta || meta.decimals === null) return null;
-
-  // Остальные запросы независимы: отказ одного делает unknown только его проверку.
-  const [treasury, publication] = await Promise.all([
+  // packageId берётся из coinType, поэтому запросы не ждут метаданных: все три идут параллельно.
+  // Отказ метаданных уходит наружу как UPSTREAM_UNAVAILABLE, отказ остальных делает unknown только свою проверку.
+  const [{ checkpoint, coinMetadata: meta }, treasury, publication] = await Promise.all([
+    sui.query<Metadata>(METADATA, { coin: coinType }),
     sui.query<Treasury>(TREASURY, { type: `0x2::coin::TreasuryCap<${coinType}>` }).catch(() => null),
     readPublication(sui, normalizeSuiAddress(coinType.split("::")[0]!)).catch(() => null),
   ]);
+  if (!meta || meta.decimals === null) return null;
 
   // У USDC allowGlobalPause = null, а разрешение лежит только в denyCap.
   const globalPause = meta.allowGlobalPause ?? meta.denyCap?.contents?.json.allow_global_pause ?? null;

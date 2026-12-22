@@ -166,6 +166,18 @@ test.each([
   expect(report?.notes).toEqual([]);
 });
 
+test("TreasuryCap и публикацию запрашиваем, не дожидаясь метаданных", async () => {
+  const asked: string[] = [];
+  const sui = {
+    query: (query: string) => {
+      asked.push(query);
+      return new Promise(() => {});
+    },
+  };
+  void readRights(sui as never, recording("lofi").coinType);
+  expect([isMetadata, isTreasury, isPublish].map((is) => asked.some(is))).toEqual([true, true, true]);
+});
+
 test("отказ метаданных — UPSTREAM_UNAVAILABLE, а не «монеты нет»", async () => {
   await expect(read("lofi", () => null)).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
 });
