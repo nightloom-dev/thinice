@@ -87,32 +87,41 @@ const FINAL_CODES: unknown[] = ["INVALID_INPUT", "TOKEN_NOT_FOUND", "NO_MARKET",
 // ponytail: общий расчёт — в пределах одного инстанса; между инстансами понадобится блокировка в Redis.
 const flights = new WeakMap<Store, Map<string, Promise<unknown>>>();
 
-async function load<T>(store: Store, key: string, ttlSec: number, compute: () => Promise<T>): Promise<Cached<T>> {
+async function load<T>(
+  store: Store, key: string, ttlSec: number, compute: () => Promise<T>, ttlOf?: (value: T) => number,
+): Promise<Cached<T>> {
   // Недоступный Redis не роняет ответ: считаем без кэша.
   const raw = await store.get(key).catch(() => null);
-  const old = raw === null ? null : (JSON.parse(raw) as { value: Json<T>; at: string });
-  if (old && Date.now() - Date.parse(old.at) < ttlSec * 1000) return { ...old, stale: false };
+  const old = raw === null ? null : (JSON.parse(raw) as { value: Json<T>; at: string; ttlSec?: number });
+  if (old && Date.now() - Date.parse(old.at) < (old.ttlSec ?? ttlSec) * 1000) {
+    return { value: old.value, at: old.at, stale: false };
+  }
   try {
-    const entry = { value: JSON.parse(toJson(await compute())) as Json<T>, at: new Date().toISOString() };
+    const computed = await compute();
+    const entry = { value: JSON.parse(toJson(computed)) as Json<T>, at: new Date().toISOString() };
+    const fresh = ttlOf?.(computed) ?? ttlSec;
     // Ключ живёт на сутки дольше срока свежести, чтобы было что отдать при отказе источника.
-    await store.set(key, toJson(entry), ttlSec + STALE_TTL_SEC).catch(() => {});
+    await store.set(key, toJson({ ...entry, ttlSec: fresh }), fresh + STALE_TTL_SEC).catch(() => {});
     return { ...entry, stale: false };
   } catch (error) {
     if (!old || FINAL_CODES.includes((error as { code?: unknown }).code)) throw error;
-    return { ...old, stale: true };
+    return { value: old.value, at: old.at, stale: true };
   }
 }
 
-/** Ответ маршрута из кэша `cache:<маршрут>:<вход>`; одновременные одинаковые запросы ждут один расчёт. */
+/**
+ * Ответ маршрута из кэша `cache:<маршрут>:<вход>`; одновременные одинаковые запросы ждут один расчёт.
+ * `ttlOf` — свой срок свежести для посчитанного ответа, по умолчанию `ttlSec`.
+ */
 export function cached<T>(
-  store: Store, route: string, input: string, ttlSec: number, compute: () => Promise<T>,
+  store: Store, route: string, input: string, ttlSec: number, compute: () => Promise<T>, ttlOf?: (value: T) => number,
 ): Promise<Cached<T>> {
   const key = `cache:${route}:${input}`;
   const running = flights.get(store) ?? new Map<string, Promise<unknown>>();
   flights.set(store, running);
   let flight = running.get(key) as Promise<Cached<T>> | undefined;
   if (!flight) {
-    flight = load(store, key, ttlSec, compute).finally(() => running.delete(key));
+    flight = load(store, key, ttlSec, compute, ttlOf).finally(() => running.delete(key));
     running.set(key, flight);
   }
   return flight;
