@@ -28,6 +28,7 @@ test("записанная история живого адреса: 300 тра�
   expect(buy).toMatchObject({ side: "buy", token: { symbol: "LOFI", decimals: 9 }, quote: { symbol: "SUI" } });
   expect(buy.price!.after / buy.price!.before - 1).toBeCloseTo(0.04514, 5);
   expect(buy.price!.before).toBeCloseTo(0.0089444, 7);
+  expect(buy.price!.pool).toBe("0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d");
   // Во всех измеренных сделках цена идёт за стороной: покупка поднимает, продажа опускает.
   for (const t of trades) if (t.price) expect(t.price.after > t.price.before).toBe(t.side === "buy");
 });
@@ -44,7 +45,8 @@ const Q64 = 2n ** 64n;
 interface Tx { digest: string; ageMs?: number; balances?: [string, bigint][]; pools?: unknown[] }
 const BUY: [string, bigint][] = [[SUI, -1_000_000_000n], [TOKEN, 5_000_000n]];
 
-const pool = (a: string, b: string, before: bigint, after: bigint, pkg = CETUS) => ({
+const pool = (a: string, b: string, before: bigint, after: bigint, pkg = CETUS, address = `${a}-${b}`) => ({
+  address,
   inputState: { asMoveObject: { contents: { type: { repr: `${pkg}<${a},${b}>` }, json: { current_sqrt_price: String(before) } } } },
   outputState: { asMoveObject: { contents: { json: { current_sqrt_price: String(after) } } } },
 });
@@ -108,6 +110,7 @@ test("токен второй в пуле — цена переворачива�
   expect(trade!.price!.before).toBeCloseTo(0.00025, 12);
   expect(trade!.price!.after).toBeCloseTo(0.001, 12);
   expect(trade!.price!.quoteType).toBe(SUI);
+  expect(trade!.price!.pool).toBe(`${SUI}-${TOKEN}`);
 });
 
 test("не Cetus или несколько пулов Cetus с токеном — цена не измерена", async () => {

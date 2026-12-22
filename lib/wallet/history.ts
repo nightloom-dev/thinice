@@ -18,7 +18,7 @@ export interface Trade {
   quote: Leg;
   side: "buy" | "sell";
   /** Цена целого токена в монете quoteType (вторая монета пула, не обязательно quote); null — «not measured». */
-  price: { before: number; after: number; quoteType: string } | null;
+  price: { pool: string; before: number; after: number; quoteType: string } | null;
 }
 
 interface Page<T> { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] }
@@ -38,7 +38,7 @@ interface ListData {
 }
 
 interface PoolState { asMoveObject: { contents: { type: { repr: string }; json: { current_sqrt_price?: string } } | null } | null }
-type Changes = Page<{ inputState: PoolState | null; outputState: PoolState | null }>;
+type Changes = Page<{ address: string; inputState: PoolState | null; outputState: PoolState | null }>;
 interface Details { effects: { objectChanges: Changes } }
 
 const LIST = `query ($address: SuiAddress!, $last: Int!, $before: String) {
@@ -53,7 +53,7 @@ const LIST = `query ($address: SuiAddress!, $last: Int!, $before: String) {
 const STATE = "{ asMoveObject { contents { type { repr } json } } }";
 const details = (digest: string, after: string | null) => `transaction(digest: "${digest}") { effects {
   objectChanges(first: ${GRAPHQL_PAGE}${after ? `, after: "${after}"` : ""}) {
-    pageInfo { hasNextPage endCursor } nodes { inputState ${STATE} outputState ${STATE} }
+    pageInfo { hasNextPage endCursor } nodes { address inputState ${STATE} outputState ${STATE} }
   }
 } }`;
 
@@ -97,20 +97,20 @@ async function swaps(sui: SuiReader, address: string): Promise<Swap[]> {
   return found.reverse();
 }
 
-interface Pool { coins: [string, string]; before: bigint; after: bigint }
+interface Pool { address: string; coins: [string, string]; before: bigint; after: bigint }
 
 /** Пулы Cetus, цену которых транзакция сдвинула. */
 async function movedPools(sui: SuiReader, digest: string, first: Details): Promise<Pool[]> {
   const pools: Pool[] = [];
   let page = first.effects.objectChanges;
   for (;;) {
-    for (const { inputState, outputState } of page.nodes) {
+    for (const { address, inputState, outputState } of page.nodes) {
       const input = inputState?.asMoveObject?.contents;
       if (!input?.type.repr.startsWith(CETUS_POOL)) continue;
       const before = input.json.current_sqrt_price;
       const after = outputState?.asMoveObject?.contents?.json.current_sqrt_price;
       const [a, b] = input.type.repr.slice(CETUS_POOL.length, -1).split(",");
-      if (before && after && before !== after && a && b) pools.push({ coins: [a, b], before: BigInt(before), after: BigInt(after) });
+      if (before && after && before !== after && a && b) pools.push({ address, coins: [a, b], before: BigInt(before), after: BigInt(after) });
     }
     if (!page.pageInfo.hasNextPage) return pools;
     const next = await sui.query<{ transaction: Details }>(`{ ${details(digest, page.pageInfo.endCursor)} }`);
@@ -161,5 +161,5 @@ function price(pool: Pool, token: string, coins: Map<string, { decimals: number 
   if (decimalsA == null || decimalsB == null) return null;
   const inB = (sqrt: bigint) => (Number(sqrt) / 2 ** 64) ** 2 * 10 ** (decimalsA - decimalsB);
   const of = (sqrt: bigint) => (token === a ? inB(sqrt) : 1 / inB(sqrt));
-  return { before: of(pool.before), after: of(pool.after), quoteType: token === a ? b : a };
+  return { pool: pool.address, before: of(pool.before), after: of(pool.after), quoteType: token === a ? b : a };
 }
