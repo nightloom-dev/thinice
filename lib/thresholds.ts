@@ -37,6 +37,7 @@ export const PEAK_TOP_RANGE_PCT = 3;
 export const PEAK_GROWTH_4H_PCT = 25;
 // P1, ADR-0010, A-39
 export const LP_OWNER_WARN_PCT = 50;
+export const LP_POSITIONS_MAX = 500;    // позиций пула читаем подряд по GRAPHQL_PAGE: 10 страниц, около 3 с (замер 2026-12-22)
 export const VOLUME_MIRROR_TOLERANCE_PCT = 5;
 export const VOLUME_MIRROR_WARN_PCT = 50;
 export const VOLUME_TOP_SELLERS = 10;

@@ -25,7 +25,7 @@ test.each([
 test('меньше 500 сделок: считаем по тому, что есть, и называем число', () => {
   const check = volumeQuality([trade('a', 'buy', 10), trade('b', 'sell', 10), trade('c', 'buy', 10)]);
   expect(check.status).toBe('ok');
-  expect(check.detail).toContain('3 trades in 24h');
+  expect(check.detail).toContain('last 3 trades');
 });
 
 test('чистый поток — только по 10 крупнейшим продавцам, с учётом их покупок', () => {

@@ -4,7 +4,7 @@ import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts
 import type { Candle, MarketData, Pool, Trade } from '../src/contracts/market.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import {
-  ADDRESS_BATCH, EARLY_PAGES_MAX, GRAPHQL_PAGE, HOUR_MS, LP_OWNER_WARN_PCT, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT,
+  ADDRESS_BATCH, GRAPHQL_PAGE, HOUR_MS, LP_OWNER_WARN_PCT, LP_POSITIONS_MAX, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT,
   POOL_FEE_WARN_PCT, VOLUME_MIRROR_TOLERANCE_PCT, VOLUME_MIRROR_WARN_PCT, VOLUME_TOP_SELLERS, WEEK_HOURS,
 } from './thresholds.ts';
 
@@ -95,7 +95,7 @@ export function volumeQuality(trades: Trade[]): Check {
     // Вниз, чтобы 49.6% не читалось как порог 50%.
     `${Math.floor(share)}% of volume from wallets with matching buys and sells; ` +
       `net flow of the top ${sellers.length} sellers: ${net < 0 ? '-' : '+'}$${Math.abs(net).toLocaleString('en-US')}; ` +
-      `${trades.length} trades in 24h`,
+      `last ${trades.length} trades`,
   );
 }
 
@@ -198,8 +198,7 @@ async function concentration(sui: SuiReader, pool: Pool): Promise<Check> {
   const total = BigInt(liquidity);
   if (total === 0n) return lpCheck('unknown', 'The pool has no active liquidity');
   const { id: table, size } = position_manager.positions;
-  // ponytail: потолок страниц тот же, что у истории пула (1000 позиций); свой порог в thresholds.ts заводит лид.
-  if (Number(size) > EARLY_PAGES_MAX * GRAPHQL_PAGE) return lpCheck('unknown', `Too many positions to read (${size})`);
+  if (Number(size) > LP_POSITIONS_MAX) return lpCheck('unknown', `Too many positions to read (${size})`);
 
   const current = tick(current_tick_index);
   const active: Position[] = [];
