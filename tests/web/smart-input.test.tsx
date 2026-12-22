@@ -1,0 +1,108 @@
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import HomePage from '../../app/page';
+import { ask, hrefFor, ResolveAnswer } from '../../components/smart-input';
+import type { ErrorCode, ResolveResult } from '../../src/contracts';
+
+// Только роутер: вне приложения Next его нет, а проверяем разметку.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+afterEach(() => vi.useRealTimers());
+
+const COIN = '0xabc::lofi::LOFI';
+const AT = '2026-12-22T12:00:00.000Z';
+const text = (markup: string) => markup.replace(/<[^>]+>/g, '');
+const done = (result: ResolveResult) => html(<ResolveAnswer answer={{ status: 'done', result, at: AT }} />);
+const hit = (i: number) => ({ coinType: `0x${i}::lofi::LOFI`, symbol: 'LOFI', liquidityUsd: 120_000.4, createdAt: '2026-11-01T00:00:00Z' });
+const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: false };
+
+test('главная: одно поле ввода, под ним примеры', () => {
+  const page = html(<HomePage />);
+  expect(page.match(/<input/g)).toHaveLength(1);
+  expect(page).toContain('type="text"');
+  expect(page.indexOf('lofi 2k')).toBeGreaterThan(page.indexOf('<input'));
+});
+
+describe('виды ответа', () => {
+  test.each([
+    [{ kind: 'token', coinType: COIN, amountUsd: 500 }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
+    [{ ...post, coinType: COIN }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
+    [{ kind: 'wallet', address: '0xa1' }, '/w/0xa1', '0xa1'],
+  ] as const)('%o — переход, адрес виден', (result, href, address) => {
+    expect(hrefFor(result)).toBe(href);
+    expect(done(result)).toContain(`href="${href}"`);
+    expect(text(done(result))).toContain(address);
+  });
+
+  test('choose: не больше пяти, у каждого адрес, ликвидность, возраст; источник и время', () => {
+    const result: ResolveResult = { kind: 'choose', amountUsd: 500, options: [1, 2, 3, 4, 5, 6].map(hit) };
+    const markup = done(result);
+    expect(hrefFor(result)).toBeNull();
+    expect(markup.match(/<li>/g)).toHaveLength(5);
+    expect(markup).toContain(`href="/t/${encodeURIComponent(hit(1).coinType)}?amount=500"`);
+    expect(text(markup)).toContain(hit(5).coinType);
+    expect(text(markup)).toContain('Liquidity $120,000 · created 2026-11-01');
+    expect(text(markup)).toContain('GeckoTerminal · 2026-12-22 12:00 UTC');
+  });
+
+  test('choose без вариантов — unknown с причиной', () => {
+    expect(text(done({ kind: 'choose', amountUsd: 1, options: [] }))).toBe('UnknownNo token with a market matches this ticker.');
+  });
+
+  test.each([
+    [{ kind: 'paste_text' }, 'Paste the text of the post'],
+    [{ kind: 'unclear' }, 'could not tell what this is'],
+    [{ kind: 'trade', digest: 'x' }, 'could not tell what this is'],
+    [{ ...post, coinType: null }, 'no token in this post'],
+  ] as const)('%o — подсказка без перехода', (result, words) => {
+    expect(hrefFor(result)).toBeNull();
+    expect(text(done(result))).toContain(words);
+  });
+
+  test('загрузка', () => {
+    expect(text(html(<ResolveAnswer answer={{ status: 'loading' }} />))).toBe('Loading answer…');
+  });
+
+  test.each([
+    ['TOKEN_NOT_FOUND', 'Unknown'],
+    ['NO_MARKET', 'Unknown'],
+    ['INVALID_INPUT', 'Unknown'],
+    ['UPSTREAM_UNAVAILABLE', 'Source error'],
+    ['RATE_LIMITED', 'Source error'],
+  ] as [ErrorCode, string][])('%s — «%s» и причина', (code, word) => {
+    const markup = html(<ResolveAnswer answer={{ status: 'failed', error: { code, message: 'why' } }} />);
+    expect(text(markup)).toBe(`${word}why`);
+  });
+
+  test('имя токена с HTML выводится текстом', () => {
+    const markup = done({ kind: 'choose', amountUsd: 1, options: [{ ...hit(1), symbol: '<img src=x onerror=alert(1)>' }] });
+    expect(markup).not.toContain('<img');
+    expect(markup).toContain('&lt;img');
+  });
+});
+
+describe('запрос /api/resolve', () => {
+  const reply = (body: string, status = 200): typeof fetch => async () => new Response(body, { status });
+
+  test('отправляет текст, ответ помечен временем получения', async () => {
+    vi.useFakeTimers({ now: new Date(AT) });
+    const calls: unknown[] = [];
+    const answer = await ask('lofi 2k', async (url, init) => {
+      calls.push([url, init?.method, init?.body]);
+      return new Response('{"kind":"unclear"}');
+    });
+    expect(calls).toEqual([['/api/resolve', 'POST', '{"text":"lofi 2k"}']]);
+    expect(answer).toEqual({ status: 'done', result: { kind: 'unclear' }, at: AT });
+  });
+
+  test('ошибка маршрута доходит с кодом', async () => {
+    const error = { code: 'NO_MARKET', message: 'No pool' };
+    expect(await ask('x', reply(JSON.stringify({ error }), 404))).toEqual({ status: 'failed', error });
+  });
+
+  test.each([
+    ['нет связи', (async () => { throw new TypeError('offline'); }) as typeof fetch],
+    ['не JSON', reply('<html>', 502)],
+  ])('%s — ошибка источника', async (_, request) => {
+    expect(await ask('x', request)).toMatchObject({ status: 'failed', error: { code: 'UPSTREAM_UNAVAILABLE' } });
+  });
+});
