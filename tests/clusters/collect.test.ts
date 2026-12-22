@@ -219,3 +219,46 @@ test('посторонний источник с обрезанной разда
   expect(data.funderRecipients.has('0xf')).toBe(false);
   expect(data.dropped.unchecked).toBe(1);
 });
+
+test('хаб виден и тогда, когда часть его получателей не проверена', async () => {
+  const many = names('r', 60);   // получили от хаба и от покупателя: все подозрительны, проверок — 40
+  const { sui } = network({
+    pool: [tx('0xa', [['0xa', 100]], 10), tx('0xb', [['0xb', 300]], 11)],
+    sent: {
+      '0xa': [tx('0xa', [['0xa', -50], ['0xhub', 50]], 12)],
+      '0xb': airdrop('0xb', many, 12),
+      '0xhub': airdrop('0xhub', many, 13),
+    },
+  });
+  const data = await collectClusterData(sui, input);
+  expect(data.dropped.unchecked).toBe(20);
+  const groups = linkWallets(data, null);
+  expect(groups.map((g) => g.wallets.length)).toEqual([41]);
+  expect(groups[0]!.wallets).toContain('0xb');
+});
+
+test('обрезанное пополнение 80 кошельков: невидимые — без источника и посчитаны, чужому адресу не приписаны', async () => {
+  const snipers = names('s', 80);
+  const { sui } = network({
+    pool: snipers.map((a, i) => tx(a, [[a, 1000 * (i + 1)]], 10 + i)),
+    received: Object.fromEntries(snipers.map((a) => [a, [
+      tx('0xc', [['0xc', -80e9, SUI], ...snipers.map((s): Change => [s, 1e9, SUI])], 1),
+      tx('0xother', [[a, 1e9, SUI]], 2),
+    ]])),
+  });
+  const data = await collectClusterData(sui, { ...input, creator: '0xc' });
+  expect(data.funders.size).toBe(49);
+  expect(new Set(data.funders.values())).toEqual(new Set(['0xc']));
+  expect(data.dropped).toEqual({ recipients: 0, unchecked: 0, truncated: 31 });
+});
+
+test('источник виден раньше обрезанной транзакции или обрезано списание самого покупателя — источник известен', async () => {
+  const many = names('r', 60).map((a): Change => [a, 1, SUI]);
+  const { sui } = network({
+    pool: [tx('0xa', [['0xa', 100]])],
+    received: { '0xa': [tx('0xa', many, 1), tx('0xf', [['0xa', 1e9, SUI]], 2), tx('0xg', many, 3)] },
+  });
+  const data = await collectClusterData(sui, input);
+  expect(data.funders).toEqual(new Map([['0xa', '0xf']]));
+  expect(data.dropped.truncated).toBe(0);
+});
