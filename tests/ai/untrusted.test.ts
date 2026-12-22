@@ -54,6 +54,19 @@ test('запрос: модель, effort, схема и запасная мод�
   ]);
 });
 
+test('запрос разбора: темы типов описаны, непроверяемое отнесено к other', async () => {
+  const { client, sent } = fake(PARSED);
+  await parseInput(POST, client);
+  const system = String(sent[0]!.body.system).replaceAll('\n', ' ');
+  for (const topic of [
+    'safety: no new tokens can be minted, balances cannot be frozen, the token code cannot be changed, it is not a honeypot.',
+    'holders: supply is not concentrated: no whales, no linked wallets.',
+    'liquidity: holders can sell the token.',
+    'cannot confirm: "safe", "SAFU", locked or burned LP,',
+    'team identity, audits, number of holders',
+  ]) expect(system).toContain(topic);
+});
+
 test('разбор поста: тикер и сумма; цитата, которой нет во входе, выброшена (AC-6)', async () => {
   expect(await parseInput(POST, fake(PARSED).client)).toEqual({
     kind: 'post',
