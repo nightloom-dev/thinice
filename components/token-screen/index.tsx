@@ -1,8 +1,8 @@
 'use client';
 // Загрузка экрана токена: token, curve и clusters — параллельно, каждый блок показывается по мере прихода.
 import { useEffect, useRef, useState } from 'react';
-import type { ClusterReport, CurveResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
-import { load } from '../load';
+import type { CurveResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
+import { load, loadClusters } from '../load';
 import { dueQuote, model, sameRequest, type ScreenState } from './model';
 import { TokenView } from './view';
 
@@ -14,9 +14,10 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   useEffect(() => {
     const put = (part: Partial<ScreenState>) => setState((s) => ({ ...s, ...part }));
     const q = `?type=${encodeURIComponent(coinType)}`;
-    void load<TokenResponse>(`/api/token${q}`).then((token) => put({ token }));
+    const token = load<TokenResponse>(`/api/token${q}`);
+    void token.then((token) => put({ token }));
     void load<CurveResponse>(`/api/curve${q}`).then((curve) => put({ curve }));
-    void load<ClusterReport>(`/api/clusters${q}`).then((clusters) => put({ clusters }));
+    void loadClusters(`/api/clusters${q}`, token).then((clusters) => put({ clusters }));
   }, [coinType]);
 
   const { recurve, x } = model(state);

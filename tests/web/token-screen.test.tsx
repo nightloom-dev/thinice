@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { load } from '../../components/load';
+import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
@@ -208,4 +208,40 @@ test('load: код контракта и обрыв связи', async () => {
   expect(await load('/x', {}, reply(422, { error: { code: 'NO_MARKET', message: 'm' } }))).toEqual({ error: { code: 'NO_MARKET', message: 'm' } });
   expect(await load('/x', {}, reply(500, {}))).toMatchObject({ error: { code: 'UPSTREAM_UNAVAILABLE' } });
   expect(await load('/x', undefined, (async () => { throw new Error('offline'); }) as typeof fetch)).toMatchObject({ error: { code: 'UPSTREAM_UNAVAILABLE' } });
+});
+
+describe('один повтор /api/clusters после /api/token', () => {
+  const unknown: ClusterReport = { ...NONE, check: { ...NONE.check, status: 'unknown', detail: 'first pool is unknown' } };
+  const good = report(coins(1_000_000));
+  const server = (...bodies: unknown[]) => vi.fn(async () => {
+    const body = bodies.shift() as object;
+    return new Response(JSON.stringify(body), { status: 'error' in body ? 502 : 200 });
+  });
+  const arrived = Promise.resolve({ data: token() });
+
+  test.each([['unknown', unknown], ['ошибка', down]])('первый ответ — %s: ждём token, потом один повтор', async (_, first) => {
+    const request = server(first, good);
+    let arrive!: (value: { data: TokenResponse }) => void;
+    const answer = loadClusters('/c', new Promise((resolve) => { arrive = resolve; }), request);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    arrive({ data: token() });
+    const clusters = await answer;
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(text(render({ clusters }))).toContain('Linked group 1');
+  });
+
+  test('и второй unknown — показываем его, третьего запроса нет', async () => {
+    const request = server(unknown, unknown, good);
+    const clusters = await loadClusters('/c', arrived, request);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(text(render({ clusters }))).toContain('first pool is unknown');
+  });
+
+  test('первый ответ хороший или token отказал — повтора нет', async () => {
+    const request = server(good);
+    expect(await loadClusters('/c', arrived, request)).toEqual({ data: good });
+    const failed = server(unknown);
+    expect(await loadClusters('/c', Promise.resolve(down), failed)).toEqual({ data: unknown });
+    expect([request.mock.calls.length, failed.mock.calls.length]).toEqual([1, 1]);
+  });
 });
