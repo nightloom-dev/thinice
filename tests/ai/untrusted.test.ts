@@ -117,6 +117,10 @@ test.each<[string, unknown, number?]>([
   expect(await parseInput(POST, fake(reply, status).client)).toBeNull();
 });
 
+test('клиента нет (лимит на IP исчерпан): сразу шаблон', async () => {
+  expect((await explain(INPUT, null)).by).toBe('template');
+});
+
 test.each(['заголовки', 'тело'])('таймаут 8 с (зависли %s): шаблон', async (stuck) => {
   vi.useFakeTimers();
   const client = new Anthropic({

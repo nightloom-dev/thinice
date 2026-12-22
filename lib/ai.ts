@@ -82,8 +82,9 @@ export async function parseInput(
   return { ...parsed, claims, truncated };
 }
 
-/** Не бросает: при сбое — шаблон. Значения фактов модель не видит, их подставляет код. */
-export async function explain(input: ExplainInput, client: Anthropic): Promise<Explanation> {
+/** Не бросает: при сбое и без клиента — шаблон. Значения фактов модель не видит, их подставляет код. */
+export async function explain(input: ExplainInput, client: Anthropic | null): Promise<Explanation> {
+  if (!client) return explanation(input, null);
   const { level, preliminary, reason } = input.verdict;
   const facts = input.facts.map(({ id, about }) => ({ id, about }));
   const data = { level, preliminary, reason: reason.checkId, facts };
