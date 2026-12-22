@@ -152,7 +152,7 @@ test("отказал один запрос прав, а свежая прове�
   expect((await get()).body.rights.checks.map((check) => check.status)).toEqual(["ok", "danger", "unknown"]);
 });
 
-test("отказал поиск выпуска — прежний выпуск сохраняется (ADR-0022)", async () => {
+test("отказал поиск выпуска — прежний выпуск сохраняется, но не дольше суток (ADR-0022)", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   let down = false;
   const live = recordedSui("lofi");
@@ -183,4 +183,11 @@ test("отказал поиск выпуска — прежний выпуск �
   down = true;
   vi.advanceTimersByTime(61_000);
   expect((await get()).body.rights.token.supply).toBe("1000");
+  // Права перечитываются и свежи, а срок выпуска идёт от его чтения.
+  vi.advanceTimersByTime(43_200_000);
+  const { body } = await get();
+  expect(body.rights.token.supply).toBe("1000");
+  expect(body).not.toHaveProperty("supplyAt");
+  vi.advanceTimersByTime(43_200_000);
+  expect((await get()).body.rights.token.supply).toBeNull();
 });

@@ -6,7 +6,7 @@ import { ApiFailure } from "../../../lib/http.ts";
 import { readLiquidity } from "../../../lib/liquidity.ts";
 import { readRights } from "../../../lib/rights.ts";
 import { checkSellable } from "../../../lib/simulate.ts";
-import { TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
+import { STALE_TTL_SEC, TOKEN_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import type { TokenResponse } from "../../../src/contracts/api.ts";
 import type { Check } from "../../../src/contracts/common.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
@@ -39,9 +39,12 @@ export async function seenPools(store: Store, coinType: string) {
   return pools?.length ? pools : null;
 }
 
+/** В кэше рядом с ответом: когда прочитан перенесённый выпуск; нет поля — вместе с правами. Наружу не отдаём. */
+type Entry = TokenResponse & { supplyAt?: string };
+
 export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
-  async ({ type }: z.output<typeof schema>, { store }: { store: Store }) =>
-    (await cached<TokenResponse>(store, "token", type, TOKEN_CACHE_TTL_SEC, async () => {
+  async ({ type }: z.output<typeof schema>, { store }: { store: Store }) => {
+    const { value } = await cached<Entry>(store, "token", type, TOKEN_CACHE_TTL_SEC, async () => {
       // Какой источник отказал: по отчёту это не отличить от честного unknown (cap обёрнут, истории цены мало).
       const rightsSource = sourceWatch();
       const marketSource = sourceWatch();
@@ -66,13 +69,23 @@ export const tokenHandler = ({ sui, quoter, aggregator, market }: Deps) =>
         checkSellable(sui, quoter, type, aggregator),
         readLiquidity(watchedMarket, type),
       ]);
-      const old = await peek<TokenResponse>(store, "token", type);
+      const old = await peek<Entry>(store, "token", type);
       const kept = orPrevious(rights, old?.rights, rightsSource.failed(), (part) => part.checks);
       // Отказ поиска выпуска (ADR-0022) проверки не меняет: прежний выпуск переносим отдельно.
-      const supply = kept.token.supply ?? (rightsSource.failed() ? old?.rights.token.supply ?? null : null);
+      // Прежний выпуск — не дольше срока просроченного ответа, считая от его чтения, а не от пересчёта прав.
+      const oldAt = old?.supplyAt ?? old?.rights.stamp.at;
+      const oldSupply = oldAt && Date.now() - Date.parse(oldAt) < STALE_TTL_SEC * 1000 ? old?.rights.token.supply ?? null : null;
+      const carried = kept !== rights || (kept.token.supply === null && rightsSource.failed());
+      const supply = carried ? oldSupply ?? rights.token.supply : kept.token.supply;
       return {
         rights: { ...kept, token: { ...kept.token, supply } },
         sellable,
         liquidity: orPrevious(liquidity, old?.liquidity, marketSource.failed(), (part) => [part.feeCheck, part.entry.check]),
+        supplyAt: carried && oldSupply !== null ? oldAt : undefined,
       };
-    })).value;
+    });
+    // Копия: тот же объект отдаётся всем, кто ждал этот расчёт.
+    const response = { ...value };
+    delete response.supplyAt;
+    return response;
+  };
