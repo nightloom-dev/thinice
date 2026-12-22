@@ -83,6 +83,7 @@ export const RESOLVE_CACHE_TTL_SEC = 300;
 export const TOKEN_CACHE_TTL_SEC = 60;
 export const CURVE_CACHE_TTL_SEC = 30;
 export const CLUSTERS_CACHE_TTL_SEC = 600;
+export const SUPPLY_CACHE_TTL_SEC = 3_600;   // выпуск от GeckoTerminal, ADR-0022
 export const WALLET_CACHE_TTL_SEC = 300;
 export const CARD_TTL_SEC = 7_776_000;   // 90 дней
 export const STALE_TTL_SEC = 86_400;     // сколько просроченный ответ годится при отказе источника, §13

@@ -18,6 +18,8 @@ export interface MarketData {
   candles(pool: string, o: { coinType: string; before?: string; limit: number }): Promise<Candle[]>;
   search(ticker: string): Promise<TokenHit[]>;                                      // A-22
   priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
+  /** Выпуск в минимальных единицах, когда сеть его не отдаёт. null — не знает и источник (ADR-0022). */
+  supply(coinType: string): Promise<string | null>;
 }
 /** P1, ADR-0010: сделки пула за 24 ч, сколько отдал GeckoTerminal. side — относительно coinType. */
 export interface TradeFeed { trades(pool: string, coinType: string): Promise<Trade[]> }

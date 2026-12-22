@@ -139,5 +139,14 @@ export function createMarketData(
       }
       return prices;
     },
+
+    async supply(coinType) {
+      const body = await get<{ data: { attributes: { total_supply: string | null } } }>(
+        `/networks/${NETWORK}/tokens/${encodeURIComponent(sourceForm(coinType))}`,
+      );
+      // «1000000000000000000.0» — минимальные единицы; «0.0» — источник не знает (ADR-0022).
+      const units = /^([1-9]\d*)(?:\.\d+)?$/.exec(body?.data.attributes.total_supply ?? '');
+      return units?.[1] ?? null;
+    },
   };
 }

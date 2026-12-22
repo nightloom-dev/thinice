@@ -75,6 +75,7 @@ interface CardSnapshot {              // SPEC §11.3
 | Ключ | Что | Срок |
 | --- | --- | --- |
 | `cache:<маршрут>:<вход>` | ответ маршрута | SPEC §9 |
+| `cache:supply:<coinType>` | выпуск от GeckoTerminal, если в сети его нет (ADR-0022) | 1 час |
 | `rate:<вид>:<ip>` | счётчик, вид — `check` или `ai` | 60 с |
 | `card:<id>` | `CardSnapshot` | 90 дней |
 | `holders:<coinType>` | полный обход из `npm run scan` | до следующего прогона |
