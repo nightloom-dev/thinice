@@ -10,7 +10,6 @@
     "{src,lib,app,components,tools,tests}/**/*.{ts,tsx}"
   ],
   "ignoreDependencies": [
-    "jscpd",
-    "@modelcontextprotocol/server"
+    "jscpd"
   ]
 }
