@@ -77,7 +77,8 @@ test('кнопка не отправляет форму, пока не попр�
 });
 
 test('подвал дословно, layout даёт его каждой странице', () => {
-  expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice. Privacy');
+  expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice. PrivacyMarket data by GeckoTerminal');
+  expect(html(<Footer />)).toContain('Market data by <a href="https://www.geckoterminal.com">GeckoTerminal</a>');
   expect(html(<Footer />)).toContain('<a href="/privacy">Privacy</a>');
   expect(html(<RootLayout>page</RootLayout>)).toContain(`page${html(<Footer />)}`);
 });
