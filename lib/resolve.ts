@@ -20,7 +20,7 @@ const AMOUNT = String.raw`\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?k?`;
 const TICKER = new RegExp(String.raw`^\$?(?=[^\s$]*\p{L})([\p{L}\p{N}_]{1,20})(?:\s+(${AMOUNT}))?$`, "iu");
 const COIN_TYPE = new RegExp(String.raw`^(0x[0-9a-f]{1,64}::\w+::\w+)(?:\s+(${AMOUNT}))?$`, "i");
 const ADDRESS = /^0x[0-9a-f]{64}$/i;
-const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
+export const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
 const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:\w+\/)+status\/\d+(?:[/?#]\S*)?$/i;
 
 function parseAmount(text: string | undefined): number {
@@ -124,8 +124,7 @@ export async function resolveInput(input: string, deps: ResolveDeps): Promise<Re
     return { kind: "token", coinType: normalizeStructTag(coin[1]!), amountUsd: parseAmount(coin[2]) };
   }
   if (ADDRESS.test(text)) return resolveAddress(normalizeSuiAddress(text), deps);
-  // Разбор сделки — P1: kind "trade" пока не отдаём, подсказку показывает экран для unclear.
-  if (DIGEST.test(text)) return { kind: "unclear" };
+  if (DIGEST.test(text)) return { kind: "trade", digest: text };
 
   const ticker = TICKER.exec(text);
   if (ticker) return pick(await deps.market.search(ticker[1]!), parseAmount(ticker[2]));
