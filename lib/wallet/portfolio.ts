@@ -3,15 +3,12 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import type { Position, WalletReport } from '../../src/contracts/wallet.ts';
-import { WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_POSITION_USD } from '../thresholds.ts';
+import { ADDRESS_BATCH, WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_POSITION_USD } from '../thresholds.ts';
 
 export type Portfolio = Pick<WalletReport, 'address' | 'paperUsd' | 'handUsd' | 'positions' | 'unpriced' | 'stamp'>;
 
 // «На руки» считаем в USDC, как обе кривые (A-28).
-const USDC = normalizeStructTag('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC');
-const USDC_DECIMALS = 6;
-// Алиасов в одном запросе: у публичной ноды ограничен размер запроса, а тип монеты длинный.
-const METADATA_BATCH = 20;
+const USDC = { type: normalizeStructTag('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC'), decimals: 6 };
 
 const BALANCES = `query ($owner: SuiAddress!, $after: String) {
   checkpoint { sequenceNumber timestamp }
@@ -53,7 +50,8 @@ export async function readPortfolio(
     sui.batch<(typeof coins)[number], { symbol: string | null; decimals: number | null }>(
       coins,
       (c) => `coinMetadata(coinType: ${JSON.stringify(c.coinType)}) { symbol decimals }`,
-      METADATA_BATCH,
+      // Размер пачки тот же, что у адресов: длинные типы монет не должны раздуть запрос сверх лимита ноды.
+      ADDRESS_BATCH,
     ),
     market.priceUsd(coins.map((c) => c.coinType)),
   ]);
@@ -79,10 +77,10 @@ export async function readPortfolio(
     top.map(async (position): Promise<Position | null> => {
       const { coinType, amount, symbol, paperUsd } = position;
       let out: bigint | undefined;
-      if (normalizeStructTag(coinType) === USDC) out = BigInt(amount);
+      if (normalizeStructTag(coinType) === USDC.type) out = BigInt(amount);
       else {
         try {
-          out = (await quoter.quote(coinType, USDC, BigInt(amount)))?.amountOut;
+          out = (await quoter.quote(coinType, USDC.type, BigInt(amount)))?.amountOut;
         } catch {
           // Сбой API — не «нет маршрута»: сколько выйдет на руки, мы не знаем.
           unpriced.push({ coinType, symbol, amount });
@@ -90,7 +88,7 @@ export async function readPortfolio(
         }
       }
       if (out === undefined) return { ...position, handUsd: 0, note: 'no exit market' };
-      const handUsd = Number(out) / 10 ** USDC_DECIMALS;
+      const handUsd = Number(out) / 10 ** USDC.decimals;
       // Движение цены — насколько выручка меньше стоимости на бумаге.
       const isMarket = (1 - handUsd / paperUsd) * 100 > WALLET_IS_MARKET_PCT;
       return { ...position, handUsd, note: isMarket ? 'This wallet is the market' : null };
