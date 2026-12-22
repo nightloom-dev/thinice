@@ -21,21 +21,40 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const noDecimals = (): TokenResponse => {
   const t = token();
   return { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
 };
 
-test('порядок блоков §12; мест под будущие кнопки и объяснение нет', () => {
+test('порядок блоков §12; мест под «Share» и объяснение нет', () => {
   const markup = render();
   const order = ['Token, wallet or post', 'aria-label="Verdict"', 'aria-label="Your exit"', 'aria-label="Your amount"',
-    'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
+    'Fix this trade', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
     'aria-label="Pools"', 'aria-label="Entry timing"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
-  expect(markup).not.toMatch(/Fix this trade|>Share<|aria-label="Explanation"/);
+  expect(markup).not.toMatch(/>Share<|aria-label="Explanation"/);
+});
+
+describe('«Fix this trade»', () => {
+  const block = (markup: string) => text(markup.match(/<section[^>]*aria-label="Fix this trade">.*?<\/section>/)?.[0] ?? '');
+
+  test('кнопка открывает блок; сумма — та, на которой открыли или остановили', () => {
+    expect(block(render())).toBe('');
+    expect(render()).toMatch(/aria-expanded="false"[^>]*>Fix this trade</);
+    const seen = block(render({ fixUsd: 500, amountUsd: 3_000 }));
+    expect(seen).toContain('Your $500 fits');
+    expect(seen).toContain('Connect wallet');
+  });
+
+  test('отказ маршрута показан причиной; нет рынка — unknown; пока грузится — скелет', () => {
+    expect(block(render({ fixUsd: 500, curve: down }))).toContain('Source error Data source is unavailable');
+    const noMarket = { error: { code: 'NO_MARKET', message: 'No market for this coin' } } as const;
+    expect(block(render({ fixUsd: 500, curve: noMarket }))).toContain('Unknown No market for this coin');
+    expect(block(render({ fixUsd: 500, curve: {} }))).toContain('Loading trade plan');
+  });
 });
 
 test('кластеры ещё грузятся: цифры и предварительный вердикт уже есть', () => {

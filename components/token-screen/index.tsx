@@ -53,7 +53,12 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       state={state}
       onAmount={(amountUsd) => patch({ amountUsd })}
       // Отказавшую котировку новая остановка запрашивает снова.
-      onSettled={(settled) => patch(state.stress?.error ? { settled, stress: undefined } : { settled })}
+      onSettled={(settled) => patch({
+        settled,
+        ...(state.stress?.error && { stress: undefined }),
+        ...(state.fixUsd !== undefined && { fixUsd: settled }),
+      })}
+      onFix={() => patch({ fixUsd: state.amountUsd })}
       onSource={(choice) => patch({ choice })}
       onCheck={check}
     />

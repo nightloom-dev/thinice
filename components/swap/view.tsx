@@ -127,11 +127,12 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
 export interface PlanProps {
   curve?: CurveResponse;               // нет ни кривой, ни ошибки — загрузка
   error?: string;                      // источник не ответил
+  errorKind?: 'error' | 'unknown';     // unknown — рынка нет
   amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
 }
 
-function PlanBody({ curve, error, amountUsd }: PlanProps) {
-  if (error !== undefined) return <Notice kind="error" reason={error} />;
+function PlanBody({ curve, error, errorKind = 'error', amountUsd }: PlanProps) {
+  if (error !== undefined) return <Notice kind={errorKind} reason={error} />;
   if (!curve) return <Skeleton label="trade plan" />;
   if (curve.buy.length === 0 || curve.sell.length === 0) {
     return <Notice kind="unknown" reason="No quotes for this token, so there is no plan." />;
@@ -145,10 +146,10 @@ function PlanBody({ curve, error, amountUsd }: PlanProps) {
 }
 
 /** `children` — кошелёк и подпись: всё выше них видно без кошелька. */
-export function SwapPlan({ curve, error, amountUsd, children }: PlanProps & { children?: ReactNode }) {
+export function SwapPlan({ curve, error, errorKind, amountUsd, children }: PlanProps & { children?: ReactNode }) {
   return (
     <Card title="Fix this trade" stamp={error === undefined ? curve?.stamp : undefined}>
-      <PlanBody curve={curve} error={error} amountUsd={amountUsd} />
+      <PlanBody curve={curve} error={error} errorKind={errorKind} amountUsd={amountUsd} />
       {/* Место children одно во всех состояниях: иначе React размонтирует своп вместе с digest. */}
       {children}
     </Card>

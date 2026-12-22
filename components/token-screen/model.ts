@@ -18,6 +18,7 @@ export interface ScreenState {
   amountUsd: number;
   choice?: QueueSource;                     // выбор пользователя; нет — по умолчанию
   settled?: number;                         // сумма, на которой ползунок остановили
+  fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
   stress?: Asked<StressResponse>;
   proof?: Asked<SimulateResponse & { at: string }>;
 }

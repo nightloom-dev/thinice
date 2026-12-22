@@ -9,7 +9,8 @@ import { LiveProof } from '../proof';
 import { TokenRights } from '../rights';
 import { AmountSlider } from '../slider';
 import { SmartInput } from '../smart-input';
-import { Notice } from '../ui';
+import { FixTrade } from '../swap';
+import { Button, Notice } from '../ui';
 import { model, sameRequest, type ScreenState } from './model';
 
 export interface ViewProps {
@@ -19,9 +20,10 @@ export interface ViewProps {
   onSettled: (amountUsd: number) => void;
   onSource: (source: QueueSource) => void;
   onCheck: () => void;
+  onFix: () => void;
 }
 
-export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck }: ViewProps) {
+export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCheck, onFix }: ViewProps) {
   const m = model(state);
   const { token, curve, clusters, stress, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
@@ -59,6 +61,12 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
         onAmount={onAmount}
         onSettled={onSettled}
       />
+      <Button primary aria-expanded={state.fixUsd !== undefined} onClick={onFix}>Fix this trade</Button>
+      {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
+      {state.fixUsd !== undefined && (
+        <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
+          amountUsd={state.fixUsd} token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }} />
+      )}
       <LiveProof
         asked={proof !== undefined}
         waiting={!m.queueReady}
