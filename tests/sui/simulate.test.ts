@@ -63,6 +63,18 @@ test.each([
   expect(exchanges).toEqual([]);
 });
 
+test("с проверками газ настоящий (INV-19): пустой адрес — ok:false, адрес с SUI — успех", async () => {
+  const empty = fixture("no-gas");
+  replay(empty);
+  expect(await run("no-gas")).toMatchObject({ ok: false, error: expect.stringContaining("insufficient SUI balance") });
+  expect(empty).toEqual([]);
+
+  const funded = fixture("gas");
+  replay(funded);
+  expect(await run("gas")).toMatchObject({ ok: true, error: null });
+  expect(funded).toEqual([]);
+});
+
 test("источник не отвечает — UPSTREAM_UNAVAILABLE", async () => {
   vi.useFakeTimers();
   fetchMock.mockImplementation(async () => new Response("{}", { status: 500 }));

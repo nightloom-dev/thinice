@@ -1,0 +1,121 @@
+[
+  {
+    "request": {
+      "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+      "variables": {
+        "transaction": {
+          "version": 1,
+          "kind": {
+            "programmableTransaction": {
+              "inputs": [
+                {
+                  "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006"
+                }
+              ],
+              "commands": [
+                {
+                  "moveCall": {
+                    "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                    "module": "clock",
+                    "function": "timestamp_ms",
+                    "arguments": [
+                      {
+                        "kind": "INPUT",
+                        "input": 0
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "sender": "0x3333333333333333333333333333333333333333333333333333333333333333",
+          "gasPayment": {
+            "owner": "0x3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        },
+        "doGasSelection": false,
+        "checksEnabled": false
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "simulateTransaction": {
+          "effects": {
+            "transaction": {
+              "transactionBcs": "AAABAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBAAAzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMwAzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM2QAAAAAAAAAACA9iHktAAAA",
+              "effects": {
+                "epoch": {
+                  "epochId": 1349
+                },
+                "status": "SUCCESS",
+                "executionError": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "epoch": {
+          "referenceGasPrice": "100"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+      "variables": {
+        "transaction": {
+          "bcs": {
+            "value": "AAABAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBAAAzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMwAzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM2QAAAAAAAAAAOH1BQAAAAAA"
+          }
+        },
+        "checksEnabled": true
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": null,
+      "errors": [
+        {
+          "message": "Invalid argument: Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x3333333333333333333333333333333333333333333333333333333333333333 to satisfy required budget 100000000.",
+          "locations": [
+            {
+              "line": 3,
+              "column": 3
+            }
+          ],
+          "path": [
+            "simulateTransaction"
+          ],
+          "extensions": {
+            "code": "BAD_USER_INPUT"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "query": "{ checkpoint { sequenceNumber } }"
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "checkpoint": {
+          "sequenceNumber": 358744864
+        }
+      }
+    }
+  }
+]
