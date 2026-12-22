@@ -11,6 +11,7 @@ export const CRACKING_CLUSTER_SUPPLY_PCT = 5;
 // Кривые, §6
 export const ICE_HOLDS_RATIO = 0.97;
 export const GRID_POINTS = 12;
+export const CURVE_RISE_MAX_PCT = 1;    // рост средней цены после повтора: до 1% точку срезаем, выше — выбрасываем. Живьём до 0.12%
 export const GRID_MIN_USD = 50;
 export const GRID_MAX_USD = 20_000;
 export const MAX_CONCURRENT_QUOTES = 6;
