@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { schema, walletHandler } from "../../app/api/wallet/handler.ts";
+import { memoryStore } from "../../lib/cache.ts";
+import { route } from "../../lib/http.ts";
+import { createSuiReader } from "../../lib/sui.ts";
+import type { MarketData, Quoter } from "../../src/contracts/market.ts";
+import type { SuiReader } from "../../src/contracts/sui.ts";
+import type { WalletReport } from "../../src/contracts/wallet.ts";
+import recorded from "../fixtures/sui/wallet/history.json" with { type: "json" };
+
+const checkpoint = { sequenceNumber: 7, timestamp: recorded.recordedAt };
+const noBalances = { checkpoint, address: { balances: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } };
+
+/** История — из записи mainnet (незаписанный запрос — отказ), балансы пустые. */
+function recordedSui(): SuiReader {
+  const real = createSuiReader({ url: "http://sui.test" });
+  return {
+    ...real,
+    query: async <T>(document: string, variables?: Record<string, unknown>) =>
+      document.includes("balances(") ? (noBalances as T) : real.query<T>(document, variables),
+  };
+}
+const emptySui = {
+  query: async (document: string) => document.includes("balances(")
+    ? noBalances
+    : { transactions: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } },
+  batch: async () => [],
+} as unknown as SuiReader;
+const downSui = { query: async () => { throw new Error("down"); } } as unknown as SuiReader;
+
+const quoter: Quoter = { quote: async () => null };
+// Свечей нет: тонкий лёд считается по пулу и своим ценам сделки, FOMO — нет.
+const market = {
+  pools: async () => [],
+  priceUsd: async () => ({}),
+  candles: async (_pool: string, o: { before: string }) => {
+    const at = new Date(Date.parse(o.before) - 25 * 3_600_000).toISOString();
+    return [{ at, open: 2, high: 2, low: 2, close: 2 }];
+  },
+} as unknown as MarketData;
+
+const handle = (sui: SuiReader) => {
+  const get = route(schema, walletHandler({ sui, quoter, market }), { store: memoryStore() });
+  return async (address: string = recorded.address) => {
+    const response = await get(new Request(`http://t/api/wallet?address=${address}`));
+    return { status: response.status, body: (await response.json()) as WalletReport };
+  };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse(recorded.recordedAt) });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async (_url: unknown, init: { body: string }) => {
+    const { query, variables } = JSON.parse(init.body);
+    const hit = recorded.responses.find((r) => r.query === query && JSON.stringify(r.variables) === JSON.stringify(variables));
+    if (!hit) throw new Error("not recorded");
+    return Response.json({ data: hit.data });
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("отчёт: две суммы и диагноз, повтор из кэша, через 5 минут считается заново", async () => {
+  const sui = recordedSui();
+  const query = vi.spyOn(sui, "query");
+  const get = handle(sui);
+  const first = await get();
+  expect(first.status).toBe(200);
+  expect(first.body).toMatchObject({ address: recorded.address, paperUsd: 0, handUsd: 0 });
+  expect(first.body.diagnoses.map((d) => d.kind)).toContain("thin_ice");
+  const calls = query.mock.calls.length;
+  vi.advanceTimersByTime(299_000);
+  expect(await get()).toEqual(first);
+  expect(query.mock.calls.length).toBe(calls);
+  vi.advanceTimersByTime(2_000);
+  await get();
+  expect(query.mock.calls.length).toBeGreaterThan(calls);
+});
+
+test("пустой кошелёк — нули, а не ошибка", async () => {
+  expect(await handle(emptySui)()).toMatchObject({
+    status: 200,
+    body: { paperUsd: 0, handUsd: 0, positions: [], unpriced: [], diagnoses: [], mistakesUsd: 0 },
+  });
+});
+
+test("отказ источника — UPSTREAM_UNAVAILABLE", async () => {
+  expect(await handle(downSui)()).toMatchObject({ status: 503, body: { error: { code: "UPSTREAM_UNAVAILABLE" } } });
+});
+
+test.each(["", "0x2", "lofi", `0x${"g".repeat(64)}`])("неверный адрес %j — INVALID_INPUT", async (address) => {
+  expect(await handle(downSui)(address)).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
+});
