@@ -50,6 +50,8 @@ export const GRAPHQL_PAGE = 50;         // потолок страницы Graph
 export const SENT_PER_WALLET = 20;      // первые отправленные транзакции адреса, где ищем пересылки
 export const HUB_TRANSACTIONS = 200;    // «последние 200 транзакций», шаг 6
 export const HUB_CHECKS = 120;          // сколько адресов проверяем на хаб: у LOFI их 97, вся проверка кластеров — 10 с из 12
+export const CHECKPOINT_RATE_SAMPLE = 300_000;   // по стольким последним чекпоинтам меряем их темп
+export const CHECKPOINT_WINDOW_SLACK = 1.25;     // запас окна «за сутки» на неровный темп
 
 // Своп, §7.2
 export const SLIPPAGE_PCT = 1;
