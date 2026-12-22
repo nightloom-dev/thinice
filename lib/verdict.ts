@@ -21,7 +21,9 @@ const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 export function decide(i: VerdictInput): Verdict {
   const check = (id: CheckId) => i.checks.find((c) => c.id === id);
-  const entry = usd(i.entryUsd);
+  // Нечисловой вход — как «нет кривой»: сравнения с NaN ложны и дали бы solid.
+  const entryKnown = Number.isFinite(i.entryUsd) && i.entryUsd > 0;
+  const entry = entryKnown ? usd(i.entryUsd) : "money";
   const lost = (left: number) => Math.max(0, i.entryUsd - left);
   const exitText = (loss: number) => `If price returns to where it was before you bought, you lose ${usd(loss)} of your ${entry}`;
   const found: Finding[] = [];
@@ -31,11 +33,11 @@ export function decide(i: VerdictInput): Verdict {
   for (const [id, danger, subject] of REQUIRED) {
     // Нет проверки в списке — то же, что unknown (SPEC §1.5).
     const status = check(id)?.status ?? "unknown";
-    if (status === "danger") add("broken", id, `${danger}: your ${entry} is at risk`, i.entryUsd);
+    if (status === "danger") add("broken", id, `${danger}: your ${entry} is at risk`, entryKnown ? i.entryUsd : null);
     if (status === "unknown") add("cracking", id, `Could not verify ${subject} for your ${entry}`);
   }
 
-  if (i.returnedUsd === null) {
+  if (!entryKnown || i.returnedUsd === null || !Number.isFinite(i.returnedUsd)) {
     add("cracking", "exit", `Could not estimate what your ${entry} would return`);
   } else {
     const loss = lost(i.returnedUsd);
@@ -44,7 +46,11 @@ export function decide(i: VerdictInput): Verdict {
     else if (pct > CRACKING_LOSS_PCT) add("cracking", "exit", exitText(loss), loss);
   }
 
-  if (i.clusterQueueUsd !== null) {
+  if (i.clusterQueueUsd === null) {
+    // Найденного кластера нет — очереди тоже.
+  } else if (!entryKnown || !Number.isFinite(i.clusterQueueUsd)) {
+    add("cracking", "queue", `Could not estimate what your ${entry} would return if linked wallets sell first`);
+  } else {
     const loss = lost(i.clusterQueueUsd);
     const pct = (loss * 100) / i.entryUsd;
     const text = `If linked wallets sell first, you lose ${usd(loss)} of your ${entry}`;
@@ -54,8 +60,8 @@ export function decide(i: VerdictInput): Verdict {
 
   const clusters = check("clusters");
   if (!clusters) add("cracking", "clusters", `Checking linked wallets for your ${entry}`);
-  else if (clusters.status === "unknown") add("cracking", "clusters", `Could not check linked wallets for your ${entry}`);
-  if (i.clustersSupplyPct !== null && i.clustersSupplyPct >= CRACKING_CLUSTER_SUPPLY_PCT) {
+  else if (clusters.status === "unknown" || (i.clustersSupplyPct !== null && !Number.isFinite(i.clustersSupplyPct))) add("cracking", "clusters", `Could not check linked wallets for your ${entry}`);
+  if (i.clustersSupplyPct !== null && Number.isFinite(i.clustersSupplyPct) && i.clustersSupplyPct >= CRACKING_CLUSTER_SUPPLY_PCT) {
     add("cracking", "clusters", `Linked wallets hold ${i.clustersSupplyPct.toFixed(1)}% of supply, ahead of your ${entry}`);
   }
 
