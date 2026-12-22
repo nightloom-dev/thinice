@@ -104,6 +104,14 @@ describe('чужой источник очереди помечен как ги�
   });
 });
 
+test('держатель из полного обхода: подписи и время обхода', () => {
+  const largestHolder = { address: '0xbig', tokens: '1', supplyPct: 7.5, scannedAt: '2026-12-21T09:15:40Z' };
+  const markup = render({ source: { source: 'holder' }, clusters: { ...CLUSTERS, largestHolder } });
+  expect(markup).toContain('>Largest holder · 2026-12-21 09:15 UTC</option>');
+  expect(text(markup)).toContain('Hypothetical: assumes the largest holder sells before you.');
+  expect(text(markup)).not.toContain('among analysed');
+});
+
 test('предварительный вердикт помечен, а причина пометки не врёт при ошибке кластеров', () => {
   const verdict: Verdict = { ...VERDICT, level: 'cracking', preliminary: true };
   expect(text(render({ verdict }))).toContain('Preliminary verdict: still checking linked wallets.');

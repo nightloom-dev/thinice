@@ -39,6 +39,13 @@ describe('список кластеров', () => {
     expect(shown).not.toMatch(/insider|scam/i);
   });
 
+  test('держатель из полного обхода: «Largest holder» и время обхода', () => {
+    const largestHolder = { ...REPORT.largestHolder!, scannedAt: '2026-12-21T09:15:40Z' };
+    const shown = text(render({ ...REPORT, largestHolder }));
+    expect(shown).toContain('Largest holder: 0xbig holds 7.5% of supply. Full holder scan · 2026-12-21 09:15 UTC');
+    expect(shown).not.toContain('among analysed');
+  });
+
   test('группа создателя названа отдельно и не сбивает нумерацию', () => {
     const shown = text(render({ ...REPORT, clusters: [CREATOR, LINKED] }));
     expect(shown).toContain('Creator group Share of supply: 0.002% Value: unknown Change in 24 h: no change Addresses (1)');

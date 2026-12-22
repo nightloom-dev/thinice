@@ -50,11 +50,14 @@ export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['cla
   );
 }
 
-/** «источник · время». Время в UTC, чтобы сервер и браузер нарисовали одно и то же. */
+/** Время в UTC, чтобы сервер и браузер нарисовали одно и то же. */
+export const utc = (at: string) => `${at.slice(0, 16).replace('T', ' ')} UTC`;
+
+/** «источник · время». */
 export function StampLabel({ stamp }: { stamp: Stamp }) {
   return (
     <span className="stamp">
-      {stamp.source} · <time dateTime={stamp.at}>{stamp.at.slice(0, 16).replace('T', ' ')} UTC</time>
+      {stamp.source} · <time dateTime={stamp.at}>{utc(stamp.at)}</time>
     </span>
   );
 }

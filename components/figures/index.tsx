@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton, StampLabel, usd } from '../ui';
+import { Badge, Card, Notice, Skeleton, StampLabel, usd, utc } from '../ui';
 
 const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -66,6 +66,7 @@ export function VerdictFigures(props: Props) {
   const { verdict, curve, exit, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
   const linked = !clusters || hasLinked(clusters);
   const holder = !clusters || clusters.largestHolder !== null;
+  const scannedAt = clusters?.largestHolder?.scannedAt; // есть — держатель из полного обхода (ADR-0024)
   // Очередь по кластеру или держателю ещё неоткуда взять: это загрузка, а не unknown.
   const queueLoading = source.source !== 'preset' && !clusters && clustersError === undefined && exit?.queueUsd === null;
   const noneFound = clusters !== undefined && clusters.check.status !== 'unknown' && !hasLinked(clusters);
@@ -127,7 +128,9 @@ export function VerdictFigures(props: Props) {
                 onChange={(event) => onSourceChange(toQueueSource(event.target.value))}
               >
                 <option value="cluster" disabled={!linked}>Largest linked group</option>
-                <option value="holder" disabled={!holder}>Largest among analysed wallets</option>
+                <option value="holder" disabled={!holder}>
+                  {scannedAt ? `Largest holder · ${utc(scannedAt)}` : 'Largest among analysed wallets'}
+                </option>
                 {QUEUE_PRESETS_PCT.map((pct) => (
                   <option key={pct} value={String(pct)}>{`${pct}% of supply`}</option>
                 ))}
@@ -144,7 +147,10 @@ export function VerdictFigures(props: Props) {
                   <p>
                     {noneFound && 'No linked wallets found. '}
                     Hypothetical: assumes{' '}
-                    {source.source === 'holder' ? 'the largest holder among analysed wallets sells' : `${source.supplyPct}% of supply is sold`} before you.
+                    {source.source !== 'holder'
+                      ? `${source.supplyPct}% of supply is sold`
+                      : scannedAt ? 'the largest holder sells' : 'the largest holder among analysed wallets sells'}{' '}
+                    before you.
                   </p>
                 )}
               </Figure>

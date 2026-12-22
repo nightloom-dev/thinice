@@ -381,3 +381,8 @@ a {
     transition: none !important;
   }
 }
+
+/* Длинный пункт списка (держатель и время обхода) не шире карточки. */
+select.button {
+  max-width: 100%;
+}
