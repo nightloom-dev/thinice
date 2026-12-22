@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`npm run scan` → список токенов (`tools/scan.ts` ещё нет — thinice-yve.6); `npm run check` → код выхода 0 или 1 и таблица расхождений; `node --env-file=.env tools/abort.ts --sender 0x… [--ok] [--usd 1]` → байты и команда `sui` CLI; digest печатает CLI.
+`npm run scan` → список токенов (около 20 минут без ключа CoinGecko; `-- --fresh` — заново); `npm run check` → код выхода 0 или 1 и таблица расхождений; `node --env-file=.env tools/abort.ts --sender 0x… [--ok] [--usd 1]` → байты и команда `sui` CLI; digest печатает CLI.
 
 `CHECK_URL` — необязательный адрес развёрнутого сайта для `npm run check` (из окружения или `.env`): `CHECK_URL=https://… npm run check`. Без него замер AC-3 пропущен и на код выхода не влияет. С ним `token`, `curve` и `clusters` для `$LOFI` запрашиваются параллельно; сроки — 5, 5 и 12 с, медленный ответ или не 2xx — код выхода 1. Ответ из кэша тоже засчитывается.
 

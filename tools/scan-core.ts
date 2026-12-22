@@ -69,7 +69,7 @@ export async function scanToken(
   try {
     // Свечи скану не нужны: отказ делает unknown только «момент входа» и экономит запрос.
     const liquidity = await readLiquidity(
-      { ...market, candles: () => Promise.reject(new Error('not needed')) }, token.coinType,
+      { ...market, candles: () => Promise.reject(new Error('not needed')) }, token.coinType, sui,
     );
     if (!liquidity.pools.length) {
       const failed = liquidity.feeCheck.detail.endsWith('unavailable');
