@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { clustersHandler } from "../../app/api/clusters/handler.ts";
+import { schema } from "../../app/api/curve/handler.ts";
+import { memoryStore } from "../../lib/cache.ts";
+import { route } from "../../lib/http.ts";
+import { createSuiReader } from "../../lib/sui.ts";
+import type { ClusterReport } from "../../src/contracts/clusters.ts";
+import type { MarketData, Pool } from "../../src/contracts/market.ts";
+import type { SuiReader } from "../../src/contracts/sui.ts";
+
+const read = (name: string) => JSON.parse(readFileSync(`tests/fixtures/sui/clusters/${name}.json`, "utf8"));
+const { input, exchanges } = read("loom");
+const report = read("loom-report");
+const recorded: Record<string, unknown> = { ...exchanges, ...report.exchanges };
+
+// Ответы на запросы readRights к LOOM не записаны: отдаём то, что маршрут из них берёт, — выпуск и создателя.
+function rightsAnswer(query: string): unknown {
+  if (query.includes("coinMetadata")) {
+    return {
+      checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00.000Z" },
+      coinMetadata: { decimals: 9, supply: report.supply },
+    };
+  }
+  if (query.includes("TreasuryCap") || query.includes("objects(first: 1")) return { objects: { nodes: [] } };
+  if (query.includes("previousTransaction { sender")) {
+    return { object: { previousTransaction: {
+      sender: { address: input.creator },
+      effects: { objectChanges: { pageInfo: { hasNextPage: false }, nodes: [] } },
+    } } };
+  }
+  return undefined;
+}
+
+const loom = () => {
+  vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
+    const body = String(init?.body);
+    const data = rightsAnswer((JSON.parse(body) as { query: string }).query);
+    const answer = data ? { data } : recorded[body];
+    if (!answer) throw new Error(`no recorded answer: ${body.slice(0, 200)}`);
+    return new Response(JSON.stringify(answer));
+  });
+  return createSuiReader({ url: "https://graphql.invalid", pauseMs: 0 });
+};
+
+const pool = (address: string, createdAt: string): Pool =>
+  ({ address, dex: "cetus", pair: "LOOM / SUI", feePct: 0.25, tvlUsd: 100, volume24hUsd: 1, createdAt });
+// Первый пул — самый старый, а не первый в списке. MarketData.price нет: маршрут цену не запрашивает (ADR-0015).
+const market = {
+  pools: async () => [pool("0x1", "2026-01-01T00:00:00Z"), pool(input.firstPool, "2025-01-01T00:00:00Z")],
+  candles: async () => [],
+} as unknown as MarketData;
+
+const handle = (deps: { sui?: SuiReader; market?: MarketData } = {}) => {
+  const get = route(schema, clustersHandler({ sui: deps.sui ?? loom(), market: deps.market ?? market }), { store: memoryStore() });
+  return async (type: string = input.coinType) => {
+    const response = await get(new Request(`http://t/api/clusters?type=${encodeURIComponent(type)}`));
+    return { status: response.status, body: (await response.json()) as ClusterReport };
+  };
+};
+
+beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+test("отчёт по первому пулу: valueUsd всегда null, stamp — источник кластеров", async () => {
+  const { status, body } = await handle()();
+  expect(status).toBe(200);
+  expect(body.clusters).toHaveLength(32);
+  expect(body.clusters[0]).toMatchObject({ supplyPct: 0.1119, tokens: "1119066142916600" });
+  expect(body.clusters.every((cluster) => cluster.valueUsd === null)).toBe(true);
+  expect(body.stamp.source).toBe("Sui GraphQL");
+});
+
+test("лаунчпад — unknown", async () => {
+  const sui = {
+    query: async (document: string) => rightsAnswer(document) ?? (document.startsWith("{ checkpoint")
+      ? { checkpoint: { sequenceNumber: document.includes("sequenceNumber:") ? 0 : 1_000_000,
+          timestamp: document.includes("sequenceNumber:") ? "2026-12-19T00:00:00Z" : "2026-12-22T00:00:00Z" } }
+      : { object: { asMoveObject: { contents: { type: { repr: "0x1::move_pump::Pool<0x2::m::M>" } } } },
+          transactions: { pageInfo: { hasNextPage: false }, nodes: [] } }),
+  } as unknown as SuiReader;
+  const { body } = await handle({ sui })();
+  expect(body.check).toMatchObject({ status: "unknown", detail: expect.stringContaining("Launchpad") });
+  expect(body.clusters).toEqual([]);
+});
+
+test("первый пул не найден — unknown, кластеры не ищем", async () => {
+  const down = { pools: async () => { throw new Error("down"); } } as unknown as MarketData;
+  const { status, body } = await handle({ market: down })();
+  expect(status).toBe(200);
+  expect(body.check).toMatchObject({ status: "unknown", source: "GeckoTerminal" });
+  expect(body.analysedWallets).toBe(0);
+});
+
+test("монеты нет — TOKEN_NOT_FOUND", async () => {
+  const sui = {
+    query: async (document: string) => (document.includes("coinMetadata")
+      ? { checkpoint: { sequenceNumber: 1, timestamp: "2026-12-22T00:00:00Z" }, coinMetadata: null }
+      : rightsAnswer(document)),
+  } as unknown as SuiReader;
+  expect(await handle({ sui })()).toMatchObject({ status: 404, body: { error: { code: "TOKEN_NOT_FOUND" } } });
+});
+
+test("повтор берётся из кэша, через 10 минут считается заново", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const pools = vi.fn(market.pools);
+  const get = handle({ market: { ...market, pools } });
+  const first = await get();
+  vi.advanceTimersByTime(599_000);
+  expect(await get()).toEqual(first);
+  expect(pools).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(2_000);
+  await get();
+  expect(pools).toHaveBeenCalledTimes(2);
+});
+
+test("неверный вход — INVALID_INPUT", async () => {
+  expect(await handle()("LOOM")).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
+});
