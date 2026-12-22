@@ -59,17 +59,18 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
   if (!object) return { kind: "wallet", address };
   if (!object.asMovePackage) return { kind: "unclear" };
   const { modules } = object.asMovePackage;
+  // Прочитаны не все страницы — монета за ними может быть нужной или ликвиднее: сами не выбираем.
+  if (modules.pageInfo.hasNextPage || modules.nodes.some((module) => module.datatypes.pageInfo.hasNextPage)) {
+    throw new ApiFailure("TOKEN_NOT_FOUND", "This package is too large to scan. Paste the coin type.");
+  }
   const types = modules.nodes.flatMap((module) =>
     module.datatypes.nodes.map((type) => `${address}::${module.name}::${type.name}`));
   // 10, не больше: нода отклоняет запрос дороже 21 обращения к хранилищу, а coinMetadata стоит около двух.
   const metadata = await sui.batch<string, { symbol: string | null }>(
     types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, 10);
   const coins = types.flatMap((coinType, i) => (metadata[i] ? [{ coinType, symbol: metadata[i].symbol ?? "" }] : []));
-  // Прочитаны не все страницы — не утверждаем, что монеты или рынка у пакета нет.
-  const partial = modules.pageInfo.hasNextPage || modules.nodes.some((module) => module.datatypes.pageInfo.hasNextPage);
-  const tooLarge = () => new ApiFailure("TOKEN_NOT_FOUND", "This package is too large to scan. Paste the coin type.");
   const [only] = coins;
-  if (!only) throw partial ? tooLarge() : new ApiFailure("TOKEN_NOT_FOUND", "This package has no coin");
+  if (!only) throw new ApiFailure("TOKEN_NOT_FOUND", "This package has no coin");
   if (coins.length === 1) return { kind: "token", coinType: only.coinType, amountUsd: DEFAULT_AMOUNT_USD };
 
   // Монет несколько — то же правило, что для тикера, по их пулам.
@@ -84,9 +85,7 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
       createdAt: pools.map((pool) => pool.createdAt).sort()[0]!,
     });
   }
-  if (!hits.length) {
-    throw partial ? tooLarge() : new ApiFailure("NO_MARKET", "No coin of this package has a market. Paste the coin type.");
-  }
+  if (!hits.length) throw new ApiFailure("NO_MARKET", "No coin of this package has a market. Paste the coin type.");
   return pick(hits.sort((a, b) => b.liquidityUsd - a.liquidityUsd), DEFAULT_AMOUNT_USD);
 }
 
