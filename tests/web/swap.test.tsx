@@ -1,8 +1,9 @@
+import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
-import { build, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { swapAmountUsd, SwapStep } from '../../components/swap/view';
+import { build, frozenInput, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
+import { swapAmountUsd, SwapPlan, SwapStep } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 
 const text = (markup: string) => markup.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -29,9 +30,10 @@ const plan = (amountUsd: number, curve: CurveResponse = CURVE) =>
 const step = (state: SwapState) =>
   html(<SwapStep state={state} token={TOKEN} amountUsd={500} onSign={() => {}} onRetry={() => {}} />);
 const answer = (body: SwapResult) => vi.fn(async () => Response.json(body));
+const DIGEST = TransactionDataBuilder.getDigestFromBytes(new Uint8Array([0])); // bytes 'AA=='
 const fakeSigner = () => ({
   sign: vi.fn<Signer['sign']>(async () => ({ bytes: 'AA==', signature: 'sig' })),
-  execute: vi.fn<Signer['execute']>(async () => ({ digest: '9xYz', error: null })),
+  execute: vi.fn<Signer['execute']>(async () => ({ digest: DIGEST, error: null })),
 });
 
 afterEach(() => vi.useRealTimers());
@@ -87,9 +89,10 @@ describe('подпись', () => {
 
     const signer = fakeSigner();
     const sent = await signAndSend(QUOTE, INPUT, signer);
+    expect(sent).toEqual({ status: 'sent', digest: DIGEST });
     expect(signer.sign).toHaveBeenCalledWith('serialized');
     expect(signer.execute).toHaveBeenCalledWith('AA==', 'sig');
-    expect(step(sent)).toContain('href="https://suiscan.xyz/mainnet/tx/9xYz"');
+    expect(step(sent)).toContain(`href="https://suiscan.xyz/mainnet/tx/${DIGEST}"`);
   });
 
   test('котировка старше 15 с не подписывается, а пересобирается', async () => {
@@ -111,5 +114,35 @@ describe('подпись', () => {
 
     const limited = vi.fn(async () => Response.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429 }));
     expect(await build(INPUT, limited)).toEqual({ status: 'error', reason: 'Too many requests' });
+  });
+
+  test('отправка оборвалась: исход неизвестен, digest виден, «did not go through» нет', async () => {
+    vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) });
+    const signer = fakeSigner();
+    signer.execute.mockRejectedValue(new Error('deadline exceeded'));
+    const state = await signAndSend(QUOTE, INPUT, signer);
+    expect(state).toEqual({ status: 'unknown', reason: 'deadline exceeded', digest: DIGEST });
+    expect(step(state)).toContain(`href="https://suiscan.xyz/mainnet/tx/${DIGEST}"`);
+    expect(text(step(state))).toContain('Check this transaction before you get a new quote');
+    expect(text(step(state))).not.toContain('did not go through');
+  });
+
+  test('заморозка входа: подпись и любой исход держат блок, котировка — нет', () => {
+    const frozen: SwapState[] = [
+      { status: 'signing', quote: QUOTE }, { status: 'sent', digest: DIGEST },
+      { status: 'failed', reason: 'x' }, { status: 'unknown', reason: 'x', digest: DIGEST },
+    ];
+    const free: SwapState[] = [
+      { status: 'building' }, { status: 'error', reason: 'x' },
+      { status: 'refused', reason: 'x' }, { status: 'ready', quote: QUOTE },
+    ];
+    for (const state of frozen) expect(frozenInput(state, INPUT)).toBe(INPUT);
+    for (const state of free) expect(frozenInput(state, INPUT)).toBeNull();
+  });
+
+  test('блок свопа остаётся на месте, когда кривая грузится или источник упал', () => {
+    for (const props of [{}, { error: 'down' }, { curve: { ...CURVE, buy: [] } }]) {
+      expect(html(<SwapPlan amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
+    }
   });
 });

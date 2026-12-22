@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
 import { Button, Notice } from '../ui';
-import { build, signAndSend, type Signer, type SwapState } from './send';
+import { build, frozenInput, signAndSend, type Signer, type SwapState } from './send';
 import { swapAmountUsd, SwapPlan, SwapStep, type PlanProps, type Token } from './view';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
@@ -47,8 +47,10 @@ function Connect() {
   );
 }
 
+interface SwapBlockProps { input: SwapInput; token: Token; onFreeze: (input: SwapInput | null) => void }
+
 // Монтируется с key из входа свопа: другой адрес или сумма — новая котировка с нуля.
-function Swap({ input, token }: { input: SwapInput; token: Token }) {
+function Swap({ input, token, onFreeze }: SwapBlockProps) {
   const [state, setState] = useState<SwapState>({ status: 'building' });
   const [first] = useState(input);
   const requote = useCallback(() => {
@@ -57,29 +59,47 @@ function Swap({ input, token }: { input: SwapInput; token: Token }) {
   }, [first]);
   useEffect(requote, [requote]);
 
+  const update = (next: SwapState) => {
+    onFreeze(frozenInput(next, first));
+    setState(next);
+  };
+
   async function sign() {
     if (state.status !== 'ready') return;
-    setState({ status: 'signing', quote: state.quote });
-    setState(await signAndSend(state.quote, first, signer));
+    update({ status: 'signing', quote: state.quote });
+    update(await signAndSend(state.quote, first, signer));
   }
 
-  return <SwapStep state={state} token={token} amountUsd={first.amountUsd} onSign={() => void sign()} onRetry={requote} />;
+  // Только по кнопке: снимает заморозку; если вход уже другой, блок смонтируется заново.
+  const retry = () => {
+    onFreeze(null);
+    requote();
+  };
+
+  return <SwapStep state={state} token={token} amountUsd={first.amountUsd} onSign={() => void sign()} onRetry={retry} />;
 }
 
 export function FixTrade({ curve, error, amountUsd, token }: PlanProps & { token: Token }) {
   const account = useCurrentAccount({ dAppKit });
-  const swapUsd = curve && curve.buy.length > 0 && curve.sell.length > 0 ? swapAmountUsd(curve, amountUsd) : null;
+  const [frozen, setFrozen] = useState<SwapInput | null>(null);
+  const quoted = error === undefined && curve && curve.buy.length > 0 && curve.sell.length > 0 ? curve : null;
+  const swapUsd = quoted && swapAmountUsd(quoted, amountUsd);
+  const next: SwapInput | null = account && quoted && swapUsd !== null
+    ? {
+        sender: account.address, coinType: quoted.coinType, amountUsd: swapUsd,
+        slippagePct: SLIPPAGE_PCT, maxPoolFeePct: MAX_POOL_FEE_PCT,
+      }
+    : null;
+  const input = frozen ?? next;
   return (
     <SwapPlan curve={curve} error={error} amountUsd={amountUsd}>
-      {!account && <Connect />}
-      {account && curve && swapUsd !== null && (
+      {!account && quoted && <Connect />}
+      {input && (
         <Swap
-          key={`${account.address}:${curve.coinType}:${swapUsd}`}
+          key={`${input.sender}:${input.coinType}:${input.amountUsd}`}
           token={token}
-          input={{
-            sender: account.address, coinType: curve.coinType, amountUsd: swapUsd,
-            slippagePct: SLIPPAGE_PCT, maxPoolFeePct: MAX_POOL_FEE_PCT,
-          }}
+          input={input}
+          onFreeze={setFrozen}
         />
       )}
     </SwapPlan>

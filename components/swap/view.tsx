@@ -105,6 +105,15 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
           {retry}
         </div>
       );
+    case 'unknown':
+      return (
+        <div className="notice" role="status">
+          <Badge kind="unknown" />
+          <p>We could not confirm the swap: {state.reason}. It may have been sent.</p>
+          <p>Check this transaction before you get a new quote: <TxLink digest={state.digest} /></p>
+          {retry}
+        </div>
+      );
     case 'failed':
       return (
         <div className="notice" role="status">
@@ -120,25 +129,29 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
 export interface PlanProps {
   curve?: CurveResponse;               // нет ни кривой, ни ошибки — загрузка
   error?: string;                      // источник не ответил
-  amountUsd: number;
+  amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
+}
+
+function PlanBody({ curve, error, amountUsd }: PlanProps) {
+  if (error !== undefined) return <Notice kind="error" reason={error} />;
+  if (!curve) return <Skeleton label="trade plan" />;
+  if (curve.buy.length === 0 || curve.sell.length === 0) {
+    return <Notice kind="unknown" reason="No quotes for this token, so there is no plan." />;
+  }
+  return (
+    <>
+      <Plan curve={curve} amountUsd={amountUsd} />
+      <p>Slippage: {SLIPPAGE_PCT}% · Pool fee cap: {MAX_POOL_FEE_PCT}%</p>
+    </>
+  );
 }
 
 /** `children` — кошелёк и подпись: всё выше них видно без кошелька. */
 export function SwapPlan({ curve, error, amountUsd, children }: PlanProps & { children?: ReactNode }) {
-  const title = 'Fix this trade';
-  if (error !== undefined) return <Card title={title}><Notice kind="error" reason={error} /></Card>;
-  if (!curve) return <Card title={title}><Skeleton label="trade plan" /></Card>;
-  if (curve.buy.length === 0 || curve.sell.length === 0) {
-    return (
-      <Card title={title} stamp={curve.stamp}>
-        <Notice kind="unknown" reason="No quotes for this token, so there is no plan." />
-      </Card>
-    );
-  }
   return (
-    <Card title={title} stamp={curve.stamp}>
-      <Plan curve={curve} amountUsd={amountUsd} />
-      <p>Slippage: {SLIPPAGE_PCT}% · Pool fee cap: {MAX_POOL_FEE_PCT}%</p>
+    <Card title="Fix this trade" stamp={error === undefined ? curve?.stamp : undefined}>
+      <PlanBody curve={curve} error={error} amountUsd={amountUsd} />
+      {/* Место children одно во всех состояниях: иначе React размонтирует своп вместе с digest. */}
       {children}
     </Card>
   );
