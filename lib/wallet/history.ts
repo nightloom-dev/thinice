@@ -1,0 +1,165 @@
+// История кошелька в сделки с ценой пула до и после (SPEC §11.2). Цена — только из CLMM-пулов Cetus.
+import type { SuiReader } from "../../src/contracts/sui.ts";
+import { GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS } from "../thresholds.ts";
+
+const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
+const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
+const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<";
+const DETAILS_BATCH = 10; // транзакций с objectChanges в одном запросе: ответ весит мегабайты
+const METADATA_BATCH = 10; // на 20 монетах нода отказывает: больше 21 чтения из хранилища в запросе
+
+export interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
+
+export interface Trade {
+  digest: string;
+  at: string;
+  /** Токен сделки: монета не SUI и не USDC; в паре SUI/USDC — USDC; без обеих — полученная. */
+  token: Leg;
+  quote: Leg;
+  side: "buy" | "sell";
+  /** Цена целого токена в монете quoteType (вторая монета пула, не обязательно quote); null — «not measured». */
+  price: { before: number; after: number; quoteType: string } | null;
+}
+
+interface Page<T> { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] }
+
+interface ListData {
+  transactions: {
+    pageInfo: { hasPreviousPage: boolean; startCursor: string | null };
+    nodes: {
+      digest: string;
+      effects: {
+        status: "SUCCESS" | "FAILURE";
+        timestamp: string;
+        balanceChanges: Page<{ owner: { address: string } | null; coinType: { repr: string }; amount: string }>;
+      };
+    }[];
+  };
+}
+
+interface PoolState { asMoveObject: { contents: { type: { repr: string }; json: { current_sqrt_price?: string } } | null } | null }
+type Changes = Page<{ inputState: PoolState | null; outputState: PoolState | null }>;
+interface Details { effects: { objectChanges: Changes } }
+
+const LIST = `query ($address: SuiAddress!, $last: Int!, $before: String) {
+  transactions(last: $last, before: $before, filter: { sentAddress: $address }) {
+    pageInfo { hasPreviousPage startCursor }
+    nodes { digest effects { status timestamp balanceChanges(first: ${GRAPHQL_PAGE}) {
+      pageInfo { hasNextPage endCursor } nodes { owner { address } coinType { repr } amount }
+    } } }
+  }
+}`;
+
+const STATE = "{ asMoveObject { contents { type { repr } json } } }";
+const details = (digest: string, after: string | null) => `transaction(digest: "${digest}") { effects {
+  objectChanges(first: ${GRAPHQL_PAGE}${after ? `, after: "${after}"` : ""}) {
+    pageInfo { hasNextPage endCursor } nodes { inputState ${STATE} outputState ${STATE} }
+  }
+} }`;
+
+interface Swap { digest: string; at: string; spent: [string, bigint]; received: [string, bigint] }
+
+/** Своп — ровно одна монета ушла и одна пришла; изменение SUI меньше порога — газ. */
+function asSwap(address: string, { digest, effects }: ListData["transactions"]["nodes"][number]): Swap | null {
+  const { status, timestamp, balanceChanges } = effects;
+  // Больше страницы изменений — это рассылка, а не обмен.
+  if (status !== "SUCCESS" || balanceChanges.pageInfo.hasNextPage) return null;
+  const spent: [string, bigint][] = [];
+  const received: [string, bigint][] = [];
+  for (const { owner, coinType, amount } of balanceChanges.nodes) {
+    const value = BigInt(amount);
+    const size = value < 0n ? -value : value;
+    if (owner?.address !== address || value === 0n) continue;
+    if (coinType.repr === SUI && size < BigInt(GAS_NOISE_SUI * 1e9)) continue;
+    (value < 0n ? spent : received).push([coinType.repr, size]);
+  }
+  if (spent.length !== 1 || received.length !== 1) return null;
+  return { digest, at: timestamp, spent: spent[0]!, received: received[0]! };
+}
+
+/** Успешные обмены за 90 дней среди последних 300 отправленных транзакций, старые впереди. */
+async function swaps(sui: SuiReader, address: string): Promise<Swap[]> {
+  const since = Date.now() - HISTORY_DAYS * 86_400_000;
+  const found: Swap[] = [];
+  let before: string | null = null;
+  let left = HISTORY_MAX_TRANSACTIONS;
+  while (left > 0) {
+    const { transactions }: ListData = await sui.query<ListData>(LIST, { address, last: Math.min(left, GRAPHQL_PAGE), before });
+    for (const node of [...transactions.nodes].reverse()) {
+      if (Date.parse(node.effects.timestamp) < since) return found.reverse();
+      const swap = asSwap(address, node);
+      if (swap) found.push(swap);
+      left--;
+    }
+    if (!transactions.pageInfo.hasPreviousPage) break;
+    before = transactions.pageInfo.startCursor;
+  }
+  return found.reverse();
+}
+
+interface Pool { coins: [string, string]; before: bigint; after: bigint }
+
+/** Пулы Cetus, цену которых транзакция сдвинула. */
+async function movedPools(sui: SuiReader, digest: string, first: Details): Promise<Pool[]> {
+  const pools: Pool[] = [];
+  let page = first.effects.objectChanges;
+  for (;;) {
+    for (const { inputState, outputState } of page.nodes) {
+      const input = inputState?.asMoveObject?.contents;
+      if (!input?.type.repr.startsWith(CETUS_POOL)) continue;
+      const before = input.json.current_sqrt_price;
+      const after = outputState?.asMoveObject?.contents?.json.current_sqrt_price;
+      const [a, b] = input.type.repr.slice(CETUS_POOL.length, -1).split(",");
+      if (before && after && before !== after && a && b) pools.push({ coins: [a, b], before: BigInt(before), after: BigInt(after) });
+    }
+    if (!page.pageInfo.hasNextPage) return pools;
+    const next = await sui.query<{ transaction: Details }>(`{ ${details(digest, page.pageInfo.endCursor)} }`);
+    page = next.transaction.effects.objectChanges;
+  }
+}
+
+export async function readTrades(sui: SuiReader, address: string): Promise<Trade[]> {
+  const list = await swaps(sui, address.toLowerCase());
+  const changes = await sui.batch<Swap, Details>(list, (s) => details(s.digest, null), DETAILS_BATCH);
+
+  const parsed = await Promise.all(list.map(async (swap, i) => {
+    const { spent, received } = swap;
+    const has = (coin: string) => spent[0] === coin || received[0] === coin;
+    const quoteType = has(SUI) ? SUI : has(USDC) ? USDC : spent[0];
+    // В паре SUI/USDC quote — SUI, значит токен — USDC.
+    const side: Trade["side"] = received[0] === quoteType ? "sell" : "buy";
+    const [token, quote] = side === "buy" ? [received, spent] : [spent, received];
+    const details = changes[i];
+    const pools = details ? (await movedPools(sui, swap.digest, details)).filter((p) => p.coins.includes(token[0])) : [];
+    // ponytail: сделка, разложенная по нескольким пулам Cetus, — «not measured»; понадобится — взвешивать по объёму из событий.
+    return { swap, side, token, quote, pool: pools.length === 1 ? pools[0] : undefined };
+  }));
+
+  const types = [...new Set(parsed.flatMap((p) => [p.token[0], p.quote[0], ...(p.pool?.coins ?? [])]))];
+  const metadata = await sui.batch<string, { symbol: string | null; decimals: number | null }>(
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol decimals }`, METADATA_BATCH);
+  const coins = new Map(types.map((type, i) => [type, metadata[i]]));
+
+  return parsed.flatMap(({ swap, side, token, quote, pool }) => {
+    const leg = ([coinType, amount]: [string, bigint]): Leg | null => {
+      const meta = coins.get(coinType);
+      return meta?.decimals == null ? null : { coinType, symbol: meta.symbol ?? "?", decimals: meta.decimals, amount };
+    };
+    const tokenLeg = leg(token);
+    const quoteLeg = leg(quote);
+    // Без decimals суммы не перевести в деньги — такую сделку не считаем.
+    if (!tokenLeg || !quoteLeg) return [];
+    return [{ digest: swap.digest, at: swap.at, token: tokenLeg, quote: quoteLeg, side, price: pool ? price(pool, token[0], coins) : null }];
+  });
+}
+
+/** Квадрат current_sqrt_price (Q64.64) — цена coin_a в coin_b; токен в пуле второй — переворачиваем. */
+function price(pool: Pool, token: string, coins: Map<string, { decimals: number | null } | null | undefined>): Trade["price"] {
+  const [a, b] = pool.coins;
+  const decimalsA = coins.get(a)?.decimals;
+  const decimalsB = coins.get(b)?.decimals;
+  if (decimalsA == null || decimalsB == null) return null;
+  const inB = (sqrt: bigint) => (Number(sqrt) / 2 ** 64) ** 2 * 10 ** (decimalsA - decimalsB);
+  const of = (sqrt: bigint) => (token === a ? inB(sqrt) : 1 / inB(sqrt));
+  return { before: of(pool.before), after: of(pool.after), quoteType: token === a ? b : a };
+}
