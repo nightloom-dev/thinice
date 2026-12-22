@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
-import { fomo, mistakesUsd, thinIce, tilt, tiltTokens } from '../../lib/wallet/diagnose.ts';
+import { feeGap, fomo, mistakesUsd, overpaidPool, thinIce, tilt, tiltTokens } from '../../lib/wallet/diagnose.ts';
 import type { Trade } from '../../lib/wallet/history.ts';
-import type { Candle } from '../../src/contracts/market.ts';
+import type { Candle, Pool } from '../../src/contracts/market.ts';
 import type { Diagnosis } from '../../src/contracts/wallet.ts';
 
 const HOUR = 3_600_000;
@@ -120,6 +120,30 @@ describe('тильт', () => {
     const trades = [...story(), deal('other', 'buy', 'C', 500, 1)].map((d) => d.trade);
     expect([...tiltTokens(trades)].sort()).toEqual(['A', 'B']);
     expect(tiltTokens(story({ minute: 31 }).map((d) => d.trade)).size).toBe(0);
+  });
+});
+
+describe('переплата за пул', () => {
+  const pool = (address: string, feePct: number | null, tvlUsd: number, pair = 'T / SUI'): Pool =>
+    ({ address, dex: 'd', pair, feePct, tvlUsd, volume24hUsd: 0, createdAt: null });
+
+  test('дешёвый пул с 19% ликвидности не в счёт, с 20% — в счёт', () => {
+    expect(feeGap([pool('p', 1, 81), pool('cheap', 0.25, 19)], 'p')).toBe(0);
+    expect(feeGap([pool('p', 1, 80), pool('cheap', 0.25, 20)], 'p')).toBe(0.75);
+    // Монеты в имени другого пула — в обратном порядке; пул чужой пары не считается ни в долю, ни в дешёвые.
+    expect(feeGap([pool('p', 1, 80), pool('cheap', 0.25, 20, 'SUI / T'), pool('other', 0.01, 900, 'T / USDC')], 'p'))
+      .toBe(0.75);
+  });
+
+  test('один пул, свой пул самый дешёвый или его комиссия неизвестна — диагноза нет', () => {
+    expect(feeGap([pool('p', 1, 100)], 'p')).toBe(0);
+    expect(feeGap([pool('p', 0.25, 50), pool('dear', 1, 50)], 'p')).toBe(0);
+    expect(feeGap([pool('p', null, 50), pool('cheap', 0.25, 50)], 'p')).toBe(0);
+    expect(feeGap([pool('cheap', 0.25, 100)], 'p')).toBe(0);
+  });
+
+  test('цена ошибки — A · разница комиссий, это оценка', () => {
+    expect(overpaidPool(buy(), 0.75, 1000)).toMatchObject({ kind: 'overpaid_pool', costUsd: 7.5, estimate: true });
   });
 });
 

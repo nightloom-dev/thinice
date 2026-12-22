@@ -1,10 +1,10 @@
 // Отчёт по кошельку: портфель и разбор сделок. SPEC §11.1, §11.2; contracts/wallet.md.
 import type { EntryTimingFn } from '../src/contracts/liquidity.ts';
-import type { Candle, MarketData, Quoter } from '../src/contracts/market.ts';
+import type { Candle, MarketData, Pool, Quoter } from '../src/contracts/market.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import type { Diagnosis, WalletReport } from '../src/contracts/wallet.ts';
 import { HOUR_MS, WEEK_HOURS } from './thresholds.ts';
-import { fomo, lastClosed, mistakesUsd, movedThePrice, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
+import { feeGap, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
 import { readTrades, type Trade } from './wallet/history.ts';
 import { readPortfolio, USDC } from './wallet/portfolio.ts';
 
@@ -14,7 +14,7 @@ import { readPortfolio, USDC } from './wallet/portfolio.ts';
  */
 function prices(market: MarketData, now: number) {
   const windows = new Map<string, { from: number; to: number; candles: Candle[] }>();
-  const mainPools = new Map<string, string | null>();
+  const poolLists = new Map<string, Pool[]>();
   const failures: unknown[] = [];
   let answered = 0;
 
@@ -44,14 +44,17 @@ function prices(market: MarketData, now: number) {
     return list;
   }
 
+  /** null — источник не ответил. */
+  async function pools(coinType: string): Promise<Pool[] | null> {
+    const hit = poolLists.get(coinType);
+    if (hit) return hit;
+    const list = await ask(() => market.pools(coinType));
+    if (list) poolLists.set(coinType, list);
+    return list;
+  }
+
   async function mainPool(coinType: string): Promise<string | null> {
-    const hit = mainPools.get(coinType);
-    if (hit !== undefined) return hit;
-    const pools = await ask(() => market.pools(coinType));
-    if (!pools) return null;
-    const main = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
-    mainPools.set(coinType, main);
-    return main;
+    return [...((await pools(coinType)) ?? [])].sort((a, b) => b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
   }
 
   /** Цена монеты в USD перед `at`: close последнего закрытого часа. USDC — 1. null — свечей нет. */
@@ -66,7 +69,7 @@ function prices(market: MarketData, now: number) {
     if (failures.length > 0 && answered === 0) throw failures[0];
   }
 
-  return { candles, mainPool, rate, assertAnswered };
+  return { candles, pools, mainPool, rate, assertAnswered };
 }
 
 async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, trades: Trade[]): Promise<Diagnosis[]> {
@@ -74,7 +77,7 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
   const source = prices(market, now);
   const diagnoses: Diagnosis[] = [];
 
-  /** Потраченное или полученное в сделке в долларах; null — свечей нет. */
+  /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. */
   async function value({ price, token, quote, at }: Trade) {
     // Cetus: цены в монете пула, в доллары — по свечам того же пула. Иначе — только суммы сделки.
     const average = price && Math.sqrt(price.before * price.after);
@@ -124,6 +127,17 @@ async function diagnoseTrades(market: MarketData, entryTiming: EntryTimingFn, tr
     priced.unshift({ trade, usd: (await value(trade))?.amountUsd ?? null });
   }
   diagnoses.push(...tilt(priced));
+  source.assertAnswered();
+  // Переплата за пул — вторым проходом: при лимите источника она жертвуется первой (SPEC §14).
+  // Пул сделки известен только у Cetus.
+  // ponytail: маршрут по нескольким пулам меряем по одному из них (тому, что в price).
+  for (const trade of order) {
+    if (!trade.price) continue;
+    const gap = feeGap((await source.pools(trade.token.coinType)) ?? [], trade.price.pool);
+    if (gap === 0) continue;
+    const valued = await value(trade);
+    if (valued) diagnoses.push(overpaidPool(trade, gap, valued.amountUsd));
+  }
   source.assertAnswered();
   // Старые впереди; у одной сделки порядок диагнозов сохраняется.
   return diagnoses.sort((a, b) => a.at.localeCompare(b.at));
