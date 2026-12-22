@@ -114,3 +114,9 @@ export function cached<T>(
   }
   return flight;
 }
+
+/** Значение из кэша другого маршрута, любой свежести; ничего не считает. Нет или Redis недоступен — null. */
+export async function peek<T>(store: Store, route: string, input: string): Promise<Json<T> | null> {
+  const raw = await store.get(`cache:${route}:${input}`).catch(() => null);
+  return raw === null ? null : (JSON.parse(raw) as { value: Json<T> }).value;
+}
