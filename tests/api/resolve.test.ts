@@ -176,13 +176,13 @@ test("пакет с несколькими монетами: записанны�
 });
 
 /** Пакет BUCK с его двумя монетами и заданной ликвидностью пулов; без значения пулов нет. */
-function resolveBuck(liquidity: Record<string, number>) {
+function resolveBuck(liquidity: Record<string, number>, dates: (string | null)[] = ["2025-01-01T00:00:00Z"]) {
   const sui = {
     query: async () => buck.package.data,
     batch: async (types: string[]) => types.map((type) => (type === BKT || type === BUCK ? { symbol: "X" } : null)),
   };
   const pools = async (coinType: string) => (coinType in liquidity
-    ? [{ tvlUsd: liquidity[coinType]!, createdAt: "2025-01-01T00:00:00Z" }] : []);
+    ? dates.map((createdAt) => ({ tvlUsd: liquidity[coinType]!, createdAt })) : []);
   return resolveInput(BUCK_PACKAGE, { sui, market: { pools } } as unknown as ResolveDeps);
 }
 
@@ -190,6 +190,14 @@ test("несколько монет: отрыв в 10 раз — token, без �
   expect(await resolveBuck({ [BKT]: 1_000, [BUCK]: 100 })).toMatchObject({ kind: "token", coinType: BKT });
   expect(await resolveBuck({ [BKT]: 100, [BUCK]: 900 }))
     .toMatchObject({ kind: "choose", options: [{ coinType: BUCK }, { coinType: BKT }], amountUsd: 1_000 });
+});
+
+test.each([
+  ["у всех пулов есть дата — самая старая", "2025-01-01T00:00:00Z", "2025-01-01T00:00:00Z"],
+  ["у одного пула нет даты — null", null, null],
+])("дата монеты пакета: %s", async (_, second, createdAt) => {
+  expect(await resolveBuck({ [BKT]: 100, [BUCK]: 100 }, ["2026-01-01T00:00:00Z", second]))
+    .toMatchObject({ kind: "choose", options: [{ createdAt }, { createdAt }] });
 });
 
 test("несколько монет, ни у одной нет пула — NO_MARKET", async () => {
