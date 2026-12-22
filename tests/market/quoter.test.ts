@@ -62,10 +62,29 @@ test.each([
   ['сеть упала', () => Promise.reject(new TypeError('fetch failed'))],
   ['HTTP 500', async () => new Response('', { status: 500 })],
   ['ошибка в теле ответа', async () => new Response('{"code":5030,"msg":"unavailable"}')],
+  ['неизвестный код', async () => new Response('{"code":9999,"msg":"boom"}')],
+  ['200 не с JSON', async () => new Response('<html>Bad gateway</html>')],
 ])('API не ответил (%s) — исключение', async (_, respond) => {
   vi.spyOn(console, 'error').mockImplementation(() => {}); // SDK сам пишет сбой fetch в консоль
   fetchMock.mockImplementation(respond);
   await expect(quote()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+});
+
+test('код API 4040 (HoneyPotScam) — null', async () => {
+  fetchMock.mockImplementation(async () => new Response('{"code":4040,"msg":"honeypot"}'));
+  expect(await quote()).toBeNull();
+});
+
+test('зависший fetch: исключение через 10 с, слоты освобождаются', async () => {
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  const hung = Array.from({ length: 6 }, () => expect(quote()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' }));
+  await vi.advanceTimersByTimeAsync(9_999);
+  fetchMock.mockImplementation(reply('sui-usdc'));
+  const queued = quote();
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+  await vi.advanceTimersByTimeAsync(1);
+  await Promise.all(hung);
+  expect(await queued).toMatchObject({ amountOut: 556_027n });
 });
 
 test('429: два повтора с паузой, потом ответ', async () => {

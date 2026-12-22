@@ -4,6 +4,19 @@ import type { Quoter } from '../../src/contracts/market.ts';
 import { MAX_CONCURRENT_QUOTES } from '../thresholds.ts';
 import { retry429, UpstreamError } from './retry.ts';
 
+// ponytail: сам fetch не отменяется (SDK не принимает signal), он доживает в фоне до таймаутов undici.
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new UpstreamError(`Cetus Aggregator: нет ответа за ${ms} мс`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Лимит общий на процесс: все котировки идут в один API.
 let active = 0;
 const waiting: (() => void)[] = [];
@@ -34,7 +47,10 @@ function routeFeePct(paths: Path[]): number {
   return paths.reduce((fee, path) => fee + share(path) * Number(path.feeRate), 0) * 100;
 }
 
-export function createQuoter(deps: Pick<ConstructorParameters<typeof AggregatorClient>[0], 'client' | 'signer'>): Quoter {
+type Deps = Pick<ConstructorParameters<typeof AggregatorClient>[0], 'client' | 'signer'> & { timeoutMs?: number };
+
+// timeoutMs — не порог из ТЗ, а защита слота: у SDK нет ни таймаута, ни AbortSignal (как в lib/sui/reader.ts).
+export function createQuoter({ timeoutMs = 10_000, ...deps }: Deps): Quoter {
   const aggregator = new AggregatorClient({ ...deps, env: Env.Mainnet });
   const providers = getAllProviders().filter((p) => !/TIDE/.test(p));
 
@@ -42,13 +58,19 @@ export function createQuoter(deps: Pick<ConstructorParameters<typeof AggregatorC
     async quote(from, to, amountIn) {
       const route = await limit(() =>
         retry429(
-          () => aggregator.findRouters({ from, target: to, amount: amountIn, byAmountIn: true, providers }),
+          () => withTimeout(aggregator.findRouters({ from, target: to, amount: amountIn, byAmountIn: true, providers }), timeoutMs),
           (r) => r?.error?.code === AggregatorServerErrorCode.RateLimitExceeded,
         ),
-      );
+      ).catch((cause: unknown) => {
+        // SDK бросает и сам: например, SyntaxError на ответе 200 не с JSON.
+        if (cause instanceof UpstreamError) throw cause;
+        throw new UpstreamError(`Cetus Aggregator: ${String(cause)}`, { cause });
+      });
       // SDK возвращает null, когда fetch упал: это «API не ответил», а не «нет маршрута».
       if (!route) throw new UpstreamError('Cetus Aggregator не ответил');
-      if (route.insufficientLiquidity || route.error?.code === AggregatorServerErrorCode.NotFoundRoute) return null;
+      // HoneyPotScam (код API 4040) — тоже «маршрута нет»: по SPEC §5.2 это danger, а не unknown.
+      const noRoute = [AggregatorServerErrorCode.NotFoundRoute, AggregatorServerErrorCode.HoneyPotScam];
+      if (route.insufficientLiquidity || (route.error && noRoute.includes(route.error.code))) return null;
       if (route.error) throw new UpstreamError(`Cetus Aggregator: ${route.error.msg}`);
       if (route.paths.length === 0) return null;
       return {
