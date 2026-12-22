@@ -81,8 +81,8 @@ export function Wallet({ report, error }: Answer) {
       </Card>
 
       {unpriced.length > 0 && (
-        <Card title="Coins without a price" stamp={stamp}>
-          <p>Not included in the totals.</p>
+        <Card title="Coins not counted" stamp={stamp}>
+          <p>No price or no exit quote right now. Not included in the totals.</p>
           <ul className="list">
             {unpriced.map((coin) => (
               <li key={coin.coinType}>
