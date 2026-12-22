@@ -1,0 +1,1333 @@
+[
+ {
+  "request": {
+   "query": "query ($package: SuiAddress!, $pool: SuiAddress!) {\n  packageVersions(address: $package, last: 1) { nodes { address } }\n  object(address: $pool) { asMoveObject { contents { type { repr } } } }\n}",
+   "variables": {
+    "package": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+    "pool": "0x16e80334f12c98ff9eef79a1d538b17c04cf97a03a40ef0ff75a1ee3639eb64d"
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "packageVersions": {
+     "nodes": [
+      {
+       "address": "0x276cc3060ce52f746c711627dcc72fb859d75f0f31f6a0ed4cfe0ff32c7fdacd"
+      }
+     ]
+    },
+    "object": {
+     "asMoveObject": {
+      "contents": {
+       "type": {
+        "repr": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::pool::Pool<0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA,0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI,0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS>"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "query ($package: SuiAddress!, $pool: SuiAddress!) {\n  packageVersions(address: $package, last: 1) { nodes { address } }\n  object(address: $pool) { asMoveObject { contents { type { repr } } } }\n}",
+   "variables": {
+    "package": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+    "pool": "0x16e80334f12c98ff9eef79a1d538b17c04cf97a03a40ef0ff75a1ee3639eb64d"
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "packageVersions": {
+     "nodes": [
+      {
+       "address": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64"
+      }
+     ]
+    },
+    "object": {
+     "asMoveObject": {
+      "contents": {
+       "type": {
+        "repr": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::pool::Pool<0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA,0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI,0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS>"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "{ q0: address(address: \"0xfa04138996cb4ca0354b560410807f98d2f34779ef6aea8c225b8170a3885b0e\") { objects(first: 50, filter: { type: \"0x2::coin::Coin<0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA>\" }) { nodes { address contents { json } } } } q1: address(address: \"0xeae21f7b87451fd4dac2565b1f380ee701563313193b838c308760f724fccbb4\") { objects(first: 50, filter: { type: \"0x2::coin::Coin<0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA>\" }) { nodes { address contents { json } } } } }"
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "q0": {
+     "objects": {
+      "nodes": [
+       {
+        "address": "0x0011166f39f80ef81cf43c5eb2345d4e37b8f6abd20c05c625886bcde7cd1e17",
+        "contents": {
+         "json": {
+          "id": "0x0011166f39f80ef81cf43c5eb2345d4e37b8f6abd20c05c625886bcde7cd1e17",
+          "balance": "896229143199"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "q1": {
+     "objects": {
+      "nodes": [
+       {
+        "address": "0x0007c0b428cac3b5c5970af4e7ffd603375fa40b41cd9532f596eb69b466a743",
+        "contents": {
+         "json": {
+          "id": "0x0007c0b428cac3b5c5970af4e7ffd603375fa40b41cd9532f596eb69b466a743",
+          "balance": "448114571599"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "epoch": {
+     "referenceGasPrice": "100"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+   "variables": {
+    "transaction": {
+     "version": 1,
+     "kind": {
+      "programmableTransaction": {
+       "inputs": [
+        {
+         "objectId": "0x16e80334f12c98ff9eef79a1d538b17c04cf97a03a40ef0ff75a1ee3639eb64d"
+        },
+        {
+         "kind": "PURE",
+         "pure": "AA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AOh2SBcAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "rzMbqDJ/uzWxxP7/AAAAAA=="
+        },
+        {
+         "kind": "SHARED",
+         "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006",
+         "version": "1",
+         "mutable": false
+        },
+        {
+         "objectId": "0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f"
+        }
+       ],
+       "commands": [
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool_fetcher",
+          "function": "compute_swap_result",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 1
+           },
+           {
+            "kind": "INPUT",
+            "input": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 3
+           },
+           {
+            "kind": "INPUT",
+            "input": 4
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "sender": "0x0000000000000000000000000000000000000000000000000000000000007417",
+     "gasPayment": {
+      "owner": "0x0000000000000000000000000000000000000000000000000000000000007417"
+     }
+    },
+    "doGasSelection": false,
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "simulateTransaction": {
+     "effects": {
+      "transaction": {
+       "transactionBcs": "AAAHAQEW6AM08SyY/57veaHVOLF8BM+XoDpA7w/3Wh7jY562TZi3+ioAAAAAAQABAAAQAOh2SBcAAAAAAAAAAAAAAAABAQAQrzMbqDJ/uzWxxP7/AAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAABAfHPDoEEjfFo6+sbgDD60ks+C1OugnwlBT//B3nBRFtvj7wYAAAAAAAAAQCloMJceeQo66BPuYs/sqNNtFqybUyPrw1+OdZqY4keZAxwb29sX2ZldGNoZXITY29tcHV0ZV9zd2FwX3Jlc3VsdAMHn4VLOtIPgWHsCIbxX0oXUr910iJhVW8UzI06HF1Q5SkFbWFnbWEFTUFHTUEABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkAB7kk3UymGf2zGZ+elhKTKNoLt98fVwVNzHZd67NgKCcmC2ZlZTIwMDAwYnBzC0ZFRTIwMDAwQlBTAAcBAAABAQABAgABAwABBAABBQABBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0FwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0F2QAAAAAAAAAACA9iHktAAAA",
+       "effects": {
+        "epoch": {
+         "epochId": 1349
+        },
+        "status": "SUCCESS",
+        "executionError": null
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+   "variables": {
+    "transaction": {
+     "bcs": {
+      "value": "AAAHAQEW6AM08SyY/57veaHVOLF8BM+XoDpA7w/3Wh7jY562TZi3+ioAAAAAAQABAAAQAOh2SBcAAAAAAAAAAAAAAAABAQAQrzMbqDJ/uzWxxP7/AAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYBAAAAAAAAAAABAfHPDoEEjfFo6+sbgDD60ks+C1OugnwlBT//B3nBRFtvj7wYAAAAAAAAAQCloMJceeQo66BPuYs/sqNNtFqybUyPrw1+OdZqY4keZAxwb29sX2ZldGNoZXITY29tcHV0ZV9zd2FwX3Jlc3VsdAMHn4VLOtIPgWHsCIbxX0oXUr910iJhVW8UzI06HF1Q5SkFbWFnbWEFTUFHTUEABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA3N1aQNTVUkAB7kk3UymGf2zGZ+elhKTKNoLt98fVwVNzHZd67NgKCcmC2ZlZTIwMDAwYnBzC0ZFRTIwMDAwQlBTAAcBAAABAQABAgABAwABBAABBQABBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0FwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB0F2QAAAAAAAAAAHQ7pAsAAAAA"
+     }
+    },
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "checkpoint": {
+     "sequenceNumber": 358801588
+    },
+    "simulateTransaction": {
+     "effects": {
+      "status": "SUCCESS",
+      "executionError": null
+     },
+     "outputs": [
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "7bhUJz8AAAAAAAAAAAAAAADodkgXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA7bhUJz8AAAAAAAAAAAAAAF+D4kB7JfGZAAAAAAAAAABD2P//If+bd6qPmdkFAAAAAAAAAABGwyMAAAAAAAAAAAAAAACXwMWLya8AAAAAAAAAAAAAAJQ1dwAAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query getReferenceGasPrice {\n  epoch {\n    referenceGasPrice\n  }\n}\n    "
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "epoch": {
+     "referenceGasPrice": "100"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "\n    query resolveTransaction($transaction: JSON!, $doGasSelection: Boolean = true, $checksEnabled: Boolean = true) {\n  simulateTransaction(\n    transaction: $transaction\n    doGasSelection: $doGasSelection\n    checksEnabled: $checksEnabled\n  ) {\n    effects {\n      transaction {\n        transactionBcs\n        effects {\n          epoch {\n            epochId\n          }\n          status\n          executionError {\n            message\n            abortCode\n            identifier\n            constant\n            sourceLineNumber\n            instructionOffset\n            module {\n              name\n              package {\n                address\n              }\n            }\n            function {\n              name\n            }\n          }\n        }\n      }\n    }\n  }\n}\n    ",
+   "variables": {
+    "transaction": {
+     "version": 1,
+     "kind": {
+      "programmableTransaction": {
+       "inputs": [
+        {
+         "objectId": "0x16e80334f12c98ff9eef79a1d538b17c04cf97a03a40ef0ff75a1ee3639eb64d"
+        },
+        {
+         "kind": "PURE",
+         "pure": "AA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AOh2SBcAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "rzMbqDJ/uzWxxP7/AAAAAA=="
+        },
+        {
+         "kind": "SHARED",
+         "objectId": "0x0000000000000000000000000000000000000000000000000000000000000006",
+         "version": "1",
+         "mutable": false
+        },
+        {
+         "objectId": "0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f"
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "ABCl1OgAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "UDsBAAEAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "E1dQrakAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "UDsBAAEAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AOh2SBcAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdBc="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "rzMbqDJ/uzWxxP7/AAAAAA=="
+        },
+        {
+         "objectId": "0x0011166f39f80ef81cf43c5eb2345d4e37b8f6abd20c05c625886bcde7cd1e17"
+        },
+        {
+         "objectId": "0x0007c0b428cac3b5c5970af4e7ffd603375fa40b41cd9532f596eb69b466a743"
+        },
+        {
+         "kind": "PURE",
+         "pure": "ABCl1OgAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdBc="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "UDsBAAEAAAAAAAAAAAAAAA=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAA="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdBc="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "AQ=="
+        },
+        {
+         "kind": "PURE",
+         "pure": "UDsBAAEAAAAAAAAAAAAAAA=="
+        }
+       ],
+       "commands": [
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool_fetcher",
+          "function": "compute_swap_result",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 1
+           },
+           {
+            "kind": "INPUT",
+            "input": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 3
+           },
+           {
+            "kind": "INPUT",
+            "input": 4
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool_fetcher",
+          "function": "compute_swap_result",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 7
+           },
+           {
+            "kind": "INPUT",
+            "input": 8
+           },
+           {
+            "kind": "INPUT",
+            "input": 9
+           },
+           {
+            "kind": "INPUT",
+            "input": 10
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool_fetcher",
+          "function": "compute_swap_result",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 11
+           },
+           {
+            "kind": "INPUT",
+            "input": 12
+           },
+           {
+            "kind": "INPUT",
+            "input": 13
+           },
+           {
+            "kind": "INPUT",
+            "input": 14
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "splitCoins": {
+          "coin": {
+           "kind": "GAS"
+          },
+          "amounts": [
+           {
+            "kind": "INPUT",
+            "input": 15
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "value",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 3,
+            "subresult": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "math_u128",
+          "function": "from_lo_hi",
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 4
+           },
+           {
+            "kind": "INPUT",
+            "input": 16
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 17
+           },
+           {
+            "kind": "INPUT",
+            "input": 18
+           },
+           {
+            "kind": "RESULT",
+            "result": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 19
+           },
+           {
+            "kind": "INPUT",
+            "input": 20
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "destroy_zero",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 6,
+            "subresult": 1
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "zero",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA"
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "repay_flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 8
+           },
+           {
+            "kind": "RESULT",
+            "result": 3,
+            "subresult": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 6,
+            "subresult": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "mergeCoins": {
+          "coin": {
+           "kind": "INPUT",
+           "input": 21
+          },
+          "coinsToMerge": [
+           {
+            "kind": "INPUT",
+            "input": 22
+           }
+          ]
+         }
+        },
+        {
+         "splitCoins": {
+          "coin": {
+           "kind": "INPUT",
+           "input": 21
+          },
+          "amounts": [
+           {
+            "kind": "INPUT",
+            "input": 23
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "value",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 11,
+            "subresult": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "math_u128",
+          "function": "from_lo_hi",
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 12
+           },
+           {
+            "kind": "INPUT",
+            "input": 24
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 25
+           },
+           {
+            "kind": "INPUT",
+            "input": 26
+           },
+           {
+            "kind": "RESULT",
+            "result": 13
+           },
+           {
+            "kind": "INPUT",
+            "input": 27
+           },
+           {
+            "kind": "INPUT",
+            "input": 28
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "destroy_zero",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 14,
+            "subresult": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "zero",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "repay_flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 11,
+            "subresult": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 16
+           },
+           {
+            "kind": "RESULT",
+            "result": 14,
+            "subresult": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "value",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 6,
+            "subresult": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "math_u128",
+          "function": "from_lo_hi",
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 18
+           },
+           {
+            "kind": "INPUT",
+            "input": 29
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "INPUT",
+            "input": 30
+           },
+           {
+            "kind": "INPUT",
+            "input": 31
+           },
+           {
+            "kind": "RESULT",
+            "result": 19
+           },
+           {
+            "kind": "INPUT",
+            "input": 32
+           },
+           {
+            "kind": "INPUT",
+            "input": 33
+           },
+           {
+            "kind": "INPUT",
+            "input": 5
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "destroy_zero",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 20,
+            "subresult": 0
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "zero",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0xa5a0c25c79e428eba04fb98b3fb2a34db45ab26d4c8faf0d7e39d66a63891e64",
+          "module": "pool",
+          "function": "repay_flash_swap",
+          "typeArguments": [
+           "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA",
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+           "0xb924dd4ca619fdb3199f9e96129328da0bb7df1f57054dcc765debb360282726::fee20000bps::FEE20000BPS"
+          ],
+          "arguments": [
+           {
+            "kind": "INPUT",
+            "input": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 6,
+            "subresult": 0
+           },
+           {
+            "kind": "RESULT",
+            "result": 22
+           },
+           {
+            "kind": "RESULT",
+            "result": 20,
+            "subresult": 2
+           },
+           {
+            "kind": "INPUT",
+            "input": 6
+           }
+          ]
+         }
+        },
+        {
+         "moveCall": {
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "module": "coin",
+          "function": "value",
+          "typeArguments": [
+           "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+          ],
+          "arguments": [
+           {
+            "kind": "RESULT",
+            "result": 20,
+            "subresult": 1
+           }
+          ]
+         }
+        },
+        {
+         "mergeCoins": {
+          "coin": {
+           "kind": "GAS"
+          },
+          "coinsToMerge": [
+           {
+            "kind": "RESULT",
+            "result": 14,
+            "subresult": 1
+           },
+           {
+            "kind": "RESULT",
+            "result": 20,
+            "subresult": 1
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "sender": "0x0000000000000000000000000000000000000000000000000000000000007417",
+     "gasPayment": {
+      "owner": "0x0000000000000000000000000000000000000000000000000000000000007417"
+     }
+    },
+    "doGasSelection": false,
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "simulateTransaction": {
+     "effects": {
+      "transaction": {
+       "transactionBcs": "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",
+       "effects": {
+        "epoch": {
+         "epochId": 1349
+        },
+        "status": "SUCCESS",
+        "executionError": null
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "query": "query ($transaction: JSON!, $checksEnabled: Boolean!) {\n  checkpoint { sequenceNumber }\n  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {\n    effects { status executionError { message } }\n    outputs { returnValues { value { bcs } } }\n  }\n}",
+   "variables": {
+    "transaction": {
+     "bcs": {
+      "value": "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"
+     }
+    },
+    "checksEnabled": false
+   }
+  },
+  "status": 200,
+  "response": {
+   "data": {
+    "checkpoint": {
+     "sequenceNumber": 358801597
+    },
+    "simulateTransaction": {
+     "effects": {
+      "status": "SUCCESS",
+      "executionError": null
+     },
+     "outputs": [
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "7bhUJz8AAAAAAAAAAAAAAADodkgXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA7bhUJz8AAAAAAAAAAAAAAF+D4kB7JfGZAAAAAAAAAABD2P//If+bd6qPmdkFAAAAAAAAAABGwyMAAAAAAAAAAAAAAACXwMWLya8AAAAAAAAAAAAAAJQ1dwAAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "ABCl1OgAAAAAAAAAAAAAAJRunB5SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlG6cHlIAAAAAAAAAAAAAALEk2xF8U1iZAAAAAAAAAAD11///7XyFsfBEUhUBAAAAAAAAAAC8oGUBAAAAAAAAAAAAAACXwMWLya8AAAAAAAAAAAAAAMgXqAQAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "E1dQrakAAAAAAAAAAAAAAF61AuU7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXrUC5TsAAAAAAAAAAAAAAE+BiQBIsXiZAAAAAAAAAAAG2P//AvJJ8VD7UBUBAAAAAAAAAMu2nwQBAAAAAAAAAAAAAACXwMWLya8AAAAAAAAAAAAA/Au/ZAMAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "29eHdjUjHfXrYp7ULD5QTzd+JZyZO+HQyAJnK6kQPMUA6HZIFwAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "AOh2SBcAAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "AOh2SBcAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "lkTaF/uLp7LBoXFYUQzCFKRqt+BunGM6pJ9rC2Wt05jtuFQnPwAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "Y3LJP6gA+1arHBZ/lAEHmx3nFzfWPFlTtSg12eYD9gMAAAAAAAAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "FugDNPEsmP+e73mh1TixfATPl6A6QO8P91oe42Oetk0AAOh2SBcAAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "XA54Z8+j8xHsztiA4cgM05juRUTTnFSXzzC5V6FW7aoAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "1z6jc0wiATDFGs1+/c0VURDqjuI59jmWiL5Jp0CC9PgAEKXU6AAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "ABCl1OgAAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "ABCl1OgAAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "opo56srCUy6T4y+YoxgjgQQwKlI6w+zx1MGTxmqtwukAAAAAAAAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "+2yiR9dOLqHrUcc8pN+00YNSltIuBVwTXwukWAVixNapxA1CUgAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "FugDNPEsmP+e73mh1TixfATPl6A6QO8P91oe42Oetk0BABCl1OgAAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "9o8H+BjZfnItwQhPYrh4B4buxY71yc3aL3AsTbiU2ckAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "7bhUJz8AAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "7bhUJz8AAAAAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "Pb5re2Jhvl1wq4Vq/l1RXZ+K4G9Yk+c56WS6iBGKwtYAAAAAAAAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "gWBtVsg0V8zn3F8WKEgc/RKO9fTs98Rn04qTg0BWopiFuMo5FgAAAA=="
+         }
+        },
+        {
+         "value": {
+          "bcs": "FugDNPEsmP+e73mh1TixfATPl6A6QO8P91oe42Oetk0B7bhUJz8AAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "mQG0YjP5B5icldrjjjnT9oQn1KNSUPDzwtuswIpA/ecAAAAAAAAAAA=="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      },
+      {
+       "returnValues": [
+        {
+         "value": {
+          "bcs": "hbjKORYAAAA="
+         }
+        }
+       ]
+      },
+      {
+       "returnValues": []
+      }
+     ]
+    }
+   }
+  }
+ }
+]

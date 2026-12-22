@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { proveQueue } from "../../lib/simulate.ts";
-import { queueOnCurve } from "../../lib/simulate/cetus.ts";
+import { queueOnCurve } from "../../lib/simulate/dex.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 
 // Настоящий SuiReader поверх записи живого прогона $LOFI (2026-12-22): 500 SUI, впереди 1.5M LOFI трёх
