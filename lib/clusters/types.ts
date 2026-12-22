@@ -22,3 +22,11 @@ export interface RawClusterData {
   /** Пересылки монеты покупателями, создателем и получателями от них; больше 50 разных `to` у `from` — хаб. */
   transfers: Transfer[];
 }
+
+/** Всё, что собрал `collect.ts` из сети. */
+export interface CollectedData extends RawClusterData {
+  /** Вместо пула DEX — кривая лаунчпада: история не разбирается, остальное пусто. */
+  launchpad: boolean;
+  /** Сколько монеты сейчас у покупателей, создателя и получателей пересылок. */
+  balances: Map<string, bigint>;
+}
