@@ -2,6 +2,9 @@
 import { Transaction } from "@mysten/sui/transactions";
 
 const SENDER = `0x${"1".repeat(64)}`;
+/** Пустой адрес и адрес с SUI на момент записи. */
+const EMPTY = `0x${"3".repeat(64)}`;
+const FUNDED = "0x34729f8dd6d4e9bf5243b327c6462552a2d092808c537b9bbae7ee1a0e080a39";
 const SUI = "0x2::sui::SUI";
 /** Настоящая монета другого адреса на момент записи. */
 const FOREIGN_COIN = "0x0000000020119106c5b3975355506a23a10162c37ffc21060b4674a15ee2bc08";
@@ -32,10 +35,24 @@ export const scenarios = {
     }),
   },
   "foreign-coin": {
-    sender: SENDER,
+    sender: FUNDED,
     checksEnabled: true,
     tx: build((tx) => {
       tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI], arguments: [tx.object(FOREIGN_COIN)] });
+    }),
+  },
+  "no-gas": {
+    sender: EMPTY,
+    checksEnabled: true,
+    tx: build((tx) => {
+      tx.moveCall({ target: "0x2::clock::timestamp_ms", arguments: [tx.object("0x6")] });
+    }),
+  },
+  gas: {
+    sender: FUNDED,
+    checksEnabled: true,
+    tx: build((tx) => {
+      tx.moveCall({ target: "0x2::clock::timestamp_ms", arguments: [tx.object("0x6")] });
     }),
   },
   "missing-object": {

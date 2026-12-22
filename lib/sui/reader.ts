@@ -23,9 +23,11 @@ const unavailable = (message: string, cause?: unknown) =>
 // Так начинаются отказы самой сети по транзакции; всё остальное — отказ источника.
 const REJECTED = /^(Invalid argument|Insufficient )/;
 
+// С проверками нода сама берёт настоящие монеты газа отправителя: без SUI на газ — отказ, а не фиктивный успех (INV-19).
+// Ограничение: если транзакция сама тратит GasCoin, у адреса с 256+ монетами SUI нода откажет.
 const SIMULATE = `query ($transaction: JSON!, $checksEnabled: Boolean!) {
   checkpoint { sequenceNumber }
-  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: false) {
+  simulateTransaction(transaction: $transaction, checksEnabled: $checksEnabled, doGasSelection: $checksEnabled) {
     effects { status executionError { message } }
     outputs { returnValues { value { bcs } } }
   }
@@ -100,14 +102,15 @@ export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, para
     return results.flat();
   }
 
-  /** Байты без монеты газа: объекты разрешаются без проверки владельца, иначе чужие монеты не пройдут. */
-  async function bytes(tx: Transaction, sender: string): Promise<Uint8Array> {
+  /** Байты без монеты газа (её при проверках подбирает нода): объекты разрешаются без проверки владельца, иначе чужие монеты не пройдут. */
+  async function bytes(tx: Transaction, sender: string, checksEnabled: boolean): Promise<Uint8Array> {
     const draft = Transaction.from(tx); // транзакцию вызывающего не меняем: её ещё подписывать
     draft.setSender(sender);
     const full = Transaction.fromKind(await draft.build({ client, onlyTransactionKind: true }));
     full.setSender(sender);
     full.setGasPrice((await client.core.getReferenceGasPrice()).referenceGasPrice);
-    full.setGasBudget(50_000_000_000n); // максимум протокола
+    // Выбор газа требует на балансе весь бюджет: с проверками 0.1 SUI, без них — максимум протокола.
+    full.setGasBudget(checksEnabled ? 100_000_000n : 50_000_000_000n);
     full.setGasPayment([]);
     full.setExpiration({ None: true });
     return full.build();
@@ -115,7 +118,7 @@ export function createSuiReader({ url, timeoutMs = 10_000, pauseMs = 1_000, para
 
   async function simulate(tx: Transaction, { sender, checksEnabled }: { sender: string; checksEnabled: boolean }): Promise<Simulation> {
     try {
-      const transaction = { bcs: { value: toBase64(await bytes(tx, sender)) } };
+      const transaction = { bcs: { value: toBase64(await bytes(tx, sender, checksEnabled)) } };
       const { checkpoint, simulateTransaction } = await query<SimulateData>(SIMULATE, { transaction, checksEnabled });
       const { effects, outputs } = simulateTransaction;
       const ok = effects.status === "SUCCESS";
