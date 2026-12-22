@@ -20,7 +20,7 @@ const TICKER = new RegExp(String.raw`^\$?(?=[^\s$]*\p{L})([\p{L}\p{N}_]{1,20})(?
 const COIN_TYPE = new RegExp(String.raw`^(0x[0-9a-f]{1,64}::\w+::\w+)(?:\s+(${AMOUNT}))?$`, "i");
 const ADDRESS = /^0x[0-9a-f]{64}$/i;
 const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
-const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/\w+\/status\/\d+(?:[/?#]\S*)?$/i;
+const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:\w+\/)+status\/\d+(?:[/?#]\S*)?$/i;
 
 function parseAmount(text: string | undefined): number {
   if (!text) return DEFAULT_AMOUNT_USD;
@@ -39,15 +39,17 @@ function pick(hits: TokenHit[], amountUsd: number): ResolveResult {
     : { kind: "choose", options: hits.slice(0, TICKER_MAX_OPTIONS), amountUsd };
 }
 
+interface Page<T> { pageInfo: { hasNextPage: boolean }; nodes: T[] }
 interface Package {
-  object: { asMovePackage: {
-    modules: { nodes: { name: string; datatypes: { nodes: { name: string }[] } }[] };
-  } | null } | null;
+  object: { asMovePackage: { modules: Page<{ name: string; datatypes: Page<{ name: string }> }> } | null } | null;
 }
 
-// ponytail: первые 50 модулей и по 50 типов в каждом; пакету крупнее понадобятся страницы.
+// ponytail: первые 50 модулей и по 50 типов в каждом; крупнее — просим тип монеты, страницы не дочитываем.
 const PACKAGE = `query ($address: SuiAddress!) {
-  object(address: $address) { asMovePackage { modules(first: 50) { nodes { name datatypes(first: 50) { nodes { name } } } } } }
+  object(address: $address) { asMovePackage { modules(first: 50) {
+    pageInfo { hasNextPage }
+    nodes { name datatypes(first: 50) { pageInfo { hasNextPage } nodes { name } } }
+  } } }
 }`;
 
 /** Объекта нет — это кошелёк; пакет — ищем в нём монеты: типы, у которых есть CoinMetadata. */
@@ -55,13 +57,19 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
   const { object } = await sui.query<Package>(PACKAGE, { address });
   if (!object) return { kind: "wallet", address };
   if (!object.asMovePackage) return { kind: "unclear" };
-  const types = object.asMovePackage.modules.nodes.flatMap((module) =>
+  const { modules } = object.asMovePackage;
+  const types = modules.nodes.flatMap((module) =>
     module.datatypes.nodes.map((type) => `${address}::${module.name}::${type.name}`));
+  // 10, не больше: нода отклоняет запрос дороже 21 обращения к хранилищу, а coinMetadata стоит около двух.
   const metadata = await sui.batch<string, { symbol: string | null }>(
-    types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, 20);
+    types, (type) => `coinMetadata(coinType: "${type}") { symbol }`, 10);
   const coins = types.flatMap((coinType, i) => (metadata[i] ? [{ coinType, symbol: metadata[i].symbol ?? "" }] : []));
   const [only] = coins;
-  if (!only) throw new ApiFailure("TOKEN_NOT_FOUND", "This package has no coin");
+  if (!only) {
+    const partial = modules.pageInfo.hasNextPage || modules.nodes.some((module) => module.datatypes.pageInfo.hasNextPage);
+    throw new ApiFailure("TOKEN_NOT_FOUND",
+      partial ? "This package is too large to scan. Paste the coin type." : "This package has no coin");
+  }
   if (coins.length === 1) return { kind: "token", coinType: only.coinType, amountUsd: DEFAULT_AMOUNT_USD };
 
   // Монет несколько — то же правило, что для тикера, по их пулам.

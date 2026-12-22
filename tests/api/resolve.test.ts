@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "../../app/api/resolve/route.ts";
-import { resolveInput } from "../../lib/resolve.ts";
+import { createMarketData } from "../../lib/market.ts";
+import { resolveInput, type ResolveDeps } from "../../lib/resolve.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import type { MarketData, TokenHit } from "../../src/contracts/market.ts";
 
@@ -85,7 +86,7 @@ test("адрес: пакет — его монета, объекта нет — 
   expect(await resolve(`0x${"6".padStart(64, "0")}`)).toEqual({ kind: "unclear" });
 });
 
-test.each(["https://x.com/someone/status/1864000000000000000?s=20", "twitter.com/a_b/status/1"])(
+test.each(["https://x.com/someone/status/1864000000000000000?s=20", "twitter.com/a_b/status/1", "https://x.com/i/web/status/1"])(
   "ссылка на X — просим текст: %s", async (text) => {
     expect(await resolve(text)).toEqual({ kind: "paste_text" });
   });
@@ -98,6 +99,73 @@ test("digest и свободный текст — unclear; свободный т
   await resolveInput(post, { sui: createSuiReader({ url: "https://sui.test/graphql" }), market: market([]), freeText });
   expect(freeText).toHaveBeenCalledWith(post);
   expect(searched).toEqual([]);
+});
+
+// Записанный пакет BUCK: 43 типа, монеты BKT (пулов нет — 404) и BUCK.
+const buck = JSON.parse(fixture("sui/resolve-buck")) as {
+  package: { data: { object: { asMovePackage: { modules: { nodes:
+    { name: string; datatypes: { nodes: { name: string }[] } }[] } } } } };
+  coins: unknown[]; pools: Record<string, unknown>;
+};
+const BUCK_PACKAGE = "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2";
+const BKT = `${BUCK_PACKAGE}::bkt::BKT`;
+const BUCK = `${BUCK_PACKAGE}::buck::BUCK`;
+
+test("пакет с несколькими монетами: записанный BUCK — берём монету с пулами, метаданные пачками по 10", async () => {
+  const sizes: number[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = decodeURIComponent(String(input instanceof Request ? input.url : input));
+    if (url.includes("geckoterminal")) {
+      const found = buck.pools[url.split("/tokens/")[1]!.replace("/pools", "")];
+      return found ? new Response(JSON.stringify(found))
+        : new Response(fixture("geckoterminal/not-found"), { status: 404 });
+    }
+    const { query } = JSON.parse(String(init?.body)) as { query: string };
+    if (!query.includes("coinMetadata")) return new Response(JSON.stringify(buck.package));
+    // Пачки идут параллельно — ответ выбираем по первому типу в запросе.
+    sizes.push(query.match(/coinMetadata/g)!.length);
+    const [, type] = /coinType: "([^"]+)"/.exec(query)!;
+    const first = buck.package.data.object.asMovePackage.modules.nodes
+      .flatMap((m) => m.datatypes.nodes.map((t) => `${BUCK_PACKAGE}::${m.name}::${t.name}`)).indexOf(type!);
+    return new Response(JSON.stringify(buck.coins[first / 10]));
+  });
+  const result = await resolveInput(BUCK_PACKAGE, {
+    sui: createSuiReader({ url: "https://sui.test/graphql" }),
+    market: createMarketData({ baseUrl: "https://geckoterminal.test" }),
+  });
+  expect(result).toEqual({ kind: "token", coinType: BUCK, amountUsd: 1_000 });
+  expect(sizes).toEqual([10, 10, 10, 10, 3]);
+});
+
+/** Пакет BUCK с его двумя монетами и заданной ликвидностью пулов; без значения пулов нет. */
+function resolveBuck(liquidity: Record<string, number>) {
+  const sui = {
+    query: async () => buck.package.data,
+    batch: async (types: string[]) => types.map((type) => (type === BKT || type === BUCK ? { symbol: "X" } : null)),
+  };
+  const pools = async (coinType: string) => (coinType in liquidity
+    ? [{ tvlUsd: liquidity[coinType]!, createdAt: "2025-01-01T00:00:00Z" }] : []);
+  return resolveInput(BUCK_PACKAGE, { sui, market: { pools } } as unknown as ResolveDeps);
+}
+
+test("несколько монет: отрыв в 10 раз — token, без отрыва — choose по убыванию", async () => {
+  expect(await resolveBuck({ [BKT]: 1_000, [BUCK]: 100 })).toMatchObject({ kind: "token", coinType: BKT });
+  expect(await resolveBuck({ [BKT]: 100, [BUCK]: 900 }))
+    .toMatchObject({ kind: "choose", options: [{ coinType: BUCK }, { coinType: BKT }], amountUsd: 1_000 });
+});
+
+test("несколько монет, ни у одной нет пула — NO_MARKET", async () => {
+  await expect(resolveBuck({})).rejects.toMatchObject({ code: "NO_MARKET" });
+});
+
+test.each([
+  [false, "This package has no coin"],
+  [true, "This package is too large to scan. Paste the coin type."],
+])("пакет без монеты (есть ещё страницы: %s) — TOKEN_NOT_FOUND", async (hasNextPage, message) => {
+  const modules = { pageInfo: { hasNextPage }, nodes: [{ name: "m", datatypes: { pageInfo: { hasNextPage: false }, nodes: [{ name: "T" }] } }] };
+  const sui = { query: async () => ({ object: { asMovePackage: { modules } } }), batch: async () => [null] };
+  await expect(resolveInput(PACKAGE, { sui } as unknown as ResolveDeps))
+    .rejects.toMatchObject({ code: "TOKEN_NOT_FOUND", message });
 });
 
 const call = (text: unknown) =>

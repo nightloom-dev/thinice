@@ -12,10 +12,16 @@
           {
            "name": "LOFI"
           }
-         ]
+         ],
+         "pageInfo": {
+          "hasNextPage": false
+         }
         }
        }
-      ]
+      ],
+      "pageInfo": {
+       "hasNextPage": false
+      }
      }
     }
    }
