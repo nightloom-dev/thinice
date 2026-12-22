@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
 import { savePost } from '../post-memo';
@@ -34,13 +35,13 @@ export async function ask(text: string, request: typeof fetch = fetch): Promise<
 
 /** Обещания поста запоминаем до ухода на экран токена. */
 export function remember(result: ResolveResult) {
-  if (result.kind === 'token') savePost(result.coinType);
-  if (result.kind === 'post' && result.coinType) savePost(result.coinType, result);
+  if (result.kind === 'token') savePost(result.coinType, undefined, result.amountUsd);
+  if (result.kind === 'post' && result.coinType) savePost(result.coinType, result, result.amountUsd);
 }
 
 /** Выбор монеты из списка: claims есть, только когда вход был постом. */
 export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string) =>
-  savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated });
+  savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated }, result.amountUsd);
 
 export function ResolveAnswer({ answer }: { answer: Answer }) {
   if (answer.status === 'loading') return <Skeleton label="answer" />;
@@ -80,7 +81,14 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
     );
   }
   if (result.kind === 'paste_text') return <p role="status">{PASTE_TEXT}</p>;
-  if (result.kind === 'post') return <p role="status">We found no token in this post. Add its ticker or coin type.</p>;
+  if (result.kind === 'post') {
+    return (
+      <p role="status">
+        We found no token in this post. Add its ticker or coin type.
+        {result.truncated && ` The post is longer than ${AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.`}
+      </p>
+    );
+  }
   return <p role="status">{UNCLEAR}</p>;
 }
 

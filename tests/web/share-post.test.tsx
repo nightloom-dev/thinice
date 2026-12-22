@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { readPost, savePost } from '../../components/post-memo';
+import { onPost, readPost, savePost } from '../../components/post-memo';
 import { remember, rememberChoice } from '../../components/smart-input';
 import type { ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
@@ -34,6 +34,17 @@ describe('AC-6: пост ведёт на экран с обещаниями', ()
     expect(readPost(LOFI)).toEqual({ claims, truncated: false });
     rememberChoice(choose, LOFI);
     expect(readPost(LOFI)).toBeUndefined();
+  });
+
+  test('тот же экран узнаёт о новой записи: пост после тикера и тикер после поста', () => {
+    storage();
+    const seen: unknown[] = [];
+    const off = onPost((coinType, amountUsd) => seen.push([coinType, amountUsd, readPost(coinType)]));
+    remember({ kind: 'post', coinType: LOFI, amountUsd: 500, claims, truncated: false });
+    remember({ kind: 'token', coinType: LOFI, amountUsd: 500 });
+    off();
+    remember({ kind: 'token', coinType: LOFI, amountUsd: 500 });
+    expect(seen).toEqual([[LOFI, 500, { claims, truncated: false }], [LOFI, 500, undefined]]);
   });
 
   test('закрытое хранилище и мусор в нём — без обещаний, не исключение', () => {

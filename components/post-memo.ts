@@ -5,14 +5,25 @@ export interface Post { claims: ParsedInput['claims']; truncated?: boolean }
 
 const key = (coinType: string) => `post:${coinType}`;
 
-/** Без `post` прежняя запись стирается: монету выбрали уже не из поста. */
-export function savePost(coinType: string, post?: Post) {
+// Тот же URL экран токена не пересоздаёт: о новой записи он узнаёт отсюда.
+type Listener = (coinType: string, amountUsd?: number) => void;
+const listeners = new Set<Listener>();
+
+/** Возвращает отписку. */
+export function onPost(listener: Listener) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Без `post` прежняя запись стирается: монету выбрали уже не из поста. `amountUsd` — сумма, с которой открывают экран. */
+export function savePost(coinType: string, post?: Post, amountUsd?: number) {
   try {
     if (post) sessionStorage.setItem(key(coinType), JSON.stringify({ claims: post.claims, truncated: post.truncated }));
     else sessionStorage.removeItem(key(coinType));
   } catch {
     // хранилище закрыто или полно — объяснение будет без обещаний
   }
+  listeners.forEach((listener) => listener(coinType, amountUsd));
 }
 
 export function readPost(coinType: string): Post | undefined {

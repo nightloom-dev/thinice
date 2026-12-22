@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { CurveResponse, Explanation, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
 import { load, loadClusters } from '../load';
-import { readPost } from '../post-memo';
+import { onPost, readPost } from '../post-memo';
 import { dueQuote, model, sameRequest, type ScreenState } from './model';
 import { TokenView } from './view';
 
@@ -45,13 +45,21 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   // Ждёт кластеры: сервер берёт их из кэша.
   const explainUsd = state.explainUsd ?? initialAmountUsd;
   const clustersDone = !!(state.clusters.data || state.clusters.error);
+  // Пост или тикер о той же монете и сумме, введённый на этом экране: запись читаем заново.
+  // Другая монета или сумма — другой URL, экран пересоздастся сам.
+  const [postVersion, setPostVersion] = useState(0);
+  useEffect(() => onPost((coin, amountUsd) => {
+    if (coin !== coinType || amountUsd !== initialAmountUsd) return;
+    setState((s) => ({ ...s, explainUsd: undefined }));
+    setPostVersion((v) => v + 1);
+  }), [coinType, initialAmountUsd]);
   useEffect(() => {
     if (!clustersDone) return;
     const post = readPost(coinType);
     setState((s) => ({ ...s, explain: { amountUsd: explainUsd, post } }));
     void load<Explanation>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
-      setState((s) => (s.explain?.amountUsd === explainUsd ? { ...s, explain: { ...s.explain, ...answer } } : s)));
-  }, [clustersDone, explainUsd, coinType]);
+      setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
+  }, [clustersDone, explainUsd, coinType, postVersion]);
 
   const router = useRouter();
   async function share() {
