@@ -1,0 +1,111 @@
+import type { AggregatorClient, RouterDataV3 } from '@cetusprotocol/aggregator-sdk';
+import { Transaction } from '@mysten/sui/transactions';
+import { normalizeStructTag } from '@mysten/sui/utils';
+import type { Quoter } from '../../src/contracts/market.ts';
+import { CETUS_CLMM, USDC } from '../../src/contracts/network.ts';
+import type { SuiReader } from '../../src/contracts/sui.ts';
+import type { SwapInput, SwapResult } from '../../src/contracts/swap.ts';
+import { MAX_POOL_FEE_PCT, QUOTE_STALE_MS, SLIPPAGE_PCT, SWAP_DEADLINE_MS } from '../thresholds.ts';
+import { appendSwap, routePools } from './route.ts';
+
+// fee_rate is in parts per million. The call must target the Cetus CLMM version the aggregator's adapter is
+// linked to, otherwise the network rejects it: "unable to determine linkage".
+const LINKAGE = 'query ($address: SuiAddress!) { package(address: $address) { linkage { originalId upgradedId } } }';
+const CLOCK = '0x6';
+// Any other guard code is a bug in how we build the transaction.
+const GUARD_ABORTS: Record<string, string> = {
+  1: 'Pool fee above the cap',
+  3: 'Output below the minimum: price moved beyond slippage',
+  4: 'Trade deadline expired',
+};
+
+interface Linkage {
+  package: { linkage: { originalId: string; upgradedId: string }[] } | null;
+}
+
+export interface SwapDeps {
+  sui: SuiReader;
+  quoter: Quoter;
+  aggregator: AggregatorClient;
+  guardPackageId: string;
+}
+
+const refuse = (reason: string): SwapResult => ({ ok: false, reason });
+const isStale = (at: string) => Date.now() - Date.parse(at) > QUOTE_STALE_MS;
+
+export async function buildSwap(
+  { sui, quoter, aggregator, guardPackageId }: SwapDeps,
+  { sender, coinType, amountUsd, slippagePct = SLIPPAGE_PCT, maxPoolFeePct = MAX_POOL_FEE_PCT }: SwapInput,
+): Promise<SwapResult> {
+  const amountIn = BigInt(Math.round(amountUsd * 10 ** USDC.decimals));
+  if (amountIn <= 0n) return refuse('Amount must be greater than zero');
+  if (normalizeStructTag(coinType) === USDC.type) return refuse('Cannot buy USDC with USDC');
+
+  const quoteRoute = () => quoter.quote(USDC.type, coinType, amountIn);
+  let quote = await quoteRoute();
+  if (quote && isStale(quote.at)) quote = await quoteRoute();
+  if (!quote) return refuse('No route found');
+  if (isStale(quote.at)) return refuse('Quote is stale, try again');
+
+  const router = quote.router as RouterDataV3;
+  const route = routePools(router);
+  // Only Cetus has a verified fee function and units, and a pool without check_fee can't be in a guarded route.
+  const unchecked = [...new Set(route.map((p) => p.dex).filter((dex) => dex !== 'CETUS'))];
+  if (unchecked.length) return refuse(`The guard cannot check DEX fees yet: ${unchecked.join(', ')}`);
+
+  const minOut = (quote.amountOut * BigInt(Math.round((100 - slippagePct) * 10_000))) / 1_000_000n;
+  if (minOut <= 0n) return refuse('Minimum output is zero');
+
+  const { package: adapter } = await sui.query<Linkage>(LINKAGE, { address: router.paths[0]!.publishedAt });
+  const clmm = adapter?.linkage.find((l) => l.originalId === CETUS_CLMM)?.upgradedId;
+  if (!clmm) return refuse('Cetus package version for the fee check not found');
+
+  const tx = new Transaction();
+  tx.setSender(sender);
+  const guard = (fn: string) => `${guardPackageId}::guard::${fn}`;
+  const ticket = tx.moveCall({
+    target: guard('open'),
+    typeArguments: [coinType],
+    arguments: [
+      tx.pure.u64(minOut),
+      tx.pure.u64(Math.round(maxPoolFeePct * 10_000)),
+      tx.pure.u64(route.length),
+      tx.pure.u64(Date.now() + SWAP_DEADLINE_MS),
+    ],
+  });
+  for (const path of router.paths) {
+    const feePpm = tx.moveCall({
+      target: `${clmm}::pool::fee_rate`,
+      // Pool<A, B>: direction means a swap from A to B.
+      typeArguments: path.direction ? [path.from, path.target] : [path.target, path.from],
+      arguments: [tx.object(path.id)],
+    });
+    tx.moveCall({ target: guard('check_fee'), typeArguments: [coinType], arguments: [ticket, feePpm] });
+  }
+  const out = await appendSwap(tx, aggregator, { router, slippagePct });
+  const guarded = tx.moveCall({
+    target: guard('close'),
+    typeArguments: [coinType],
+    arguments: [ticket, out, tx.object(CLOCK)],
+  });
+  tx.transferObjects([guarded], sender);
+
+  const simulation = await sui.simulate(tx, { sender, checksEnabled: true });
+  if (!simulation.ok) {
+    const error = simulation.error ?? 'Simulation failed';
+    // routerSwap with the same slippage fails before guard::close; for the user it is the same refusal.
+    const code = error.includes('err_amount_out_slippage_check_failed')
+      ? '3'
+      : /::guard::(?:check_fee|close)'.*abort code: (\d+)/.exec(error)?.[1];
+    return refuse((code && GUARD_ABORTS[code]) || error);
+  }
+
+  return {
+    ok: true,
+    tx: await tx.toJSON({ supportedIntents: ['CoinWithBalance'] }),
+    minOut: minOut.toString(),
+    expectedOut: quote.amountOut.toString(),
+    route,
+    quotedAt: quote.at,
+  };
+}
