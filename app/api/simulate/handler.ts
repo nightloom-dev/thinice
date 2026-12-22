@@ -9,7 +9,7 @@ import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { clustersHandler } from "../clusters/handler.ts";
 import { METADATA, type Metadata } from "../curve/handler.ts";
-import type { schema } from "../stress/handler.ts";
+import { pickCluster, type schema } from "../stress/handler.ts";
 
 const SUI = "0x2::sui::SUI";
 
@@ -24,7 +24,7 @@ async function queueOf(sui: SuiReader, coinType: string, x: QueueSource, report:
       : "No holder was found among analysed wallets";
   }
   if (x.source === "cluster") {
-    const cluster = x.clusterId === undefined ? clusters[0] : clusters.find((c) => c.id === x.clusterId);
+    const cluster = pickCluster(clusters, x.clusterId);
     if (cluster) return { sellers: cluster.wallets, sellTokens: BigInt(cluster.tokens) };
     return check.status === "unknown" ? check.detail : "No such linked group";
   }
