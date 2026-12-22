@@ -1,11 +1,11 @@
 // Пулы и момент входа. SPEC §5.5, §5.6; contracts/liquidity.md.
 import type { Check, Status } from '../src/contracts/common.ts';
 import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts';
-import type { Candle, MarketData, Pool } from '../src/contracts/market.ts';
+import type { Candle, MarketData, Pool, Trade } from '../src/contracts/market.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import {
   ADDRESS_BATCH, EARLY_PAGES_MAX, GRAPHQL_PAGE, HOUR_MS, LP_OWNER_WARN_PCT, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT,
-  POOL_FEE_WARN_PCT, WEEK_HOURS,
+  POOL_FEE_WARN_PCT, VOLUME_MIRROR_TOLERANCE_PCT, VOLUME_MIRROR_WARN_PCT, VOLUME_TOP_SELLERS, WEEK_HOURS,
 } from './thresholds.ts';
 
 const SOURCE = 'GeckoTerminal';
@@ -63,6 +63,40 @@ function poolFee(main: Pool | undefined): Check {
   if (!main) return feeCheck('unknown', 'No pools found');
   if (main.feePct === null) return feeCheck('unknown', `Fee of the main pool (${main.dex}) is not reported`);
   return feeCheck(main.feePct >= POOL_FEE_WARN_PCT ? 'warn' : 'ok', `Main pool (${main.dex}) fee is ${main.feePct}%`);
+}
+
+const volumeCheck = (status: Status, detail: string): Check =>
+  ({ id: 'volume', status, title: 'Volume quality', detail, source: SOURCE });
+
+/**
+ * SPEC §5.5: доля объёма от «зеркальных» адресов (купил и продал поровну) и чистый поток крупнейших продавцов.
+ * Пустой список — unknown: его же вызывающий передаёт при отказе источника.
+ */
+export function volumeQuality(trades: Trade[]): Check {
+  const wallets = new Map<string, { buy: number; sell: number }>();
+  for (const { address, side, usd } of trades) {
+    const wallet = wallets.get(address) ?? { buy: 0, sell: 0 };
+    wallet[side] += usd;
+    wallets.set(address, wallet);
+  }
+  const all = [...wallets.values()];
+  const total = all.reduce((sum, w) => sum + w.buy + w.sell, 0);
+  if (total === 0) return volumeCheck('unknown', 'No trade data for the last 24 hours');
+
+  const mirrored = all
+    .filter((w) => Math.abs(w.buy - w.sell) * 100 <= Math.max(w.buy, w.sell) * VOLUME_MIRROR_TOLERANCE_PCT)
+    .reduce((sum, w) => sum + w.buy + w.sell, 0);
+  const share = (mirrored * 100) / total;
+  const sellers = all.filter((w) => w.sell > 0).sort((a, b) => b.sell - a.sell).slice(0, VOLUME_TOP_SELLERS);
+  const net = Math.round(sellers.reduce((sum, w) => sum + w.buy - w.sell, 0));
+
+  return volumeCheck(
+    share >= VOLUME_MIRROR_WARN_PCT ? 'warn' : 'ok',
+    // Вниз, чтобы 49.6% не читалось как порог 50%.
+    `${Math.floor(share)}% of volume from wallets with matching buys and sells; ` +
+      `net flow of the top ${sellers.length} sellers: ${net < 0 ? '-' : '+'}$${Math.abs(net).toLocaleString('en-US')}; ` +
+      `${trades.length} trades in 24h`,
+  );
 }
 
 /** Даты создания из сети: первая транзакция, затронувшая пул. Дат старых пулов GeckoTerminal не знает (ADR-0020). */
