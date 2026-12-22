@@ -59,6 +59,15 @@ describe('buildCurves', () => {
     expect(sold.at(-1)!.amountIn).toBe(bought.at(-1)!.amountOut + BigInt(X_MAX) * 10n ** 9n);
   });
 
+  test('the queue behind X_max has a value for the largest entry, whatever the rounding', async () => {
+    for (let i = 1; i <= 100; i++) {
+      const xMax = (12_345_678 * i) / 7;
+      const c = (await buildCurves(quoter().q, COIN, xMax))!;
+      expect(queueUsd(c, 20_000, xMax), `X = ${xMax}`).not.toBeNull();
+      expect(sell(c, c.sell.at(-1)!.tokens * 1.001)).toBeNull();
+    }
+  });
+
   test('no route at all is null', async () => {
     expect(await build(quoter(() => null).q)).toBeNull();
   });
