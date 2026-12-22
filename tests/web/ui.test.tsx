@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import RootLayout from '../../app/layout';
+import PrivacyPage from '../../app/privacy/page';
 import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
 import type { Stamp } from '../../src/contracts';
 
@@ -76,8 +77,17 @@ test('кнопка не отправляет форму, пока не попр�
 });
 
 test('подвал дословно, layout даёт его каждой странице', () => {
-  expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice.');
+  expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice. Privacy');
+  expect(html(<Footer />)).toContain('<a href="/privacy">Privacy</a>');
   expect(html(<RootLayout>page</RootLayout>)).toContain(`page${html(<Footer />)}`);
+});
+
+test('политика приватности называет сроки хранения', () => {
+  const page = text(html(<PrivacyPage />));
+  expect(page).toContain('sent to Anthropic');
+  expect(page).toContain('30 days');
+  expect(page).toContain('90 days');
+  expect(page).toContain('60 seconds');
 });
 
 describe('globals.css', () => {

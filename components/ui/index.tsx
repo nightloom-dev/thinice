@@ -1,4 +1,5 @@
 // Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
+import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import type { Stamp, Status, Verdict } from '../../src/contracts';
 
@@ -93,5 +94,9 @@ export function Button({ primary = false, ...props }: Omit<ComponentProps<'butto
 }
 
 export function Footer() {
-  return <footer className="footer">Not an official Lofi product. Not financial advice.</footer>;
+  return (
+    <footer className="footer">
+      Not an official Lofi product. Not financial advice. <Link href="/privacy">Privacy</Link>
+    </footer>
+  );
 }
