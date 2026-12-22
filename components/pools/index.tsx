@@ -1,10 +1,42 @@
 // Блок «Pools»: SPEC §5.5. report и error пустые — идёт загрузка.
-import type { LiquidityReport } from '../../src/contracts';
-import { Badge, Card, Notice, Skeleton } from '../ui';
+import { depthUsd } from '../../lib/curve.ts';
+import { GRID_MIN_USD } from '../../lib/thresholds.ts';
+import type { Curves, LiquidityReport } from '../../src/contracts';
+import { Badge, Card, Notice, Skeleton, StampLabel, usd } from '../ui';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
-export function Pools({ report, error }: { report?: LiquidityReport; error?: string }) {
+// Рабочая глубина рядом с заявленным TVL; 0 и null — по ADR-0012.
+function Depth({ curves, error, tvlUsd }: { curves?: Curves | null; error?: string; tvlUsd: number }) {
+  if (error !== undefined) return <Notice kind="error" reason={error} />;
+  if (curves === undefined) return <Skeleton label="working depth" />;
+  const last = curves?.sell.at(-1);
+  if (!curves || !last) return <Notice kind="unknown" reason="No exit price curve, so working depth is not measured." />;
+  return (
+    <div className="figure" role="group" aria-label="Working depth">
+      {([2, 10] as const).map((dropPct) => {
+        const depth = depthUsd(curves, dropPct);
+        return (
+          <p key={dropPct}>
+            Sells before price drops {dropPct}%:{' '}
+            <strong>{depth === null ? `over ${usd(last.usd)}` : depth === 0 ? `under ${usd(GRID_MIN_USD)}` : `≈ ${usd(depth)}`}</strong>
+          </p>
+        );
+      })}
+      <p>Reported TVL: <strong>{usd(tvlUsd)}</strong></p>
+      <StampLabel stamp={curves.stamp} />
+    </div>
+  );
+}
+
+interface Props {
+  report?: LiquidityReport;
+  error?: string;
+  curves?: Curves | null;               // нет ни кривых, ни ошибки — загрузка; null — рынка нет
+  curvesError?: string;
+}
+
+export function Pools({ report, error, curves, curvesError }: Props) {
   return (
     <Card title="Pools" stamp={report?.stamp}>
       {error !== undefined ? (
@@ -15,6 +47,7 @@ export function Pools({ report, error }: { report?: LiquidityReport; error?: str
         <Notice kind="unknown" reason={report.feeCheck.detail} />
       ) : (
         <>
+          <Depth curves={curves} error={curvesError} tvlUsd={report.tvlUsd} />
           <div className="notice">
             <Badge kind={report.feeCheck.status} />
             <p>{report.feeCheck.detail}</p>
