@@ -58,7 +58,7 @@ export async function readPortfolio(
 
   const unpriced: Portfolio['unpriced'] = [];
   const priced = coins.flatMap((coin, i) => {
-    const symbol = metadata[i]?.symbol ?? coin.coinType.split('::').at(-1)!;
+    const symbol = metadata[i]?.symbol ?? coin.coinType.split('<')[0]!.split('::').at(-1)!;
     const decimals = metadata[i]?.decimals;
     const price = prices[coin.coinType];
     if (decimals == null || price == null) {
@@ -73,6 +73,8 @@ export async function readPortfolio(
     .slice(0, WALLET_MAX_POSITIONS);
 
   // Одна котировка на монету; сколько их идёт разом, ограничивает Quoter.
+  let answered = 0;
+  const failures: unknown[] = [];
   const sold = await Promise.all(
     top.map(async (position): Promise<Position | null> => {
       const { coinType, amount, symbol, paperUsd } = position;
@@ -81,7 +83,9 @@ export async function readPortfolio(
       else {
         try {
           out = (await quoter.quote(coinType, USDC.type, BigInt(amount)))?.amountOut;
-        } catch {
+          answered++;
+        } catch (error) {
+          failures.push(error);
           // Сбой API — не «нет маршрута»: сколько выйдет на руки, мы не знаем.
           unpriced.push({ coinType, symbol, amount });
           return null;
@@ -94,6 +98,9 @@ export async function readPortfolio(
       return { ...position, handUsd, note: isMarket ? 'This wallet is the market' : null };
     }),
   );
+  // Не ответила ни одна котировка — это отказ Cetus, а не отчёт: api отдаст старый кэш (SPEC §13).
+  // USDC идёт без котировки и ответом не считается.
+  if (failures.length > 0 && answered === 0) throw failures[0];
   const positions = sold.filter((p) => p !== null);
 
   return {

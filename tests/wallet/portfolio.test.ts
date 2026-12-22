@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UpstreamError } from '../../lib/market/retry.ts';
 import { readPortfolio } from '../../lib/wallet/portfolio.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
@@ -8,6 +9,7 @@ import recorded from '../fixtures/sui/balances.json' with { type: 'json' };
 const OWNER = recorded.request.variables.owner;
 const nodes = recorded.response.data.address.balances.nodes;
 const [SUI, NPCS, BLAST, AST] = nodes.map((n) => n.coinType.repr) as [string, string, string, string];
+const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
 
 type Node = (typeof nodes)[number];
 type Meta = { symbol: string; decimals: number } | null;
@@ -66,13 +68,42 @@ describe('readPortfolio', () => {
     expect(report.unpriced.map((c) => c.symbol)).toContain('NPCS');
   });
 
-  it('reads all pages, drops the 31st position and dust, and takes USDC as is', async () => {
-    const usdc = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-    // USDC и 31 монета по убыванию цены, плюс пыль ровно на $1.
-    const coins = [usdc, ...Array.from({ length: 31 }, (_, i) => `0x${i + 10}::c::C${i}`), '0x99::c::DUST'];
-    const prices = Object.fromEntries(coins.map((c, i) => [c, i === 0 ? 1 : i === 32 ? 1 : 100 - i]));
+  it('fails when every quote fails, even with USDC that needs no quote', async () => {
+    const down = new UpstreamError('Cetus Aggregator не ответил');
+    const usdc = { coinType: { repr: USDC }, totalBalance: '500000000' };
+    for (const [page, meta] of [
+      [nodes, Object.values(recorded.metadata.data)],
+      [[...nodes, usdc], [...Object.values(recorded.metadata.data), { symbol: 'USDC', decimals: 6 }]],
+    ] as [Node[], Meta[]][]) {
+      const report = readPortfolio(
+        { sui: reader([page], meta), market: market({ [SUI]: 1, [NPCS]: 0.1, [USDC]: 1 }), quoter: quoter({ [SUI]: down, [NPCS]: down }) },
+        OWNER,
+      );
+      await expect(report).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+    }
+  });
+
+  it('drops dust worth exactly $1 and names a coin without metadata by its struct', async () => {
+    const lp = '0x1::lp::LP<0x2::a::A, 0x3::b::B>';
+    const page = [USDC, '0x99::c::DUST', lp].map((repr) => ({ coinType: { repr }, totalBalance: '1000000' }));
+    const report = await readPortfolio(
+      {
+        sui: reader([page], [{ symbol: 'USDC', decimals: 6 }, { symbol: 'DUST', decimals: 6 }, null]),
+        market: market({ [USDC]: 2, '0x99::c::DUST': 1 }),
+        quoter: quoter({}),
+      },
+      OWNER,
+    );
+    expect(report.positions.map((p) => p.symbol)).toEqual(['USDC']);
+    expect(report.unpriced.map((c) => c.symbol)).toEqual(['LP']);
+  });
+
+  it('reads all pages, drops the 31st position, and takes USDC as is', async () => {
+    // USDC и 31 монета по убыванию цены.
+    const coins = [USDC, ...Array.from({ length: 31 }, (_, i) => `0x${i + 10}::c::C${i}`)];
+    const prices = Object.fromEntries(coins.map((c, i) => [c, i === 0 ? 1 : 100 - i]));
     const pages = [coins.slice(0, 20), coins.slice(20)].map((page) =>
-      page.map((repr) => ({ coinType: { repr }, totalBalance: repr === usdc ? '500000000' : '1' })),
+      page.map((repr) => ({ coinType: { repr }, totalBalance: repr === USDC ? '500000000' : '1' })),
     );
     const meta = coins.map((c, i) => ({ symbol: c.split('::')[2]!, decimals: i === 0 ? 6 : 0 }));
     const sells = Object.fromEntries(coins.slice(1).map((c) => [c, prices[c]!]));
@@ -82,7 +113,6 @@ describe('readPortfolio', () => {
     expect(report.positions).toHaveLength(30);
     expect(report.positions[0]).toMatchObject({ symbol: 'USDC', paperUsd: 500, handUsd: 500, note: null });
     expect(report.positions.map((p) => p.symbol)).not.toContain('C29');
-    expect(report.positions.map((p) => p.symbol)).not.toContain('DUST');
     expect(report.unpriced).toEqual([]);
   });
 });
