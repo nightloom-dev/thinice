@@ -164,8 +164,9 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 <p>Safe up to <b>$300</b>, and yours is 6.6× that.</p>
 ```
 
-Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. Засечка — `iceHoldsUsd`; `null` —
-«No amount is safe here». Один `slider` на экране, `aria-valuetext` — сумма и уровень. Запросы — через 300 мс после остановки.
+Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. Безопасной суммы нет («No amount is safe
+here», «no amount is called safe») — зелёного на дорожке нет, вместо него жёлтый; продать нельзя — вся красная.
+Засечка — `iceHoldsUsd`; `null` — «No amount is safe here». Один `slider` на экране, `aria-valuetext` — сумма и уровень. Запросы — через 300 мс после остановки.
 
 ### Сценарий (`.who`)
 
@@ -196,8 +197,8 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 Заголовок «Buy plan», крестик. Колонка 392 px, липкая; уже 1080 px — лист снизу. Фокус уходит на заголовок и
 возвращается на кнопку, `Escape` закрывает.
 
-- `.plans` — radio: `Your size $2,000`, `Safe size $300` (`iceHoldsUsd`), `Three buys of $667` (`splitPlan`, «if price
-  recovers between steps»); справа `em` «−$1,296 at risk».
+- `.plans` — radio: `Your size $2,000`, `Safe size $300` (`iceHoldsUsd`; безопасной суммы нет — `Smaller size`),
+  `Three buys of $667` (`splitPlan`, «if price recovers between steps»); справа `em` «−$1,296 at risk».
 - `.guards` — «Shield»: `Price can move at most 1%` (`slippagePct`), `Pool fee can be at most 1%` (`maxPoolFeePct`),
   каждый — ползунок (`SLIPPAGE_RANGE_PCT`, `MAX_POOL_FEE_RANGE_PCT`), в начале 1% и 1%. Значения уходят в
   `/api/swap` после остановки, как сумма (AC-4).
