@@ -1,18 +1,18 @@
 # Модуль web
 
 - Владелец: artem (см. OWNERS)
-- Пути: `app/page.tsx`, `app/globals.css`, `app/t/`, `app/w/`, `app/v/`, `app/privacy/`, `components/`, `tests/web/`
+- Пути: `app/page.tsx`, `app/globals.css`, `app/t/`, `app/w/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
 - Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0028, ADR-0029
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
 
 ## Назначение
 
-Экраны: строка ввода, токен, кошелёк, карточка; подпись и отправка свопа. Интерфейс на английском.
+Экраны: строка ввода, токен, кошелёк, карточка, страница для агентов; подпись и отправка свопа. Интерфейс на английском.
 
 ## Публичный API
 
-Страницы `/`, `/t/[coinType]`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]` и картинка карточки 1200×675.
+Страницы `/`, `/t/[coinType]`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/agents` и картинка карточки 1200×675.
 
 ## Зависит от
 
