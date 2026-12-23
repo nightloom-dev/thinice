@@ -24,5 +24,6 @@ export interface TradeFeed { trades(pool: string, coinType: string): Promise<Tra
 export interface Trade { at: string; address: string; side: "buy" | "sell"; usd: number }
 export interface Pool { address: string; dex: string; pair: string; feePct: number | null;
                  tvlUsd: number; volume24hUsd: number; createdAt: string | null }  // null — дата неизвестна (ADR-0013)
-export interface Candle { at: string; open: number; high: number; low: number; close: number }
+export interface Candle { at: string; open: number; high: number; low: number; close: number;
+                          volumeUsd?: number }                     // оборот часа, только для графика (ADR-0027)
 export interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; createdAt: string | null }
