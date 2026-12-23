@@ -145,7 +145,7 @@ function rows(
   };
 }
 
-const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
+export const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
 const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
 
 /** Крупнейший держатель, если его нет ни в одной группе. */
@@ -155,7 +155,7 @@ function outsideHolder(report: ClusterReport) {
 }
 
 /** Все, кто может продать раньше (ADR-0027): каждая группа и крупнейший держатель вне их. Та же сумма, что в /api/curve. */
-const sellers = (report: ClusterReport) => {
+export const sellers = (report: ClusterReport) => {
   const outside = outsideHolder(report);
   return [...report.clusters, ...(outside ? [outside] : [])];
 };
@@ -220,6 +220,14 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
   };
 }
 
+/** Сколько вернётся, если `tokens` проданы раньше: в «Holding» — S(X + Q) − S(X), без покупки. */
+export function exitUsd(c: Curves, amountUsd: number, tokens: number, holding?: number): number | null {
+  if (holding === undefined) return queueUsd(c, amountUsd, tokens);
+  const before = sell(c, tokens);
+  const after = sell(c, tokens + holding);
+  return before === null || after === null ? null : after - before;
+}
+
 export function model(s: ScreenState) {
   const { token, clusters, holding } = s;
   const curve = s.wider?.data ? s.wider : s.curve;
@@ -265,14 +273,7 @@ export function model(s: ScreenState) {
   // Точная котировка — про покупку на сумму: держателю она не годится.
   const quoteFor = (source: QueueSource) => (holding === undefined ? answerFor(s, amountUsd, source)?.data : undefined);
   const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
-  /** Сколько вернётся, если `tokens` проданы раньше: в «Holding» — S(X + Q) − S(X). */
-  const afterOthers = (tokens: number) => {
-    if (!curves) return null;
-    if (holding === undefined) return queueUsd(curves, amountUsd, tokens);
-    const before = sell(curves, tokens);
-    const after = sell(curves, tokens + holding);
-    return before === null || after === null ? null : after - before;
-  };
+  const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
   const judged = quoteFor(base);
   const noMarket = s.curve.error?.code === 'NO_MARKET';

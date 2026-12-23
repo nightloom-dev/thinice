@@ -1,0 +1,98 @@
+// Свой сценарий (ADR-0031): кто продаёт до тебя и после, что с ценой по шагам и сколько вернётся. Без сети и React.
+// Цену двигают только продажи из сценария и падение SUI: это не прогноз.
+import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
+import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
+import type { ClusterReport, Curves, TokenResponse } from '../../src/contracts';
+import { exitUsd, sellers, toTokens } from './model.ts';
+
+export interface ScenarioEvent {
+  id: string;
+  kind: 'sell' | 'sui' | 'block';
+  title: string;                    // печать
+  pen: string;                      // пером, до 5 слов
+  tokens: number;                   // сколько монет продают; NaN — продавец есть, а количество неизвестно
+}
+
+/** События, для которых у этой монеты есть основания. Нет отчёта или прав — нет и их событий. */
+export function events({ token, report }: { token?: TokenResponse; report?: ClusterReport }): ScenarioEvent[] {
+  const info = token?.rights.token;
+  const coins = (raw: string | null | undefined) => (raw == null || info?.decimals == null ? NaN : toTokens(raw, info.decimals));
+  const list: ScenarioEvent[] = [];
+  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0) => list.push({ id, kind, title, pen, tokens });
+
+  for (const seller of report ? sellers(report) : []) {
+    if (BigInt(seller.tokens) === 0n) continue; // группа уже всё продала
+    const tokens = coins(seller.tokens);
+    if ('address' in seller) {
+      // Без полного обхода держатель крупнейший только среди разобранных (ADR-0024).
+      if (seller.scannedAt) add('holder', 'sell', 'The largest holder sells', 'the largest holder', tokens);
+      else add('holder', 'sell', 'The largest among analysed wallets sells', 'largest among analysed', tokens);
+    } else if (seller.kind === 'creator') add(seller.id, 'sell', 'The creator and linked wallets sell', 'creator and linked wallets', tokens);
+    else add(seller.id, 'sell', `${seller.wallets.length} linked wallets sell`, `${seller.wallets.length} linked wallets`, tokens);
+  }
+
+  if (token && info) {
+    const { pools, mainPool } = token.liquidity;
+    const pair = pools.find((p) => p.address === mainPool)?.pair.split(' / ');
+    // У самой SUI вторая монета пары — не SUI: выручка от него не зависит.
+    if (info.symbol !== 'SUI' && pair?.includes('SUI')) add('sui', 'sui', `SUI falls ${SUI_DROP_PCT}%`, `SUI falls ${SUI_DROP_PCT}%`);
+    const [mint, freeze] = token.rights.checks;
+    const minted = QUEUE_PRESETS_PCT[2];
+    if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${minted}%`, `creator mints ${minted}%`, (coins(info.supply) * minted) / 100);
+    if (freeze.status !== 'ok') add('freeze', 'block', 'The creator blocks sales', 'sales blocked');
+  }
+  return list;
+}
+
+/**
+ * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,
+ * undefined — шага нет (до вас никто не продаёт; в «Holding» нет покупки и возврата цены).
+ */
+export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number, holding?: number) {
+  const after = (pct: number | null, sign: 1 | -1) => (pct === null ? null : p0 * (1 + (sign * pct) / 100));
+  const q = holding ?? buy(c, amountUsd);
+  return [
+    holding === undefined ? after(priceRisePct(c, amountUsd), 1) : undefined,
+    holding === undefined ? p0 : undefined,
+    tokens === 0 ? undefined : after(tokens === null ? null : priceDropPct(c, tokens), -1),
+    after(tokens === null || q === null ? null : priceDropPct(c, tokens + q), -1),
+  ] as const;
+}
+
+export interface ScenarioInput {
+  curves: Curves;
+  amountUsd: number;
+  holding?: number;                 // монет на руках: покупки нет
+  events: ScenarioEvent[];
+  at: Record<string, number>;       // id события → шаг 0…11; события без шага в сценарии нет
+  sellAt: number;                   // шаг, на котором продаёшь ты
+}
+
+/**
+ * Цена в конце каждого из 12 шагов — долей от цены до покупки; покупка — на шаге 0, к шагу 1 цена вернулась (SPEC §2).
+ * Час задаёт только порядок. Событие на одном шаге с твоей продажей — раньше неё: сумму не завышаем.
+ */
+export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt }: ScenarioInput) {
+  const by = (step: number) => {
+    // Складываем в порядке списка, а не часов: одинаковый набор — до последнего знака одна сумма.
+    const happened = all.filter((e) => (at[e.id] ?? Infinity) <= step);
+    return {
+      sold: happened.reduce((sum, e) => sum + e.tokens, 0),
+      sui: happened.some((e) => e.kind === 'sui') ? 1 - SUI_DROP_PCT / 100 : 1,
+      blocked: happened.some((e) => e.kind === 'block'),
+    };
+  };
+  const { sold: soldBefore, sui, blocked } = by(sellAt);
+  const back = exitUsd(curves, amountUsd, soldBefore, holding);
+
+  const frames = Array.from({ length: 12 }, (_, step) => {
+    const now = by(step);
+    const [bought, , others, out] = steps(curves, amountUsd, now.sold, now.sui, holding);
+    let price: number | null;
+    if (step >= sellAt && !blocked) price = out;
+    else if (others !== undefined) price = others;
+    else price = step === 0 && bought !== undefined ? bought : now.sui;
+    return { step, price };
+  });
+  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore };
+}

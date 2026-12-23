@@ -2,9 +2,10 @@
 // График «что если» (ADR-0027, DESIGN.md «График»): слева настоящие свечи и объём, справа четыре шага сделки и
 // линии исходов. Только рисует: цены — из кривых, суммы исходов — готовыми из props.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { buy, priceBands, priceDropPct, priceRisePct } from '../../lib/curve.ts';
+import { priceBands, priceDropPct } from '../../lib/curve.ts';
 import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT } from '../../lib/thresholds.ts';
 import type { Candle, Curves, Verdict } from '../../src/contracts';
+import { steps } from '../token-screen/scenario.ts';
 import { usd } from '../ui';
 
 export interface Outcome {
@@ -27,21 +28,6 @@ export interface ChartData {
 }
 
 const STEPS = ['You buy', 'Price returns', 'They sell', 'You sell'] as const;
-
-/**
- * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,
- * undefined — шага нет (до вас никто не продаёт; в «Holding» нет покупки и возврата цены).
- */
-export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number, holding?: number) {
-  const after = (pct: number | null, sign: 1 | -1) => (pct === null ? null : p0 * (1 + (sign * pct) / 100));
-  const q = holding ?? buy(c, amountUsd);
-  return [
-    holding === undefined ? after(priceRisePct(c, amountUsd), 1) : undefined,
-    holding === undefined ? p0 : undefined,
-    tokens === 0 ? undefined : after(tokens === null ? null : priceDropPct(c, tokens), -1),
-    after(tokens === null || q === null ? null : priceDropPct(c, tokens + q), -1),
-  ] as const;
-}
 
 /** P0 — close последней свечи; без свечей 100, и цены пишутся процентами от него. */
 function start(candles: Candle[] | undefined) {
