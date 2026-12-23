@@ -111,3 +111,7 @@ export const WEEK_HOURS = 168;         // окно range7dPct и число св
 export const CHART_SHORT_HOURS = 48;   // второй период графика — WEEK_HOURS
 export const PRICE_BAND_PCT = 2;       // ширина полосы «Orders in the pool»
 export const WALLET_PERIODS_DAYS = [7, 30] as const;
+
+// Печать и перо, ADR-0031
+export const SUI_DROP_PCT = 10;        // исход «SUI falls 10%»: выручка в SUI-пулах дешевеет на столько же
+export const SCREEN_STALE_MS = 600_000; // проверка старше — полоса «Checked N minutes ago» и «Check again»

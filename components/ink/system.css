@@ -1,0 +1,292 @@
+/* Дизайн-система: компоненты components/ink. Все значения — из tokens.css. */
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-print); font-size: 16px; line-height: 1.35; }
+.ti-pad { padding: var(--space-3); }
+.ti-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ti-page { padding-inline: max(var(--space-3), min(3.33vw, var(--space-5))); }
+.ti-page a { color: var(--ink); }
+.ti-page a:hover { color: var(--ink-soft); }
+
+/* the pen */
+.ti-pen { font-family: var(--font-pen); font-weight: 400; letter-spacing: 0; color: var(--pen); }
+.ti-pen-tilt { display: inline-block; transform: rotate(-3deg); }
+.ti-back { font-size: .62em; margin-left: .22em; }
+.ti-struck { position: relative; display: inline-block; white-space: nowrap; }
+.ti-mark { position: absolute; left: -4%; top: 0; width: 108%; height: 100%; overflow: visible; pointer-events: none; }
+.ti-stroke { fill: none; stroke: var(--pen); stroke-width: var(--stroke-strike); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ti-stroke-ring { stroke-width: var(--stroke-ring); }
+.ti-stroke-pen { stroke-width: var(--stroke-pen); }
+.ti-stroke-hatch { stroke-width: var(--stroke-hatch); }
+.ti-tick { display: inline-block; width: .5em; height: .575em; margin: -.6em 0 -.1em .16em; vertical-align: -.04em; overflow: visible; }
+
+/* wordmark */
+.ti-wordmark { display: inline-flex; align-items: baseline; font-family: var(--font-print); font-weight: 900; line-height: 1; color: var(--ink); text-decoration: none; }
+.ti-wordmark .ti-pen { font-size: 1.533em; line-height: .6; margin-right: .1em; }
+
+/* buttons */
+.ti-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: var(--control-lg); padding: 0 24px; border: var(--stroke-line) solid var(--line); border-radius: var(--corner); background: var(--paper); color: var(--ink); cursor: pointer; white-space: nowrap; text-decoration: none; }
+.ti-btn-sm { height: var(--control); padding: 0 var(--space-3); }
+.ti-btn:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+.ti-btn-primary { padding: 0 28px; background: var(--ink); color: var(--on-ink); font-weight: 600; }
+.ti-btn-primary:hover { box-shadow: none; background: var(--ink-soft); border-color: var(--ink-soft); }
+.ti-page a.ti-btn, .ti-page a.ti-btn:hover { color: var(--ink); }
+.ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); }
+.ti-btn:disabled { background: var(--paper); color: var(--ink-soft); border-style: dashed; box-shadow: none; cursor: not-allowed; }
+/* a small printed action: black, underlined, 44 px to press */
+.ti-text { position: relative; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.ti-text::after { content: ""; position: absolute; inset: 50% -6px auto; height: var(--control); transform: translateY(-50%); }
+.ti-text:hover { color: var(--ink-soft); }
+:is(.ti-btn, .ti-text, .ti-input, .ti-scenario, .ti-event, .ti-range, .ti-tag, .ti-tabs a, .ti-tabs button, .ti-fact-row, .ti-page a):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* a printed word to choose from */
+.ti-pick { position: relative; display: inline-block; white-space: nowrap; border-bottom: var(--stroke-line) solid var(--line); line-height: 1.15; }
+.ti-pick svg { width: .56em; height: .31em; min-width: 11px; min-height: 6px; margin-left: .3em; vertical-align: .12em; fill: var(--ink); }
+.ti-pick select { position: absolute; left: 0; top: 50%; width: 100%; height: max(100%, var(--control)); transform: translateY(-50%); opacity: 0; cursor: pointer; font-size: 18px; }
+.ti-pick:hover { color: var(--ink-soft); }
+.ti-pick:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.print-headline .ti-pick { border: 0; }
+.print-headline .ti-pick svg { width: 20px; height: 11px; margin-left: 10px; vertical-align: .14em; }
+
+/* tabs: the current one is bold and stands on a black bar */
+.ti-tabs { display: flex; gap: 0 28px; }
+.ti-tabs :is(a, button) { position: relative; display: flex; align-items: center; min-height: var(--control); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ti-tabs :is(a, button):hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.ti-tabs :is([aria-current], [aria-pressed="true"]) { font-weight: 700; text-decoration: none; }
+.ti-tabs :is([aria-current], [aria-pressed="true"])::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 4px; background: var(--ink); }
+.ti-tabs .pen-small { margin-left: 8px; font-style: normal; line-height: .6; }
+.ti-tabs-line { container-type: inline-size; }
+.ti-tabs-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); border-bottom: var(--stroke-line) solid var(--line); }
+.ti-tabs-in > :not(.ti-tabs) { color: var(--ink-soft); }
+
+/* fields */
+.ti-field { display: block; }
+.ti-input { box-sizing: border-box; display: block; width: 100%; height: var(--control-lg); margin-top: var(--space-1); padding: 0 14px; border: var(--stroke-line) solid var(--line); border-radius: var(--corner); background: var(--paper); color: var(--ink); }
+.ti-input-sm { height: var(--control); margin-top: 0; }
+.ti-input::placeholder { color: var(--ink-soft); opacity: 1; }
+.ti-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* top bar: always in reach, with a line under it */
+.ti-topbar { container-type: inline-size; position: relative; z-index: 6; border-bottom: var(--stroke-line) solid var(--line); }
+.ti-pinned { position: sticky; top: 0; }
+.ti-topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * max(var(--space-3), min(3.33vw, var(--space-5)))); background: var(--paper); }
+.ti-topbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 14px 0 0; }
+.ti-topbar-in > :not(.ti-tabs) { margin-bottom: 14px; }
+.ti-topbar .ti-wordmark { font-size: 30px; }
+.ti-topbar .ti-field { flex: 1 1 260px; max-width: 620px; margin-inline: auto; }
+.ti-topbar .ti-tabs { align-self: stretch; font-size: 18px; }
+.ti-topbar .ti-tabs a, .ti-topbar .ti-tabs button { padding-bottom: 14px; }
+@container (max-width: 1000px) { .ti-topbar .ti-tabs { order: 4; flex-basis: 100%; } .ti-topbar .ti-tabs :is(a, button) { padding-bottom: 4px; } }
+@container (max-width: 560px) {
+  .ti-topbar-in { column-gap: var(--space-2); }
+  .ti-topbar .ti-field { order: 3; flex-basis: 100%; }
+  .ti-topbar .ti-btn { margin-left: auto; }
+  .ti-topbar .ti-tabs { justify-content: space-between; gap: 0 10px; font-size: 17px; }
+}
+
+/* verdict */
+.ti-verdict { container-type: inline-size; }
+.ti-verdict .print-headline { margin: 0; min-height: 2.34em; font-size: clamp(40px, 9.6cqw, 92px); }
+.ti-verdict .ti-pen { display: inline-block; line-height: .5; vertical-align: -.12em; white-space: nowrap; }
+.ti-verdict .print-lead { margin: 26px 0 0; font-size: clamp(18px, 2.3cqw, 22px); }
+.ti-verdict .ti-pen .ti-back { display: inline; line-height: inherit; vertical-align: baseline; }
+@container (max-width: 870px) {
+  .ti-verdict .ti-pen-tilt { display: block; width: max-content; height: .5em; margin-top: .34em; font-size: 1.7em !important; }
+}
+@container (max-width: 560px) {
+  .ti-verdict .ti-pen-tilt { margin-top: .3em; font-size: 2.05em !important; }
+  .ti-verdict .ti-wide.ti-pen-tilt { font-size: 1.72em !important; }
+}
+.ti-long.print-headline { font-size: clamp(36px, 8.6cqw, 82px); }
+.ti-even { display: block; margin-top: 8px; }
+.ti-even .pen-value { font-size: 1.75em; line-height: .5; vertical-align: -.1em; }
+/* words in pen where the sum would be. --n is their width in ems, so they always fit one line */
+.ti-verdict .ti-say { font-size: 1.32em; }
+.ti-verdict .ti-busy { font-size: 1.1em; }
+@container (max-width: 870px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(1.7em, calc(98cqw / var(--n))) !important; } }
+@container (max-width: 560px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(2.05em, calc(98cqw / var(--n))) !important; } }
+
+/* amount */
+.ti-amount { display: inline-flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.ti-amount p { margin: 0; }
+.ti-amount-line { display: flex; align-items: center; gap: 24px; }
+.ti-amount-line .ti-tick { width: 74px; height: 86px; margin: 0; }
+.ti-amount .pen-amount { white-space: nowrap; }
+
+/* scenarios */
+.ti-scenarios { display: flex; flex-direction: column; margin: 0 16px; }
+.ti-scenario { position: relative; display: flex; align-items: baseline; gap: 10px; min-height: var(--row); padding: 0; border: 0; border-bottom: var(--stroke-line) solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ti-scenario[aria-pressed="true"] { font-weight: 700; }
+.ti-scenario:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.ti-scenario .pen-value { margin-left: auto; line-height: 46px; transform: translateY(5px); }
+.ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(100% + 12px); }
+
+/* the reader's own scenario: what happens before the sale */
+.ti-events-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; border-bottom: var(--stroke-line) solid var(--line); }
+.ti-event { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control); padding: 0; border: 0; border-bottom: var(--stroke-line) solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ti-event:hover > span:nth-child(2) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.ti-event[aria-checked="true"] > span:nth-child(2) { font-weight: 700; }
+.ti-event-at { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
+.ti-box { position: relative; flex: none; width: 18px; height: 18px; border: var(--stroke-line) solid var(--ink); }
+.ti-box .ti-tick { position: absolute; left: 1px; top: -10px; width: 25px; height: 29px; margin: 0; }
+
+/* everything that can be moved: a black tag with arrows, its point on a ruler */
+.ti-tag { position: absolute; z-index: 1; height: 34px; padding: 0; border: 0; color: var(--on-ink); font: 700 16px/34px var(--font-print); text-align: center; white-space: nowrap; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ti-tag::before, .ti-tag::after { content: ""; position: absolute; left: var(--point); margin-left: -9px; }
+.ti-tag::before { top: 33px; width: 18px; height: calc(13px + var(--stem)); background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
+.ti-tag::after { top: calc(33px + var(--stem)); border: solid transparent; border-width: 13px 9px 0; border-top-color: var(--ink); }
+.ti-tag, .ti-ruler-tag { background: var(--arrow-left) 7px 50% no-repeat, var(--arrow-right) calc(100% - 7px) 50% no-repeat var(--ink);
+  --arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='M7 1 2 6l5 5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E"); --arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='m1 1 5 5-5 5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E"); }
+.ti-tag:hover, .ti-ruler-track:hover .ti-ruler-tag { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.ti-time { position: relative; }
+.ti-time > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ti-time > p { position: absolute; margin: 0; white-space: nowrap; }
+
+/* what-if chart: laid out in real pixels, see WhatIfChart */
+.ti-chart { position: relative; border-bottom: var(--stroke-line) solid var(--line); }
+.ti-chart > svg { position: absolute; inset: 0; width: 100%; overflow: visible; }
+.ti-chart > p { position: absolute; margin: 0; white-space: nowrap; }
+.ti-chart > .ti-chart-price { left: 0; top: 0; }
+.ti-chart > .ti-chart-note { white-space: pre; text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper); }
+.ti-chart-tools { position: absolute; top: -4px; }
+.ti-chart-tools .ti-tabs { gap: var(--space-3); }
+.ti-chart-tools .ti-tabs button { min-height: 30px; }
+.ti-chart-tools .ti-tabs button::before { content: ""; position: absolute; inset: -8px -6px; }
+.ti-chart-hint { color: var(--ink-soft); }
+.ti-ink { fill: none; stroke: var(--ink); stroke-width: var(--stroke-line); vector-effect: non-scaling-stroke; }
+.ti-candle { fill: var(--paper); stroke: var(--ink); stroke-width: var(--stroke-chart); vector-effect: non-scaling-stroke; }
+.ti-candle-down { fill: var(--ink); }
+.ti-now { stroke-dasharray: 2 5; }
+
+/* amount ruler */
+.ti-ruler { container-type: inline-size; padding-top: 10px; }
+.ti-ruler-track { --tag-pad: 22px; }
+.ti-ruler-track { position: relative; height: 70px; }
+/* the axis starts and ends under the middle of the 44 px handle */
+.ti-ruler-track > svg:not(.ti-ruler-point) { position: absolute; left: 22px; top: 0; width: calc(100% - 44px); height: 70px; overflow: visible; }
+.ti-ruler-tag { position: absolute; top: -8px; transform: translateX(-50%); padding: 0 var(--tag-pad); color: var(--on-ink); font-weight: 700; line-height: 36px; white-space: nowrap; }
+.ti-ruler-point { position: absolute; top: 27px; width: 22px; height: 21px; margin-left: -11px; fill: var(--ink); }
+.ti-range { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 70px; margin: 0; background: none; cursor: pointer; }
+.ti-range::-webkit-slider-runnable-track { height: 70px; background: none; }
+.ti-range::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 70px; background: none; cursor: grab; }
+.ti-range::-moz-range-thumb { width: 44px; height: 70px; border: 0; background: none; cursor: grab; }
+.ti-ruler-ends { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
+.ti-ruler-ends .pen-small { font-size: clamp(25px, 4.2cqw, 30px); white-space: nowrap; }
+.ti-hatch-narrow { display: none; }
+@container (max-width: 520px) { .ti-hatch-wide { display: none; } .ti-hatch-narrow { display: inline; } .ti-ruler-track { --tag-pad: 18px; } }
+
+/* linked wallets */
+.ti-linked { margin: 0; max-width: 412px; }
+.ti-linked svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ti-linked figcaption { margin: 10px 0 0 62px; white-space: pre-line; }
+.ti-wallet { fill: var(--paper); stroke: var(--ink); stroke-width: var(--stroke-chart); }
+.ti-wallet-linked { fill: var(--ink); stroke: none; }
+
+/* holdings */
+.ti-holdings-box { container-type: inline-size; }
+.ti-holdings { width: 100%; border-collapse: collapse; text-align: left; }
+.ti-holdings th, .ti-holdings td { padding: 12px 0; border-bottom: var(--stroke-line) solid var(--line); font-weight: 400; vertical-align: middle; }
+.ti-holdings thead th { padding: 0 0 10px; font-weight: 700; width: 32%; }
+.ti-holdings tfoot th, .ti-holdings tfoot td { border-bottom: 0; font-weight: 700; padding-top: 14px; }
+.ti-holdings td.ti-pen { padding: 6px 0 0; }
+.ti-holdings tfoot td.ti-pen { font-weight: 400; padding-top: 10px; }
+.ti-holdings tbody th { font-weight: 700; }
+.ti-holdings a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.ti-holdings .ti-tick { width: .6em; height: .69em; margin: 0 0 0 .25em; }
+.ti-holdings-why thead th { width: 20%; } .ti-holdings-why thead th:last-child { width: 40%; }
+@container (max-width: 620px) { .ti-holdings-why :is(th, td):nth-child(4) { display: none; } .ti-holdings-why thead th { width: auto; } .ti-holdings :is(th, td), .ti-holdings thead th { padding-right: 10px; font-size: 16px; } .ti-holdings td.ti-pen { font-size: 34px; } }
+
+/* a printed claim and what we checked */
+.ti-facts { container-type: inline-size; }
+.ti-facts-head { display: grid; grid-template-columns: 580px 1fr; align-items: baseline; margin: 0; padding-bottom: 8px; font-weight: 700; }
+.ti-facts-head .ti-pen { font-weight: 400; }
+.ti-fact { border-top: var(--stroke-line) solid var(--line); }
+.ti-fact:last-child { border-bottom: var(--stroke-line) solid var(--line); }
+.ti-fact-row { box-sizing: border-box; display: grid; grid-template-columns: 150px 430px minmax(0, 1fr) 22px; align-items: center; width: 100%; min-height: 92px; padding: 10px 0; border: 0; background: none; color: var(--ink); text-align: left; }
+button.ti-fact-row { cursor: pointer; }
+button.ti-fact-row:hover .ti-down { stroke-width: 3; }
+.ti-down { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.ti-fact .pen-total .ti-tick { width: .5em; height: .575em; margin: 0 .25em 0 0; }
+.ti-fact-more { padding: var(--space-2) 0 var(--space-4); }
+@container (max-width: 1080px) { .ti-facts-head { grid-template-columns: 430px 1fr; } .ti-fact-row { grid-template-columns: 120px 310px minmax(0, 1fr) 22px; } .ti-fact .print-says { font-size: 38px; } }
+@container (max-width: 700px) {
+  .ti-facts-head { display: none; }
+  .ti-fact-row { grid-template-columns: minmax(0, 1fr) 22px; row-gap: 8px; padding: 14px 0; }
+  .ti-fact-row > * { grid-column: 1; } .ti-fact-row > .ti-down { grid-column: 2; grid-row: 1; }
+  .ti-fact .pen-total { font-size: 40px; }
+}
+
+/* holders on one line, from the cheapest buy to the dearest */
+.ti-strip { position: relative; display: block; color: inherit; text-decoration: none; }
+.ti-strip > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ti-strip > span { position: absolute; white-space: nowrap; }
+.ti-strip > .ti-pen { line-height: .8; }
+a.ti-strip:hover > span:not(.ti-pen) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+/* log: what happened in print, what it is worth in pen */
+.ti-log-box { container-type: inline-size; }
+.ti-log { width: 100%; border-collapse: collapse; text-align: left; }
+.ti-log :is(th, td) { box-sizing: border-box; padding: 12px var(--space-3) 12px 0; border-bottom: var(--stroke-line) solid var(--line); font-weight: 400; vertical-align: middle; }
+.ti-log thead th { font-size: 16px; font-weight: 700; padding: 0 0 8px; }
+.ti-log thead .ti-pen { margin-left: 16px; line-height: .5; }
+.ti-log tbody td:first-child { width: 130px; font-size: 18px; white-space: nowrap; color: var(--ink-soft); }
+.ti-log tbody th { font-weight: 700; }
+.ti-log tbody th small { display: block; margin-top: 4px; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--ink-soft); }
+.ti-log tbody th a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.ti-log tbody td.ti-pen { width: 270px; line-height: .8; }
+.ti-log .is-now :is(th, td) { padding-block: 24px; }
+.ti-log .is-now td:first-child { color: var(--ink); font-weight: 700; }
+.ti-log .is-next th { font-weight: 400; }
+.ti-log .ti-log-do { width: 170px; padding-right: 0; text-align: right; }
+.ti-log-sum { position: relative; display: inline-block; }
+.is-now .ti-log-sum .ti-mark { left: -12%; width: 124%; top: -8%; height: 112%; }
+.ti-log tbody .ti-log-print { width: 380px; font-size: 26px; }
+.ti-pair { display: inline-flex; align-items: center; gap: 22px; }
+.ti-pair > .ti-pen { font-size: 46px; line-height: .8; }
+.ti-pair .ti-tick { width: 24px; height: 28px; margin: -4px 0 0 10px; }
+@container (max-width: 820px) {
+  .ti-log thead { display: none; }
+  .ti-log, .ti-log tbody { display: block; }
+  .ti-log tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; padding: 12px 0; border-bottom: var(--stroke-line) solid var(--line); }
+  .ti-log tbody :is(th, td), .ti-log .is-now :is(th, td) { display: block; width: auto; padding: 0; border: 0; }
+  .ti-log tbody td:first-child { grid-column: 1; width: auto; font-size: 16px; } .ti-log tbody td:empty { display: none; }
+  .ti-log tbody th { grid-column: 1; font-size: 19px; }
+  .ti-log tbody td.ti-pen { grid-column: 2; grid-row: 1 / 3; width: auto; font-size: 42px; }
+  .ti-log .is-now { padding: 18px 0 20px; } .ti-log .is-now td.ti-pen { font-size: 64px; margin-right: 10px; }
+  .ti-log .ti-log-do { grid-column: 1 / -1; width: auto; margin-top: 18px; } .ti-log .ti-log-do .ti-btn { width: 100%; }
+  .ti-log tbody .ti-log-print { grid-column: 1; width: auto; margin-top: 4px; font-size: 22px; } .ti-pair { gap: 14px; } .ti-pair > .ti-pen { font-size: 38px; }
+}
+
+/* one line of news under the top bar */
+.ti-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px var(--space-3); padding: 12px 0; border-bottom: var(--stroke-line) solid var(--line); }
+.ti-notice p { flex: 1 1 320px; margin: 0; }
+.ti-notice .pen-value { margin-left: 6px; vertical-align: -5px; line-height: .6; }
+.ti-dots { flex: none; display: block; max-width: 100%; height: auto; overflow: visible; }
+.ti-nowrap { white-space: nowrap; }
+@media (max-width: 720px) { .ti-notice .ti-row { width: 100%; } .ti-notice .ti-row > * { flex: 1; } }
+
+/* small ticks keep their weight */
+:is(.ti-box, .ti-holdings, .ti-log, .ti-fact) .ti-tick .ti-stroke { stroke-width: 10px; vector-effect: none; }
+
+/* past mistakes */
+.ti-mistake { display: flex; align-items: center; gap: 18px; }
+.ti-mistake svg { flex: none; width: 92px; height: 84px; }
+.ti-mistake p { margin: 0; line-height: 1.25; }
+.ti-mistake b { display: block; font-weight: 700; }
+.ti-mistake .pen-note { display: block; line-height: 1; }
+
+/* card for X: a fixed 1200 by 675 picture */
+.ti-post { position: relative; box-sizing: border-box; width: 1200px; height: 675px; overflow: hidden; background: var(--paper); color: var(--ink); }
+.ti-post-lines { position: absolute; left: 56px; top: 44px; margin: 0; font-family: var(--font-print); font-weight: 800; font-size: 97px; line-height: 1.6; letter-spacing: -.025em; white-space: nowrap; }
+.ti-post-lines > span { display: flex; align-items: center; height: 155px; }
+.ti-post-truth { margin-left: .4em; font-size: 1.22em; line-height: 1; }
+.ti-post-note { margin-left: .8em; font-size: 58px; line-height: .86; white-space: pre-line; transform: rotate(-2deg); }
+.ti-post-foot { position: absolute; left: 58px; bottom: 48px; margin: 0; font-size: 27px; line-height: 1.35; white-space: pre-line; }
+.ti-post .ti-wordmark { position: absolute; right: 56px; bottom: 52px; font-size: 54px; }
+
+/* wallet tabs on a phone: the pen note moves above its tab */
+@container (max-width: 680px) {
+  .ti-tabs-in { border: 0; } .ti-tabs-in > :not(.ti-tabs) { order: -1; flex-basis: 100%; }
+  .ti-tabs-in > .ti-tabs { flex: 1 0 100%; justify-content: space-between; gap: 0 10px; font-size: 17px; border-bottom: var(--stroke-line) solid var(--line); }
+  .ti-tabs-line .pen-small span { display: none; }
+  .ti-tabs-line .pen-small { position: absolute; right: 0; top: -12px; margin: 0; font-size: 27px; }
+}
+@container (max-width: 345px) { .ti-tabs-in > .ti-tabs { font-size: 16px; gap: 0 6px; } }

@@ -1,0 +1,4 @@
+/* Новый вид целиком (ADR-0031). Подключает страница нового экрана; старые страницы держат app/globals.css. */
+@import './tokens.css';
+@import './system.css';
+@import './screens.css';

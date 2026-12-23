@@ -1,9 +1,9 @@
 # Модуль web
 
 - Владелец: artem (см. OWNERS)
-- Пути: `app/page.tsx`, `app/globals.css`, `app/t/`, `app/w/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
+- Пути: `app/page.tsx`, `app/globals.css` (старый вид, уйдёт), `app/t/`, `app/w/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0028, ADR-0029
+- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
 
 ## Назначение
@@ -20,7 +20,7 @@
 
 ## Заметки для воркера
 
-- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0027). Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`.
+- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`.
 - Экран токена сверху вниз: `phrase` (сумма или «Holding»), `answer` (главная сумма и причины), `outcomes` (исходы и сценарий) с графиком `what-if`, `slider`, строки `evidence`, внутри них `clusters` и `cluster-graph`, `pools` (с `liquidity`) и `entry`, `rights`, `proof`, `explain`. Пост и обещания — `claims`. План покупки и Shield — боковая панель `swap`.
 - «Безопасной суммы нет» решает одна функция — `noSafeAmount` из `components/safe.ts`: ползунок, план и `/api/explain`. Файл без React: его читает маршрут.
 - Продать нельзя — «No way out»: сумм выхода нет нигде на экране. Не проверено — не «Safe».

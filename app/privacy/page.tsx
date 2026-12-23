@@ -1,3 +1,4 @@
+import '../globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { TopBar } from '../../components/top-bar';

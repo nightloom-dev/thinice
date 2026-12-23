@@ -1,0 +1,43 @@
+/* Дизайн-система владельца (ADR-0031): шрифты, цвета, размеры. Своих чисел для вида не заводим. */
+@font-face { font-family: "Besley"; src: url("/fonts/besley.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Nanum Pen Script"; src: url("/fonts/nanum-pen.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --paper: #ffffff;
+  --ink: #141414;
+  --pen: #2350d0;
+  --ink-soft: #5c5c5c;
+  --on-ink: var(--paper);
+  --line: var(--ink);
+  --focus: var(--ink);
+  --font-print: Besley, "Clarendon LT Std", Rockwell, Georgia, serif;
+  --font-pen: "Nanum Pen Script", "Segoe Print", "Bradley Hand", cursive;
+  --space-1: 6px;
+  --space-2: 12px;
+  --space-3: 20px;
+  --space-4: 36px;
+  --space-5: 48px;
+  --corner: 0px;
+  --control: 44px;
+  --control-lg: 58px;
+  --row: 48px;
+  --stroke-line: 1px;
+  --stroke-chart: 1.5px;
+  --stroke-hatch: 2.5px;
+  --stroke-ring: 3px;
+  --stroke-pen: 6px;
+  --stroke-strike: 0.075em;
+}
+.print-headline { font-family: var(--font-print); font-size: 92px; line-height: 1.12; font-weight: 800; letter-spacing: -0.025em; }
+.print-amount { font-family: var(--font-print); font-size: 86px; line-height: 1.2; font-weight: 800; letter-spacing: -0.025em; }
+.print-title { font-family: var(--font-print); font-size: 66px; line-height: 1.02; font-weight: 800; letter-spacing: -0.025em; }
+.print-field { font-family: var(--font-print); font-size: 28px; line-height: 1.35; font-weight: 800; }
+.print-lead { font-family: var(--font-print); font-size: 22px; line-height: 1.35; font-weight: 400; }
+.print-row { font-family: var(--font-print); font-size: 19px; line-height: 1.35; font-weight: 400; }
+.print-text { font-family: var(--font-print); font-size: 18px; line-height: 1.35; font-weight: 400; }
+.print-base { font-family: var(--font-print); font-size: 16px; line-height: 1.35; font-weight: 400; }
+.pen-verdict { font-family: var(--font-pen); font-size: 166px; line-height: 1; font-weight: 400; }
+.pen-amount { font-family: var(--font-pen); font-size: 74px; line-height: 1; font-weight: 400; }
+.pen-total { font-family: var(--font-pen); font-size: 52px; line-height: 0.9; font-weight: 400; }
+.pen-value { font-family: var(--font-pen); font-size: 38px; line-height: 1; font-weight: 400; }
+.pen-note { font-family: var(--font-pen); font-size: 36px; line-height: 0.8; font-weight: 400; }
+.pen-small { font-family: var(--font-pen); font-size: 30px; line-height: 0.9; font-weight: 400; }
