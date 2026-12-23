@@ -14,13 +14,15 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const card = await readCard((await params).id);
   if (!card) return new Response('Card not found', { status: 404 });
   // Цвета живут только в globals.css, шрифт — файлы из public/: next/og woff2 не читает.
-  const file = (path: string) => readFile(join(process.cwd(), path));
+  // Пути — литералами в каждом вызове: путь из переменной заставляет next build тащить в функцию весь проект.
   const [css, medium, bold] = await Promise.all([
-    file('app/globals.css'), file('public/fonts/geologica-500.ttf'), file('public/fonts/geologica-800.ttf'),
+    readFile(join(process.cwd(), 'app/globals.css'), 'utf8'),
+    readFile(join(process.cwd(), 'public/fonts/geologica-500.ttf')),
+    readFile(join(process.cwd(), 'public/fonts/geologica-800.ttf')),
   ]);
   return new ImageResponse(
     // Адрес сайта на картинке — тот, по которому её открыли.
-    <SnapshotImage card={card} colors={cardColors(css.toString())} site={(await headers()).get('host') ?? undefined} />,
+    <SnapshotImage card={card} colors={cardColors(css)} site={(await headers()).get('host') ?? undefined} />,
     { ...size, fonts: [{ name: 'Geologica', data: medium, weight: 500 }, { name: 'Geologica', data: bold, weight: 800 }] },
   );
 }
