@@ -1,9 +1,11 @@
-// Экран токена сверху вниз по макету (ADR-0027, docs/design/DESIGN.md). Всё приходит аргументом.
+// Экран токена сверху вниз по макету (ADR-0027, docs/design/DESIGN.md). Данные приходят аргументом, своё — только открытые строки.
+import { useState } from 'react';
 import { Answer, Risks } from '../answer';
 import { Claims, Tweet } from '../claims';
 import { ClusterGraph } from '../cluster-graph';
 import { ClusterList } from '../clusters';
 import { Entry } from '../entry';
+import { Row, type RowId } from '../evidence';
 import { Explain } from '../explain';
 import { Chart, Scenario, Ways } from '../outcomes';
 import { Pools } from '../pools';
@@ -13,7 +15,7 @@ import { TokenRights } from '../rights';
 import { AmountSlider, useMove } from '../slider';
 import { UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
-import { Button, Card, Notice } from '../ui';
+import { Button, Card, Notice, usd } from '../ui';
 import { answerFor, model, sameRequest, type OutcomeId, type ScreenState } from './model';
 
 export interface ViewProps {
@@ -31,12 +33,23 @@ export interface ViewProps {
 export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onCheck, onFix, onShare, onExplain }: ViewProps) {
   const m = model(state);
   const move = useMove(onAmount, onSettled);
+  const [open, setOpen] = useState<Partial<Record<RowId, boolean>>>({});
+  const row = (id: RowId) => ({ id, open: !!open[id], onToggle: () => setOpen((o) => ({ ...o, [id]: !o[id] })) });
   const { token, curve, clusters, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
   // Объяснение другой суммы не показываем: в тексте её цифры. Статусы обещаний от суммы не зависят (ADR-0012).
   const stale = !!state.explain && state.explain.amountUsd !== amountUsd;
   const post = state.explain?.post;
   const sharing = !!state.share && !state.share.error;
+  let simulated = 'Not run yet';
+  if (proof?.error) simulated = `Source error: ${proof.error.message}`;
+  else if (proof && !proof.data) simulated = 'Running the simulation…';
+  else if (proof?.data && !proof.data.ok) simulated = proof.data.reason;
+  else if (proof?.data?.ok) simulated = proof.data.leftUsd === null ? 'Sum unknown' : `The simulation leaves ${usd(proof.data.leftUsd)}`;
+  let explained = 'Writing…';
+  if (stale) explained = 'Written for another amount';
+  else if (state.explain?.error) explained = `Source error: ${state.explain.error.message}`;
+  else if (state.explain?.data) explained = state.explain.data.by === 'ai' ? 'Written by AI' : 'Written from a template';
   const curveError = m.noMarket ? undefined : curve.error?.message;
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const failed = (answerFor(state, amountUsd, m.x) ?? answerFor(state, amountUsd, m.base))?.error;
@@ -62,7 +75,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
             error={curve.error?.message} noMarket={m.noMarket} onOutcome={onOutcome}>
             {fixButton}
           </Answer>
-          <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level} />
+          <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level}
+            onOpen={(id) => setOpen((o) => ({ ...o, [id]: true }))} />
         </div>
         <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
         <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
@@ -75,42 +89,53 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
         <div className="act">{fixButton}</div>
       </div>
       {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
-      <div className="proof page">
-        {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
-        {state.fixUsd !== undefined && (
+      {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
+      {state.fixUsd !== undefined && (
+        <div className="page">
           <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
             amountUsd={state.fixUsd} token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }} />
-        )}
-        <LiveProof
-          asked={proof !== undefined}
-          waiting={!m.queueReady}
-          amountUsd={amountUsd}
-          seller={m.x.source === 'cluster' ? 'the linked wallets' : m.x.source === 'holder' ? (clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets') : `${m.x.supplyPct}% of supply`}
-          data={proof?.data}
-          error={proof?.error?.message}
-          onCheck={onCheck}
-        />
-        <div id="p-holders" className="list">
-          <ClusterGraph report={clusters.data} error={clusters.error?.message} />
-          <ClusterList report={m.report} error={clusters.error?.message} decimals={m.decimals} valueLoading={m.valueLoading}
-            valueStamp={m.curves?.stamp} />
         </div>
-        <div id="p-rights">
+      )}
+      <div className="proof">
+        <Row {...row('holders')} {...m.rows.holders} question="Who can sell before you">
+          <div className="two">
+            <ClusterList report={m.report} error={clusters.error?.message} decimals={m.decimals} valueLoading={m.valueLoading}
+              valueStamp={m.curves?.stamp} sellers={m.sellers} />
+            <ClusterGraph report={clusters.data} error={clusters.error?.message} />
+          </div>
+        </Row>
+        <Row {...row('money')} {...m.rows.money} question="How much money holds the price">
+          <div className="two">
+            <Pools report={token.data?.liquidity} error={token.error?.message}
+              curves={m.noMarket ? null : m.curves} curvesError={curveError}
+              lp={token.data?.lp} volume={token.data?.volume} />
+            <Entry report={token.data?.liquidity} error={token.error?.message} />
+          </div>
+        </Row>
+        <Row {...row('rights')} {...m.rows.rights} question="What the creator can do">
+          <p className="fine">Coin address: <code>{coinType}</code></p>
           <TokenRights data={token.data} error={token.error?.message} />
-        </div>
-        <div id="p-money" className="list">
-          <Pools report={token.data?.liquidity} error={token.error?.message}
-            curves={m.noMarket ? null : m.curves} curvesError={curveError}
-            lp={token.data?.lp} volume={token.data?.volume} />
-          <Entry report={token.data?.liquidity} error={token.error?.message} />
-        </div>
-        {stale ? (
-          <Card title="Explanation">
-            <Button onClick={onExplain}>Explain this amount</Button>
-          </Card>
-        ) : (
-          <Explain data={state.explain?.data} error={state.explain?.error?.message} level={m.verdict?.level} />
-        )}
+        </Row>
+        <Row {...row('proof')} question="Check against live network state" answer={simulated}>
+          <LiveProof
+            asked={proof !== undefined}
+            waiting={!m.queueReady}
+            amountUsd={amountUsd}
+            seller={m.x.source === 'cluster' ? 'the linked wallets' : m.x.source === 'holder' ? (clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets') : `${m.x.supplyPct}% of supply`}
+            data={proof?.data}
+            error={proof?.error?.message}
+            onCheck={onCheck}
+          />
+        </Row>
+        <Row {...row('explain')} question="Explanation" answer={explained}>
+          {stale ? (
+            <Card title="Explanation">
+              <Button onClick={onExplain}>Explain this amount</Button>
+            </Card>
+          ) : (
+            <Explain data={state.explain?.data} error={state.explain?.error?.message} level={m.verdict?.level} />
+          )}
+        </Row>
       </div>
     </div>
   );

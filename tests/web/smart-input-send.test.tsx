@@ -3,19 +3,26 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SmartInput } from '../../components/smart-input';
 
 // DOM в тестах нет: хуки React держим в массиве, панель «перерисовываем» вызовом компонента.
-const hooks = vi.hoisted(() => ({ cells: [] as { current: unknown }[], next: 0, push: vi.fn() }));
+const hooks = vi.hoisted(() => ({ cells: [] as { current: unknown }[], next: 0, push: vi.fn(), path: '/', effects: [] as { deps: unknown[]; cleanup?: (() => void) | void }[] }));
 vi.mock('react', async (original) => {
   const cell = (initial: unknown) => (hooks.cells[hooks.next++] ??= { current: initial });
   return {
     ...(await original<typeof import('react')>()),
     useRef: cell,
+    useEffect: (effect: () => (() => void) | void, deps: unknown[]) => {
+      const index = hooks.next++;
+      const last = hooks.effects[index];
+      if (last && last.deps.every((dep, i) => Object.is(dep, deps[i]))) return;
+      last?.cleanup?.();
+      hooks.effects[index] = { deps, cleanup: effect() };
+    },
     useState: (initial: unknown) => {
       const state = cell(initial);
       return [state.current, (value: unknown) => { state.current = value; }];
     },
   };
 });
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: hooks.push }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: hooks.push }), usePathname: () => hooks.path }));
 
 type Props = { children: ReactElement<Props>[]; value: string; onChange(e: unknown): void; onSubmit(e: unknown): void; onKeyDown(e: unknown): void };
 const panel = () => {
@@ -37,6 +44,8 @@ const reply = async (i: number) => {
 
 beforeEach(() => {
   hooks.cells.length = 0;
+  hooks.effects.length = 0;
+  hooks.path = '/';
   hooks.push.mockClear();
   replies = [];
   signals = [];
@@ -73,4 +82,24 @@ test('Escape во время загрузки отменяет запрос: п�
   submit();
   await reply(1);
   expect(hooks.push).toHaveBeenCalledExactlyOnceWith('/w/0xb2');
+});
+
+test('уход с экрана во время загрузки отменяет запрос: поздний ответ не уводит', async () => {
+  type('0xa1');
+  submit();
+  hooks.effects.forEach((effect) => effect?.cleanup?.());
+  expect(signals[0]!.aborted).toBe(true);
+  await reply(0);
+  expect(hooks.push).not.toHaveBeenCalled();
+});
+
+test('смена пути под той же панелью отменяет запрос и убирает загрузку', async () => {
+  type('0xa1');
+  submit();
+  hooks.path = '/t/other';
+  panel(); // рендер с новым путём
+  expect(signals[0]!.aborted).toBe(true);
+  expect(panel().hint).toBeFalsy();
+  await reply(0);
+  expect(hooks.push).not.toHaveBeenCalled();
 });

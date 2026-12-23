@@ -4,11 +4,12 @@ import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
+import { queueUsd } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 
 const at = '2026-12-22T12:00:00Z';
 const coins = (n: number) => `${n}000000000`;                      // decimals = 9
@@ -33,14 +34,65 @@ const noDecimals = (): TokenResponse => {
 test('порядок блоков макета', () => {
   const markup = render();
   const order = ['aria-label="Amount in dollars"', '>Share<', 'aria-label="Verdict"', 'Fix this trade', 'How it’s calculated',
-    'class="risks"', 'aria-label="Outcomes"', 'class="plot"', 'type="range"', 'Customize scenario', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
-    'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
+    'class="risks"', 'aria-label="Outcomes"', 'class="plot"', 'type="range"', 'Customize scenario', 'aria-label="Linked wallets"', 'aria-label="Wallet graph"',
+    'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Token rights"', 'aria-label="Live simulation"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   // Строка поиска — в верхней панели страницы, не на самом экране.
   expect(markup).not.toContain('role="search"');
   // Открыт по ссылке: обещаний нет.
   expect(markup).not.toContain('Claims in the post');
+});
+
+describe('строки доказательств', () => {
+  const asks = (markup: string) => [...markup.matchAll(/<button[^>]*class="ask"[^>]*>.*?<\/button>/g)].map(([b]) => text(b));
+
+  test('все закрыты и скрыты и от скринридера', () => {
+    const markup = render();
+    expect(markup.match(/class="ask" aria-expanded="false"/g)).toHaveLength(5);
+    expect(markup.match(/<div class="body" id="p-\w+" hidden="">/g)).toHaveLength(5);
+    // Причина ведёт к видимой строке, а не к скрытому телу.
+    expect(markup).toContain('href="#row-holders"');
+    expect(asks(markup)[0]).toMatch(/Who can sell before you Linked wallets hold 0\.8%\. If they sell first, \$[\d,]+ of your \$1,000 comes back/);
+  });
+
+  test('отказ одного источника: остальные строки на месте, отказавшая не зелёная', () => {
+    for (const [part, row] of [[{ token: down }, 2], [{ curve: down }, 1], [{ clusters: down }, 0]] as const) {
+      const seen = asks(render(part));
+      expect(seen).toHaveLength(5);
+      expect(seen[row]).toContain('Source error: Data source is unavailable');
+      expect(seen[row]).not.toMatch(/ OK$/);
+    }
+  });
+});
+
+describe('суммы в строках', () => {
+  const two = (): ClusterReport => {
+    const base = report(coins(4_000_000));
+    const big = { ...base.clusters[0]!, supplyPct: 4 };
+    return { ...base, clusters: [big, { ...big, id: 'g2', tokens: coins(3_000_000), supplyPct: 3 }] };
+  };
+  const back = (n: number) => `$${Math.round(queueUsd(curve, 1_000, n)!).toLocaleString('en-US')}`;
+
+  test('две linked-группы: процент и сумма — про крупнейшую', () => {
+    const { rows } = model(state({ clusters: { data: two() }, wider: { data: curve } }));
+    expect(rows.holders.answer).toBe(`The largest linked group holds 4.0%. If it sells first, ${back(4_000_000)} of your $1,000 comes back`);
+  });
+
+  test('в списке продавцов у каждого сумма «если первыми», у крупнейшего держателя тоже', () => {
+    const data = { ...two(), largestHolder: { address: '0xbig', tokens: coins(2_000_000), supplyPct: 2 } };
+    const shown = text(render({ clusters: { data }, wider: { data: curve } }));
+    for (const n of [4_000_000, 3_000_000]) expect(shown).toContain(`If they sell first, ${back(n)} of your $1,000 comes back`);
+    expect(shown).toContain(`If this holder sells first, ${back(2_000_000)} of your $1,000 comes back`);
+    expect(text(render({ clusters: { data }, token: { data: noDecimals() } }))).toContain('If they sell first: unknown');
+  });
+
+  test('значок денег не по глубине — причина названа в ответе', () => {
+    const volume = { id: 'volume', status: 'danger', title: 'Volume', detail: 'One wallet makes most trades', source: 'Sui GraphQL' } as const;
+    const { rows } = model(state({ token: { data: { ...token(), volume } } }));
+    expect(rows.money.tone).toBe('bad');
+    expect(rows.money.answer).toMatch(/holds a 10% drop\. Volume: One wallet makes most trades$/);
+  });
 });
 
 describe('«Fix this trade»', () => {
@@ -571,7 +623,21 @@ describe('ответ и причины', () => {
     const seen = text(render(queued));
     expect(seen).toContain('Safe up to $928 if you sell first.');
     expect(seen).not.toContain('within it');
+    // Вход у 24h high — не очередь: продажа первым не спасает, и с очередью за группой тоже.
+    const t = token();
+    t.liquidity.entry.check = { ...t.liquidity.entry.check, status: 'warn' };
+    for (const part of [{ amountUsd: 100, clusters: { data: NONE } }, queued, { amountUsd: 2_000 }]) {
+      const late = text(render({ ...part, token: { data: t } }));
+      expect(late).toContain(`No amount is safe here. Your $${part.amountUsd.toLocaleString('en-US')} would buy near the 24h high after a sharp rise.`);
+      expect(late).not.toContain('Safe up to');
+    }
     expect(text(render({ amountUsd: 2_000 }))).toContain('Safe up to $928 , and yours is 2.2× that.');
+    // Точная котировка отказала: это не «безопасной суммы нет» и не «продай первым».
+    const x = { source: 'cluster', clusterId: 'g1' } as const;
+    const refused = { amountUsd: 300, x, data: { returnedUsd: null, queueUsd: null, stamp: curve.stamp } };
+    const gap = text(render({ amountUsd: 300, stress: refused }));
+    expect(gap).toContain('Safe up to $928 . Could not estimate what your $300 would return.');
+    expect(gap).not.toContain('No amount is safe here');
     expect(render()).toContain('class="notch"');
     expect(text(render({ curve: { data: { ...curve, iceHoldsUsd: null } } }))).toContain('No amount is safe here.');
   });

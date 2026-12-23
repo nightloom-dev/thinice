@@ -11,7 +11,7 @@ import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 

@@ -192,6 +192,7 @@ textarea {
 }
 
 .fill:disabled,
+.fill[aria-disabled='true'],
 .ghost:disabled,
 .button:disabled {
   background: var(--wash);
@@ -712,6 +713,46 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .claims li { display: grid; grid-template-columns: minmax(0, 0.62fr) 150px minmax(0, 1.3fr); gap: 6px 20px; align-items: start; justify-items: start; padding: 16px 0; border-top: 1px solid var(--line); }
 .claims li:first-child { border: 0; }
 .claims q { font-weight: 600; font-size: 18px; quotes: "“" "”"; }
+
+/* Строки доказательств */
+.row { border-bottom: 1px solid var(--line); }
+.ask { display: grid; grid-template-columns: 20px minmax(180px, .42fr) minmax(0, 1fr) 16px; gap: 14px; align-items: center; width: 100%; min-height: 62px; padding: 10px var(--pad); border: 0; background: none; text-align: left; cursor: pointer; }
+.ask:hover { background: var(--wash); }
+.ask .q { font-weight: 650; }
+.chev { flex: none; transition: transform .2s; }
+[aria-expanded='true'] > .chev { transform: rotate(180deg); }
+.row > .body { padding: 8px var(--pad) 32px calc(var(--pad) + 34px); }
+.two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); align-items: start; }
+/* Внутри строки блок — без рамки, источник и время — под числами. */
+.row .card { border: 0; padding: 0; align-content: start; }
+.row .card > .card-head { display: contents; }
+.row .card > .card-head > .stamp { order: 1; }
+.who, .bars, .rights { margin: 0; padding: 0; list-style: none; }
+.who > li { padding: 12px 0; border-top: 1px solid var(--line); }
+.bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 0; }
+.bars .bar { display: block; grid-column: 1 / 3; height: 14px; background: var(--wash); border-radius: 2px; overflow: hidden; }
+.bars .bar > i { display: block; height: 100%; background: var(--mute); opacity: .5; }
+.bars .real .bar > i { background: var(--firm); opacity: 1; }
+.pools th { font-size: 14px; font-weight: 400; color: var(--mute); text-align: left; padding: 0 10px 6px 0; }
+.pools td, .pools tbody th { padding: 9px 10px 9px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.pools :is(td, th):last-child { text-align: right; padding-right: 0; }
+.rights li { display: grid; grid-template-columns: minmax(0, 230px) 110px minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 13px 0; border-top: 1px solid var(--line); }
+.rights li > .badge { justify-self: start; }
+.rights li:first-child { border: 0; }
+
+@media (max-width: 1079px) {
+  .row > .body { padding-left: var(--pad); }
+}
+
+@media (max-width: 820px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .ask { grid-template-columns: 20px minmax(0, 1fr) 16px; gap: 2px 12px; }
+  .ask .a { grid-column: 2; grid-row: 2; }
+  .ask > :first-child, .ask .chev { grid-row: 1 / 3; }
+  .ask .chev { grid-column: 3; }
+  .rights li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rights li > div { grid-column: 1 / 3; }
+}
 
 dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: var(--shade); }
