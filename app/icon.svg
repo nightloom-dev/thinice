@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26">
+  <!-- Знак из components/top-bar; трещина прозрачная, цвета — firm из globals.css. -->
+  <style>path{fill:#008f97}@media(prefers-color-scheme:dark){path{fill:#3fc3cb}}</style>
+  <mask id="m"><rect width="26" height="26" fill="#fff"/><polyline points="13,1 10.8,8.2 14.8,11.6 10.2,16.4 13,25" fill="none" stroke="#000" stroke-width="2"/></mask>
+  <path d="M13 1l10.4 6v12L13 25 2.6 19V7z" mask="url(#m)"/>
+</svg>
