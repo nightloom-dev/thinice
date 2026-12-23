@@ -3,6 +3,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, outcomeLevel, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
+import { Holders } from '../../components/facts/holders.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Pick } from '../../components/ink/forms.tsx';
 import { ScenarioList } from '../../components/ink/lists.tsx';
@@ -181,6 +182,13 @@ describe('отказ одного маршрута не ломает остал�
     expect(main(markup)).toContain('$100 back');
     expect(level(markup)).toContain('Could not verify mint rights');
     expect(text(fact(markup, 'Holders'))).toContain('3 linked wallets');
+  });
+  test('график: пока ждём — пусто, «Not checked» — только после отказа', () => {
+    const chart = (part: Partial<ScreenState>) => render(part).match(/<div class="c-day".*?role="img" aria-label="([^"]*)"/)![1]!;
+    expect(chart({ token: {}, curve: {}, clusters: {} })).toBe('What if');
+    expect(chart({ curve: {} })).not.toContain('The next 24 hours');
+    expect(chart({ token: down })).toContain('Price history: Not checked');
+    expect(chart({ curve: down })).toContain('The next 24 hours: Not checked');
   });
   test('curve: суммы нет, есть повтор', () => {
     const onRetry = vi.fn();
@@ -756,7 +764,7 @@ describe('события мира в списке исходов', () => {
 });
 
 describe('полоса «Checked … ago»', () => {
-  test('цены старше трёх минут — возраст и «Check again» вместо покупки', () => {
+  test('цены старше десяти минут — возраст и «Check again» вместо покупки', () => {
     expect(text(render())).not.toContain('Check again');
     const seen = text(render({}, { ageMs: 12.5 * 60_000 }));
     expect(seen).toContain('Checked 12 minutes ago.');
@@ -804,7 +812,7 @@ describe('режим «Holding»', () => {
     const part = { curve: { data: thin }, clusters: { data: NONE } };
     const held = model(state({ ...part, holding: 50 }));
     expect(held.amountUsd).toBeCloseTo(50);
-    expect(1 - held.answer.sumUsd! / held.amountUsd).toBeCloseTo(1 / 7); // около 13–14%
+    expect(1 - held.answer.sumUsd! / held.amountUsd!).toBeCloseTo(1 / 7); // около 13–14%
     expect(held.verdict!.level).not.toBe('solid');
     // «Buying»: сумма и возврат — прежние.
     const bought = model(state({ ...part, amountUsd: 300 }));
@@ -822,11 +830,47 @@ describe('режим «Holding»', () => {
       'break even', '>Simulation<', 'aria-label="Explanation"', 'aria-label="Order"']) expect(markup).not.toContain(gone);
   });
 
+  test('цены нет: «Check again» ещё в пути, отказ, нет рынка — «$0» на экране не бывает', () => {
+    const noMarket = { error: { code: 'NO_MARKET', message: 'No market for this coin' } } as const;
+    const phrase = (part: Partial<ScreenState>) => {
+      const markup = render({ holding: Q, ...part });
+      expect(markup).not.toMatch(/NaN|Infinity/);
+      return { said: main(markup), all: text(markup) };
+    };
+    const zero = /\$0(?![\d.])/;
+    // Сразу после «Check again» пусто всё; потом права пришли, а кривая ещё едет.
+    for (const part of [{ curve: {}, token: {}, clusters: {} }, { curve: {} }]) {
+      const { said, all } = phrase(part);
+      expect(said).toMatch(/LOFI reading the pool/);
+      expect(said).not.toMatch(/worth|Not checked/);
+      expect(all).not.toMatch(zero);
+    }
+    const failed = phrase({ curve: down });
+    expect(failed.said).toMatch(/LOFI worth Not checked the pool didn’t answer .*Try again/);
+    expect(failed.all).not.toMatch(zero);
+    const gone = phrase({ curve: noMarket });
+    expect(gone.said).toContain('LOFI no exit market No market for this coin');
+    expect(gone.all).not.toMatch(zero);
+    // Продажи закрыты: ноль — это сколько вернётся, а цена монет всё равно неизвестна.
+    const t = token();
+    const blocked = phrase({ curve: down, token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' } } } });
+    expect(blocked.said).toContain('LOFI worth Not checked $0 back Sales are blocked.');
+    // Цена вернулась — сумма снова на месте.
+    expect(phrase({}).said).toMatch(/LOFI worth \$[1-9]/);
+  });
+
+  test('цены нет: раскрытая строка Holders тоже без «$0»', () => {
+    const s = state({ holding: Q, curve: down });
+    const seen = text(html(<Holders coinType={LOFI} state={s} m={model(s)} shown={[]} onToggle={noop} />));
+    expect(seen).toContain('Out of your coins, if only this one sells first.');
+    expect(seen).not.toContain('$0');
+  });
+
   test('сумма на руках правится: другая цена — другое число монет', () => {
     const onHolding = vi.fn();
     const m = model(state({ holding: Q }));
     const phrase = elements(() => TokenView({ ...handlers, state: state({ holding: Q }), onHolding })).find((e) => e.type === Verdict)!;
-    (phrase.props as unknown as { onAmount: (amountUsd: number) => void }).onAmount(m.amountUsd * 2);
+    (phrase.props as unknown as { onAmount: (amountUsd: number) => void }).onAmount(m.amountUsd! * 2);
     expect(onHolding.mock.calls[0]![0]).toBeCloseTo(Q * 2);
   });
 

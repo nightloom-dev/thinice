@@ -96,7 +96,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                 </li>
               ))}
             </ul>
-            {!m.unsellable && <p className="fine">Out of your {usd(m.amountUsd)}, if only this one sells first.</p>}
+            {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usd(m.amountUsd)}, if only this one sells first.</p>}
             {!m.unsellable && <Source stamp={m.curves?.stamp} />}
           </div>
         )}

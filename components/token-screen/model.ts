@@ -177,8 +177,9 @@ export function model(s: ScreenState) {
   // От чего считается потеря: сумма покупки, а в «Holding» — монеты по середине между ценой покупки и продажи (A-46).
   const bid = curve.data?.sell[0];
   const ask = curve.data?.buy[0];
-  const amountUsd = holding === undefined ? s.amountUsd
-    : bid && ask ? holding * Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : 0;
+  const worthUsd = holding === undefined ? s.amountUsd
+    : bid && ask ? holding * Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : null;
+  const amountUsd = worthUsd ?? 0;          // только для расчётов ниже: decide() на нуле говорит «не посчитать»
   const recurve = needsWiderCurve(s);
   const info = token.data?.rights.token;
   const decimals = info?.decimals ?? null;
@@ -328,7 +329,8 @@ export function model(s: ScreenState) {
   return {
     answer, dead, unsellable,
     rows: rows({ ...s, amountUsd }, curves, counted, linkedQueueUsd),
-    amountUsd,
+    /** null — монеты на руках, а цены нет: кривая в пути или отказала. Это не ноль. */
+    amountUsd: worthUsd,
     info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, outcome, verdict, counted, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
