@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { ComponentProps, ReactElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
@@ -12,6 +14,7 @@ import { Sum } from '../../components/ink/text';
 import { TOKENS } from '../../components/smart-input';
 import { ApiFailure, failure } from '../../lib/http';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
+import { browser } from './dom';
 import { elements } from './elements';
 import { gluedText, text } from './text';
 
@@ -200,6 +203,42 @@ describe('страница /agents', () => {
       await send();
       expect(request).not.toHaveBeenCalled();
       expect(field()).toBeDefined();
+    });
+  });
+
+  describe('экран после «Check token»', () => {
+    const tab = browser();
+
+    test('подводится к строке «Checking…» один раз на запрос, в том числе на повтор после ошибки', () => {
+      const box = tab.doc.createElement('div');
+      const root = createRoot(box as unknown as Element);
+      const show = (props: ComponentProps<typeof Answer>) => flushSync(() => root.render(<Answer {...props} />));
+      show({ loading: false });
+      const line = box.childNodes[0]!.childNodes.find((node) => node.nodeName === 'P')!;
+      const seen: string[] = [];
+      const scrollIntoView = vi.fn(() => { seen.push(line.textContent); });
+      Object.assign(line, { scrollIntoView });
+      show({ loading: true });
+      show({ loading: true });
+      expect(seen).toEqual(['Checking… this can take up to a minute.']);
+      // nearest: строка уже видна — экран не двигается.
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      show({ loading: false, answer: { error: { code: 'RATE_LIMITED', message: 'Wait' } } });
+      expect(line.textContent).toBe('Error: Wait');
+      expect(seen).toHaveLength(1);
+      show({ loading: true });
+      expect(seen).toHaveLength(2);
+      show({ loading: false, answer: { data: example } });
+      expect(seen).toHaveLength(2);
+      flushSync(() => root.unmount());
+    });
+
+    test('заголовок не уходит под панель; код под строкой учтён только в одной колонке', () => {
+      const [wide, oneColumn] = [...css.matchAll(/\.reply > p \{[^}]*scroll-margin[^}]*\}/g)].map(([rule]) => rule);
+      expect(wide).toContain('scroll-margin-top: calc(var(--bar, 76px) +');
+      expect(wide).not.toContain('scroll-margin-bottom');
+      expect(oneColumn).toContain('scroll-margin-bottom: calc(var(--code) +');
+      expect(css).toMatch(/@media \(max-width: 1300px\) \{ \.agents \.two \{ grid-template-columns: minmax\(0, 1fr\); \} \.reply > p \{ scroll-margin-bottom/);
     });
   });
 

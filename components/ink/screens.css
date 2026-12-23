@@ -298,8 +298,10 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 /* A coin type has no place to break: the block scrolls, the page does not. */
 .agents .json { overflow-x: auto; margin-top: var(--space-2); }
 /* One height for the example, the wait, the answer and an error: nothing below moves. The checks scroll inside. */
-.reply .json { height: min(806px, 80vh); overflow-y: auto; }
-.reply > p { min-height: 2lh; } @media (max-width: 600px) { .reply > p { min-height: 3lh; } }
+.reply { --code: min(806px, 80vh); }
+.reply .json { height: var(--code); overflow-y: auto; }
+/* "Check token" scrolls to this line: the heading above it stays clear of the pinned bar. In one column the code below comes along. */
+.reply > p { min-height: 2lh; scroll-margin-top: calc(var(--bar, 76px) + 60px); } @media (max-width: 600px) { .reply > p { min-height: 3lh; } }
 .agents .json:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .json .ti-pen { user-select: none; -webkit-user-select: none; }
 .reply.is-busy :is(.json, .code-head p) { visibility: hidden; }
@@ -425,7 +427,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 @media (max-width: 620px) { .shot-line b { flex-basis: 100%; } .sheet em.pen-note { font-size: 31px; } .sheet:not(.is-all) .is-side, .sheet.is-early li:nth-child(n+7) { display: none; } .btns .sheet-more { display: inline-flex; align-items: center; justify-content: center; } }
 .shot-line .ti-tick { width: 22px; height: 26px; margin: -8px 0 -4px auto; }
 
-@media (max-width: 1300px) { .agents .two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1300px) { .agents .two { grid-template-columns: minmax(0, 1fr); } .reply > p { scroll-margin-bottom: calc(var(--code) + var(--space-3)); } }
 @media (max-width: 1100px) {
   .check, .state-head { grid-template-columns: minmax(0, 1fr) 300px; }
   .tools { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }

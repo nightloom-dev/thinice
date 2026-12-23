@@ -1,6 +1,6 @@
 'use client';
 // Блоки кода страницы «Для агентов»: код печатью, пометки у полей ответа пером. Кнопка копирует код без пометок.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CRACKING_LOSS_PCT } from '../../lib/thresholds';
 import type { Check, CheckId, CheckResult } from '../../src/contracts';
 import { Button } from '../ink/forms';
@@ -112,6 +112,12 @@ export function noted(answer: CheckResult): Line[] {
 
 /** Ответ на запрос. Без answer — кнопку ещё не нажимали: стоит сохранённый пример. */
 export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote<CheckResult> }) {
+  const status = useRef<HTMLParagraphElement>(null);
+  // Запрос ушёл — подводим экран к этой строке: в одной колонке она далеко под кнопкой. Сколько должно быть видно, решает
+  // scroll-margin в screens.css; строка уже видна — экран стоит. Фокус остаётся на кнопке.
+  useEffect(() => {
+    if (loading) status.current?.scrollIntoView({ block: 'nearest' });
+  }, [loading]);
   const error = answer?.error;
   const shown = answer?.data ?? example;
   const about = `answer for ${usdCents(shown.amountUsd)} of ${shown.symbol}, ${utc(shown.generatedAt)}.`;
@@ -119,7 +125,7 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
     <div className={cx('reply', loading && 'is-busy')}>
       <Code title="Answer" lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>
         {error ? <p role="alert">Error: {error.message}</p> : (
-          <p role="status">
+          <p role="status" ref={status}>
             {loading ? 'Checking… this can take up to a minute.'
               : answer ? `Live ${about}`
               : `Example: a real ${about} Press “Check token” to see a live response.`}
