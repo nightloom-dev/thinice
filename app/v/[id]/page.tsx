@@ -1,3 +1,4 @@
+import '../../globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { cache } from 'react';

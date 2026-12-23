@@ -1,3 +1,4 @@
+import './globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
 import { Demo } from '../components/demo';
 import { SmartInput } from '../components/smart-input';
 import { TopBar } from '../components/top-bar';

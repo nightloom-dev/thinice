@@ -1,4 +1,6 @@
-Copyright 2020 The Geologisk Project Authors (https://github.com/monokromskriftforlag/geologisk)
+Geologica: Copyright 2020 The Geologisk Project Authors (https://github.com/monokromskriftforlag/geologisk)
+Besley: Copyright 2020 The Besley Project Authors (https://github.com/indestructible-type/Besley)
+Nanum Pen Script: Copyright (c) 2010 NHN Corporation. Font designed by Sandoll Communications Inc.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

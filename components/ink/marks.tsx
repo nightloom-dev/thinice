@@ -1,0 +1,82 @@
+'use client';
+// Перо: штрихи, рукописный текст и измерение ширины строк. Печатью — чужие слова, пером — то, что посчитали мы (ADR-0031).
+import Link from 'next/link';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cx, type Ice, iceState, penText, STROKE, usd } from './pen.ts';
+
+/** Штрих поверх текста. Для чтения с экрана его нет: новое число всегда написано рядом. */
+export const Over = ({ d, ring, width }: { d: string; ring?: boolean; width?: string }) => (
+  <svg className="ti-mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path className={cx('ti-stroke', ring && 'ti-stroke-ring')} d={d} style={width ? { strokeWidth: width } : undefined} />
+  </svg>
+);
+export const Tick = () => (
+  <svg className="ti-tick" viewBox="0 0 80 92" aria-hidden="true"><path className="ti-stroke" d={STROKE.tick} /></svg>
+);
+
+/** Ширина блока в пикселях; до первого измерения — `first`. */
+export function useSize<T extends HTMLElement>(first: number) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(first);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.round(el.clientWidth) || first);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [first]);
+  return [ref, width] as const;
+}
+
+/** Перерисовать, когда шрифты загрузились: до этого ширина строк измерена по запасным. */
+export function useFonts() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let on = true;
+    // jsdom и старые браузеры: document.fonts нет.
+    void Promise.all([document.fonts?.load('36px "Nanum Pen Script"'), document.fonts?.load('700 16px Besley')]).then(() => on && setReady(true));
+    return () => { on = false; };
+  }, []);
+  return ready;
+}
+
+let paper: CanvasRenderingContext2D | null | undefined;
+/** На сервере и без canvas — оценка по числу букв: в браузере строка измерится заново. */
+function widthOf(text: string, font: string, letter: number) {
+  if (typeof document !== 'undefined' && paper === undefined) paper = document.createElement('canvas').getContext('2d');
+  if (paper) paper.font = font;
+  return Math.max(...text.split('\n').map((line) => paper?.measureText(line).width ?? line.length * letter));
+}
+export const penWidth = (text: string, size: number) => widthOf(penText(text), `${size}px "Nanum Pen Script"`, size * 0.38);
+export const printWidth = (text: string, bold = false) => widthOf(text, `${bold ? 700 : 400} 16px Besley, Georgia, serif`, 8.6);
+
+export type PenSize = 'verdict' | 'amount' | 'total' | 'value' | 'note' | 'small' | 'now';
+export function Pen({ as: As = 'span', size = 'note', tilt, className, style, children }: {
+  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; className?: string; style?: CSSProperties; children: ReactNode;
+}) {
+  const text = (c: ReactNode): ReactNode => (typeof c === 'string' ? penText(c) : Array.isArray(c) ? c.map(text) : c);
+  return <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} style={style}>{text(children)}</As>;
+}
+
+// Нет данных — не «держит»: без обеих сумм жест называют явно.
+type StruckBy =
+  | { amountUsd: number; backUsd: number; blocked?: boolean; state?: undefined }
+  | { state: Ice | 'ring' | 'old'; amountUsd?: number; backUsd?: undefined; blocked?: undefined };
+/** Сумма или слова, зачёркнутые по тому, сколько из них осталось. Новое число — всегда текстом рядом. */
+export function Struck({ amountUsd, backUsd, state, blocked, small, children }: StruckBy & { small?: boolean; children?: ReactNode }) {
+  const how = state ?? iceState(amountUsd, backUsd, blocked);
+  return (
+    <span className="ti-struck">
+      {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
+      <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} />
+    </span>
+  );
+}
+
+export function Wordmark({ href, size, className }: { href?: string; size?: number; className?: string }) {
+  const inner = <><span className="ti-pen" aria-hidden="true">thin</span><span aria-hidden="true">ICE</span></>;
+  const same = { className: cx('ti-wordmark', className), 'aria-label': 'THINICE', style: size ? { fontSize: size } : undefined };
+  return href ? <Link href={href} {...same}>{inner}</Link> : <span role="img" {...same}>{inner}</span>;
+}

@@ -1,3 +1,4 @@
+import '../../globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
 import { TokenScreen } from '../../../components/token-screen';
 import { DEFAULT_AMOUNT_USD } from '../../../lib/thresholds';
 import { TopBar } from '../../../components/top-bar';

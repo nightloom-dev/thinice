@@ -6,7 +6,7 @@ import {
   BROKEN_QUEUE_LOSS_PCT, CHART_SHORT_HOURS, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT, WEEK_HOURS,
 } from '../../lib/thresholds';
 import type { ClusterReport, Curves, LiquidityReport, Verdict } from '../../src/contracts';
-import { lossLevel } from '../slider';
+import { lossLevel } from '../ink/pen.ts';
 import type { model, OutcomeId } from '../token-screen/model';
 import { Notice, Skeleton, StampLabel, usd, utc } from '../ui';
 import { WhatIf } from '../what-if';
