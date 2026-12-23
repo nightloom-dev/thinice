@@ -12,7 +12,7 @@ import { Notice, Skeleton, StampLabel, tokenHref } from '../ui';
 export type Answer =
   | { status: 'loading' }
   | { status: 'failed'; error: ApiError['error'] }
-  | { status: 'done'; result: ResolveResult };
+  | { status: 'done'; result: ResolveResult; text?: string };
 
 const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one can mint more. Aping $500'];
 // Источник ответил, но проверить нечего — unknown. Остальные коды — ошибка источника.
@@ -34,15 +34,15 @@ export async function ask(text: string, request: typeof fetch = fetch): Promise<
   return error ? { status: 'failed', error } : { status: 'done', result: data! };
 }
 
-/** Обещания поста запоминаем до ухода на экран токена. */
-export function remember(result: ResolveResult) {
+/** Пост и обещания запоминаем до ухода на экран токена; из текста — только прочитанное начало. */
+export function remember(result: ResolveResult, text?: string) {
   if (result.kind === 'token') savePost(result.coinType, undefined, result.amountUsd);
-  if (result.kind === 'post' && result.coinType) savePost(result.coinType, result, result.amountUsd);
+  if (result.kind === 'post' && result.coinType) savePost(result.coinType, { ...result, text: text?.slice(0, AI_MAX_CHARS) }, result.amountUsd);
 }
 
 /** Выбор монеты из списка: claims есть, только когда вход был постом. */
-export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string) =>
-  savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated }, result.amountUsd);
+export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string, text?: string) =>
+  savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated, text: text?.slice(0, AI_MAX_CHARS) }, result.amountUsd);
 
 export function ResolveAnswer({ answer }: { answer: Answer }) {
   if (answer.status === 'loading') return <Skeleton label="answer" />;
@@ -60,7 +60,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
         <ul className="options">
           {result.options.slice(0, 5).map((option) => (
             <li key={option.coinType}>
-              <Link href={tokenHref(option.coinType, result.amountUsd)} onClick={() => rememberChoice(result, option.coinType)}>
+              <Link href={tokenHref(option.coinType, result.amountUsd)} onClick={() => rememberChoice(result, option.coinType, answer.text)}>
                 <strong>{option.symbol}</strong> <code>{option.coinType}</code>
               </Link>
               <small>
@@ -116,8 +116,8 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     const { signal } = (pending.current = new AbortController());
     const next = await ask(value.trim(), (url, init) => fetch(url, { ...init, signal }));
     if (signal.aborted) return;
-    setAnswer(next);
-    if (next.status === 'done') remember(next.result);
+    setAnswer(next.status === 'done' ? { ...next, text: value.trim() } : next);
+    if (next.status === 'done') remember(next.result, value.trim());
     const href = next.status === 'done' ? hrefFor(next.result) : null;
     if (!href) return;
     router.push(href);

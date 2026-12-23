@@ -1,7 +1,7 @@
-// Обещания из поста: с главной на экран токена их несёт sessionStorage, не URL (ADR-0016) — текст недоверенный и длинный.
+// Пост и его обещания: с главной на экран токена их несёт sessionStorage, не URL (ADR-0016) — текст недоверенный и длинный.
 import type { ParsedInput } from '../src/contracts';
 
-export interface Post { claims: ParsedInput['claims']; truncated?: boolean }
+export interface Post { claims: ParsedInput['claims']; truncated?: boolean; text?: string }
 
 const key = (coinType: string) => `post:${coinType}`;
 
@@ -18,7 +18,7 @@ export function onPost(listener: Listener) {
 /** Без `post` прежняя запись стирается: монету выбрали уже не из поста. `amountUsd` — сумма, с которой открывают экран. */
 export function savePost(coinType: string, post?: Post, amountUsd?: number) {
   try {
-    if (post) sessionStorage.setItem(key(coinType), JSON.stringify({ claims: post.claims, truncated: post.truncated }));
+    if (post) sessionStorage.setItem(key(coinType), JSON.stringify({ claims: post.claims, truncated: post.truncated, text: post.text }));
     else sessionStorage.removeItem(key(coinType));
   } catch {
     // хранилище закрыто или полно — объяснение будет без обещаний

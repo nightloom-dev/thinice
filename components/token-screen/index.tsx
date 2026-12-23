@@ -55,9 +55,10 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     setPostVersion((v) => v + 1);
   }), [coinType, initialAmountUsd]);
   useEffect(() => {
-    if (!clustersDone) return;
     const post = readPost(coinType);
-    setState((s) => ({ ...s, explain: { amountUsd: explainUsd, post } }));
+    // Пост стоит над сценой: показываем сразу, чтобы экран не прыгал после кластеров.
+    if (post || clustersDone) setState((s) => ({ ...s, explain: { amountUsd: explainUsd, post } }));
+    if (!clustersDone) return;
     void load<ExplainResponse>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
       setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
   }, [clustersDone, explainUsd, coinType, postVersion]);

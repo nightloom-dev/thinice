@@ -1,11 +1,10 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { Claims } from '../../components/claims';
+import { Claims, Tweet } from '../../components/claims';
 import { Explain } from '../../components/explain';
-import type { ExplainResponse, Stamp } from '../../src/contracts';
+import type { ExplainResponse } from '../../src/contracts';
 import { text } from './text';
 
-const STAMP: Stamp = { source: 'THINICE', at: '2026-12-22T12:00:00Z' };
 const sample = (by: ExplainResponse['by'], quote = 'going to 10x'): ExplainResponse => ({
   text: 'Cracking: read the risks.\nYou keep: $954.64.',
   by,
@@ -50,7 +49,7 @@ describe('объяснение', () => {
 
 describe('обещания', () => {
   test('AC-6: каждое — пункт списка с цитатой, словом статуса и иконкой', () => {
-    const markup = html(<Claims data={sample('ai').claims} stamp={STAMP} />);
+    const markup = html(<Claims data={sample('ai').claims} />);
     expect(markup).toContain('aria-label="Claims in the post"');
     const items = [...markup.matchAll(/<li.*?<\/li>/g)].map(([item]) => item);
     expect(items.map(text)).toEqual([
@@ -59,7 +58,27 @@ describe('обещания', () => {
       'liquidity is deep contradicted',
     ]);
     expect(items.map((item) => item.match(/tone-(\w+).*<svg/)?.[1])).toEqual(['unknown', 'solid', 'broken']);
-    expect(text(markup)).toContain('THINICE · 2026-12-22 12:00 UTC');
+    expect(text(markup)).toContain('1 of 3 claims doesn’t match the chain');
+    expect(text(markup)).toContain('Statuses come from the checks run for the explanation of this post.');
+    expect(markup).not.toContain('<time');
+  });
+
+  test('заголовок: два расхождения и ни одного; пояснение — по теме обещания из поста', () => {
+    const [first, second, third] = sample('ai').claims;
+    expect(text(html(<Claims data={[third!, third!, second!]} />))).toContain('2 of 3 claims don’t match the chain');
+    const calm = html(<Claims data={[first!, second!]} claims={[{ quote: first!.quote, type: 'price_target' }, { quote: second!.quote, type: 'safety' }]} />);
+    expect(text(calm)).toContain('No claim is contradicted by the checks');
+    expect(text(calm)).toContain('going to 10x not checkable A price forecast.');
+    expect(text(calm)).toContain('supported The mint, freeze, upgrade and sell checks found no problem.');
+  });
+
+  test('пост: цитаты подчёркнуты, спецсимволы и HTML остаются текстом; без текста блока нет', () => {
+    const post = { claims: [{ quote: '$5M (deep)', type: 'liquidity' as const }], text: '<img src=x> pool is $5M (deep), ape' };
+    const markup = html(<Tweet post={post} />);
+    expect(markup).toContain('<mark>$5M (deep)</mark>');
+    expect(markup).not.toContain('<img');
+    expect(text(html(<Tweet post={{ claims: [], text: 'just ape' }} />))).toBe('just ape The post you pasted.');
+    expect(html(<Tweet post={{ claims: post.claims }} />)).toBe('');
   });
 
   test('цитата и текст с HTML выводятся текстом', () => {
