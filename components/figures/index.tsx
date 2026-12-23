@@ -1,8 +1,8 @@
-// Вердикт одной фразой и три цифры (SPEC §12, §6.2, §6.3). Только показывает: считают lib/verdict и lib/curve.
+// Три цифры выхода и названия причин вердикта (SPEC §12, §6.2, §6.3). Только показывает: считают lib/verdict и lib/curve.
 import type { ReactNode } from 'react';
 import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
-import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, usdFloor, utc } from '../ui';
+import { Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, usdFloor, utc } from '../ui';
 
 export const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -60,25 +60,6 @@ export function IceHolds({ iceHoldsUsd, stamp }: Pick<CurveResponse, 'iceHoldsUs
         <strong>{usdFloor(iceHoldsUsd)}</strong>
       )}
     </Figure>
-  );
-}
-
-/** `checking` — кластеры ещё считаются; на карточке и при их отказе — уже нет. */
-export function VerdictPhrase({ verdict, checking, word }: { verdict: Verdict; checking: boolean; word?: 'No way out' }) {
-  return (
-    <div className="card" role="status" aria-label="Verdict">
-      <div>
-        <Badge kind={verdict.level} word={word} />
-      </div>
-      <p>
-        <strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}
-      </p>
-      {verdict.preliminary && (
-        <p className="stamp">
-          Preliminary verdict: {checking ? 'still checking linked wallets.' : 'linked wallets were not checked.'}
-        </p>
-      )}
-    </div>
   );
 }
 
