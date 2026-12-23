@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
 import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
-import { readWallet } from '../../lib/wallet.ts';
+import { readTrade, readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../src/contracts/network.ts';
 import { CANDLES_MAX } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
@@ -275,4 +275,124 @@ test('отказ pools — переплата не проверена: сдел�
   expect(report.byKind).toEqual({});
   // Курс SUI и переплата по TOK — по одному запросу на монету.
   expect(asked).toEqual([SUI, TOK]);
+});
+
+test('не Cetus: detail разбора — movedPct null, свечи главного пула, комиссия неизвестна', async () => {
+  const report = await readTrade({
+    sui: {
+      ...bought([SUI, 10], 40),
+      query: async <T>(document: string, variables?: Record<string, unknown>) => {
+        const data = await bought([SUI, 10], 40).query<{ transactions: { nodes: object[] } }>(document, variables);
+        if (!document.includes('transaction(digest')) return data as T;
+        const list = await bought([SUI, 10], 40).query<{ transactions: { nodes: { effects: object }[] } }>('list');
+        const node = list.transactions.nodes[0]!;
+        return {
+          checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
+          transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
+        } as T;
+      },
+    },
+    quoter,
+    market: { ...market(() => SUI_USD), pools: async () => [{ address: 'main', tvlUsd: 1 }] as Pool[] },
+    entryTiming,
+  }, 'synthetic0');
+  expect(report!.detail).toMatchObject({ tokens: 40, priceUsd: 0.5, movedPct: null, poolFeePct: null });
+  expect(report!.detail!.candles.length).toBeGreaterThan(0);
+});
+
+test('trades: все обмены, новые впереди; сумма — из прочитанного, новых запросов нет', async () => {
+  const full = market(() => 1);
+  const report = await readWallet({ sui: reader(), quoter, market: full, entryTiming }, recorded.address);
+  const { readTrades } = await import('../../lib/wallet/history.ts');
+  const history = await readTrades(reader(), recorded.address);
+  expect(report.trades!.map((t) => t.digest)).toEqual(history.map((t) => t.digest).reverse());
+  expect(report.trades!.some((t) => t.usd !== null)).toBe(true);
+
+  // Свечей никто не дал: сумма есть только там, где оценка идёт в USDC (вторая монета сделки или пула).
+  const none = await readWallet({ sui: reader(), quoter, market: { ...full, candles: async () => [] }, entryTiming }, recorded.address);
+  expect(none.trades).toHaveLength(history.length);
+  for (const t of none.trades!) {
+    const trade = history.find((h) => h.digest === t.digest)!;
+    if (trade.quote.coinType !== USDC.type && trade.price?.quoteType !== USDC.type) expect(t.usd).toBeNull();
+  }
+  const usdc = await costs(bought([USDC.type, 220], 100), { ...full, candles: async () => [] });
+  expect(usdc.trades).toEqual([expect.objectContaining({ side: 'buy', symbol: 'X', usd: 220 })]);
+});
+
+test('сделке диагнозы цену не спрашивали — usd в trades null, запроса ради неё нет', async () => {
+  // Свежая покупка не в Cetus: диагнозам цена не нужна.
+  vi.setSystemTime(TRADE_HOUR + HOUR);
+  const asked: string[] = [];
+  const full = market(() => SUI_USD);
+  const report = await costs(bought([SUI, 10], 40), { ...full, candles: (pool, o) => (asked.push(o.coinType), full.candles(pool, o)) });
+  expect(asked).toEqual([]);
+  expect(report.trades).toEqual([expect.objectContaining({ usd: null })]);
+});
+
+test('detail свежей покупки за USDC через пул с SUI: свечи только монеты сделки, отказ свечей SUI не мешает', async () => {
+  vi.setSystemTime(TRADE_HOUR + HOUR);
+  const sui = bought([USDC.type, 220], 100, [1, 1.21]);
+  const source = market(() => SUI_USD);
+  const asked: string[] = [];
+  const report = await readTrade({
+    sui: {
+      ...sui,
+      query: async <T>(document: string) => {
+        const list = await sui.query<{ transactions: { nodes: { effects: object }[] } }>('list');
+        if (!document.includes('transaction(digest')) return list as T;
+        const node = list.transactions.nodes[0]!;
+        return {
+          checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
+          transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
+        } as T;
+      },
+    },
+    quoter,
+    market: {
+      ...source,
+      pools: async () => [{ address: 'main', tvlUsd: 1 }] as Pool[],
+      candles: (pool, o) => {
+        asked.push(o.coinType);
+        return o.coinType === SUI ? Promise.reject(new UpstreamError('429')) : source.candles(pool, o);
+      },
+    },
+    entryTiming,
+  }, 'synthetic0');
+  expect(asked).toEqual([TOK]);
+  expect(report!.detail!.priceUsd).toBeCloseTo(2.2, 6);
+  expect(report!.detail!.movedPct).toBeCloseTo(21, 6);
+  expect(report!.detail!.candles.length).toBeGreaterThan(0);
+});
+
+test('trades: сделка без оценки получает usd из окна, прочитанного для другой сделки, без запроса', async () => {
+  // Покупка за SUI читает курс SUI; продажу часом позже диагнозы не оценивают.
+  const buy = bought([SUI, 10], 40);
+  type List = { transactions: { nodes: { digest: string; effects: { timestamp: string; balanceChanges: { nodes: { amount: string }[] } } }[] } };
+  const withSale: SuiReader = {
+    ...buy,
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      const data = await buy.query<List>(document, variables);
+      const first = data.transactions?.nodes[0];
+      if (first) {
+        const sale = structuredClone(first);
+        sale.digest = 'sale';
+        sale.effects.timestamp = new Date(TRADE_HOUR + 1.5 * HOUR).toISOString();
+        for (const change of sale.effects.balanceChanges.nodes) change.amount = String(-Number(change.amount));
+        data.transactions.nodes.push(sale);
+      }
+      return data as T;
+    },
+  };
+  const source = market(() => SUI_USD);
+  const asked: string[] = [];
+  const counted: MarketData = {
+    ...source,
+    pools: async () => [{ address: 'main', tvlUsd: 1 }] as Pool[],
+    candles: (pool, o) => (asked.push(o.coinType), source.candles(pool, o)),
+  };
+  await costs(buy, counted);
+  const withoutSale = asked.splice(0);
+  const report = await costs(withSale, counted);
+  expect(report.trades![0]).toMatchObject({ digest: 'sale', side: 'sell', usd: 20 });
+  expect(asked).toEqual(withoutSale);
 });
