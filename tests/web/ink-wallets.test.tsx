@@ -12,8 +12,15 @@ const group = (over: Partial<WalletGroup> & { shares: (number | null)[]; from?: 
 const none: ReadonlySet<string> = new Set();
 const map = (groups: WalletGroup[], sold = none) => html(<WalletMap groups={groups} sold={sold} onPress={() => {}} />);
 const count = (markup: string, part: string) => markup.split(part).length - 1;
+/** Самый узкий просвет между кругами. Одним числом: `expect` на каждую из 80 000 пар под нагрузкой не укладывался в 5 с. */
+const narrowest = (circles: { x: number; y: number; r: number }[]) => {
+  let gap = Infinity;
+  circles.forEach((a, i) => { for (const b of circles.slice(i + 1)) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r); });
+  return gap;
+};
 
-describe('укладка кругов', () => {
+// 400 кругов — настоящий счёт: 0,6 с на свободной машине, больше 5 с на занятой. Скорость здесь не проверяем.
+describe('укладка кругов', { timeout: 30_000 }, () => {
   const sizes = {
     'шесть разных': [37, 30, 22, 22, 9, 3],
     '60 одинаковых': Array.from({ length: 60 }, () => 24),
@@ -27,12 +34,12 @@ describe('укладка кругов', () => {
       const { circles, rx, ry } = pack(list, width);
       expect(circles).toHaveLength(list.length);
       expect(rx * 2).toBeLessThanOrEqual(width);
-      circles.forEach((a, i) => {
+      expect(narrowest(circles)).toBeGreaterThanOrEqual(-1e-6);
+      circles.forEach((a) => {
         expect(a.x - a.r).toBeGreaterThanOrEqual(-1e-6);
         expect(a.x + a.r).toBeLessThanOrEqual(width + 1e-6);
         expect(a.y - a.r).toBeGreaterThanOrEqual(-1e-6);
         expect(a.y + a.r).toBeLessThanOrEqual(ry * 2 + 1e-6);
-        for (const b of circles.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r - 1e-6);
       });
     });
 
@@ -211,13 +218,13 @@ describe('карта по времени покупки', () => {
     expect(text(markup)).toContain('and 351 more wallets');
   });
 
-  test.each([335, 1160])('ряды на %i px: кольцо внутри, купивший раньше не правее такого же соседа', (width) => {
+  test.each([335, 1160])('ряды на %i px: кольцо внутри, купивший раньше не правее такого же соседа', { timeout: 30_000 }, (width) => {
     for (const time of [(i: number) => i / 99, (i: number) => Math.sqrt(i / 99), () => 0]) {
       const { rows } = swarm([Array.from({ length: 100 }, (_, i) => ({ size: 22, at: time(i) })), [], [{ size: 40, at: 1 }]], width);
       for (const { circles: own, ring } of rows) {
         expect(ring.x - ring.rx).toBeGreaterThanOrEqual(-1e-6);
         expect(ring.x + ring.rx).toBeLessThanOrEqual(width + 1e-6);
-        own.forEach((a, i) => own.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r - 1e-6)));
+        expect(narrowest(own)).toBeGreaterThanOrEqual(-1e-6);
       }
       const xs = rows[0]!.circles.map(({ x }) => x);
       expect(xs).toEqual([...xs].sort((a, b) => a - b));

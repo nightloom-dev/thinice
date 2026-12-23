@@ -8,7 +8,6 @@ import type { ApiError, WalletReport } from '../../src/contracts';
 import { Button, Field, Tabs } from '../ink/forms';
 import { Verdict } from '../ink/text';
 import { load } from '../load';
-import { UNKNOWN } from '../smart-input';
 import { Connect, useAccount } from '../swap';
 import { Watching } from '../watch';
 import { Habits } from './habits';
@@ -57,11 +56,10 @@ export function Wallet({ address, own, tab, home, connect, report, error, onRetr
   const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[0]);
   const base = home || !address ? '/w' : `/w/${encodeURIComponent(address)}`;
   const id: Tab = tab === 'trades' || (own && tab === 'watching') ? tab : 'hand';
-  const unknown = error && UNKNOWN.includes(error.code);
 
   return (
     <div className="wallet">
-      <WalletTabs value={id} own={own} base={base} address={unknown ? undefined : address}>
+      <WalletTabs value={id} own={own} base={base} address={address}>
         {id === 'trades' && !connect && !error && (
           <Tabs items={WALLET_PERIODS_DAYS.map((period) => ({ id: `${period}`, label: `${period} days` }))} value={`${days}`}
             onChange={(period) => setDays(Number(period))} label="Period" />
@@ -72,11 +70,6 @@ export function Wallet({ address, own, tab, home, connect, report, error, onRetr
         <>
           <Verdict title={TABS[id]} say="needs your wallet" reason="Connect it to see how much of it comes back, and what its mistakes cost." />
           <div className="btns"><div className="connect">{connect}</div></div>
-          <AddressForm />
-        </>
-      ) : unknown ? (
-        <>
-          <Verdict title="This address" say="nothing to check" reason={error.message} />
           <AddressForm />
         </>
       ) : error ? (
