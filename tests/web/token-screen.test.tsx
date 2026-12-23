@@ -509,7 +509,21 @@ describe('ответ и причины', () => {
     const seen = text(render(queued));
     expect(seen).toContain('Safe up to $928 if you sell first.');
     expect(seen).not.toContain('within it');
+    // Вход у 24h high — не очередь: продажа первым не спасает, и с очередью за группой тоже.
+    const t = token();
+    t.liquidity.entry.check = { ...t.liquidity.entry.check, status: 'warn' };
+    for (const part of [{ amountUsd: 100, clusters: { data: NONE } }, queued, { amountUsd: 2_000 }]) {
+      const late = text(render({ ...part, token: { data: t } }));
+      expect(late).toContain(`No amount is safe here. Your $${part.amountUsd.toLocaleString('en-US')} would buy near the 24h high after a sharp rise.`);
+      expect(late).not.toContain('Safe up to');
+    }
     expect(text(render({ amountUsd: 2_000 }))).toContain('Safe up to $928 , and yours is 2.2× that.');
+    // Точная котировка отказала: это не «безопасной суммы нет» и не «продай первым».
+    const x = { source: 'cluster', clusterId: 'g1' } as const;
+    const refused = { amountUsd: 300, x, data: { returnedUsd: null, queueUsd: null, stamp: curve.stamp } };
+    const gap = text(render({ amountUsd: 300, stress: refused }));
+    expect(gap).toContain('Safe up to $928 . Could not estimate what your $300 would return.');
+    expect(gap).not.toContain('No amount is safe here');
     expect(render()).toContain('class="notch"');
     expect(text(render({ curve: { data: { ...curve, iceHoldsUsd: null } } }))).toContain('No amount is safe here.');
   });
