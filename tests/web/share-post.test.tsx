@@ -5,7 +5,7 @@ import { remember, rememberChoice } from '../../components/smart-input';
 import type { ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
-import type { Explanation } from '../../src/contracts';
+import type { ExplainResponse } from '../../src/contracts';
 import { text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -56,7 +56,7 @@ describe('AC-6: пост ведёт на экран с обещаниями', ()
   });
 });
 
-const data: Explanation = { text: 'Selling moves this pool a lot.', by: 'ai', claims: [{ quote: claims[1]!.quote, status: 'supported' }] };
+const data: ExplainResponse = { text: 'Selling moves this pool a lot.', by: 'ai', level: 'cracking', pricesAt: '2026-12-22T11:58:00Z', claims: [{ quote: claims[1]!.quote, status: 'supported' }] };
 const render = (part: Partial<ScreenState>) => html(
   <TokenView coinType={LOFI} state={{ token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500, ...part }}
     onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} onExplain={() => {}} />);
@@ -64,7 +64,7 @@ const render = (part: Partial<ScreenState>) => html(
 describe('объяснение и обещания на экране токена', () => {
   test('из поста: статусы, источник и время, пометка об обрезке', () => {
     const seen = text(render({ explain: { amountUsd: 500, post: { claims, truncated: true }, data } }));
-    expect(seen).toContain('Numbers come from the checks on this screen · 2026-12-22 12:00 UTC');
+    expect(seen).toContain('Prices in this text · 2026-12-22 11:58 UTC');
     expect(seen).toContain('Claims in the post Checks on this screen · 2026-12-22 12:00 UTC');
     expect(seen).toContain('no one can mint more supported');
     expect(seen).toContain('longer than 4,000 characters');

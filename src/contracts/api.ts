@@ -1,5 +1,5 @@
 // Контракт api: docs/architecture/contracts/api.md. Меняет только лид.
-import type { ParsedInput } from "./ai";
+import type { Explanation, ParsedInput } from "./ai";
 import type { Check, Stamp } from "./common";
 import type { Curves } from "./curve";
 import type { LiquidityReport } from "./liquidity";
@@ -44,8 +44,12 @@ export interface CheckResult {        // SPEC §9
   coinType: string; symbol: string; amountUsd: number;
   exit: { bestUsd: number; expectedUsd: number; breakevenPct: number };
   iceHoldsUsd: number;                // 0 — лёд не держит (A-35)
-  queue: { source: "cluster" | "holder" | "preset"; supplyPct: number; leftUsd: number } | null;
+  queue: { source: "cluster" | "holder" | "preset"; supplyPct: number; leftUsd: number | null } | null;
+                                      // null — впереди никого не нашли; leftUsd: null — есть, но не посчитано (ADR-0029)
   checks: Check[];
   checkpoint: number;
   generatedAt: string;
+  pricesAt: string;                   // stamp.at кривой: цены бывают старше ответа (ADR-0029)
 }
+/** POST /api/explain: вердикт и время цен, по которым написан текст; null — кривой не было (ADR-0029). */
+export type ExplainResponse = Explanation & { level: Verdict["level"]; pricesAt: string | null };

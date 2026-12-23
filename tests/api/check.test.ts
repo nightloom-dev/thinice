@@ -64,12 +64,25 @@ test("полный ответ", async () => {
   expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
   expect(body.checkpoint).toBeGreaterThan(0);
   expect(Date.parse(body.generatedAt)).not.toBeNaN();
+  expect(body.pricesAt).toBe("2026-12-22T00:00:00Z"); // время кривой, а не ответа
 });
 
 test("linked нет — очередь за крупнейшим держателем", async () => {
   const { body } = await handle({}, await withCluster({ clusters: [], largestHolder: PART }))();
   expect(body.queue).toMatchObject({ source: "holder", supplyPct: 0.1 });
   expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
+});
+
+test("держатель больше сетки, котировки отказали — продавец в ответе есть, суммы нет", async () => {
+  const store = await withCluster({ clusters: [], largestHolder: { tokens: String(900_000_000n * 10n ** 9n), supplyPct: 90 } });
+  await handle({}, store)(); // кривая и права в кэше, дальше источник цен молчит
+  const { status, body } = await handle({ quoter: { quote: async () => { throw new Error("down"); } } }, store)();
+  expect(status).toBe(200);
+  expect(body.queue).toEqual({ source: "holder", supplyPct: 90, leftUsd: null });
+});
+
+test("ни группы, ни держателя — queue null", async () => {
+  expect((await handle({}, await withCluster({ clusters: [], largestHolder: null }))()).body.queue).toBeNull();
 });
 
 test("держатель дешевле первой точки сетки — та же котировка, что у /api/stress", async () => {

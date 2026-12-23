@@ -1,11 +1,11 @@
 // Блок «Explanation» (SPEC §8.2, §8.3). Без data и error — загрузка.
-import type { Explanation } from '../../src/contracts';
-import { Card, Notice, Skeleton, utc } from '../ui';
+import type { ExplainResponse, Verdict } from '../../src/contracts';
+import { BADGES, Card, Notice, Skeleton, utc } from '../ui';
 
-const LABEL: Record<Explanation['by'], string> = { ai: 'written by AI', template: 'template' };
+const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'template' };
 
-// В Explanation по контракту stamp нет (ADR-0021): `checkedAt` — время ответа /api/token того же экрана.
-export function Explain({ data, checkedAt, error }: { data?: Explanation; checkedAt?: string; error?: string }) {
+// Текст пишет сервер по своей кривой (ADR-0029): время цен — его, а `level` экрана к этому моменту мог уйти.
+export function Explain({ data, level, error }: { data?: ExplainResponse; level?: Verdict['level']; error?: string }) {
   return (
     <Card title="Explanation">
       {error ? (
@@ -14,14 +14,19 @@ export function Explain({ data, checkedAt, error }: { data?: Explanation; checke
         <Skeleton label="explanation" />
       ) : (
         <>
+          {level && level !== data.level && (
+            <p role="note">
+              The text says “{BADGES[data.level].word}”, the screen says “{BADGES[level].word}”: they were calculated at different moments.
+            </p>
+          )}
           {/* Шаблон разделяет предложения переводом строки. */}
           {data.text.split('\n').map((line, i) => (
             <p key={i}>{line}</p>
           ))}
           <span className="stamp">Text: {LABEL[data.by]}</span>
-          {checkedAt && (
+          {data.pricesAt && (
             <span className="stamp">
-              Numbers come from the checks on this screen · <time dateTime={checkedAt}>{utc(checkedAt)}</time>
+              Prices in this text · <time dateTime={data.pricesAt}>{utc(data.pricesAt)}</time>
             </span>
           )}
         </>

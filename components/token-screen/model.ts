@@ -5,7 +5,7 @@ import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
 import type {
-  Check, Cluster, ClusterReport, CurveResponse, Explanation, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
+  Check, Cluster, ClusterReport, CurveResponse, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
 
 /** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
@@ -24,7 +24,7 @@ export interface ScreenState {
   linked?: Asked<StressResponse>;           // котировка за крупнейшим linked: по ней вердикт при любом выборе
   proof?: Asked<SimulateResponse & { at: string }>;
   explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
-  explain?: Remote<Explanation> & { amountUsd: number; post?: Post };
+  explain?: Remote<ExplainResponse> & { amountUsd: number; post?: Post };
   share?: Remote<{ id: string }>;           // запрос /api/verdict: пусто — в пути
 }
 

@@ -6,7 +6,7 @@ import { explainHandler, schema } from "../../app/api/explain/handler.ts";
 import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { RATE_AI_PER_MIN } from "../../lib/thresholds.ts";
-import type { Explanation } from "../../src/contracts/ai.ts";
+import type { ExplainResponse } from "../../src/contracts/api.ts";
 import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 
@@ -45,7 +45,7 @@ const handle = (deps: { ai?: () => Anthropic; quoter?: Quoter } = {}, store: Sto
   return async (input: object = {}) => {
     const body = JSON.stringify({ coinType: lofi.coinType, amountUsd: 1000, ...input });
     const response = await post(new Request("http://t/api/explain", { method: "POST", body }));
-    return { status: response.status, body: (await response.json()) as Explanation };
+    return { status: response.status, body: (await response.json()) as ExplainResponse };
   };
 };
 
@@ -59,6 +59,7 @@ test("с AI значения в метки подставляет сервер",
   const { status, body } = await handle()();
   expect(status).toBe(200);
   expect(body.by).toBe("ai");
+  expect(body).toMatchObject({ level: "cracking", pricesAt: "2026-12-22T00:00:00Z" }); // время кривой, а не ответа
   expect(body.text).toContain(`you keep ${EXIT}.`);
 });
 
@@ -113,6 +114,7 @@ test("нет рынка — объяснение всё равно есть, б�
   expect(status).toBe(200);
   expect(body.text).toContain("Broken");
   expect(body.text).not.toContain("You keep if price returns");
+  expect(body.pricesAt).toBeNull();
 });
 
 test.each([

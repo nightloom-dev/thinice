@@ -7,6 +7,7 @@ import type { Store } from "../../../lib/cache.ts";
 import { rateLimit } from "../../../lib/http.ts";
 import { AI_MAX_CHARS } from "../../../lib/thresholds.ts";
 import type { ExplainInput, Fact } from "../../../src/contracts/ai.ts";
+import type { ExplainResponse } from "../../../src/contracts/api.ts";
 import { schema as coin } from "../curve/handler.ts";
 import { fullCalc, type Deps } from "../full.ts";
 
@@ -22,7 +23,7 @@ export const schema = z.object({
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & { ai: () => Anthropic }) =>
-  async ({ coinType, amountUsd, claims }: z.output<typeof schema>, { store, ip }: { store: Store; ip: string }) => {
+  async ({ coinType, amountUsd, claims }: z.output<typeof schema>, { store, ip }: { store: Store; ip: string }): Promise<ExplainResponse> => {
     // Нет рынка или источника — объясняем без кривой.
     const { curves, checks, linked, supplyPct, returned, queue, verdict } =
       await fullCalc({ sui, quoter, aggregator, market }, { coinType, amountUsd }, store);
@@ -37,5 +38,5 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
     const request: ExplainInput = { verdict, facts, claims, checks };
     // Лимит AI исчерпан — не ошибка, а шаблон (AC-7).
     const allowed = await rateLimit(store, "ai", ip).then(() => true, () => false);
-    return explain(request, allowed ? ai() : null);
+    return { ...await explain(request, allowed ? ai() : null), level: verdict.level, pricesAt: curves?.stamp.at ?? null };
   };

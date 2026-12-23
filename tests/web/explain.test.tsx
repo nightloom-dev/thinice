@@ -2,13 +2,15 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Claims } from '../../components/claims';
 import { Explain } from '../../components/explain';
-import type { Explanation, Stamp } from '../../src/contracts';
+import type { ExplainResponse, Stamp } from '../../src/contracts';
 import { text } from './text';
 
 const STAMP: Stamp = { source: 'THINICE', at: '2026-12-22T12:00:00Z' };
-const sample = (by: Explanation['by'], quote = 'going to 10x'): Explanation => ({
+const sample = (by: ExplainResponse['by'], quote = 'going to 10x'): ExplainResponse => ({
   text: 'Cracking: read the risks.\nYou keep: $954.64.',
   by,
+  level: 'cracking',
+  pricesAt: '2026-12-22T11:58:00Z',
   claims: [
     { quote, status: 'not checkable' },
     { quote: 'no one can mint more', status: 'supported' },
@@ -21,11 +23,21 @@ describe('объяснение', () => {
     ['ai', 'written by AI'],
     ['template', 'template'],
   ] as const)('AC-7: автор %s помечен, строки, источник и время', (by, label) => {
-    const markup = html(<Explain data={sample(by)} checkedAt={STAMP.at} />);
+    const markup = html(<Explain data={sample(by)} level="cracking" />);
     expect(markup).toContain('aria-label="Explanation"');
     expect(text(markup)).toBe(
-      `Explanation Cracking: read the risks. You keep: $954.64. Text: ${label} Numbers come from the checks on this screen · 2026-12-22 12:00 UTC`,
+      `Explanation Cracking: read the risks. You keep: $954.64. Text: ${label} Prices in this text · 2026-12-22 11:58 UTC`,
     );
+  });
+
+  test('вердикт текста разошёлся с экраном — сказано об этом', () => {
+    const note = 'The text says “Cracking ice”, the screen says “Solid ice”';
+    expect(text(html(<Explain data={sample('ai')} level="solid" />))).toContain(note);
+    expect(html(<Explain data={sample('ai')} />)).not.toContain('role="note"');
+  });
+
+  test('кривой не было — времени цен нет', () => {
+    expect(text(html(<Explain data={{ ...sample('ai'), pricesAt: null }} />))).not.toContain('Prices in this text');
   });
 
   test('загрузка и ошибка источника', () => {
