@@ -153,6 +153,9 @@ describe('подпись', () => {
 
 test('ошибка подключения кошелька — внутри выпадающего списка, а не под ним', () => {
   const shown = html(<WalletList names={['Slush']} error="User rejected the request" onPick={() => {}} />);
-  // Блок списка закрывается последним: всё, что в разметке, лежит в нём.
-  expect(shown).toMatch(/^<div class="examples">.*Slush.*User rejected the request.*<\/div>$/);
+  expect(shown).toMatch(/^<div class="examples">.*Slush.*User rejected the request/);
+  // Глубина div возвращается к нулю только на последнем теге: блок ошибки лежит внутри списка, а не рядом.
+  let depth = 0;
+  const depths = shown.match(/<\/?div\b/g)!.map((tag) => (depth += tag === '<div' ? 1 : -1));
+  expect(depths.indexOf(0)).toBe(depths.length - 1);
 });
