@@ -6,12 +6,12 @@ import { cx, type Ice, iceState, penText, STROKE, usd } from './pen.ts';
 
 /** Штрих поверх текста. Для чтения с экрана его нет: новое число всегда написано рядом. */
 export const Over = ({ d, ring, width }: { d: string; ring?: boolean; width?: string }) => (
-  <svg className="ti-mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  <svg className="ti-mark" data-ink={ring ? 'ring' : 'strike'} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <path className={cx('ti-stroke', ring && 'ti-stroke-ring')} d={d} style={width ? { strokeWidth: width } : undefined} />
   </svg>
 );
 export const Tick = () => (
-  <svg className="ti-tick" viewBox="0 0 80 92" aria-hidden="true"><path className="ti-stroke" d={STROKE.tick} /></svg>
+  <svg className="ti-tick" data-ink="strike" viewBox="0 0 80 92" aria-hidden="true"><path className="ti-stroke" d={STROKE.tick} /></svg>
 );
 
 /** Ширина блока в пикселях; до первого измерения — `first`. */
@@ -53,11 +53,12 @@ export const penWidth = (text: string, size: number) => widthOf(penText(text), `
 export const printWidth = (text: string, bold = false) => widthOf(text, `${bold ? 700 : 400} 16px Besley, Georgia, serif`, 8.6);
 
 export type PenSize = 'verdict' | 'amount' | 'total' | 'value' | 'note' | 'small' | 'now';
-export function Pen({ as: As = 'span', size = 'note', tilt, className, style, children }: {
-  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; className?: string; style?: CSSProperties; children: ReactNode;
+/** `ink={false}` — подпись, которая внутри `Writing` не пишется, а сразу стоит на месте. */
+export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, className, style, children }: {
+  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; ink?: boolean; className?: string; style?: CSSProperties; children: ReactNode;
 }) {
   const text = (c: ReactNode): ReactNode => (typeof c === 'string' ? penText(c) : Array.isArray(c) ? c.map(text) : c);
-  return <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} style={style}>{text(children)}</As>;
+  return <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} data-ink={ink ? 'word' : undefined} style={style}>{text(children)}</As>;
 }
 
 // Нет данных — не «держит»: без обеих сумм жест называют явно.

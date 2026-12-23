@@ -1,0 +1,109 @@
+'use client';
+// Анимация пера (docs/design/MOTION.md). Обёртка раздаёт штрихам внутри себя очередь, рисует их motion.css.
+// Штрих — элемент с `data-ink`. У `<path>` нужен `pathLength={1}`, а с классом `ti-stroke` — ещё и масштаб SVG 1:1:
+// из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем.
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+
+type Ink = 'word' | 'strike' | 'ring' | 'line';
+
+const pause = 80;
+// Линия графика — остаток от 1,8 с на открытие проверки после зачёркивания, слова и пауз.
+const strokeMs = { strike: 200, ring: 300, line: 1000 };
+const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length * 35));
+
+/** Раздаёт задержки и длительности, возвращает общее время. Не влезает в бюджет — сжимает всё, вместе с паузами. */
+function plan(root: HTMLElement, budgetMs: number) {
+  const marks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')].map((el) => {
+    const ink = el.dataset.ink as Ink;
+    return { el, order: Number(el.dataset.inkOrder) || 0, ms: ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink] };
+  });
+  marks.sort((a, b) => a.order - b.order);
+  const total = marks.reduce((sum, { ms }) => sum + ms, pause * Math.max(0, marks.length - 1));
+  const scale = Math.min(1, budgetMs / total);
+  let at = 0;
+  for (const { el, ms } of marks) {
+    el.style.setProperty('--ink-at', `${Math.round(at * scale)}ms`);
+    el.style.setProperty('--ink-for', `${Math.round(ms * scale)}ms`);
+    at += ms + pause;
+  }
+  return total * scale;
+}
+
+const waiting = new Map<Element, () => void>();
+let observer: IntersectionObserver | undefined;
+function watch(root: HTMLElement, start: () => void) {
+  observer ??= new IntersectionObserver((entries) => {
+    for (const { isIntersecting, target } of entries) if (isIntersecting) waiting.get(target)?.();
+  });
+  waiting.set(root, start);
+  observer.observe(root);
+}
+function unwatch(root: HTMLElement) {
+  if (waiting.delete(root)) observer?.unobserve(root);
+}
+
+/** Пишет штрихи внутри `root`. Возвращает «дописать мгновенно»: без `data-writing` всё стоит на месте. */
+function write(root: HTMLElement, { budgetMs, whenSeen, onStart, onDone }: {
+  budgetMs: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
+}) {
+  const total = plan(root, budgetMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    unwatch(root);
+    document.removeEventListener('pointerdown', finish, true);
+    document.removeEventListener('keydown', finish, true);
+    root.removeAttribute('data-writing');
+  };
+  const finish = () => {
+    stop();
+    onDone();
+  };
+  const start = () => {
+    unwatch(root);
+    onStart();
+    root.setAttribute('data-writing', 'on');
+    // Один таймер на обёртку, с запасом: анимация начинается с ближайшего кадра, а не сейчас.
+    timer = setTimeout(finish, total + 100);
+    // Ряд, до которого не долистали, нажатие не трогает: на телефоне с нажатия начинается сама прокрутка.
+    document.addEventListener('pointerdown', finish, true);
+    document.addEventListener('keydown', finish, true);
+  };
+  // Браузер должен увидеть вид без анимации, иначе на тех же элементах она не начнётся заново.
+  void root.offsetWidth;
+  if (whenSeen) {
+    root.setAttribute('data-writing', 'wait');
+    watch(root, start);
+  } else start();
+  return stop;
+}
+
+const shown = new Set<string>();
+
+export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, className, children }: {
+  as?: 'div' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
+  /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. */
+  answer: string;
+  /** Человек тянет: анимаций нет. */
+  still?: boolean;
+  budgetMs?: number;
+  /** Начать, когда обёртка попала на экран. */
+  whenSeen?: boolean;
+  className?: string; children: ReactNode;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const run = useRef<{ answer: string; done: boolean }>(null);
+  // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
+  useLayoutEffect(() => {
+    const before = run.current;
+    // Недописанное тем же экземпляром пишем снова: StrictMode снимает и ставит эффект сразу после монтирования.
+    const fresh = before ? before.answer !== answer || !before.done : !shown.has(answer);
+    const instant = still || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      || (whenSeen && typeof IntersectionObserver === 'undefined');
+    const now = run.current = { answer, done: !fresh || instant };
+    if (now.done) return void shown.add(answer);
+    return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: () => { now.done = true; } });
+    // budgetMs и whenSeen читаются на старте: сами по себе они ничего не переписывают.
+  }, [answer, still]);
+  return <As ref={(el: HTMLElement | null) => { root.current = el; }} className={className}>{children}</As>;
+}
