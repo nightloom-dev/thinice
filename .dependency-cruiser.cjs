@@ -3,6 +3,8 @@
 // Модули — lib/<имя>.ts и lib/<имя>/. Файлы модуля api (cache, http, resolve, card) собирают остальные модули.
 const API_LIB = '^lib/(cache|http|resolve|card)\\.ts$';
 const CODE = '^(src|lib|app|components|tools)/';
+// Клиенты с ключами и тяжёлые SDK: в сборку браузера не попадают. node_modules бывает ссылкой — путь не с начала.
+const SERVER_NPM = '(^|/)node_modules/(@upstash/redis|@anthropic-ai/sdk|@cetusprotocol/aggregator-sdk|@modelcontextprotocol/server)/';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -33,7 +35,7 @@ module.exports = {
       comment: 'Экраны берут данные через маршруты; напрямую — только чистые модули и readCard на /v/[id]',
       severity: 'error',
       from: { path: '^(components|app)/', pathNot: '^app/api/' },
-      to: { path: '^(lib|app/api|tools)/', pathNot: '^lib/((curve|verdict)\\.ts$|thresholds\\.ts$|card\\.ts$)' },
+      to: { path: ['^(lib|app/api|tools)/', SERVER_NPM], pathNot: '^lib/((curve|verdict)\\.ts$|thresholds\\.ts$|card\\.ts$)' },
     },
     {
       name: 'card-only-on-card-page',

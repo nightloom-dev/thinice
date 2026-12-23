@@ -10,7 +10,7 @@ test('в браузер уходит только ID пакета guard', () => 
   expect(new Set(names)).toEqual(new Set(['NEXT_PUBLIC_GUARD_PACKAGE_ID']));
 });
 
-test('компоненты не читают серверные переменные', () => {
-  const found = code.filter(([file, text]) => file.startsWith('components/') && /process\.env\.(?!NEXT_PUBLIC_|NODE_ENV)/.test(text));
+test('экраны не читают серверные переменные', () => {
+  const found = code.filter(([file, text]) => /^(components|app\/(?!api\/))/.test(file) && /process\.env\.(?!NEXT_PUBLIC_|NODE_ENV)/.test(text));
   expect(found.map(([file]) => file)).toEqual([]);
 });
