@@ -19,6 +19,7 @@ export interface ChartData {
   candles?: Candle[];               // нет — левая половина unknown, цены в процентах
   hours?: number;                   // CHART_SHORT_HOURS или WEEK_HOURS
   amountUsd: number;
+  holding?: number;                 // монет на руках: покупки нет, шаги — только «They sell», «You sell»
   outcomes: Outcome[];
   chosen: string;                   // name выбранного исхода
   shieldPct?: number;               // открыт план: slippagePct
@@ -29,14 +30,14 @@ const STEPS = ['You buy', 'Price returns', 'They sell', 'You sell'] as const;
 
 /**
  * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,
- * undefined — шага нет (до вас никто не продаёт).
+ * undefined — шага нет (до вас никто не продаёт; в «Holding» нет покупки и возврата цены).
  */
-export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number) {
+export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number, holding?: number) {
   const after = (pct: number | null, sign: 1 | -1) => (pct === null ? null : p0 * (1 + (sign * pct) / 100));
-  const q = buy(c, amountUsd);
+  const q = holding ?? buy(c, amountUsd);
   return [
-    after(priceRisePct(c, amountUsd), 1),
-    p0,
+    holding === undefined ? after(priceRisePct(c, amountUsd), 1) : undefined,
+    holding === undefined ? p0 : undefined,
     tokens === 0 ? undefined : after(tokens === null ? null : priceDropPct(c, tokens), -1),
     after(tokens === null || q === null ? null : priceDropPct(c, tokens + q), -1),
   ] as const;
@@ -101,14 +102,15 @@ const sum = (n: number | null) => (n === null ? 'unknown' : usd(n));
 
 /** (данные, ширина, высота) → разметка svg. */
 export function draw(data: ChartData, width: number, height: number) {
-  const { curves, amountUsd, outcomes, chosen, shieldPct, onChoose, hours = CHART_SHORT_HOURS } = data;
+  const { curves, amountUsd, holding, outcomes, chosen, shieldPct, onChoose, hours = CHART_SHORT_HOURS } = data;
   const narrow = width < 900;
   const nowX = width * (narrow ? 0.28 : 0.42);
   const ordersW = narrow ? 24 : 96;
   const labelW = narrow ? 76 : 210;
   const endX = width - ordersW - labelW;
-  const stepW = (endX - nowX) / STEPS.length;
-  const stepX = (i: number) => nowX + stepW * (i + 0.5);
+  const first = holding === undefined ? 0 : 2;      // первый из STEPS, который есть на графике
+  const stepW = (endX - nowX) / (STEPS.length - first);
+  const stepX = (i: number) => nowX + stepW * (i - first + 0.5);
 
   const top = 44;
   const floor = height - 38;          // ниже — названия шагов
@@ -117,7 +119,7 @@ export function draw(data: ChartData, width: number, height: number) {
   const candles = recent(data.candles ?? [], hours);
   const { p0, price } = start(candles);
   const shown = merge(candles, Math.max(1, Math.floor(nowX / 3)));
-  const paths = outcomes.map((o) => steps(curves, amountUsd, o.tokens, p0));
+  const paths = outcomes.map((o) => steps(curves, amountUsd, o.tokens, p0, holding));
   const selected = Math.max(0, outcomes.findIndex((o) => o.name === chosen));
   const shield = shieldPct === undefined ? undefined : p0 * (1 - shieldPct / 100);
 
@@ -252,7 +254,7 @@ export function draw(data: ChartData, width: number, height: number) {
       {bars[2] && letter(stepX(2), y(bars[2].to), null, 'them')}
       {bars[3] && letter(stepX(3), y(bars[3].to), 'S', 'me')}
 
-      {STEPS.map((step, i) => (
+      {STEPS.map((step, i) => i >= first && (
         <text key={step} className="tick lit" textAnchor="middle">
           {step.split(' ').map((word, line) => (
             <tspan key={word} x={stepX(i)} y={floor + 15 + line * 15}>{word}</tspan>
@@ -296,6 +298,7 @@ export function draw(data: ChartData, width: number, height: number) {
 /** Тот же график таблицей: для скринридера. */
 function Table({ data }: { data: ChartData }) {
   const { p0, price } = start(data.candles);
+  const first = data.holding === undefined ? 0 : 2;
   return (
     // Прячем обёртку: таблица не сжимается до width: 1px и растягивает страницу на телефоне.
     <div className="sr">
@@ -304,7 +307,7 @@ function Table({ data }: { data: ChartData }) {
         <thead>
           <tr>
             <th scope="col">Outcome</th>
-            {STEPS.map((step) => <th key={step} scope="col">{step}</th>)}
+            {STEPS.slice(first).map((step) => <th key={step} scope="col">{step}</th>)}
             <th scope="col">You get</th>
           </tr>
         </thead>
@@ -312,8 +315,8 @@ function Table({ data }: { data: ChartData }) {
           {data.outcomes.map((o) => (
             <tr key={o.name}>
               <th scope="row">{o.name}</th>
-              {steps(data.curves, data.amountUsd, o.tokens, p0).map((p, i) => (
-                <td key={STEPS[i]}>{p === undefined ? 'no sale' : p === null ? 'unknown' : price(p)}</td>
+              {steps(data.curves, data.amountUsd, o.tokens, p0, data.holding).slice(first).map((p, i) => (
+                <td key={STEPS[first + i]}>{p === undefined ? 'no sale' : p === null ? 'unknown' : price(p)}</td>
               ))}
               <td>{sum(o.usd)}</td>
             </tr>

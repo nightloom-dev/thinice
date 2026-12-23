@@ -1,11 +1,13 @@
+import type { ReactElement, ReactNode } from 'react';
 import { Risks } from '../../components/answer';
+import { Phrase } from '../../components/phrase';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { usd } from '../../components/ui';
-import { queueUsd } from '../../lib/curve.ts';
+import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
@@ -24,7 +26,7 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
@@ -709,4 +711,60 @@ test('отказ Share виден рядом с кнопкой', () => {
   const markup = render({ share: down });
   const side = markup.slice(markup.indexOf('>Share<'), markup.indexOf('class="canvas"'));
   expect(text(side)).toContain('Data source is unavailable');
+});
+
+describe('режим «Holding»', () => {
+  const Q = 500_000;
+  const quote = { returnedUsd: 1, queueUsd: 1, stamp: { source: 'router', at } };
+  const asked = { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1' } as QueueSource, data: quote as never };
+
+  test('сумма — sell(c, Q), очередь — S(X + Q) − S(X); котировки покупки не берём и не просим', () => {
+    const part = { holding: Q, settled: 1_000, base: asked, stress: asked };
+    const m = model(state(part));
+    expect(sumOf(m, 'you')).toBe(sell(curve, Q));
+    expect(sumOf(m, 'linked')).toBe(sell(curve, 1_000_000 + Q)! - sell(curve, 1_000_000)!);
+    expect(m.answer.sumUsd).toBe(sumOf(m, 'linked'));
+    expect(dueQuote(state({ holding: Q, settled: 1_000 }))).toBeUndefined();
+    expect(reopened(state(part), 1_000).holding).toBeUndefined();
+  });
+
+  test('на экране нет покупки: ни шага You buy, ни плана, ни ползунка', () => {
+    const markup = render({ holding: Q });
+    expect(markup).toContain('aria-label="Amount in tokens"');
+    expect(text(markup)).toContain('They sell');
+    for (const gone of ['You buy', 'Price returns', 'Fix this trade', 'type="range"', 'before you bought', '>Share<',
+      'Amount in dollars', 'aria-label="Entry timing"', 'aria-label="Live simulation"', 'class="act"']) expect(markup).not.toContain(gone);
+  });
+
+  test('переключение на $20,000: монеты на руках не выходят за верх сетки', () => {
+    // Та же кривая в другом масштабе монет: округление buy($20,000) вверх уводит сумму за сетку.
+    const k = 1.2783527;
+    const scaled = { ...curve, buy: curve.buy.map((p) => ({ ...p, tokens: p.tokens * k })), sell: curve.sell.map((p) => ({ ...p, tokens: p.tokens * k })) };
+    const group = Math.floor(scaled.sell.at(-1)!.tokens - scaled.buy.at(-1)!.tokens); // самая большая группа, под которую снята сетка
+    const part = { curve: { data: scaled }, clusters: { data: report(coins(group)) }, amountUsd: 20_000 };
+    const onHolding = vi.fn();
+    let onMode: (() => void) | undefined;
+    const visit = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node || typeof node !== 'object' || !('props' in node)) return;
+      const element = node as ReactElement<{ children?: ReactNode; onMode?: () => void }>;
+      if (element.type === Phrase) onMode = element.props.onMode;
+      visit(element.props.children);
+    };
+    function Probe() {
+      const tree = TokenView({ coinType: LOFI, state: state(part), onHolding, onAmount: () => {}, onSettled: () => {}, onOutcome: () => {}, onCheck: () => {}, onFix: () => {}, onClose: () => {}, onShare: () => {}, onExplain: () => {} });
+      visit(tree);
+      return tree;
+    }
+    html(<Probe />);
+    onMode!();
+    const m = model(state({ ...part, holding: onHolding.mock.calls[0]![0] as number }));
+    expect(sumOf(m, 'you')).not.toBeNull();
+    expect(sumOf(m, 'linked')).not.toBeNull();
+  });
+
+  test('в покупке слово Buying — переключатель, без цен — просто текст', () => {
+    expect(render()).toMatch(/<button[^>]*class="pick mode" aria-label="Mode: Buying"[^>]*>Buying<\/button>/); // не «Buy…»: AC-10 так ищет кнопку свопа
+    expect(render({ curve: down })).not.toContain('pick mode');
+  });
 });

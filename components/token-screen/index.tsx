@@ -97,6 +97,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onFix={() => patch({ fixUsd: state.amountUsd, fixClosed: false })}
       onClose={() => patch({ fixClosed: true })}
       onOutcome={(outcome) => patch({ outcome })}
+      onHolding={(holding) => patch({ holding })}
       onCheck={check}
       onShare={() => void share()}
       onExplain={() => patch({ explainUsd: state.amountUsd })}

@@ -67,9 +67,10 @@ interface ChartProps extends Shared {
   liquidity?: LiquidityReport;            // свечи
   amountUsd: number;
   shieldPct?: number;                     // открыт план: выбранный предел цены
+  holding?: number;                       // монет на руках
 }
 
-export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, shieldPct, onOutcome }: ChartProps) {
+export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, shieldPct, holding, onOutcome }: ChartProps) {
   const [hours, setHours] = useState<number>(CHART_SHORT_HOURS);
   if (error !== undefined || !curves) {
     return (
@@ -99,6 +100,7 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
         candles={liquidity?.candles}
         hours={hours}
         amountUsd={amountUsd}
+        holding={holding}
         outcomes={chartOutcomes(amountUsd, outcomes)}
         chosen={chosen.name}
         shieldPct={shieldPct}

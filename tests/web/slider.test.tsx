@@ -163,7 +163,7 @@ function sumInput(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: 
     visit(element.props.children);
   };
   function Probe() {
-    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled) });
+    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled), onTokens: () => {} });
     visit(tree);
     return tree;
   }
@@ -347,7 +347,7 @@ describe('ползунок и план покупки отвечают один�
     const market = { ...curves, iceHoldsUsd: 475 };
     return text(html(
       <TokenView coinType={market.coinType} state={{ ...state, curve: { data: market }, wider: { data: market }, fixUsd: 1_000 }}
-        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onExplain={() => {}}
+        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onExplain={() => {}}
         onFix={() => {}} onClose={() => {}} onShare={() => {}} />,
     ));
   };
