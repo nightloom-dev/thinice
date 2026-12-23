@@ -671,7 +671,7 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .kg input::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -7px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
 .kg input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
 .marks { grid-column: 2; position: relative; height: 44px; margin: -6px 13px 0; }
-.marks button { position: absolute; top: 0; transform: translateX(-50%); min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; color: var(--mute); cursor: pointer; }
+.marks button { position: absolute; top: 0; transform: translateX(-50%); min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; color: var(--mute); white-space: nowrap; cursor: pointer; }
 .marks button:first-child { transform: translateX(-13px); }
 .marks button:nth-of-type(5) { transform: translateX(calc(13px - 100%)); }
 .marks button:hover, .marks [aria-current] { color: var(--ink); font-weight: 600; }
