@@ -6,6 +6,8 @@ test("AC-2: TreasuryCap у обычного адреса — вердикт brok
   await page.goto(tokenUrl(100));
   await expect(page.getByRole("status", { name: "Verdict" })).toContainText(/danger/i);
   await expect(page.getByRole("status", { name: "Verdict" })).toContainText(/mint/i);
+  // Причина в ответе открывает свою строку доказательств.
+  await page.getByRole("list", { name: /^Why/ }).getByRole("link", { name: /mint/i }).click();
   await expect(page.getByRole("region", { name: "Token rights" }).getByRole("listitem").filter({ hasText: "Minting" }))
     .toContainText("Danger");
 });

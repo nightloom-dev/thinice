@@ -79,7 +79,7 @@ export function ClusterList({ report, error, decimals, valueLoading = false, val
     <Card title={title} stamp={stamp}>
       <CheckNotice check={check} />
       {clusters.length > 0 ? (
-        <ul>
+        <ul className="who">
           {clusters.map((cluster) => (
             <Group key={cluster.id} cluster={cluster} decimals={decimals} valueLoading={valueLoading} valueStamp={valueStamp}
               title={cluster.kind === 'creator' ? 'Creator group' : `Linked group ${++linked}`} />

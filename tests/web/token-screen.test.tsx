@@ -32,14 +32,36 @@ const noDecimals = (): TokenResponse => {
 test('порядок блоков макета', () => {
   const markup = render();
   const order = ['aria-label="Amount in dollars"', '>Share<', 'aria-label="Verdict"', 'Fix this trade', 'How it’s calculated',
-    'class="risks"', 'aria-label="Your exit"', 'type="range"', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
-    'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
+    'class="risks"', 'aria-label="Your exit"', 'type="range"', 'aria-label="Linked wallets"', 'aria-label="Wallet graph"',
+    'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Token rights"', 'aria-label="Live simulation"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   // Строка поиска — в верхней панели страницы, не на самом экране.
   expect(markup).not.toContain('role="search"');
   // Открыт по ссылке: обещаний нет.
   expect(markup).not.toContain('Claims in the post');
+});
+
+describe('строки доказательств', () => {
+  const asks = (markup: string) => [...markup.matchAll(/<button[^>]*class="ask"[^>]*>.*?<\/button>/g)].map(([b]) => text(b));
+
+  test('все закрыты и скрыты и от скринридера', () => {
+    const markup = render();
+    expect(markup.match(/class="ask" aria-expanded="false"/g)).toHaveLength(5);
+    expect(markup.match(/<div class="body" id="p-\w+" hidden="">/g)).toHaveLength(5);
+    // Причина ведёт к видимой строке, а не к скрытому телу.
+    expect(markup).toContain('href="#row-holders"');
+    expect(asks(markup)[0]).toMatch(/Who can sell before you Linked wallets hold 0\.8%\. If they sell first, \$[\d,]+ of your \$1,000 comes back/);
+  });
+
+  test('отказ одного источника: остальные строки на месте, отказавшая не зелёная', () => {
+    for (const [part, row] of [[{ token: down }, 2], [{ curve: down }, 1], [{ clusters: down }, 0]] as const) {
+      const seen = asks(render(part));
+      expect(seen).toHaveLength(5);
+      expect(seen[row]).toContain('Source error: Data source is unavailable');
+      expect(seen[row]).not.toMatch(/ OK$/);
+    }
+  });
 });
 
 describe('«Fix this trade»', () => {

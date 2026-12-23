@@ -12,14 +12,14 @@ export function TokenRights({ data, error }: { data?: Pick<TokenResponse, 'right
         <Skeleton label="token rights" />
       ) : (
         <>
-          <ul className="list">
+          <ul className="rights">
             {[...data.rights.checks, data.sellable].map((check) => (
-              <li className="notice" key={check.id}>
-                <div className="card-head">
-                  <strong>{check.title}</strong> <Badge kind={check.status} />
+              <li key={check.id}>
+                <strong>{check.title}</strong> <Badge kind={check.status} />
+                <div>
+                  <p>{check.detail}</p>
+                  <span className="stamp">Source: {check.source}</span>
                 </div>
-                <p>{check.detail}</p>
-                <span className="stamp">Source: {check.source}</span>
               </li>
             ))}
           </ul>

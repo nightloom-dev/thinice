@@ -4,7 +4,7 @@ import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
-import { depthText } from '../ui';
+import { depthText, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
@@ -79,7 +79,50 @@ function risks(
       if (c) found.push(fromCheck('money', c));
     }
   }
-  return found.sort((a, b) => ORDER.indexOf(a.tone) - ORDER.indexOf(b.tone)).slice(0, 5);
+  return found.sort((a, b) => ORDER.indexOf(a.tone) - ORDER.indexOf(b.tone));
+}
+
+/**
+ * Закрытые строки доказательств: ответ и значок. Значок — худшая причина строки; пока не все источники строки
+ * ответили, зелёным он не бывает.
+ */
+function rows(
+  { token, curve, clusters, amountUsd }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined,
+  all: Risk[], linkedQueueUsd: number | null,
+): Record<Risk['row'], { tone: Risk['tone']; answer: string }> {
+  const tone = (row: Risk['row'], complete: boolean) => {
+    const worst = all.find((r) => r.row === row)?.tone ?? 'unknown';
+    return worst === 'ok' && !complete ? 'unknown' : worst;
+  };
+  const failed = (message: string) => `Source error: ${message}`;
+
+  const linked = counted?.clusters.filter((c) => c.kind === 'linked') ?? [];
+  let holders: string;
+  if (clusters.error) holders = failed(clusters.error.message);
+  else if (!counted) holders = 'Checking linked wallets…';
+  else if (counted.check.status === 'unknown') holders = counted.check.detail;
+  else if (!linked.length) holders = `No linked wallets found among ${counted.analysedWallets} analysed`;
+  else {
+    holders = `Linked wallets hold ${linked.reduce((n, c) => n + c.supplyPct, 0).toFixed(1)}%.`;
+    if (linkedQueueUsd !== null) holders += ` If they sell first, ${usd(linkedQueueUsd)} of your ${usd(amountUsd)} comes back`;
+  }
+
+  let money: string;
+  if (curve.error?.code === 'NO_MARKET') money = curve.error.message;
+  else if (curves) money = `${depthText(depthUsd(curves, 10), curves.sell.at(-1)!.usd)} holds a 10% drop`;
+  else money = curve.error ? failed(curve.error.message) : 'Measuring the pools…';
+
+  const bad = all.find((r) => r.row === 'rights' && r.tone !== 'ok');
+  let rights: string;
+  if (token.error) rights = failed(token.error.message);
+  else if (!token.data) rights = 'Checking token rights…';
+  else rights = bad ? `${bad.title}: ${bad.detail}` : 'Token rights are clean and a test sale went through';
+
+  return {
+    holders: { tone: tone('holders', !!counted), answer: holders },
+    money: { tone: curve.error?.code === 'NO_MARKET' ? 'bad' : tone('money', !!token.data && !!curves), answer: money },
+    rights: { tone: tone('rights', !!token.data), answer: rights },
+  };
 }
 
 const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
@@ -243,10 +286,13 @@ export function model(s: ScreenState) {
   };
   const failedClusters = !clusters.data && clusters.error ? checks.find((c) => c.id === 'clusters') : undefined;
 
+  const all = risks(s, curves, counted, failedClusters,
+    linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100);
+
   return {
     answer, dead, safety,
-    risks: risks(s, curves, counted, failedClusters,
-      linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100),
+    risks: all.slice(0, 5),
+    rows: rows(s, curves, counted, all, linkedQueueUsd),
     info, decimals, tokenSettled, source, x, queueReady, recurve, curves, exit, verdict, counted, report, noMarket,
     quoted: quoted !== undefined,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
