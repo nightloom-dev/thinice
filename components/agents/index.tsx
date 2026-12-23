@@ -6,7 +6,7 @@ import type { CheckResult, ErrorCode } from '../../src/contracts';
 import { Button, Field } from '../ink/forms';
 import { load, type Remote } from '../load';
 import { usd } from '../ui';
-import { Answer, Code, example, json } from './answer';
+import { Answer, Code, example, json, STILL_CHECKING } from './answer';
 
 export const checkBody = (coinType: string, amount: string) => ({ coinType: coinType.trim(), amountUsd: Number(amount) });
 
@@ -74,8 +74,8 @@ export function Agents() {
             <li>MCP: add the server <code>{origin}/api/mcp</code> and call the tool <code>check_token</code> with the same two fields.</li>
             <li>On <code>solid</code>, send. On <code>cracking</code>, read <code>checks</code> and <code>queue</code> first. On <code>broken</code>, don’t send.</li>
             <li>
-              A check with <code>unknown</code> was not done: never read it as safe. If it is <code>clusters</code>, linked wallets are
-              still being searched: ask again a little later.
+              A check with <code>unknown</code> was not done: never read it as safe. The reason is in its <code>detail</code>. Ask again
+              a little later only if the <code>detail</code> of <code>clusters</code> says “{STILL_CHECKING}”.
             </li>
           </ol>
           <h2 className="print-row">Errors and limits</h2>
