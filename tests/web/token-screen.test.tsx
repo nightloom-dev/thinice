@@ -728,6 +728,25 @@ describe('режим «Holding»', () => {
     expect(reopened(state(part), 1_000).holding).toBeUndefined();
   });
 
+  test('тонкий пул: потеря от середины между ценой покупки и продажи, а не от цены первой продажи (A-46)', () => {
+    // x·y=k, по $300 с каждой стороны, без комиссии; цена середины — $1 за монету.
+    const thin = {
+      ...curve, feePct: 0,
+      buy: [50, 300, 2_000].map((usd) => ({ usd, tokens: (300 * usd) / (300 + usd) })),
+      sell: [50, 150, 300, 2_000].map((tokens) => ({ tokens, usd: (300 * tokens) / (300 + tokens) })),
+    };
+    const part = { curve: { data: thin }, clusters: { data: NONE } };
+    const held = model(state({ ...part, holding: 50 }));
+    expect(held.amountUsd).toBeCloseTo(50);
+    expect(1 - held.answer.sumUsd! / held.amountUsd).toBeCloseTo(1 / 7); // около 13–14%
+    expect(held.verdict!.level).not.toBe('solid');
+    // «Buying»: сумма и возврат — прежние.
+    const bought = model(state({ ...part, amountUsd: 300 }));
+    expect(bought.amountUsd).toBe(300);
+    expect(bought.answer.sumUsd).toBeCloseTo(100);                  // купил 150 монет и продал их же: S(150)
+    expect(render({ ...part, holding: 50 })).toContain('the middle between the buy and the sell price');
+  });
+
   test('на экране нет покупки: ни шага You buy, ни плана, ни ползунка', () => {
     const markup = render({ holding: Q });
     expect(markup).toContain('aria-label="Amount in tokens"');
