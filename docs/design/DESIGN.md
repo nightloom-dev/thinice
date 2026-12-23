@@ -182,7 +182,7 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 
 | Строка | Внутри |
 | --- | --- |
-| Who can sell before you | список `.who` продавцов с суммой «если первыми», справа граф связей (`ClusterGraph`) и основания |
+| Who can sell before you | список `.who` продавцов с суммой «если первыми», справа граф связей (`ClusterGraph`) и основания. Сначала имя продавца, потом сумма. Группы без монет (доля 0) — одной строкой «N more groups hold nothing now», не карточками |
 | How much money holds the price | полосы `.bars`: «Shown by trackers» `tvlUsd`, «Holds a 2% drop», «Holds a 10% drop»; пулы `.pools`; LP, объём, момент входа |
 | What the creator can do | `.rights`: допечатка, заморозка, обновление, регион «Token rights» |
 | Check against live network state | симуляция: кнопка и регион «Live simulation» |
@@ -199,8 +199,9 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 - `.plans` — radio: `Your size $2,000`, `Safe size $300` (`iceHoldsUsd`), `Three buys of $667` (`splitPlan`, «if price
   recovers between steps»); справа `em` «−$1,296 at risk».
 - `.guards` — «Shield»: `Price can move at most 1%` (`slippagePct`), `Pool fee can be at most 1%` (`maxPoolFeePct`),
-  каждый — ползунок (`SLIPPAGE_RANGE_PCT`, `MAX_POOL_FEE_RANGE_PCT`), в начале 1% и 1%. Под первым — «Cancels if you’d get
-  less than N LOFI». Значения уходят в `/api/swap` после остановки, как сумма (AC-4).
+  каждый — ползунок (`SLIPPAGE_RANGE_PCT`, `MAX_POOL_FEE_RANGE_PCT`), в начале 1% и 1%. Значения уходят в
+  `/api/swap` после остановки, как сумма (AC-4).
+- Котировка, только с кошельком: «Cancels if you’d get less than N LOFI» (`minOut`) прямо над кнопкой покупки.
 - `.route` — пул и маршрут; `.fill` — «Connect wallet» или «Buy for $300 with a shield». Без кошелька кнопки подписи нет.
 - `.fine` — «The shield works at the moment you buy. It won’t protect you from people who sell later.»
 - Итог: «Trade went through» с digest или «The shield held» — что вышло за предел и сколько было. Только по ответу сети.
