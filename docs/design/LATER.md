@@ -5,7 +5,7 @@
 
 | № | Что в макете | Где | Чего не хватает | Как сделать | Чьё |
 | --- | --- | --- | --- | --- | --- |
-| L-1 | Карта с осями «когда купил» и «почём», мини-полоса держателей в строке Holders, кольцо «linked wallets bought here» на графике | Map, Holders, график | В `ClusterReport` нет времени и цены покупки по адресам | Поле `Cluster.members[]{address, tokens, boughtAt, paidUsd}`: первые покупки `clusters` уже читает. Дальше вид `HolderStrip` | contracts, clusters, web |
+| L-1 | Цена покупки на карте (ось «почём») и линия «Your price», мини-полоса держателей в строке Holders, кольцо «linked wallets bought here» на графике | Map, Holders, график | В `Cluster.members` есть остаток и время покупки (ADR-0032), цены покупки нет | Поле `paidUsd` в `members`; полоса — вид `HolderStrip`, кольцо — по `boughtAt`, данные для них уже есть | contracts, clusters, web |
 | L-2 | Продажа через guard: «Sell safely», «Sell with these limits», «Keep $X, sell the rest» | Order в режиме «Holding» | Своп строит только покупку за USDC | `side: 'sell'` в `SwapInput`, маршрут токен → USDC, `min_out` в USDC; Move менять не нужно | contracts, swap, api, web |
 | L-3 | Исход «Big holders dump first» для всего кошелька | Wallet, In hand now | `/api/wallet` считает только «продаёшь первым» | На каждую позицию — кластеры и очередь; дорого, до 30 монет. Начать с трёх крупнейших | api, wallet |
 | L-4 | «Over 34 days» и «it is the market»: выход крупного держателя по 5 % объёма в день | Wallet | В позиции нет доли выпуска и объёма за сутки | Добавить `supplyPct`, `volume24hUsd` в позицию; дни — деление | contracts, wallet, web |

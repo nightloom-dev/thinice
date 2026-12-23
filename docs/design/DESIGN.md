@@ -118,9 +118,11 @@ answer», «So we can’t say how much comes back. No number is better than a wr
 
 ### Map `/t/[coinType]/map`
 
-Кошельки кругами по размеру доли, связанные обведены пером. Нажатие заставляет кошелёк продать раньше тебя, сумма во фразе
+Кошельки кругами: площадь — остаток, слева направо — когда купил («launch», «+2 min»), кому монету переслали — кучкой справа
+(«got it by transfer»); по вертикали место ничего не значит. Связанные обведены пером, подпись говорит, за сколько купили
+(«all in 40 seconds»). Нет `Cluster.members` — круги без шкалы. Нажатие заставляет кошелёк продать раньше тебя, сумма во фразе
 пересчитывается из кривых. Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What they are
-doing now» (`netChange24h`). Осей «когда купил» и «почём» нет: данных нет (LATER).
+doing now» (`netChange24h`). Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
 
 ### Wallet `/w`, `/w/[address]`
 

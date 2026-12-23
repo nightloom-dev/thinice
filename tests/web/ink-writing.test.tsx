@@ -176,6 +176,11 @@ test('data-ink-whole — один жест по частям: время одн�
   expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '50ms'], ['330ms', '50ms'], ['380ms', '50ms'], ['430ms', '50ms'], ['560ms', '200ms']]);
 });
 
+test('кружки карты — первыми и по порядку покупки, секунда на всех; кольцо и слова — после', () => {
+  const w = mount({ answer: 'dots', children: <><svg><circle data-ink="dot" data-ink-order={2} /><circle data-ink="dot" data-ink-order={0} /><path data-ink="ring" /></svg><Pen>ok</Pen><svg><circle data-ink="dot" data-ink-order={1} /><circle data-ink="dot" data-ink-order={3} /></svg></> });
+  expect(w.times()).toEqual([['500ms', '250ms'], ['0ms', '250ms'], ['1080ms', '300ms'], ['1460ms', '200ms'], ['250ms', '250ms'], ['750ms', '250ms']]);
+});
+
 test('answer={null} — ответа ждём: не пишем, а показанный раньше ответ потом сразу на месте', () => {
   const w = mount({ answer: null });
   expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);

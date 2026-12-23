@@ -1,6 +1,7 @@
 // Карта кошельков: кто на ней есть и сколько монет продадут нажатые. Без сети и React.
+import { HOUR_MS } from '../../lib/thresholds.ts';
 import type { Cluster, ClusterReport } from '../../src/contracts';
-import { sharePct } from '../ink/pen.ts';
+import { count, sharePct } from '../ink/pen.ts';
 import type { WalletGroup } from '../ink/wallets.tsx';
 import { events } from '../token-screen/scenario.ts';
 
@@ -14,7 +15,7 @@ export interface MapSeller {
   wallets: string[];
   tokens: bigint;
   supplyPct: number;
-  known?: Holder;                   // крупнейший держатель, если он здесь: в группе известна только его доля
+  known?: Holder;                   // крупнейший держатель, если он здесь: без `members` в группе известна только его доля
 }
 
 /** Продавцы — те же, что на графике и в строке Holders: группы, которые всё продали, сюда не попадают. */
@@ -29,12 +30,30 @@ export function mapSellers(report: ClusterReport): MapSeller[] {
   });
 }
 
+/** За сколько группа купила: «all in 40 seconds». Кому монету переслали, тот не покупал — в счёт не идёт. Дольше суток — `null`. */
+export function boughtIn(members: NonNullable<Cluster['members']>): string | null {
+  const times = members.flatMap(({ boughtAt }) => (boughtAt ? [Date.parse(boughtAt)] : []));
+  const ms = Math.max(...times) - Math.min(...times);
+  if (times.length < 2 || ms > 24 * HOUR_MS) return null;
+  const whole = (unit: number) => Math.max(1, Math.ceil(ms / unit));   // вверх: короче, чем было, не пишем
+  const seconds = whole(1_000);
+  const minutes = whole(60_000);
+  const long = seconds <= 120 ? count(seconds, 'second') : minutes <= 120 ? count(minutes, 'minute') : count(whole(HOUR_MS), 'hour');
+  return `${times.length === members.length ? 'all' : `${times.length} bought`} in ${long}`;
+}
+
 export const walletGroups = (sellers: MapSeller[]): WalletGroup[] =>
-  sellers.map(({ id, pen, group, wallets, supplyPct, known }) => ({
+  sellers.map(({ id, pen, group, wallets, tokens, supplyPct, known }) => ({
     id, linked: !!group, supplyPct,
     // Мелкая группа рисуется не вся: сколько в ней кошельков, говорят слова.
-    note: `${pen}\n${group?.kind === 'creator' ? `${wallets.length} ${wallets.length === 1 ? 'wallet' : 'wallets'}, ` : ''}${sharePct(supplyPct)}`,
-    wallets: wallets.map((address) => ({
+    note: [
+      pen, group?.members && boughtIn(group.members),
+      `${group?.kind === 'creator' ? `${count(wallets.length, 'wallet')}, ` : ''}${sharePct(supplyPct)}`,
+    ].filter(Boolean).join('\n'),
+    wallets: group?.members?.map((member) => ({
+      address: member.address, boughtAt: member.boughtAt,
+      supplyPct: (supplyPct * Number(member.tokens)) / Number(tokens),   // пустых групп среди продавцов нет
+    })) ?? wallets.map((address) => ({
       address,
       supplyPct: wallets.length === 1 ? supplyPct : address === known?.address ? known.supplyPct : null,
     })),
@@ -45,13 +64,14 @@ export const isWhole = (seller: MapSeller, sold: ReadonlySet<string>) => pressed
 
 /**
  * Сколько монет продадут нажатые, в целых единицах. Вся группа — ровно её `tokens`, та же сумма, что у готового исхода.
- * Часть группы — поровну от того, что не у известного держателя: долей остальных в отчёте нет.
+ * Часть группы — остатки нажатых; отчёт без `members` (старый кэш) — поровну от того, что не у известного держателя.
  */
 export function soldRaw(sellers: MapSeller[], sold: ReadonlySet<string>): bigint {
   return sellers.reduce((sum, seller) => {
-    const { wallets, tokens, known } = seller;
+    const { wallets, tokens, known, group } = seller;
     const pressed = pressedIn(seller, sold).length;
     if (pressed === 0 || pressed === wallets.length) return pressed ? sum + tokens : sum;
+    if (group?.members) return group.members.reduce((own, member) => (sold.has(member.address) ? own + BigInt(member.tokens) : own), sum);
     let own = known ? BigInt(known.tokens) : 0n;
     if (own > tokens) own = tokens;   // обход держателей и группы сняты в разное время
     const knownSells = !!known && sold.has(known.address);

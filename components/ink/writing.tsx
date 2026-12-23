@@ -3,24 +3,28 @@
 // Штрих — элемент с `data-ink`. У `<path>` нужен `pathLength={1}`, а с классом `ti-stroke` — ещё и масштаб SVG 1:1:
 // из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем.
 // Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
+// `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
-type Ink = 'word' | 'strike' | 'ring' | 'line';
+type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot';
 
 const pause = 80;
 // Линия графика — остаток от 1,8 с на открытие проверки после зачёркивания, слова и пауз.
-const strokeMs = { strike: 200, ring: 300, line: 1000 };
+const strokeMs = { strike: 200, ring: 300, line: 1000, dot: 1000 };
 const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length * 35));
 
 /** Раздаёт задержки и длительности, возвращает общее время. Не влезает в бюджет — сжимает всё, вместе с паузами. */
 function plan(root: HTMLElement, budgetMs: number) {
-  const marks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')].map((el) => {
+  const inks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')];
+  const dots = inks.filter((el) => el.dataset.ink === 'dot').length;
+  const marks = inks.map((el) => {
     const ink = el.dataset.ink as Ink;
-    const whole = el.closest('[data-ink-whole]');
+    const whole = ink === 'dot' ? ink : el.closest('[data-ink-whole]');
     const ms = ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink];
-    return { el, whole, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: whole ? ms / whole.querySelectorAll('[data-ink]').length : ms };
+    const parts = whole === 'dot' ? dots : whole?.querySelectorAll('[data-ink]').length ?? 1;
+    return { el, whole, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: ms / parts };
   });
-  marks.sort((a, b) => a.order - b.order);
+  marks.sort((a, b) => Number(b.whole === 'dot') - Number(a.whole === 'dot') || a.order - b.order);
   let total = 0;
   marks.forEach((mark, i) => {
     if (i && !(mark.whole && mark.whole === marks[i - 1]!.whole)) total += pause;
