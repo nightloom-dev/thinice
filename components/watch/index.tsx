@@ -9,7 +9,7 @@ import { count, usd, usdSmall } from '../ink/pen.ts';
 import { Notice, Verdict } from '../ink/text.tsx';
 import { StampLabel, tokenHref, utc } from '../ui';
 import { checkCoins, compare, inWords, newsOf, type Reports, settled, snapshot } from './checks';
-import { closeNews, type Coin, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
+import { closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
 
 /** «Watch» и «Stop watching». Ждёт все три отчёта: с неполным снимком сравнивать было бы нечего. */
 export function Watch({ reports, ...coin }: Pick<Coin, 'coinType' | 'symbol' | 'amountUsd' | 'tokens'> & { reports: Reports }) {
@@ -42,26 +42,33 @@ export function News() {
   return sum ? <Notice {...line} {...sum} /> : <Notice {...line} />;
 }
 
-const worth = ({ backUsd }: Snapshot): Pick<LogRow, 'pen' | 'print'> => (backUsd === null ? { print: NOT_CHECKED } : { pen: backUsd });
+const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print'> => (check?.backUsd == null ? { print: NOT_CHECKED } : { pen: check.backUsd });
+/** Проверки, с которой сравнивать, ещё не было. */
+const unchecked = ({ boughtAt }: Coin) => (boughtAt ? 'Not checked since you bought' : 'Not checked yet');
+/** Кошелёк не читаем: монеты могли продать или купить не здесь. */
+const COUNTED = 'Counts every buy made here, not what you hold now.';
 
-/** «After you buy»: что было при покупке и что показала последняя проверка. */
-export function Since({ coin: { amountUsd, boughtAt, was, now } }: { coin: Coin }) {
-  const found = now && compare(was, now);
-  // При покупке сумму не посчитали и взяли из более поздней проверки: дата покупки к ней не относится.
-  const late = boughtAt && was.backUsd !== null && Date.parse(was.stamp.at) > Date.parse(boughtAt);
+/** «After you buy»: что показала первая проверка после покупки и что — последняя. */
+export function Since({ coin }: { coin: Coin }) {
+  const { amountUsd, boughtAt, was, now } = coin;
+  const found = was && now && compare(was, now);
+  const last = now ?? was;
+  // Сумму узнали позже покупки: дата покупки к ней не относится.
+  const late = boughtAt && was && was.backUsd !== null && Date.parse(was.stamp.at) > Date.parse(boughtAt);
   return (
     <section aria-label="What changed">
       <h2 className="print-row outs-head">{boughtAt ? 'Since you bought' : 'Since you started watching'}</h2>
       <Log rows={[
         {
-          id: 'was', when: utc(boughtAt ?? was.stamp.at), what: boughtAt ? `You paid ${usd(amountUsd)}` : `You looked at ${usd(amountUsd)}`,
-          note: late && `What comes back was first checked ${utc(was.stamp.at)}.`, ...worth(was), state: found?.sum && 'old',
+          id: 'was', when: boughtAt ? utc(boughtAt) : was && utc(was.stamp.at), what: `You ${boughtAt ? 'paid' : 'looked at'} ${usd(amountUsd)}`,
+          note: boughtAt && <>{COUNTED}{late && ` What comes back was first checked ${utc(was.stamp.at)}.`}</>,
+          ...(was && worth(was)), state: found?.sum && 'old',
         },
         now && found
           ? { id: 'now', when: utc(now.stamp.at), what: inWords(found, now.why), ...worth(now), state: 'now' }
-          : { id: 'now', what: 'No new check yet', state: 'next' },
+          : { id: 'now', what: was ? 'No new check yet' : unchecked(coin), state: 'next' },
       ]} />
-      <p className="fine">If you sell first. We check when you open this page. <StampLabel stamp={(now ?? was).stamp} /></p>
+      <p className="fine">If you sell first. We check when you open this page. {last && <StampLabel stamp={last.stamp} />}</p>
     </section>
   );
 }
@@ -69,14 +76,14 @@ export function Since({ coin: { amountUsd, boughtAt, was, now } }: { coin: Coin 
 interface Progress { done: number; all: number }
 
 /** Список без сети. `coins` нет — браузер его ещё не прочитал. */
-export function WatchingList({ coins, progress, onCheck, onStop }: {
-  coins?: Coin[]; progress?: Progress; onCheck?: () => void; onStop?: (coinType: string) => void;
+export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
+  coins?: Coin[]; progress?: Progress; onCheck?: () => void; onStop?: (coinType: string) => void; onForget?: (coinType: string) => void;
 }) {
   if (!coins) return <Verdict title="Watching" say="reading the list" busy />;
   if (!coins.length) {
     return <Verdict title="Watching" say="nothing yet" reason="This browser is not watching any coins. Open a coin and press Watch." />;
   }
-  const rows = coins.map((coin) => ({ coin, found: coin.now && compare(coin.was, coin.now) }));
+  const rows = coins.map((coin) => ({ coin, last: coin.now ?? coin.was, found: coin.was && coin.now && compare(coin.was, coin.now) }));
   const changed = rows.filter(({ found }) => found?.changes.length).length;
   const quiet = rows.every(({ found }) => found && !found.changes.length && !found.gaps.length);
   const difference = Math.round(rows.reduce((all, { found }) => all + (found?.sum ? found.sum.back - found.sum.amount : 0), 0));
@@ -89,15 +96,25 @@ export function WatchingList({ coins, progress, onCheck, onStop }: {
           : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back than at first. The list is kept only in this browser.</>} />
       <div className="btns"><Button variant="primary" disabled={!!progress} onClick={onCheck}>Check now</Button></div>
       <p className="fine" role="status">{progress ? `Checking ${progress.done + 1} of ${progress.all}.` : 'We check when you open this page.'}</p>
-      <Log head={['Last check', 'Coin', 'Comes back if you sell first']} rows={rows.map(({ coin: { coinType, symbol, amountUsd, tokens, boughtAt, was, now }, found }) => ({
-        id: coinType, when: utc((now ?? was).stamp.at), what: symbol, href: tokenHref(coinType, amountUsd),
-        note: <>
-          <span>{boughtAt ? 'You paid' : tokens === undefined ? 'If you buy for' : 'You hold'} {usd(amountUsd)}. {found ? inWords(found, now?.why) : 'No new check yet.'}</span>
-          <code>{coinType}</code>
-        </>,
-        ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(now ?? was)),
-        action: <Button size="sm" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop</Button>,
-      }))} />
+      <Log head={['Last check', 'Coin', 'Comes back if you sell first']} rows={rows.map(({ coin, last, found }) => {
+        const { coinType, symbol, amountUsd, tokens, boughtAt } = coin;
+        return {
+          id: coinType, when: last && utc(last.stamp.at), what: symbol, href: tokenHref(coinType, amountUsd),
+          note: <>
+            <span>
+              {boughtAt ? 'You paid' : tokens === undefined ? 'If you buy for' : 'You hold'} {usd(amountUsd)}.{' '}
+              {found ? inWords(found, last?.why) : last ? 'No new check yet.' : `${unchecked(coin)}.`}
+            </span>
+            {boughtAt && <span>{COUNTED}</span>}
+            <code>{coinType}</code>
+          </>,
+          ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(last)),
+          action: <>
+            <Button size="sm" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop</Button>
+            {boughtAt && <Button variant="text" aria-label={`Forget this purchase of ${symbol}`} onClick={() => onForget?.(coinType)}>Forget this purchase</Button>}
+          </>,
+        };
+      })} />
     </>
   );
 }
@@ -117,8 +134,8 @@ export function Watching() {
     setProgress(undefined);
   }, []);
   useEffect(() => {
-    const old = ({ on, was, now }: Coin) => on && Date.now() - Date.parse((now ?? was).stamp.at) > SCREEN_STALE_MS;
-    void check(readCoins().filter(old));
+    const old = (check: Snapshot | null) => !check || Date.now() - Date.parse(check.stamp.at) > SCREEN_STALE_MS;
+    void check(readCoins().filter(({ on, was, now }) => on && old(now ?? was)));
     return () => {
       run.current?.abort();
       run.current = null;
@@ -127,8 +144,9 @@ export function Watching() {
   return (
     <section className="watching" aria-label="Watching" ref={region} tabIndex={-1}>
       <WatchingList coins={coins} progress={progress} onCheck={() => void check(coins ?? [])}
-        // Строка исчезнет вместе с кнопкой: фокус переходит на список.
-        onStop={(coinType) => { region.current?.focus(); unwatch(coinType); }} />
+        // Нажатая кнопка исчезнет: фокус переходит на список.
+        onStop={(coinType) => { region.current?.focus(); unwatch(coinType); }}
+        onForget={(coinType) => { region.current?.focus(); forget(coinType); }} />
     </section>
   );
 }
