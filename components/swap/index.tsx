@@ -106,7 +106,7 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   );
 }
 
-export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
+export function FixTrade({ token, limits, onLimits, onRecheck, ...plan }: PlanProps & {
   token: Token; limits: Limits; onLimits: (limits: Limits) => void;
 }) {
   const { amountUsd, blocked } = plan;
@@ -127,11 +127,13 @@ export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
         ...settled,
       }
     : null;
-  const input = frozen ?? next;
+  // Начатую сделку и её итог возраст проверки не трогает: в них digest.
+  const old = plan.old && !frozen;
+  const input = frozen ?? (old ? null : next);
   return (
-    <SwapPlan {...plan} token={token} choice={choice} onChoose={setChoice} anyway={anyway} onAnyway={setAnyway}
+    <SwapPlan {...plan} old={old} token={token} choice={choice} onChoose={setChoice} anyway={anyway} onAnyway={setAnyway}
       locked={frozen !== null} done={done} limits={limits} onLimits={move}>
-      {!account && quoted && !frozen && <Connect />}
+      {quoted && !frozen && (old ? <Button variant="primary" onClick={onRecheck}>Check again</Button> : !account && <Connect />)}
       {input && (
         <Swap
           key={Object.values(input).join()}

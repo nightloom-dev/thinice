@@ -7,7 +7,7 @@ import {
 } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
-import { iceState, shortAddress, STROKE } from '../ink/pen.ts';
+import { cx, iceState, shortAddress, STROKE } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
 import type { noSafeAmount } from '../safe';
 import { usdCents as usd, usdFloor, usdSmall, utc } from '../ui';
@@ -247,6 +247,8 @@ export interface PlanProps {
   amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
   open?: boolean;                      // закрытая панель скрыта, но живёт: в ней digest
   onClose?: () => void;
+  old?: boolean;                       // проверка старше SCREEN_STALE_MS: суммы бледнеют, вместо покупки — onRecheck
+  onRecheck?: () => void;
 }
 
 interface OrderProps extends PlanProps {
@@ -257,7 +259,7 @@ interface OrderProps extends PlanProps {
   locked?: boolean;                    // идёт подпись: сумму и пределы не меняем
 }
 
-function DontBuy({ curve, token, amountUsd, blocked, onAnyway, onClose }: OrderProps & { curve: CurveResponse }) {
+function DontBuy({ curve, token, amountUsd, blocked, old, onAnyway, onClose }: OrderProps & { curve: CurveResponse }) {
   const none = curve.iceHoldsUsd === null;
   return (
     <>
@@ -271,7 +273,7 @@ function DontBuy({ curve, token, amountUsd, blocked, onAnyway, onClose }: OrderP
       <p>{none ? 'The ice does not hold even the smallest entry. We recommend no amount.' : 'No amount is safe here.'}</p>
       {blocked?.reason && <p>{blocked.reason}.</p>}
       <Button variant="primary" onClick={onClose}>Keep {usd(amountUsd)}</Button>
-      {!none && <button type="button" className="text" onClick={() => onAnyway?.(true)}>Buy anyway, with limits</button>}
+      {!none && !old && <button type="button" className="text" onClick={() => onAnyway?.(true)}>Buy anyway, with limits</button>}
     </>
   );
 }
@@ -359,7 +361,7 @@ export function openSheet(doc: Document, heading: HTMLElement, close: () => void
 
 /** `children` — кошелёк, подпись и итог; `done` — итог есть, план больше не нужен. */
 export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & { done?: boolean; children?: ReactNode }) {
-  const { error, errorKind, blocked, anyway, limits, locked, onClose, onAnyway } = plan;
+  const { error, errorKind, blocked, anyway, limits, locked, old, onClose, onAnyway } = plan;
   const heading = useRef<HTMLHeadingElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -377,7 +379,7 @@ export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & 
   else if (plan.curve && !curve) body = <p role="status">No quotes for this token, so there is no plan.</p>;
   else if (skip) body = <DontBuy {...plan} curve={curve} onAnyway={insist} />;
   return (
-    <aside className="slip" aria-label="Order" hidden={!open}>
+    <aside className={cx('slip', old && 'old')} aria-label="Order" hidden={!open}>
       <h2 className="print-field" ref={heading} tabIndex={-1}>
         Order <button type="button" className="text print-base" onClick={onClose}>Close</button>
       </h2>

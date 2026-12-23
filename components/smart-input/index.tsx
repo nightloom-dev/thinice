@@ -51,6 +51,12 @@ export function hrefFor(result: ResolveResult): string | null {
   return null;
 }
 
+/** Тикер, которого нет ни у одной монеты с рынком, — на страницу «ничего не нашли». Пост и вопрос остаются на месте. */
+const lostHref = (result: ResolveResult, text: string) => {
+  const name = result.kind === 'choose' && !result.options.length && /^\$?([\p{L}\p{N}_]+)(?:\s+\$?[\d.,]+k?)?$/iu.exec(text)?.[1];
+  return name ? `/t/${encodeURIComponent(name)}` : null;
+};
+
 export async function ask(text: string, request: typeof fetch = fetch): Promise<Answer> {
   const { data, error } = await load<ResolveResult>('/api/resolve', { text }, request);
   return error ? { status: 'failed', error } : { status: 'done', result: data! };
@@ -169,7 +175,7 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     if (signal.aborted) return;
     setAnswer(next.status === 'done' ? { ...next, text: value.trim() } : next);
     if (next.status === 'done') remember(next.result, value.trim());
-    const href = next.status === 'done' ? hrefFor(next.result) : null;
+    const href = next.status === 'done' ? hrefFor(next.result) ?? lostHref(next.result, value.trim()) : null;
     if (!href) return;
     router.push(href);
     // Панель переживает переход между экранами одного вида: прошлый ответ убираем, клавиатуру телефона тоже.

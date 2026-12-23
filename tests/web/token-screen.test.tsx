@@ -320,9 +320,9 @@ describe('четыре исхода (ADR-0027)', () => {
   });
 
   test('кривая ещё в пути — пустые строки, а не «Not checked»; ошибка кривой — причина, а не ожидание', () => {
-    for (const part of [{ curve: {} }, { curve: {}, token: {} }]) {
+    for (const [part, said] of [[{ curve: {} }, 'selling it on paper'], [{ curve: {}, token: {} }, 'reading the pool']] as const) {
       const markup = render(part);
-      expect(main(markup)).toContain('reading the pool');
+      expect(main(markup)).toContain(said);
       expect(ways(markup).map((o) => o.sum).join('')).toBe('');
     }
     const failed = ways(render({ curve: down }));
@@ -832,9 +832,9 @@ describe('режим «Holding»', () => {
     };
     const zero = /\$0(?![\d.])/;
     // Сразу после «Check again» пусто всё; потом права пришли, а кривая ещё едет.
-    for (const part of [{ curve: {}, token: {}, clusters: {} }, { curve: {} }]) {
+    for (const [part, waiting] of [[{ curve: {}, token: {}, clusters: {} }, 'reading the pool'], [{ curve: {} }, 'selling it on paper']] as const) {
       const { said, all } = phrase(part);
-      expect(said).toMatch(/LOFI reading the pool/);
+      expect(said).toContain(`LOFI ${waiting}`);
       expect(said).not.toMatch(/worth|Not checked/);
       expect(all).not.toMatch(zero);
     }

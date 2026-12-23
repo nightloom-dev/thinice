@@ -132,7 +132,7 @@ function sourceOf(id: OutcomeId, report?: ClusterReport): QueueSource {
  */
 export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } | undefined {
   const { x, base, queueReady } = model(s);
-  if (s.holding !== undefined || !queueReady || s.settled !== s.amountUsd) return undefined;
+  if (s.holding !== undefined || s.curve.error || !queueReady || s.settled !== s.amountUsd) return undefined;
   // Сначала выбранный источник, затем базовый — для вердикта.
   const due = [x, ...(s.clusters.data || s.clusters.error ? [base] : [])].find((q) => !answerFor(s, s.amountUsd, q));
   return due && { amountUsd: s.amountUsd, x: due };
@@ -213,8 +213,8 @@ export function model(s: ScreenState) {
   else if (clusters.error) checks.push({ id: 'clusters', status: 'unknown', title: 'Linked wallets', detail: clusters.error.message, source: '/api/clusters' });
 
   const curves = curve.data;
-  // Точная котировка — про покупку на сумму: держателю она не годится.
-  const quoteFor = (source: QueueSource) => (holding === undefined ? answerFor(s, amountUsd, source)?.data : undefined);
+  // Точная котировка — про покупку на сумму: держателю она не годится. Пул не ответил — не показываем ни одной суммы.
+  const quoteFor = (source: QueueSource) => (holding === undefined && !s.curve.error ? answerFor(s, amountUsd, source)?.data : undefined);
   /**
    * Сумма набора продавцов из точной котировки: никого — базовая, один — его. Нет её — считает кривая; у нескольких
    * продавцов своей котировки не бывает. usd: null — посчитать нельзя, кривая не подставляется.

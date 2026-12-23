@@ -61,7 +61,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const buying = holding === undefined;
   const planOpen = buying && !unsellable && state.fixUsd !== undefined && !state.fixClosed;
   const failed = curve.error && !m.noMarket;
-  const old = ageMs > SCREEN_STALE_MS;
+  const old = ageMs >= SCREEN_STALE_MS;
 
   // Исходы и события мира — одно и то же: набор событий до твоей продажи.
   const all = screenEvents(token.data, m);
@@ -141,7 +141,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Монеты на руках без цены: ждём её или рынка нет — суммы в фразе нет, спросили и не узнали — «Not checked».
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
     : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usd(amountUsd)}</Sum> : usd(amountUsd)}</>;
-  const said = (say: string, reason: string | undefined, busy?: boolean) => <Verdict title={asked} say={say} reason={reason} busy={busy} />;
+  const said = (say: string, reason: string | undefined, busy?: boolean) => <Verdict title={asked} say={say} reason={reason} busy={busy} long={busy ? long : undefined} />;
+  // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
+  const loading = !m.tokenSettled ? 'reading the pool' : clusters.data || clusters.error ? 'selling it on paper' : 'reading the holders';
   let phrase;
   if (!unsellable && failed) phrase = said('the pool didn’t answer', 'So we can’t say how much comes back. No number is better than a wrong one.');
   else if (!unsellable && m.noMarket) phrase = said('no exit market', curve.error!.message);
@@ -151,7 +153,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const why = !custom ? (answer.shown === 'linked' && gap) || answer.reason
       : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined;
     phrase = verdict && !waiting ? said('we can’t tell', why || OUT_OF_RANGE)
-      : said('reading the pool', 'The printed part comes first, the corrections a moment later.', true);
+      : said(loading, 'The printed part comes first, the corrections a moment later.', true);
   } else {
     phrase = (
       <Verdict title={title} amount={amountUsd} back={sum!} state={gesture} onAmount={edit} long={long}
@@ -171,11 +173,12 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   return (
     <>
       {old && (
-        <Notice label="Old check" title={`Checked ${Math.floor(ageMs / 60_000)} minutes ago.`} actions={<Button size="sm" onClick={onRetry}>Check again</Button>}>
-          The price may have moved since then.
+        <Notice label="This check is old" title={`Checked ${Math.floor(ageMs / 60_000)} minutes ago.`}
+          actions={<Button size="sm" variant="primary" onClick={onRetry}>Check again</Button>}>
+          The price may have moved since then, so these sums are old.
         </Notice>
       )}
-      <div className={cx('check', planOpen && 'is-fixing')}>
+      <div className={cx('check', planOpen && 'is-fixing', old && 'old')}>
         <div className="main">
           {phrase}
           <p className="level print-text" role="status" aria-label="Verdict">
@@ -188,7 +191,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
           {failed && !unsellable && <>
             <p className="fine">{curve.error!.message}</p>
-            <div className="btns"><Button onClick={onRetry}>Try again</Button></div>
+            <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
           </>}
           {gesture && stamp && (
             <p className="fine">
@@ -197,6 +200,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               <StampLabel stamp={stamp} />
             </p>
           )}
+          {/* Место под источник цифр: ответ не сдвинет то, что ниже. */}
+          {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
         </div>
         {dead ? (
           <section className="outs" aria-label="What to do">
@@ -223,7 +228,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'} blocked={m.refused}
             amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
             token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
-            open={planOpen} onClose={onClose} />
+            open={planOpen} onClose={onClose} old={old} onRecheck={onRetry} />
         )}
         <div className="wide beside" ref={chart}>
           <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
