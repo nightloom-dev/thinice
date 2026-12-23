@@ -35,7 +35,9 @@ const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
 
 /** Текст поста; цитаты обещаний подчёркнуты. Текст недоверенный: только как текст (INV-16). */
 export function Tweet({ post: { text, claims, truncated } }: { post: Post }) {
-  const quotes = claims.map(({ quote }) => quote.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
+  // Длинные первыми: иначе цитата, начинающаяся с другой, подчёркнута только по короткую.
+  const quotes = claims.map(({ quote }) => quote).sort((a, b) => b.length - a.length)
+    .map((quote) => quote.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
   // Разбиение с группой: цитаты — на нечётных местах.
   const parts = !text ? [] : quotes.length ? text.split(new RegExp(`(${quotes.join('|')})`)) : [text];
   if (!text && !truncated) return null;
@@ -67,8 +69,6 @@ export function Claims({ data, claims, error }: { data?: Explanation['claims']; 
         <Notice kind="error" reason={error} />
       ) : !data ? (
         <Skeleton label="claims" />
-      ) : data.length === 0 ? (
-        <p>No claims found in the post.</p>
       ) : (
         <>
           <ul>

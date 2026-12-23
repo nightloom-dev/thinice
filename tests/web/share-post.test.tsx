@@ -87,6 +87,12 @@ describe('объяснение и обещания на экране токен�
     expect(note(level)).not.toContain('they were calculated separately');
   });
 
+  test('пост без обещаний: цитата есть, блока обещаний нет', () => {
+    const markup = render({ explain: { amountUsd: 500, post: { claims: [], text: 'just ape' } } });
+    expect(text(markup)).toContain('just ape');
+    expect(markup).not.toContain('Claims in the post');
+  });
+
   test('без поста обещаний нет; текст про другую сумму не показываем, предлагаем запросить', () => {
     const seen = text(render({ amountUsd: 900, explain: { amountUsd: 500, data } }));
     expect(seen).toContain('Explain this amount');

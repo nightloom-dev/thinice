@@ -85,7 +85,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
         <div className="act">{fixButton}</div>
       </div>
-      {post && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
+      {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
       <div className="proof page">
         {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
         {state.fixUsd !== undefined && (

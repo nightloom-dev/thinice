@@ -81,6 +81,12 @@ describe('обещания', () => {
     expect(html(<Tweet post={{ claims: post.claims }} />)).toBe('');
   });
 
+  test('цитата — начало другой: подчёркнута целиком и длинная', () => {
+    const claims = ['no one can mint', 'no one can mint more'].map((quote) => ({ quote, type: 'safety' as const }));
+    const markup = html(<Tweet post={{ claims, text: 'no one can mint more, no one can mint' }} />);
+    expect(markup).toContain('<mark>no one can mint more</mark>, <mark>no one can mint</mark>');
+  });
+
   test('цитата и текст с HTML выводятся текстом', () => {
     const evil = '<img src=x onerror=alert(1)>';
     const markup = html(
@@ -93,8 +99,7 @@ describe('обещания', () => {
     expect(markup.match(/&lt;img/g)).toHaveLength(2);
   });
 
-  test('пусто, загрузка и ошибка источника', () => {
-    expect(text(html(<Claims data={[]} />))).toBe('Claims in the post No claims found in the post.');
+  test('загрузка и ошибка источника', () => {
     expect(text(html(<Claims />))).toBe('Claims in the post Loading claims…');
     expect(text(html(<Claims error="The server did not answer" />))).toBe(
       'Claims in the post Source error The server did not answer',
