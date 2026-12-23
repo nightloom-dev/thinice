@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 /* What gets the focus never ends up under the pinned bar. */
-:is(main, .foot) :is(a, button, input, select) { scroll-margin-top: calc(var(--bar, 64px) + 12px); }
+:is(main, .foot) :is(a, button, input, select) { scroll-margin-top: calc(var(--bar, 76px) + 12px); }
 h1, h2, h3, p, dl, dd, ul, ol, pre, figure, blockquote { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input, select { font: inherit; color: inherit; border-radius: 0; }
@@ -15,7 +15,7 @@ main { padding-top: var(--space-4); }
 .text::after { content: ""; position: absolute; inset: 50% -6px auto; height: 44px; transform: translateY(-50%); }
 .text:hover { color: var(--ink-soft); }
 .text[aria-pressed="true"] { font-weight: 700; text-decoration: none; color: var(--ink); }
-:is(.text, .own-row, .fact > button, .plans button, .step button, .sum, .t-tag, .tabs a, .tabs button, .hint button, .hint a, .frame a):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+:is(.text, .own-row, .fact > button, .plans button, .step button, .sum, .t-tag, .tabs a, .tabs button, .hint button, .hint a, .tries button, .connect .examples button, .frame a):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .btns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .as-btn { display: inline-flex; align-items: center; text-decoration: none; height: var(--control-lg); }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); font-weight: 600; }
@@ -231,11 +231,6 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 /* Pen rings reach past the column, so the paper under the bar is as wide as the page. */
 .ti-topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * max(var(--space-3), min(3.33vw, var(--space-5)))); background: var(--paper); }
 .ti-topbar .ti-topbar-in { padding-bottom: 0; row-gap: 0; }
-.ti-topbar .ti-topbar-in > :not(.tabs) { margin-bottom: 14px; }
-.ti-topbar .tabs { align-self: stretch; font-size: 18px; }
-.ti-topbar .tabs a { display: flex; }
-.ti-topbar .tabs a { min-height: 44px; padding-bottom: 14px; }
-@container (max-width: 1000px) { .ti-topbar .tabs { order: 4; flex-basis: 100%; } .ti-topbar .tabs a { padding-bottom: 4px; } }
 .ti-topbar :is(.connect, code) { margin-left: auto; }
 .ti-topbar .ti-wordmark { position: relative; }
 .ti-topbar .ti-wordmark::after { content: ""; position: absolute; inset: -7px 0; }
@@ -243,7 +238,6 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .connect { position: relative; }
 .connect .examples { position: absolute; z-index: 5; right: 0; top: calc(100% - 1px); width: max-content; max-width: calc(100vw - 2 * var(--space-3)); padding: 4px 14px 12px; background: var(--paper); border: 1px solid var(--line); }
 .connect .examples p { padding-top: 8px; }
-.connect .examples button { border-radius: 0; }
 .connect .examples button:hover { box-shadow: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 /* On a phone, and in a low window, only the sections stay pinned: the rows above them (44 px and their gaps) scroll away. */
 @media (max-width: 1071px) { :root { --bar: 120px; } }
@@ -253,7 +247,7 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 :where(.print-title) + .print-lead { margin-top: var(--space-2); }
 
 /* search */
-.ti-topbar .find { position: relative; flex: 1 1 260px; max-width: 620px; margin-inline: auto; }
+.ti-topbar .find { position: relative; flex: 1 1 180px; max-width: 620px; margin-inline: auto; }
 .ti-topbar .find .ti-field { max-width: none; }
 .hint { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% - 1px); padding: 4px 14px 12px; background: var(--paper); border: 1px solid var(--line); }
 :is(.hint, .tries, .connect .examples) button { display: block; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
@@ -371,7 +365,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .fact > button .pen-total { font-size: 40px; }
   .c-day { margin-top: var(--space-3); }
 }
-@container (max-width: 560px) { .ti-topbar .find { order: 3; flex-basis: 100%; } .ti-topbar .tabs { justify-content: space-between; gap: 0 10px; font-size: 17px; } }
+@container (max-width: 560px) { .ti-topbar .find { order: 3; flex-basis: 100%; } }
 @media (max-width: 720px) { .w-tabs { border: 0; } .w-tabs > span { order: -1; flex-basis: 100%; } .w-tabs nav { flex-basis: 100%; border-bottom: 1px solid var(--line); } .w-tabs > p.tabs { margin-left: 0 !important; } }
 @media (max-width: 380px) { .sheet em.pen-note { font-size: 28px; } }
 .t-tag { scroll-margin-bottom: 52px; }
