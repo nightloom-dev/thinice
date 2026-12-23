@@ -23,6 +23,11 @@ describe('пример на старте', () => {
     expect(markup).toContain('class="plot"');
   });
 
+  // Next в production сам запрашивает маршрут видимой ссылки; в тестах и next dev этого не видно.
+  test('ссылка примера не запрашивает маршрут заранее', () => {
+    expect(Demo({})?.props.prefetch).toBe(false);
+  });
+
   test('снимка нет — блока нет', () => {
     expect(html(<Demo snapshot={null} />)).toBe('');
   });

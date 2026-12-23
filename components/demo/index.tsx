@@ -31,7 +31,7 @@ export function Demo({ snapshot = recorded as unknown as Snapshot }: { snapshot?
   const level = dead ? 'broken' : verdict.level;
   const symbol = token.rights.token.symbol;
   return (
-    <Link className="canvas demo" href={tokenHref(coinType, amountUsd)}>
+    <Link className="canvas demo" href={tokenHref(coinType, amountUsd)} prefetch={false}>
       <div className="then">
         <div className={`verdict ${LEVEL_CLASS[level]}`}>
           <p className="state"><IceIcon tone={level} />{dead ? 'No way out' : BADGES[level].word}</p>
@@ -41,7 +41,8 @@ export function Demo({ snapshot = recorded as unknown as Snapshot }: { snapshot?
               <span>comes back <strong>−{lossText(answer.sumUsd, amountUsd)}%</strong></span>
             </span>
           </p>
-          <p className="why">You buy {usd(amountUsd)} of {symbol}. {outcomeText(answer.shown)}.</p>
+          <p className="fine">{outcomeText(answer.shown)}</p>
+          <p className="why">You buy {usd(amountUsd)} of {symbol}.</p>
           <p className="fine">Example, data from {day(curve.stamp.at)}</p>
         </div>
       </div>
