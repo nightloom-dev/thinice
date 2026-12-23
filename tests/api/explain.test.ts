@@ -117,6 +117,18 @@ test("нет рынка — объяснение всё равно есть, б�
   expect(body.pricesAt).toBeNull();
 });
 
+test("продать нельзя — сумм выхода нет ни в шаблоне, ни в ответе AI", async () => {
+  // Отказывает только обратная продажа пробы на 1 SUI: sellable=danger, а кривая остаётся.
+  const probe = (await quoter.quote("0x2::sui::SUI", lofi.coinType, 10n ** 9n))!.amountOut;
+  const oneWay: Quoter = { quote: async (from, to, amountIn) => (amountIn === probe ? null : quoter.quote(from, to, amountIn)) };
+  const { body } = await handle({ quoter: oneWay })();
+  expect(body.by).toBe("template");
+  expect(body.text).toContain("No way out: ");
+  expect(body.text).toContain("Your amount: $1,000.00.");
+  expect(body.text).not.toMatch(/You keep|Ice holds/);
+  expect(body.pricesAt).not.toBeNull(); // кривая посчитана, суммы убраны намеренно
+});
+
 test.each([
   { coinType: "SUI" }, { amountUsd: 0 }, { amountUsd: "1000" }, { claims: [{ quote: "x", type: "vibes" }] },
 ])("неверный вход %j — INVALID_INPUT", async (input) => {
