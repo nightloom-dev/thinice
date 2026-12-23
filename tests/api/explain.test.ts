@@ -24,7 +24,12 @@ const sui = {
     if (!hit) throw new Error("unrecorded query");
     return hit.response.data;
   },
+  async simulate() {
+    return { ok: true, checkpoint: 1 };
+  },
 } as unknown as SuiReader;
+// Пробная продажа проходит: без неё sellable — unknown, и безопасной суммы нет ни у одной монеты.
+const aggregator = { routerSwap: async ({ inputCoin }: { inputCoin: unknown }) => inputCoin } as unknown as AggregatorClient;
 
 // Пул с постоянным произведением: 1 000 000 USDC против 10 000 000 монет.
 const quoter: Quoter = {
@@ -41,7 +46,7 @@ const withKey = () => new Anthropic({ apiKey: "test", fetch: async () => new Res
 const noKey = () => new Anthropic({ apiKey: null, authToken: null, fetch: async () => { throw new Error("no key, no request"); } });
 
 const handle = (deps: { ai?: () => Anthropic; quoter?: Quoter } = {}, store: Store = memoryStore()) => {
-  const post = route(schema, explainHandler({ sui, quoter, market, aggregator: {} as AggregatorClient, ai: withKey, ...deps }), { store });
+  const post = route(schema, explainHandler({ sui, quoter, market, aggregator, ai: withKey, ...deps }), { store });
   return async (input: object = {}) => {
     const body = JSON.stringify({ coinType: lofi.coinType, amountUsd: 1000, ...input });
     const response = await post(new Request("http://t/api/explain", { method: "POST", body }));
