@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Over, Pen, Struck, Tick } from './marks.tsx';
 import { crossAt, cx, type Ice, iceState, inPen, STROKE, usd } from './pen.ts';
+import { Writing } from './writing.tsx';
 
 export const NOT_CHECKED = 'Not checked';
 
@@ -62,9 +63,12 @@ export function EventList({ items, value, onChange, onDone, title = 'Before you 
 
 /** `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки, `waiting` — ждём только эту. */
 export interface FactRow { id: string; name: string; says: string; state?: Ice; truth?: string; detail?: ReactNode; waiting?: boolean }
-/** `waiting` — проверки ещё идут: правая колонка пустая, но место под ответ и «we checked» занято — страница не прыгает. */
-export function FactList({ rows, open, onOpen, waiting = false, says = 'A tracker says', label = 'What we checked' }: {
-  rows: FactRow[]; open?: string | null; onOpen: (id: string | null) => void; waiting?: boolean; says?: string; label?: string;
+/**
+ * `waiting` — проверки ещё идут: правая колонка пустая, но место под ответ и «we checked» занято — страница не прыгает.
+ * `about` — о чём факты (монета): поправку к каждой перо пишет один раз, когда строка попала на экран.
+ */
+export function FactList({ rows, open, onOpen, waiting = false, about = '', says = 'A tracker says', label = 'What we checked' }: {
+  rows: FactRow[]; open?: string | null; onOpen: (id: string | null) => void; waiting?: boolean; about?: string; says?: string; label?: string;
 }) {
   return (
     <section className="ti-facts" aria-label={label} aria-busy={waiting || rows.some((row) => row.waiting)}>
@@ -82,15 +86,19 @@ export function FactList({ rows, open, onOpen, waiting = false, says = 'A tracke
         );
         return (
           <div key={id} className="ti-fact">
-            {detail ? (
-              <button type="button" className="ti-fact-row" aria-expanded={shown} onClick={() => onOpen(shown ? null : id)}>
-                {cells}
-                <svg className="ti-down" width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-                  <path d={shown ? 'M1 11 11 1l10 10' : 'M1 1l10 10L21 1'} />
-                </svg>
-              </button>
-            ) : <div className="ti-fact-row">{cells}</div>}
-            {shown && detail && <div className="ti-fact-more">{detail}</div>}
+            {/* Жеста в ключе нет: он меняется, пока человек тянет сумму, а слова те же. */}
+            <Writing answer={truth === undefined ? null : `fact ${about} ${id} ${truth}`} whenSeen budgetMs={600}>
+              {detail ? (
+                <button type="button" className="ti-fact-row" aria-expanded={shown} onClick={() => onOpen(shown ? null : id)}>
+                  {cells}
+                  <svg className="ti-down" width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+                    <path d={shown ? 'M1 11 11 1l10 10' : 'M1 1l10 10L21 1'} />
+                  </svg>
+                </button>
+              ) : <div className="ti-fact-row">{cells}</div>}
+            </Writing>
+            {/* Второй блок сжимается, пока строка раскрывается: у первого — отступы. */}
+            {shown && detail && <div className="ti-fact-more"><div>{detail}</div></div>}
           </div>
         );
       })}

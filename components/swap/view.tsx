@@ -1,5 +1,5 @@
 // Панель «Order» (SPEC §7.1, §7.2; DESIGN.md «Order»): только аргументы, без сети и кошелька.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { CurveResponse, SwapInput } from '../../src/contracts';
 import { returnedUsd, splitPlan } from '../../lib/curve';
 import {
@@ -8,6 +8,7 @@ import {
 import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
 import { iceState, shortAddress, STROKE } from '../ink/pen.ts';
+import { Writing } from '../ink/writing.tsx';
 import type { noSafeAmount } from '../safe';
 import { usdCents as usd, usdFloor, usdSmall, utc } from '../ui';
 import type { Held, SwapState } from './send';
@@ -126,19 +127,23 @@ interface SwapProps {
   onSign: () => void; onRetry: () => void;
 }
 
-/** Итог вместо плана: что покупали, штамп пером, причина. `crossed` — сделки не было. */
-function Outcome({ token, amountUsd, stamp, crossed, rows, children }: Pick<SwapProps, 'token' | 'amountUsd'> & {
-  stamp: ReactNode; crossed?: boolean; rows?: ReactNode; children: ReactNode;
+/** Заказ вместо плана: что покупали, штамп пером, причина. `cross` — сделки не было, `tick` — прошла. */
+function Outcome({ token, amountUsd, stamp, mark, rows, children }: Pick<SwapProps, 'token' | 'amountUsd'> & {
+  stamp: string; mark?: 'cross' | 'tick'; rows?: ReactNode; children: ReactNode;
 }) {
+  // Живёт от «sending» до итога, у новой попытки — другой: её перо пишет заново.
+  const order = useId();
   return (
     <>
-      <dl>
-        <Row name="Buy">{token.symbol}</Row>
-        <Row name="Pay">{usd(amountUsd)}</Row>
-        {rows}
-        {crossed && <Over d={STROKE.cross} width="6px" />}
-      </dl>
-      <Pen as="p" size="total" className="stamp">{stamp}</Pen>
+      <Writing className="outcome" answer={`${order} ${stamp}`} budgetMs={600}>
+        <dl>
+          <Row name="Buy">{token.symbol}</Row>
+          <Row name="Pay">{usd(amountUsd)}</Row>
+          {rows}
+          {mark === 'cross' && <Over d={STROKE.cross} width="6px" />}
+        </dl>
+        <Pen as="p" size="total" className="stamp">{stamp}{mark === 'tick' && <Tick />}</Pen>
+      </Writing>
       {children}
     </>
   );
@@ -181,9 +186,21 @@ export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onR
         </>
       );
     }
+    case 'sending':
+      // Строки те же, что у «not sent»: сработает предел — их останется перечеркнуть.
+      return (
+        <Outcome {...order} stamp="sending" rows={
+          <>
+            <Row name="You get about" long><Pen size="value" ink={false}>{tokens(state.quote.expectedOut, token)}</Pen></Row>
+            <Row name="At least" long>{tokens(state.quote.minOut, token)}</Row>
+          </>
+        }>
+          <p className="await" role="status">You signed it. Waiting for the network…</p>
+        </Outcome>
+      );
     case 'sent':
       return (
-        <Outcome {...order} stamp={<>sent<Tick /></>} rows={
+        <Outcome {...order} stamp="sent" mark="tick" rows={
           <Row name="You got" long>{state.got === undefined ? 'Not checked' : <Pen size="value">{tokens(state.got, token)}</Pen>}</Row>
         }>
           <p role="status">Both limits held. What happens next depends on who sells before you.</p>
@@ -202,7 +219,7 @@ export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onR
     case 'failed': {
       const { held, digest, reason } = state;
       return (
-        <Outcome {...order} stamp="not sent" crossed rows={held && (
+        <Outcome {...order} stamp="not sent" mark="cross" rows={held && (
           <>
             <Row name="You expected" long>{tokens(held.expectedOut, token)}</Row>
             {held.limit === 'price'

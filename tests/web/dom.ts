@@ -43,6 +43,7 @@ export class El extends EventTarget {
   querySelectorAll(selector: string): El[] {
     return this.childNodes.flatMap((c) => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);
   }
+  focus() {}
   getContext() { return null; }   // холст: ширину строк оцениваем по числу букв
   querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
 }

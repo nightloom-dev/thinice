@@ -211,8 +211,10 @@ describe('подпись', () => {
   test('котировка старше 15 с не подписывается, а пересобирается', async () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) + 15_001 });
     const signer = fakeSigner();
-    const state = await signAndSend(QUOTE, INPUT, signer, answer(QUOTE));
+    const onSending = vi.fn();
+    const state = await signAndSend(QUOTE, INPUT, signer, answer(QUOTE), onSending);
     expect(signer.sign).not.toHaveBeenCalled();
+    expect(onSending).not.toHaveBeenCalled();   // «sending» на экране нет: не отправляли
     expect(text(step(state))).toContain('older than 15 seconds');
     await signAndSend(QUOTE, INPUT, signer, answer({ ok: false, reason: 'gone' }));
     expect(signer.sign).not.toHaveBeenCalled();
@@ -269,7 +271,7 @@ describe('подпись', () => {
 
   test('заморозка входа: подпись и любой исход держат блок, котировка — нет', () => {
     const frozen: SwapState[] = [
-      { status: 'signing', quote: QUOTE }, { status: 'sent', digest: DIGEST },
+      { status: 'signing', quote: QUOTE }, { status: 'sending', quote: QUOTE }, { status: 'sent', digest: DIGEST },
       { status: 'failed', reason: 'x' }, { status: 'unknown', reason: 'x', digest: DIGEST },
     ];
     const free: SwapState[] = [

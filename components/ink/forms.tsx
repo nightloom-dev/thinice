@@ -1,9 +1,10 @@
 'use client';
 // Всё, что нажимают и заполняют. Только печать: пером кнопки и поля не пишут (ADR-0031). Цели от 44 px — в system.css.
 import Link from 'next/link';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { Pen } from './marks.tsx';
 import { cx } from './pen.ts';
+import { reducedMotion } from './writing.tsx';
 
 type ButtonProps = {
   /** `primary` — одна на экран, `text` — подчёркнутое мелкое действие. */
@@ -45,6 +46,21 @@ export function Pick({ options, value, onChange, label }: {
   );
 }
 
+/** Ряд вкладок. Черта — `::after` выбранной: сменилась вкладка (`at`) — новая черта выезжает с места старой. */
+function TabRow({ as: As, at, ...rest }: { as: 'nav' | 'div'; at: number; role?: string; 'aria-label': string; children: ReactNode }) {
+  const row = useRef<HTMLElement>(null);
+  const last = useRef<HTMLElement>(undefined);
+  useLayoutEffect(() => {
+    const from = last.current;
+    const to = last.current = row.current!.childNodes[at] as HTMLElement | undefined;
+    // Ширины нет — прежней вкладки уже нет на экране.
+    if (!to || !from?.offsetWidth || from === to || reducedMotion()) return;
+    const left = from.offsetLeft - to.offsetLeft;
+    to.animate({ left: [`${left}px`, '0px'], right: [`${to.offsetWidth - from.offsetWidth - left}px`, '0px'] }, { duration: 160, easing: 'ease-out', pseudoElement: '::after' });
+  }, [at]);
+  return <As ref={(el: HTMLElement | null) => { row.current = el; }} className="ti-tabs" {...rest} />;
+}
+
 interface TabsProps {
   /** С `href` — ссылка на страницу, без него — переключатель на месте. `news` — сколько нового, пером. */
   items: { id: string; label: string; href?: string; news?: number }[];
@@ -62,9 +78,10 @@ export function Tabs({ items, value, onChange, label, line, children }: TabsProp
       ? <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange?.(id)}>{inner}</button>
       : <Link key={id} href={href} aria-current={id === value ? 'page' : undefined}>{inner}</Link>;
   });
+  const at = items.findIndex((item) => item.id === value);
   const row = items.some((item) => item.href !== undefined)
-    ? <nav className="ti-tabs" aria-label={label}>{tabs}</nav>
-    : <div className="ti-tabs" role="group" aria-label={label}>{tabs}</div>;
+    ? <TabRow as="nav" at={at} aria-label={label}>{tabs}</TabRow>
+    : <TabRow as="div" at={at} role="group" aria-label={label}>{tabs}</TabRow>;
   return line ? <div className="ti-tabs-line print-row"><div className="ti-tabs-in">{row}{children}</div></div> : row;
 }
 
