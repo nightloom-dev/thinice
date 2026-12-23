@@ -6,6 +6,8 @@ export const cx = (...names: (string | false | null | undefined)[]) => names.fil
 
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+/** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
+export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
 /** Доля со знаком: 0.18 — «+18%». */
 export const pct = (share: number) => {
   const p = Math.round(share * 100);
@@ -34,7 +36,7 @@ export const iceState = (amountUsd: number, backUsd: number, blocked = false) =>
 
 /** В рукописном шрифте нет минуса, тире и многоточия. */
 export const penText = (text: string) => text.replace(/[−–—]/g, '-').replace(/…/g, '...');
-export const inPen = (value: string | number) => penText(typeof value === 'number' ? usd(value) : value);
+export const inPen = (value: string | number) => penText(typeof value === 'number' ? usdSmall(value) : value);
 
 export const STROKE = {
   holds: 'M3 93C28 88 60 92 98 87',

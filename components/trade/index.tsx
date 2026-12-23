@@ -6,7 +6,7 @@ import type { ApiError, Diagnosis, TradeReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { IceIcon, Notice, Skeleton, StampLabel, usd, usdSmall, utc } from '../ui';
-import { DIAGNOSES } from '../wallet';
+import { DIAGNOSES } from '../wallet/diagnoses';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 

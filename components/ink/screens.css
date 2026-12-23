@@ -62,6 +62,10 @@ main { padding-top: var(--space-4); }
 .ti-chart > .c-end { right: 0; }
 .ti-chart > .c-note { text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper); }
 .ti-chart > .c-note, .c-note { position: absolute; margin: 0; white-space: pre; text-align: left; }
+/* A row without a sum is not a button: nothing to press, nothing to underline. */
+div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { text-decoration: none; }
+.ti-scenario-none { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
+
 /* everything that can be moved: a black tag with arrows, its point on a ruler */
 .t-tag { position: absolute; z-index: 1; height: 34px; padding: 0; border: 0; background: var(--ink); color: var(--on-ink); font: 700 16px/34px var(--font-print); text-align: center; white-space: nowrap; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .t-tag::before, .t-tag::after { content: ""; position: absolute; }

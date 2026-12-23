@@ -1,0 +1,238 @@
+'use client';
+// Списки и таблицы: исходы, события, факты, журнал, монеты кошелька. Печать — что говорят, перо — что посчитали мы (ADR-0031).
+// Нет данных — «Not checked»; пустое место бывает, только пока ответ в пути или события ещё не было.
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { Over, Pen, Struck, Tick } from './marks.tsx';
+import { crossAt, cx, type Ice, iceState, inPen, STROKE, usd } from './pen.ts';
+
+const NOT_CHECKED = 'Not checked';
+
+/** `back`: число — деньги; нет — ещё считаем, строка пустая; `null` — посчитать не удалось. Без суммы строка не нажимается. */
+export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null }
+export function ScenarioList<Id extends string | number>({ items, value, onChange, label = 'What if' }: {
+  items: Scenario<Id>[]; value?: Id | null; onChange: (id: Id) => void; label?: string;
+}) {
+  return (
+    <div className="ti-scenarios" role="group" aria-label={label}>
+      {items.map(({ id, label: name, back }) => (back == null ? (
+        <div key={id} className="ti-scenario print-row">
+          <span>{name}</span>
+          {back === null ? <span className="ti-scenario-none print-base">{NOT_CHECKED}</span> : <Pen size="value">{'\u00a0'}</Pen>}
+        </div>
+      ) : (
+        <button key={id} type="button" className="ti-scenario print-row" aria-pressed={id === value} onClick={() => onChange(id)}>
+          <span>{name}</span>
+          <Pen size="value">{inPen(back)}</Pen>
+          {id === value && <Over d={STROKE.ring} ring />}
+        </button>
+      )))}
+    </div>
+  );
+}
+
+/** `at` — когда это случится; видно, пока событие отмечено. */
+export interface EventItem { id: string; label: string; at?: string }
+/** Свой сценарий: что случится до продажи. `onDone` возвращает к готовым исходам. */
+export function EventList({ items, value, onChange, onDone, title = 'Before you sell' }: {
+  items: EventItem[]; value: string[]; onChange: (ids: string[]) => void; onDone?: () => void; title?: string;
+}) {
+  return (
+    <div className="ti-events" role="group" aria-label={title}>
+      <div className="ti-events-head">
+        <span className="print-row">{title}</span>
+        {onDone && <button type="button" className="ti-text print-base" onClick={onDone}>Done</button>}
+      </div>
+      {items.map(({ id, label, at }) => {
+        const on = value.includes(id);
+        return (
+          <button
+            key={id} type="button" role="checkbox" aria-checked={on} className="ti-event print-text"
+            onClick={() => onChange(on ? value.filter((other) => other !== id) : [...value, id])}
+          >
+            <span className="ti-box">{on && <Tick />}</span>
+            <span>{label}</span>
+            {on && at && <span className="ti-event-at print-base">{at}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки. */
+export interface FactRow { id: string; name: string; says: string; state?: Ice; truth?: string; detail?: ReactNode }
+/** `waiting` — проверки ещё идут: правая колонка пустая. */
+export function FactList({ rows, open, onOpen, waiting = false, says = 'A tracker says', label = 'What we checked' }: {
+  rows: FactRow[]; open?: string | null; onOpen: (id: string | null) => void; waiting?: boolean; says?: string; label?: string;
+}) {
+  return (
+    <section className="ti-facts" aria-label={label} aria-busy={waiting}>
+      <h2 className="ti-facts-head print-row">{says}{rows.some((row) => row.truth !== undefined) && <Pen>we checked</Pen>}</h2>
+      {rows.map(({ id, name, says: said, state = 'cracks', truth, detail }) => {
+        const shown = open === id;
+        const cells = (
+          <>
+            <span className="print-row">{name}</span>
+            <span className="print-says">{truth === undefined ? said : <Struck state={state}>{said}</Struck>}</span>
+            {truth === undefined
+              ? <span className="print-row">{waiting ? '' : NOT_CHECKED}</span>
+              : <Pen size="total">{state === 'holds' && <Tick />}{truth}</Pen>}
+          </>
+        );
+        return (
+          <div key={id} className="ti-fact">
+            {detail ? (
+              <button type="button" className="ti-fact-row" aria-expanded={shown} onClick={() => onOpen(shown ? null : id)}>
+                {cells}
+                <svg className="ti-down" width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+                  <path d={shown ? 'M1 11 11 1l10 10' : 'M1 1l10 10L21 1'} />
+                </svg>
+              </button>
+            ) : <div className="ti-fact-row">{cells}</div>}
+            {shown && detail && <div className="ti-fact-more">{detail}</div>}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/** Кошельки по размеру доли; первые `sold` уже продали и зачёркнуты крестом. */
+export function Dots({ sizes, sold, scale = 1 }: { sizes: number[]; sold: number; scale?: number }) {
+  if (sizes.length === 0) return null;
+  const largest = Math.max(...sizes) || 1;
+  const radii = sizes.map((size) => Math.max(5, 34 * Math.sqrt(size / largest)) * scale);
+  const gap = 20 * scale;
+  const height = Math.max(...radii) * 2 + 16 * scale;
+  const width = radii.reduce((sum, r) => sum + r * 2 + gap, 12 - gap);
+  return (
+    <svg className="ti-dots" viewBox={`-6 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={`${sold} of ${sizes.length} sold`}>
+      {radii.map((r, i) => {
+        const x = radii.slice(0, i).reduce((sum, before) => sum + before * 2 + gap, r);
+        return (
+          <g key={i}>
+            <circle className="ti-wallet-linked" cx={x} cy={height / 2} r={r} />
+            {i < sold && <path className="ti-stroke" style={{ strokeWidth: Math.max(2.5, 6 * scale) }} d={crossAt(x, height / 2, r * 1.02 + 2 * scale)} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export interface LogRow {
+  id: string;
+  when?: ReactNode;
+  what: ReactNode;
+  href?: string;
+  note?: ReactNode;
+  /** Сумма пером, число — деньги. Не посчитана — скажи это словами в `print`. */
+  pen?: number | string;
+  /** `old` зачёркнута, `now` крупная и в кольце, `next` ещё не случилось. */
+  state?: 'old' | 'now' | 'next';
+  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark`, `ok` — верно, галочка. */
+  print?: string;
+  mark?: Ice;
+  ok?: boolean;
+  action?: ReactNode;
+}
+
+function LogValue({ pen, state, print, mark = 'cracks', ok }: LogRow) {
+  if (print !== undefined) {
+    return (
+      <td className="ti-log-print">
+        <span className="ti-pair">
+          {pen === undefined
+            ? <>{print}{ok && <Tick />}</>
+            : <><Struck state={mark} small>{print}</Struck><span className="ti-pen">{inPen(pen)}</span></>}
+        </span>
+      </td>
+    );
+  }
+  if (pen === undefined) return <td />;
+  return (
+    <Pen as="td" size={state === 'now' ? 'now' : 'total'}>
+      {state === 'now' || state === 'old'
+        ? <span className="ti-log-sum">{inPen(pen)}<Over d={state === 'now' ? STROKE.ring : STROKE.old} ring /></span>
+        : inPen(pen)}
+    </Pen>
+  );
+}
+
+/** Что случилось — печатью, сколько это стоит — пером. `alt` — слова пером у третьего заголовка. */
+export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'], alt }: {
+  rows: LogRow[]; head?: [string, string, string]; alt?: string;
+}) {
+  const actions = rows.some((row) => row.action);
+  return (
+    <div className="ti-log-box">
+      <table className="ti-log">
+        <thead>
+          <tr>
+            <th scope="col">{head[0]}</th>
+            <th scope="col">{head[1]}</th>
+            <th scope="col">{head[2]}{alt && <Pen size="small">{alt}</Pen>}</th>
+            {actions && <td />}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className={row.state && `is-${row.state}`}>
+              <td>{row.when}</td>
+              <th scope="row" className="print-event">
+                {row.href ? <Link href={row.href} prefetch={false}>{row.what}</Link> : row.what}
+                {row.note && <small>{row.note}</small>}
+              </th>
+              <LogValue {...row} />
+              {actions && <td className="ti-log-do">{row.action}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** `id` — адрес монеты: символы повторяются. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
+export interface Holding { id: string; token: string; paperUsd?: number; handUsd?: number; why?: string; href?: string }
+/** `total` — строка итога, если суммы не названы в заголовке. Непроверенные монеты в неё не входят. */
+export function HoldingsTable({ rows, total = false }: { rows: Holding[]; total?: boolean }) {
+  const why = rows.some((row) => row.why);
+  const checked = rows.flatMap(({ paperUsd, handUsd }) => (paperUsd === undefined || handUsd === undefined ? [] : [{ paperUsd, handUsd }]));
+  const sum = (key: 'paperUsd' | 'handUsd') => checked.reduce((all, row) => all + row[key], 0);
+  return (
+    <div className="ti-holdings-box">
+      <table className={cx('ti-holdings print-text', why && 'ti-holdings-why')}>
+        <thead>
+          <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map(({ id, token, paperUsd, handUsd, why: reason, href }) => {
+            const ice = paperUsd === undefined || handUsd === undefined ? undefined : iceState(paperUsd, handUsd);
+            return (
+              <tr key={id}>
+                <th scope="row">{href ? <Link href={href} prefetch={false}>{token}</Link> : token}</th>
+                <td>
+                  {paperUsd === undefined ? NOT_CHECKED : ice === undefined || ice === 'holds' ? usd(paperUsd) : <Struck state={ice} amountUsd={paperUsd} small />}
+                </td>
+                {handUsd === undefined ? <td>{NOT_CHECKED}</td> : <Pen as="td" size="value">{inPen(handUsd)}{ice === 'holds' && <Tick />}</Pen>}
+                {why && <td>{reason}</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+        {total && checked.length > 0 && (
+          <tfoot>
+            <tr>
+              <th scope="row">{checked.length === rows.length ? 'Total' : 'Total checked'}</th>
+              <td>{usd(sum('paperUsd'))}</td>
+              <Pen as="td" size="total">{inPen(sum('handUsd'))}</Pen>
+              {why && <td />}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
