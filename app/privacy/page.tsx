@@ -14,7 +14,8 @@ export default function PrivacyPage() {
         <p>A verdict card is stored for 90 days.</p>
         <p>A wallet address you enter is looked up on the public Sui network.</p>
         <p>There are no accounts, and we never ask for private keys.</p>
-        <p>Your IP address is used only to limit request rates and is kept for 60 seconds.</p>
+        <p>We use your IP address only to limit request rates and keep it for 60 seconds.</p>
+        <p>Our pages load Slush wallet data from the Slush server (api.slush.app), so Slush sees your IP address.</p>
         <Link href="/">Back to THINICE</Link>
       </main>
     </>
