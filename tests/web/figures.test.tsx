@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { toQueueSource, VerdictFigures } from '../../components/figures';
+import { toQueueSource, VerdictFigures, VerdictPhrase } from '../../components/figures';
 import type { ClusterReport, Stamp, Verdict } from '../../src/contracts';
 import { text } from './text';
 
@@ -17,7 +17,6 @@ type Props = Parameters<typeof VerdictFigures>[0];
 const render = (props: Partial<Props> = {}) =>
   html(
     <VerdictFigures
-      verdict={VERDICT}
       curve={{ iceHoldsUsd: 928, stamp: STAMP }}
       exit={{ returnedUsd: 967.74, queueUsd: 760, stamp: STAMP }}
       source={{ source: 'cluster' }}
@@ -30,11 +29,11 @@ const figure = (markup: string, label: string) =>
   text(markup.match(new RegExp(`<div class="figure" role="group" aria-label="${label}">.*?</time>`))?.[0] ?? '');
 
 test.each([
-  ['solid', 'Solid ice'],
-  ['cracking', 'Cracking ice'],
-  ['broken', 'Broken ice'],
+  ['solid', 'Safe'],
+  ['cracking', 'Thin ice'],
+  ['broken', 'Danger'],
 ] as const)('уровень %s: слово, иконка, главная причина', (level, word) => {
-  const markup = render({ verdict: { ...VERDICT, level, reason: { checkId: 'mint', text: 'Supply can grow', lossUsd: 1000 } } });
+  const markup = html(<VerdictPhrase checking verdict={{ ...VERDICT, level, reason: { checkId: 'mint', text: 'Supply can grow', lossUsd: 1000 } }} />);
   const verdict = markup.match(/role="status" aria-label="Verdict">.*?<\/p><\/div>/)?.[0] ?? '';
   expect(text(verdict)).toContain(`${word} Mint rights: Supply can grow`);
   expect(verdict).toContain(`tone-${level}`);
@@ -118,9 +117,10 @@ test('держатель из полного обхода: подписи и в�
 
 test('предварительный вердикт помечен, а причина пометки не врёт при ошибке кластеров', () => {
   const verdict: Verdict = { ...VERDICT, level: 'cracking', preliminary: true };
-  expect(text(render({ verdict }))).toContain('Preliminary verdict: still checking linked wallets.');
-  expect(text(render({ verdict, clustersError: 'timeout' }))).toContain('Preliminary verdict: linked wallets were not checked.');
-  expect(render()).not.toContain('Preliminary');
+  const phrase = (v: Verdict, checking: boolean) => text(html(<VerdictPhrase verdict={v} checking={checking} />));
+  expect(phrase(verdict, true)).toContain('Preliminary verdict: still checking linked wallets.');
+  expect(phrase(verdict, false)).toContain('Preliminary verdict: linked wallets were not checked.');
+  expect(phrase(VERDICT, true)).not.toContain('Preliminary');
 });
 
 describe('переключатель источника', () => {
@@ -148,9 +148,9 @@ describe('переключатель источника', () => {
 });
 
 test('загрузка и ошибка источника', () => {
-  const loading = text(render({ verdict: undefined, curve: undefined, exit: undefined }));
-  for (const what of ['verdict', 'ice limit', 'your exit value', 'exit queue']) expect(loading).toContain(`Loading ${what}…`);
-  const failed = text(render({ verdict: undefined, error: 'Cetus timed out' }));
+  const loading = text(render({ curve: undefined, exit: undefined }));
+  for (const what of ['ice limit', 'your exit value', 'exit queue']) expect(loading).toContain(`Loading ${what}…`);
+  const failed = text(render({ error: 'Cetus timed out' }));
   expect(failed).toContain('Source error Cetus timed out');
   expect(failed).not.toMatch(/Loading|\$/);
 });

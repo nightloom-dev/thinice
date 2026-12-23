@@ -44,7 +44,7 @@ describe('план без кошелька', () => {
 
   test('A > N: сумма, разбиение, проскальзывание, источник и кнопка кошелька без подписи', () => {
     const shown = plan(3_000);
-    expect(shown).toContain('Cracking ice Ice holds up to $928');
+    expect(shown).toContain('Thin ice Ice holds up to $928');
     expect(shown).toContain('Split $3,000 into 4 steps of $750');
     expect(shown).toContain('if price recovers between steps');
     expect(shown).toContain('Slippage: 1% · Pool fee cap: 1%');
@@ -56,7 +56,7 @@ describe('план без кошелька', () => {
 
   test('A ≤ N: разбиения нет, подписываем A', () => {
     const shown = plan(500);
-    expect(shown).toContain('Solid ice Ice holds up to $928');
+    expect(shown).toContain('Safe Ice holds up to $928');
     expect(shown).toContain('Your $500 fits: no split needed.');
     expect(shown).not.toContain('steps');
     expect(swapAmountUsd(CURVE, 500)).toBe(500);

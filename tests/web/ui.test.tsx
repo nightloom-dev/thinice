@@ -21,9 +21,9 @@ describe('бейдж', () => {
     ['warn', 'Warning'],
     ['danger', 'Danger'],
     ['unknown', 'Unknown'],
-    ['solid', 'Solid ice'],
-    ['cracking', 'Cracking ice'],
-    ['broken', 'Broken ice'],
+    ['solid', 'Safe'],
+    ['cracking', 'Thin ice'],
+    ['broken', 'Danger'],
     ['error', 'Source error'],
   ] as const)('%s — слово «%s» и иконка', (kind, word) => {
     const badge = html(<Badge kind={kind} />);

@@ -35,7 +35,7 @@ describe('страница', () => {
     const seen = text(markup);
     expect(seen).toContain('LOFI, $1,000 in');
     expect(seen).toContain(CARD.coinType);
-    expect(seen).toContain('Cracking ice Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
+    expect(seen).toContain('Thin ice Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
     expect(seen).toContain(`Ice holds up to $928 ${stamp}`);
     expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
@@ -60,7 +60,7 @@ describe('страница', () => {
     const post = new URL(hrefOf(markup, 'Post on X'));
     expect(post.origin + post.pathname).toBe('https://x.com/intent/post');
     expect(post.searchParams.get('url')).toBe(url);
-    expect(post.searchParams.get('text')).toBe('LOFI, $1,000 in: Cracking ice. You keep $968 if price returns.');
+    expect(post.searchParams.get('text')).toBe('LOFI, $1,000 in: Thin ice. You keep $968 if price returns.');
     expect(hrefOf(markup, 'Save image')).toBe(`/v/${CARD.id}/opengraph-image`);
     expect(markup).toContain(`download="thinice-${CARD.id}.png"`);
     expect(hrefOf(markup, 'Check again')).toBe(`/t/${encodeURIComponent(CARD.coinType)}?amount=1000`);
@@ -140,7 +140,7 @@ describe('картинка', () => {
 
   test('на картинке всё из §11.3', () => {
     const seen = text(html(<SnapshotImage card={CARD} colors={{}} />));
-    for (const part of ['LOFI', 'Cracking ice', '$812 comes back from $1,000', '$928', '$968', '$812', '2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', '2026-12-22 09:10 UTC']) {
+    for (const part of ['LOFI', 'Thin ice', '$812 comes back from $1,000', '$928', '$968', '$812', '2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', '2026-12-22 09:10 UTC']) {
       expect(seen).toContain(part);
     }
     const none = text(html(<SnapshotImage card={NO_FIGURES} colors={{}} />));

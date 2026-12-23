@@ -1,6 +1,7 @@
 // Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
+import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Check, Explanation, Stamp, Status, Verdict } from '../../src/contracts';
 
 type Tone = Verdict['level'] | 'unknown';
@@ -12,9 +13,9 @@ export const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
   warn: { tone: 'cracking', word: 'Warning' },
   danger: { tone: 'broken', word: 'Danger' },
   unknown: { tone: 'unknown', word: 'Unknown' },
-  solid: { tone: 'solid', word: 'Solid ice' },
-  cracking: { tone: 'cracking', word: 'Cracking ice' },
-  broken: { tone: 'broken', word: 'Broken ice' },
+  solid: { tone: 'solid', word: 'Safe' },
+  cracking: { tone: 'cracking', word: 'Thin ice' },
+  broken: { tone: 'broken', word: 'Danger' },
   error: { tone: 'unknown', word: 'Source error' },
 };
 
@@ -53,6 +54,10 @@ export const usdFloor = (n: number) => usd(Math.floor(n));
 
 /** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
 export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+/** Ответ depthUsd словами: null — глубже сетки, 0 — цена падает раньше первой её точки (ADR-0012). */
+export const depthText = (depth: number | null, gridTopUsd: number) =>
+  depth === null ? `over ${usd(gridTopUsd)}` : depth === 0 ? `under ${usd(GRID_MIN_USD)}` : `≈ ${usd(depth)}`;
 
 // Точная котировка ответила null: причины для цифры и для ползунка общие.
 export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';

@@ -7,7 +7,7 @@ test("AC-4: ползунок считает без сети, точные кот
   await page.goto(tokenUrl(100));
   const verdict = page.getByRole("status", { name: "Verdict" });
   const kept = page.getByRole("group", { name: "You keep if price returns" });
-  await expect(verdict).toContainText(/solid/i);
+  await expect(verdict).toContainText(/safe/i);
   await page.clock.runFor(1_000);
   await page.waitForLoadState("networkidle");
   const before = await kept.innerText();
@@ -19,7 +19,7 @@ test("AC-4: ползунок считает без сети, точные кот
   await slider.press("ArrowRight");
   await slider.press("End");
   await expect(slider).toHaveAttribute("aria-valuetext", /20,000/);
-  await expect(verdict).toContainText(/broken/i);
+  await expect(verdict).toContainText(/danger/i);
   await expect(kept).not.toHaveText(before);
   expect(requests.length).toBe(loaded);
 

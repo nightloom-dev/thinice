@@ -1,11 +1,12 @@
 // Сборка экрана токена: из ответов маршрутов — то, что получают блоки. Без сети и React.
-import { queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
-import { QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
+import { depthUsd, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
+import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
+import { depthText } from '../ui';
 import type {
-  Check, Cluster, ClusterReport, CurveResponse, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
+  Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
 
 /** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
@@ -18,6 +19,7 @@ export interface ScreenState {
   wider?: Remote<CurveResponse>;            // повторный /api/curve (ADR-0015)
   amountUsd: number;
   choice?: QueueSource;                     // выбор пользователя; нет — по умолчанию
+  outcome?: Outcome;                        // исход в главной сумме; нет — linked, без группы — you
   settled?: number;                         // сумма, на которой ползунок остановили
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
   stress?: Asked<StressResponse>;           // котировка очереди preset / holder
@@ -26,6 +28,58 @@ export interface ScreenState {
   explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
   explain?: Remote<ExplainResponse> & { amountUsd: number; post?: Post };
   share?: Remote<{ id: string }>;           // запрос /api/verdict: пусто — в пути
+}
+
+/** «You sell first» и «Linked wallets dump first»; остальные исходы — вместе с графиком. */
+export type Outcome = 'you' | 'linked';
+
+export interface Risk { tone: 'bad' | 'warn' | 'unknown' | 'ok'; row: 'holders' | 'money' | 'rights'; title: string; detail: string }
+
+const TONES = { danger: 'bad', warn: 'warn', unknown: 'unknown', ok: 'ok' } as const;
+const ORDER: Risk['tone'][] = ['bad', 'warn', 'unknown', 'ok'];
+
+const fromCheck = (row: Risk['row'], c: Check): Risk => ({ tone: TONES[c.status], row, title: c.title, detail: c.detail });
+
+/** Причины из настоящих проверок, сначала худшие (DESIGN.md «Ответ и причины»). */
+function risks(
+  { token, curve, amountUsd }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined, failed: Check | undefined,
+  queueLossPct: number | null,
+): Risk[] {
+  const found: Risk[] = [];
+  const data = token.data;
+  if (data) {
+    const rights = [...data.rights.checks, data.sellable];
+    const bad = rights.filter((c) => c.status !== 'ok');
+    found.push(...bad.map((c) => fromCheck('rights', c)));
+    if (!bad.length) found.push({ tone: 'ok', row: 'rights', title: 'Token rights are clean', detail: 'and a test sale went through' });
+  } else if (token.error) found.push({ tone: 'unknown', row: 'rights', title: 'Token rights', detail: token.error.message });
+
+  const linked = counted?.clusters.filter((c) => c.kind === 'linked') ?? [];
+  if (failed) found.push(fromCheck('holders', failed));
+  else if (counted?.check.status === 'unknown') found.push(fromCheck('holders', counted.check));
+  else if (linked.length) {
+    const wallets = linked.reduce((n, c) => n + c.wallets.length, 0);
+    const supplyPct = linked.reduce((n, c) => n + c.supplyPct, 0);
+    const heavy = supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT || (queueLossPct !== null && queueLossPct >= CRACKING_QUEUE_LOSS_PCT);
+    found.push({ tone: heavy ? 'bad' : 'warn', row: 'holders', title: `${wallets} linked wallets hold ${supplyPct.toFixed(1)}%`, detail: 'and can sell before you' });
+  } else if (counted) found.push({ tone: 'ok', row: 'holders', title: 'No linked wallets found', detail: `among ${counted.analysedWallets} analysed` });
+  else if (data || token.error) found.push({ tone: 'unknown', row: 'holders', title: 'Linked wallets', detail: 'are still being checked' });
+
+  if (curve.error && curve.error.code !== 'NO_MARKET') {
+    found.push({ tone: 'unknown', row: 'money', title: 'Exit price', detail: curve.error.message });
+  }
+  if (curves) {
+    const depth = depthUsd(curves, 10);
+    const shown = depthText(depth, curves.sell.at(-1)!.usd);
+    const thin = depth !== null && depth < amountUsd;
+    found.push({ tone: thin ? 'bad' : 'ok', row: 'money', title: `${thin ? 'Only ' : ''}${shown} holds a 10% drop`, detail: 'in the pools' });
+  }
+  if (data) {
+    for (const c of [data.lp, data.volume, data.liquidity.entry.check, data.liquidity.feeCheck]) {
+      if (c) found.push(fromCheck('money', c));
+    }
+  }
+  return found.sort((a, b) => ORDER.indexOf(a.tone) - ORDER.indexOf(b.tone)).slice(0, 5);
 }
 
 const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
@@ -131,6 +185,7 @@ export function model(s: ScreenState) {
   // Вердикт от переключателя не зависит: есть крупнейший linked — только его котировка, пока её нет — кривая.
   const linkedQuote = linkedX && answerFor(s, amountUsd, linkedX)?.data;
   const judged = linkedX ? linkedQuote : quoted;
+  const noMarket = s.curve.error?.code === 'NO_MARKET';
   let verdict: Verdict | undefined;
   // Очередь за группой посчитать нельзя: точная котировка отказала или кривая её не покрывает.
   let queueGap: 'refused' | 'uncovered' | undefined;
@@ -148,7 +203,6 @@ export function model(s: ScreenState) {
     });
   }
 
-  const noMarket = s.curve.error?.code === 'NO_MARKET';
   const report = clusters.data && {
     ...clusters.data,
     clusters: clusters.data.clusters.map((c) => {
@@ -157,20 +211,52 @@ export function model(s: ScreenState) {
     }),
   };
 
+  const linkedQueueUsd = clusterTokens === null ? null
+    : linkedQuote ? linkedQuote.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null;
+  const sums: Record<Outcome, number | null> = {
+    you: judged ? judged.returnedUsd : fromCurve,
+    linked: linkedQueueUsd,
+  };
+  const outcomes: Outcome[] = linked ? ['linked', 'you'] : ['you'];
+  const shown = s.outcome && outcomes.includes(s.outcome) ? s.outcome : outcomes[0]!;
+  const known = outcomes.filter((o) => sums[o] !== null).sort((a, b) => sums[a]! - sums[b]!);
+  const worst = known[0];
+  // Пока очередь не посчитана или исход один (сравнивать не с чем), «худший случай» не называем.
+  const complete = !!counted && outcomes.length > 1 && known.length === outcomes.length;
+
+  const sellable = token.data?.sellable.status;
+  // Продать нельзя или рынка нет — «No way out»; уровень в API тот же.
+  const dead = noMarket || sellable === 'danger';
+  // Права, продаваемость и кластеры: пока не все ok, безопасной суммы нет («не проверено — не Safe»).
+  const required = (['mint', 'freeze', 'upgrade', 'sellable', 'clusters'] as const).map((id) => checks.find((c) => c.id === id)?.status);
+  const safety = required.includes('danger') ? 'danger' as const
+    : required.some((status) => status !== 'ok' && status !== 'warn') ? 'unknown' as const : undefined;
+
+  const answer = {
+    shown,
+    sumUsd: sums[shown],
+    worst: worst === undefined || !complete ? undefined : { outcome: worst, usd: sums[worst]! },
+    stamp: judged ? (linkedX ? answerFor(s, amountUsd, linkedX)!.data!.stamp : exit?.stamp) : curves?.stamp,
+    queueGap,
+  };
+  const failedClusters = !clusters.data && clusters.error ? checks.find((c) => c.id === 'clusters') : undefined;
+
   return {
+    answer, dead, safety,
+    risks: risks(s, curves, counted, failedClusters,
+      linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100),
     info, decimals, tokenSettled, source, x, queueReady, recurve, curves, exit, verdict, counted, report, noMarket,
     quoted: quoted !== undefined,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
-    // Всё, что ползунок показывает о сумме: те же цифры и вердикт, что наверху.
+    // Всё, что ползунок показывает о сумме: те же уровень и проверки, что наверху.
     slider: {
-      // До ответа о правах лёд не рисуем: без проверок он был бы треснувшим.
+      // До ответа о правах сумму не называем безопасной: проверок ещё нет.
       curves: noMarket ? null : tokenSettled ? curves : undefined,
       verdict,
       returnedUsd: exit?.returnedUsd ?? null,
-      stamp: exit?.stamp,
-      quoted: quoted !== undefined,
-      queueGap,
+      dead,
+      safety,
     },
   };
 }

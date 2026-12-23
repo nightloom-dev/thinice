@@ -1,13 +1,12 @@
 // Блок «Pools»: SPEC §5.5. report и error пустые — идёт загрузка.
 import { depthUsd } from '../../lib/curve.ts';
-import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Check, Curves, LiquidityReport } from '../../src/contracts';
 import { LiquidityChecks } from '../liquidity';
-import { Badge, Card, Notice, Skeleton, StampLabel, usd } from '../ui';
+import { Badge, Card, depthText, Notice, Skeleton, StampLabel, usd } from '../ui';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
-// Рабочая глубина рядом с заявленным TVL; 0 и null — по ADR-0012.
+// Рабочая глубина рядом с заявленным TVL.
 function Depth({ curves, error, tvlUsd }: { curves?: Curves | null; error?: string; tvlUsd: number }) {
   if (error !== undefined) return <Notice kind="error" reason={error} />;
   if (curves === undefined) return <Skeleton label="working depth" />;
@@ -20,7 +19,7 @@ function Depth({ curves, error, tvlUsd }: { curves?: Curves | null; error?: stri
         return (
           <p key={dropPct}>
             Sells before price drops {dropPct}%:{' '}
-            <strong>{depth === null ? `over ${usd(last.usd)}` : depth === 0 ? `under ${usd(GRID_MIN_USD)}` : `≈ ${usd(depth)}`}</strong>
+            <strong>{depthText(depth, last.usd)}</strong>
           </p>
         );
       })}
