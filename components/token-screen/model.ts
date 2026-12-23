@@ -346,6 +346,7 @@ export function model(s: ScreenState) {
     worst: worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd! },
     stamp: chosen.stamp,
     queueGap,
+    analysedOnly: !holder?.scannedAt, // без полного обхода держатель — только среди разобранных (ADR-0024)
   };
   const failedClusters = !clusters.data && clusters.error ? checks.find((c) => c.id === 'clusters') : undefined;
 

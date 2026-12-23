@@ -342,6 +342,19 @@ describe('четыре исхода (ADR-0027)', () => {
     expect(seller('2026-12-21T09:15:40Z')).toContain('with the largest holder sold first');
   });
 
+  test('держатель без полного обхода — «among analysed wallets» в подписи суммы и в «How it’s calculated»', () => {
+    const answer = (scannedAt?: string) => {
+      const markup = render({ clusters: { data: { ...both, largestHolder: { ...holder, scannedAt } } }, outcome: 'holder' });
+      return [/class="fine">.*?<\/p>/, /<dialog.*?<\/dialog>/].map((part) => text(markup.match(part)![0]));
+    };
+    const [caption, how] = answer();
+    expect(caption).toContain('the largest holder among analysed wallets sells first');
+    expect(how).toContain('the largest holder among analysed wallets outside the groups');
+    const [scannedCaption, scannedHow] = answer('2026-12-21T09:15:40Z');
+    expect(scannedCaption).toContain('the largest holder sells first');
+    expect(scannedHow).toContain('the largest holder outside the groups');
+  });
+
   test('/api/curve повторяем по сумме всех продавцов, а не по крупнейшей группе', () => {
     const room = curve.sell.at(-1)!.tokens - curve.buy.at(-1)!.tokens;
     const part = coins(Math.ceil(room * 0.6));

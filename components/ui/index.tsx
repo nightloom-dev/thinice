@@ -70,8 +70,9 @@ const SELLS_FIRST = {
   all: 'all of them sell first',
 };
 /** Подпись главной суммы: кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
-export const outcomeText = (id: keyof typeof SELLS_FIRST | number) =>
-  `If price returns to where it was before you bought and ${typeof id === 'number' ? `${id}% of supply is sold first` : SELLS_FIRST[id]}`;
+export const outcomeText = (id: keyof typeof SELLS_FIRST | number, analysedOnly = false) =>
+  `If price returns to where it was before you bought and ${typeof id === 'number' ? `${id}% of supply is sold first`
+    : id === 'holder' && analysedOnly ? 'the largest holder among analysed wallets sells first' : SELLS_FIRST[id]}`;
 
 /** Потеря в «comes back −99%»: ненулевую меньше процента не показываем как 0. */
 export const lossText = (sumUsd: number, amountUsd: number) => {
