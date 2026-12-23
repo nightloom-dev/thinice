@@ -88,6 +88,7 @@ export function addPurchase(paid: Pick<Coin, 'coinType' | 'symbol' | 'amountUsd'
   return put({
     ...paid,
     amountUsd: before.amountUsd + paid.amountUsd,
+    lookedUsd: known?.boughtAt ? known.lookedUsd : known?.amountUsd,
     tokens: before.tokens === undefined || paid.tokens === undefined ? undefined : before.tokens + paid.tokens,
     boughtAt: new Date().toISOString(),
     on: known?.on ?? false,

@@ -17,6 +17,7 @@ export interface Coin {
   coinType: string;
   symbol: string;
   amountUsd: number;                                   // на какую сумму смотрели; купили здесь — сколько заплатили
+  lookedUsd?: number;                                  // купили здесь — на какую сумму смотрели, когда ставили в список
   tokens?: number;                                     // монет на руках: тогда считаем их продажу, а не новую покупку
   boughtAt?: string;                                   // последняя покупка в этом браузере
   on: boolean;                                         // в списке Watching; покупку помним и без него
@@ -38,7 +39,7 @@ const isSnapshot = (v: unknown) => isObject(v)
   && isObject(v.rights) && RIGHTS.every((id) => STATUSES.includes((v.rights as Record<string, unknown>)[id]));
 const isCoin = (v: unknown): v is Coin => isObject(v)
   && isText(v.coinType) && isText(v.symbol) && isNumber(v.amountUsd) && typeof v.on === 'boolean'
-  && orNone(v.tokens, isNumber) && orNone(v.boughtAt, isTime)
+  && [v.tokens, v.lookedUsd].every((sum) => orNone(sum, isNumber)) && orNone(v.boughtAt, isTime)
   && (v.was === null || isSnapshot(v.was)) && orNone(v.now, isSnapshot) && orNone(v.seen, isSnapshot);
 
 const KEY = 'watch';
@@ -93,11 +94,17 @@ export const findCoin = (coinType: string) => readCoins().find((coin) => coin.co
 export const put = (coin: Coin) => keep((coins) => [coin, ...coins.filter(({ coinType }) => coinType !== coin.coinType)]);
 
 /** Монету, купленную здесь, уже помним: её «было» — первая проверка после покупки, этот снимок его не заменяет. */
-export const watch = (fresh: Omit<Coin, 'on'>) => put({ ...(findCoin(fresh.coinType) ?? fresh), on: true });
+export function watch(fresh: Omit<Coin, 'on'>) {
+  const known = findCoin(fresh.coinType);
+  return put({ ...(known ?? fresh), ...(known && !known.on && { lookedUsd: fresh.amountUsd }), on: true });
+}
 export const unwatch = (coinType: string) => edit(coinType, (coin) => (coin.boughtAt ? [{ ...coin, on: false }] : []));
-/** Забыли покупку: монета из списка в нём остаётся, но считаем уже не те монеты — точка отсчёта новая. */
+/**
+ * Забыли покупку: монета из списка в нём остаётся с суммой, на которую смотрели, но считаем уже не те монеты — точка
+ * отсчёта новая. В записях до 23.12.2026 `lookedUsd` нет: остаётся сколько заплатили.
+ */
 export const forget = (coinType: string) =>
-  edit(coinType, ({ symbol, amountUsd, on }) => (on ? [{ coinType, symbol, amountUsd, on, was: null }] : []));
+  edit(coinType, ({ symbol, amountUsd, lookedUsd = amountUsd, on }) => (on ? [{ coinType, symbol, amountUsd: lookedUsd, on, was: null }] : []));
 
 /** Чего не знали раньше, берём из другой проверки: иначе сравнить это будет не с чем никогда. Сумма приходит со своим временем. */
 function filled(known: Snapshot, other: Snapshot): Snapshot {

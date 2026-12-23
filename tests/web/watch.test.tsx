@@ -88,7 +88,7 @@ describe('список в браузере', () => {
   test('испорченная запись: целые монеты остаются, остальное отброшено, экран не падает', () => {
     const broken = [
       null, 7, 'x', {}, { ...coin(), amountUsd: '500' }, { ...coin(), was: undefined }, { ...coin(), was: { ...SNAPSHOT, rights: {} } },
-      { ...coin(), was: { ...SNAPSHOT, stamp: { source: 'x', at: 'yesterday' } } }, { ...coin(), now: { backUsd: 1 } }, { ...coin(), tokens: -1 },
+      { ...coin(), was: { ...SNAPSHOT, stamp: { source: 'x', at: 'yesterday' } } }, { ...coin(), now: { backUsd: 1 } }, { ...coin(), tokens: -1 }, { ...coin(), lookedUsd: '500' },
       { ...coin(), was: { ...SNAPSHOT, rights: { ...SNAPSHOT.rights, mint: 'fine' } } },
     ];
     kept.set('watch', JSON.stringify([...broken, coin()]));
@@ -392,6 +392,28 @@ describe('после покупки', () => {
     unwatch(LOFI);
     forget(LOFI);
     expect(readCoins().map(({ symbol }) => symbol)).toEqual(['B']);
+  });
+
+  test('забыли две покупки — осталась сумма, с которой монету поставили в список, а не всё, что заплатили', () => {
+    const paid = { coinType: LOFI, symbol: 'LOFI', tokens: 1_000 };
+    const buyTwice = () => [500, 200].forEach((amountUsd) => addPurchase({ ...paid, amountUsd }));
+    const forgotten = () => {
+      expect(readCoins()).toMatchObject([{ amountUsd: 700, on: true }]);
+      forget(LOFI);
+      const [left] = readCoins();
+      return [html(<Since coin={left!} />), html(<WatchingList coins={[left!]} />)].map(text).join(' ');
+    };
+    // Поставили в список, потом купили.
+    watch({ ...COIN, amountUsd: 300 });
+    buyTwice();
+    expect(forgotten()).toMatch(/You looked at \$300 .*If you buy for \$300\./);
+    unwatch(LOFI);
+    // Купили, потом поставили в список; убрали и поставили снова — считается последний раз.
+    buyTwice();
+    watch({ ...COIN, amountUsd: 250 });
+    unwatch(LOFI);
+    watch({ ...COIN, amountUsd: 350 });
+    expect(forgotten()).toMatch(/You looked at \$350 .*If you buy for \$350\./);
   });
 
   test('покупка прошла — «Watch» рядом с итогом; в сеть не ушла или не подтверждена — нет', () => {
