@@ -131,6 +131,14 @@ describe('«Fix this trade»', () => {
     expect(seen).toContain('Connect wallet');
   });
 
+  test('точная котировка пришла: «At risk» всей суммы — от суммы фразы, а не от кривой', () => {
+    const base = { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1' }, data: { returnedUsd: 960, queueUsd: 700, stamp: curve.stamp } } as const;
+    expect(main(render({ base }))).toContain('$700 back');
+    expect(block(render({ base, fixUsd: 1_000 }))).toContain('Your size $1,000 $300 at risk');
+    // План на другую сумму: котировка не про неё.
+    expect(block(render({ base, fixUsd: 950 }))).toContain(`Your size $950 ${usd(950 - queueUsd(curve, 950, 1_000_000)!)} at risk`);
+  });
+
   test('закрытая панель скрыта, но не размонтирована, и за суммой не идёт', () => {
     const closed = { fixUsd: 500, fixClosed: true, amountUsd: 500 };
     expect(render(closed)).toMatch(/<aside[^>]*aria-label="Order"[^>]*hidden=""/);

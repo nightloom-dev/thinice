@@ -148,6 +148,7 @@ export interface ScenarioInput {
 /**
  * Цена в конце каждого из 12 шагов — долей от цены до покупки; покупка — на шаге 0, к шагу 1 цена вернулась (SPEC §2).
  * Час задаёт только порядок. Событие на одном шаге с твоей продажей — раньше неё: сумму не завышаем.
+ * kept — какая доля выручки остаётся: SUI упал — меньше 1, продажи закрыты — 0.
  * stamp — время точной котировки, если сумма из неё; нет — сумма и время из кривой. Цена по шагам — всегда из кривой.
  */
 export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, quoted }: ScenarioInput) {
@@ -174,5 +175,5 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
     else price = step === 0 && bought !== undefined ? bought : now.sui;
     return { step, price };
   });
-  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore, stamp: quote?.stamp };
+  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore, kept: blocked ? 0 : sui, stamp: quote?.stamp };
 }

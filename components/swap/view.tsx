@@ -1,15 +1,16 @@
 // Панель «Order» (SPEC §7.1, §7.2; DESIGN.md «Order»): только аргументы, без сети и кошелька.
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { CurveResponse, SwapInput } from '../../src/contracts';
-import { returnedUsd, splitPlan } from '../../lib/curve';
+import { buy, returnedUsd, splitPlan } from '../../lib/curve';
 import {
   MAX_POOL_FEE_PCT, MAX_POOL_FEE_RANGE_PCT, SLIPPAGE_PCT, SLIPPAGE_RANGE_PCT, SWAP_DEADLINE_MS,
 } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
-import { cx, iceState, shortAddress, STROKE } from '../ink/pen.ts';
+import { cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
 import type { noSafeAmount } from '../safe';
+import { exitUsd, outcomeLevel } from '../token-screen/model';
 import { usdCents as usd, usdFloor, usdSmall, utc } from '../ui';
 import type { Held, SwapState } from './send';
 
@@ -76,13 +77,35 @@ export const dontBuy = (curve: CurveResponse, blocked?: Blocked, anyway?: boolea
 export const quotable = ({ curve, error }: Pick<PlanProps, 'curve' | 'error'>): CurveResponse | null =>
   (error === undefined && curve && curve.buy.length > 0 && curve.sell.length > 0 ? curve : null);
 
-/** Сколько не вернётся со всех шагов плана; null — кривая не отвечает. */
-function atRisk(curve: CurveResponse, { usd: each, steps }: PlanOption): string | null {
-  const back = returnedUsd(curve, each);
-  return back === null ? null : usdSmall(Math.max(0, steps * (each - back)));
+/** Сценарий заголовка: панель считает по нему же. */
+export interface PlanScenario {
+  tokens: number;                      // сколько монет продано до тебя; NaN — неизвестно
+  kept: number;                        // доля выручки: SUI упал — меньше 1, продажи закрыты — 0
+  backUsd?: number | null;             // сумма заголовка: за всю сумму сразу вернётся она
+  story: string;                       // «if price returns … and linked wallets sell first»
 }
-const Risk = ({ sum, size = 'value', after }: { sum: string | null; size?: 'value' | 'small'; after?: string }) =>
-  (sum === null ? 'Not checked' : <Pen size={size}>{sum}{after}</Pen>);
+const SELL_FIRST: PlanScenario = { tokens: 0, kept: 1, story: 'if price returns to where it was before you bought' };
+
+/** Сумма со всех шагов плана; null — кривая не отвечает, undefined — сценарий ещё считается. */
+type Counted = number | null | undefined;
+function comesBack(curve: CurveResponse, { id, usd: each, steps }: PlanOption, scenario: PlanScenario | null): Counted {
+  if (!scenario) return undefined;
+  const { tokens, kept, backUsd } = scenario;
+  if (id === 'yours' && backUsd !== undefined) return backUsd;
+  if (kept === 0) return 0;
+  // Раньше продают другие — на руках монеты всех частей. Никто — части выходят по одной, цена между ними возвращается.
+  const exits = tokens === 0 ? steps : 1;
+  const bought = buy(curve, each);
+  const back = bought === null ? null : exitUsd(curve, each, tokens, bought * (steps / exits));
+  return back === null ? null : exits * back * kept;
+}
+function atRisk(curve: CurveResponse, plan: PlanOption, scenario: PlanScenario | null): Counted {
+  const back = comesBack(curve, plan, scenario);
+  return back == null ? back : Math.max(0, plan.steps * plan.usd - back);
+}
+const counted = (sum: Counted) => (sum === undefined ? '…' : sum === null ? 'Not checked' : usdSmall(sum));
+const Risk = ({ sum, size = 'value', after }: { sum: Counted; size?: 'value' | 'small'; after?: string }) =>
+  (sum == null ? counted(sum) : <Pen size={size}>{counted(sum)}{after}</Pen>);
 
 const Row = ({ name, long, children }: { name: string; long?: boolean; children: ReactNode }) => (
   <div><dt>{name}</dt><dd className={long ? 'long' : undefined}>{children}</dd></div>
@@ -244,6 +267,7 @@ export interface PlanProps {
   error?: string;                      // источник не ответил
   errorKind?: 'error' | 'unknown';     // unknown — рынка нет
   blocked?: Blocked;
+  scenario?: PlanScenario | null;      // null — ещё считается; нет — ты продаёшь первым
   amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
   open?: boolean;                      // закрытая панель скрыта, но живёт: в ней digest
   onClose?: () => void;
@@ -258,15 +282,16 @@ interface OrderProps extends PlanProps {
   limits: Limits; onLimits?: (limits: Limits) => void;
   locked?: boolean;                    // идёт подпись: сумму и пределы не меняем
 }
+type BodyProps = OrderProps & { scenario: PlanScenario | null };
 
-function DontBuy({ curve, token, amountUsd, blocked, old, onAnyway, onClose }: OrderProps & { curve: CurveResponse }) {
+function DontBuy({ curve, scenario, token, amountUsd, blocked, old, onAnyway, onClose }: BodyProps & { curve: CurveResponse }) {
   const none = curve.iceHoldsUsd === null;
   return (
     <>
       <dl>
         <Row name="Buy">{token.symbol}</Row>
         <Row name="Pay">{usd(amountUsd)}</Row>
-        <Row name="At risk"><Risk sum={atRisk(curve, { id: 'yours', usd: amountUsd, steps: 1 })} /></Row>
+        <Row name="Comes back">{counted(comesBack(curve, { id: 'yours', usd: amountUsd, steps: 1 }, scenario))}</Row>
         <Over d={STROKE.cross} width="6px" />
       </dl>
       <Pen as="p" size="total" className="stamp">don’t buy it</Pen>
@@ -279,13 +304,19 @@ function DontBuy({ curve, token, amountUsd, blocked, old, onAnyway, onClose }: O
 }
 
 /** Строки плана и пределы. Кривая ещё грузится — те же строки без чисел. */
-function PlanBody({ curve, token, amountUsd, choice, blocked, limits, locked, onLimits }: OrderProps) {
+function PlanBody({ curve, scenario, token, amountUsd, choice, blocked, limits, locked, onLimits }: BodyProps) {
   const ice = curve?.iceHoldsUsd ?? null;
   const yours: PlanOption = { id: 'yours', usd: amountUsd, steps: 1 };
   const plan = (curve && chosenPlan(curve, amountUsd, choice)) ?? yours;
-  // Свою сумму заменили — она зачёркнута тем жестом, какого стоит её потеря, но не «держит».
-  const lost = curve && atRisk(curve, yours);
-  const struck = curve && plan.id !== 'yours' ? iceState(amountUsd, returnedUsd(curve, amountUsd) ?? NaN, true) : undefined;
+  // Свою сумму заменили — она зачёркнута тем жестом, какого стоит её потеря в этом сценарии, но не «держит».
+  const gesture = (c: CurveResponse) => {
+    const known = scenario ?? SELL_FIRST;
+    const back = comesBack(c, yours, known) ?? NaN;
+    const first = known.tokens === 0;
+    return iceOf(outcomeLevel(amountUsd, back, first ? back : returnedUsd(c, amountUsd), !first), true);
+  };
+  const lost = curve && atRisk(curve, yours, scenario);
+  const struck = curve && plan.id !== 'yours' ? gesture(curve) : undefined;
   return (
     <>
       <dl>
@@ -296,8 +327,8 @@ function PlanBody({ curve, token, amountUsd, choice, blocked, limits, locked, on
             : usd(amountUsd)}
         </Row>
         <Row name="At risk">
-          {struck && lost && <><Struck state={struck} small>{lost}</Struck> </>}
-          {curve ? <Risk sum={atRisk(curve, plan)} /> : '…'}
+          {struck && lost != null && <><Struck state={struck} small>{usdSmall(lost)}</Struck> </>}
+          <Risk sum={curve ? atRisk(curve, plan, scenario) : undefined} />
         </Row>
         {GUARDS.map(([key, name, range]) => (
           <Row key={key} name={name}>
@@ -315,7 +346,7 @@ function PlanBody({ curve, token, amountUsd, choice, blocked, limits, locked, on
 }
 
 /** Остальные размеры под главной кнопкой. Выбранный остаётся на месте: иначе нажатие теряло бы фокус. */
-function Sizes({ curve, amountUsd, choice, blocked, locked, onChoose, onAnyway }: OrderProps & { curve: CurveResponse }) {
+function Sizes({ curve, scenario, amountUsd, choice, blocked, locked, onChoose, onAnyway }: BodyProps & { curve: CurveResponse }) {
   const options = planOptions(curve, amountUsd);
   const chosen = chosenPlan(curve, amountUsd, choice);
   const split = splitPlan(curve, amountUsd);
@@ -329,7 +360,7 @@ function Sizes({ curve, amountUsd, choice, blocked, locked, onChoose, onAnyway }
             <button type="button" className="text" aria-pressed={o.id === chosen?.id} disabled={locked} onClick={() => onChoose?.(o.id)}>
               {blocked && o.id === 'safe' ? 'Smaller size' : PLAN_NAMES[o.id](o)} {usd(o.usd)}
             </button>{' '}
-            <Risk sum={atRisk(curve, o)} size="small" after=" at risk" />
+            <Risk sum={atRisk(curve, o, scenario)} size="small" after=" at risk" />
           </span>
         ))}
         {skip && <button type="button" className="text" disabled={locked} onClick={() => onAnyway?.(false)}>Don’t buy</button>}
@@ -360,7 +391,8 @@ export function openSheet(doc: Document, heading: HTMLElement, close: () => void
 }
 
 /** `children` — кошелёк, подпись и итог; `done` — итог есть, план больше не нужен. */
-export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & { done?: boolean; children?: ReactNode }) {
+export function SwapPlan({ children, done, open = true, scenario = SELL_FIRST, ...rest }: OrderProps & { done?: boolean; children?: ReactNode }) {
+  const plan: BodyProps = { ...rest, scenario };
   const { error, errorKind, blocked, anyway, limits, locked, old, onClose, onAnyway } = plan;
   const heading = useRef<HTMLHeadingElement>(null);
   const close = useRef(onClose);
@@ -398,7 +430,7 @@ export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & 
       )}
       {curve && !done && (
         <p className="fine">
-          At risk: what you don’t get back if price returns to where it was before you bought. {curve.stamp.source} · {utc(curve.stamp.at)}
+          {skip ? 'Comes back: what you get' : 'At risk: what you don’t get back'} {(scenario ?? SELL_FIRST).story}. {curve.stamp.source} · {utc(curve.stamp.at)}
         </p>
       )}
     </aside>

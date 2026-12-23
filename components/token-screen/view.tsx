@@ -134,6 +134,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const story = unsellable ? 'because sales are blocked'
     : custom && events.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...inWords(events)])}`
       : outcomeText(custom ? 'you' : answer.shown!, answer.analysedOnly, !buying).replace(/^If/, 'if');
+  // «Order» считает по тому же сценарию. Сумма фразы — про state.amountUsd: план на другую сумму берёт свою из кривой.
+  const order = scenario ? {
+    tokens: scenario.soldBefore, kept: scenario.kept, backUsd: state.fixUsd === state.amountUsd ? sum : undefined,
+    story: story.replace(/ and you sell first$/, ''),
+  } : null;
   const othersFirst = events.some((e) => e.kind === 'sell');
   const gesture = sum === null || amountUsd === null || !verdict ? undefined
     : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid');
@@ -226,7 +231,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
         {state.fixUsd !== undefined && !unsellable && (
           <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'} blocked={m.refused}
-            amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
+            scenario={order} amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
             token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
             open={planOpen} onClose={onClose} old={old} onRecheck={onRetry} />
         )}

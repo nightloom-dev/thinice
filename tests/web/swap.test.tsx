@@ -4,8 +4,9 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
 import { build, frozenInput, heldLimit, received, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { chosenPlan, DEFAULT_LIMITS, dontBuy, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList, type Limits } from '../../components/swap/view';
-import { STROKE } from '../../components/ink/pen.ts';
+import { chosenPlan, DEFAULT_LIMITS, dontBuy, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList, type Limits, type PlanScenario } from '../../components/swap/view';
+import { STROKE, usdSmall } from '../../components/ink/pen.ts';
+import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -139,6 +140,54 @@ describe('панель', () => {
     expect(unknown).toContain('Connect wallet');
     expect([dontBuy(CURVE), dontBuy(CURVE, {}), dontBuy(CURVE, {}, true), dontBuy({ ...CURVE, iceHoldsUsd: null }, undefined, true)])
       .toEqual([false, true, false, true]);
+  });
+
+  describe('сценарий заголовка', () => {
+    const SOLD = 2_000_000;
+    const story = 'if price returns to where it was before you bought and linked wallets sell first';
+    const markup = (scenario?: PlanScenario | null, blocked?: { reason: string }) => html(
+      <SwapPlan curve={CURVE} amountUsd={3_000} token={TOKEN} limits={DEFAULT_LIMITS} scenario={scenario} blocked={blocked} />);
+    const risks = (scenario?: PlanScenario | null) =>
+      [...text(markup(scenario)).matchAll(/(?:Your size|Safe size|buys of) \$[\d,]+ (.+?)(?: at risk|(?= Safe| Four| In))/g)].map((m) => m[1]);
+    const lost = (paid: number, back: number) => usdSmall(paid - back);
+
+    test('продавцы раньше: вложено минус выход после них, у частей — монеты всех частей', () => {
+      const all = 4 * buy(CURVE, 750)!;
+      expect(risks({ tokens: SOLD, kept: 1, story })).toEqual([
+        lost(3_000, queueUsd(CURVE, 3_000, SOLD)!), lost(928, queueUsd(CURVE, 928, SOLD)!),
+        lost(3_000, sell(CURVE, SOLD + all)! - sell(CURVE, SOLD)!),
+      ]);
+      expect(text(markup({ tokens: SOLD, kept: 1, story }))).toContain(`At risk: what you don’t get back ${story}. Cetus`);
+    });
+
+    test('никто не продаёт раньше — прежние числа; SUI упал — выручка меньше', () => {
+      const alone = (kept: number) => [[3_000, 1], [928, 1], [750, 4]].map(([usd, steps]) => lost(usd! * steps!, steps! * returnedUsd(CURVE, usd!)! * kept));
+      expect(risks()).toEqual(alone(1));
+      expect(risks({ tokens: 0, kept: 0.9, story })).toEqual(alone(0.9));
+      expect(risks({ tokens: 0, kept: 0, story })).toEqual(['$3,000', '$928', '$3,000']);
+    });
+
+    test('за всю сумму — число заголовка; не посчитать — «Not checked»; ещё считаем — «…»', () => {
+      expect(risks({ tokens: SOLD, kept: 1, story, backUsd: 19 })[0]).toBe('$2,981');
+      expect(risks({ tokens: NaN, kept: 1, story, backUsd: null })).toEqual(['Not checked', 'Not checked', 'Not checked']);
+      expect(risks(null)).toEqual(['…', '…', '…']);
+    });
+
+    test('«don’t buy it»: «Comes back» печатью вместо «At risk»', () => {
+      const row = (scenario: PlanScenario | null) => markup(scenario, { reason: 'r' }).match(/<dt>Comes back<\/dt><dd>(.*?)<\/dd>/)![1];
+      expect(row({ tokens: SOLD, kept: 1, story, backUsd: 19 })).toBe('$19');
+      expect(row({ tokens: SOLD, kept: 1, story, backUsd: null })).toBe('Not checked');
+      expect(row(null)).toBe('…');
+      const shown = text(markup({ tokens: SOLD, kept: 1, story, backUsd: 19 }, { reason: 'r' }));
+      expect(shown).not.toContain('At risk');
+      expect(shown).toContain(`Comes back: what you get ${story}.`);
+    });
+
+    test('своя сумма перечёркнута по порогам очереди, как в заголовке: потеря 30% — одна черта', () => {
+      const pay = (tokens: number) => markup({ tokens, kept: 1, story, backUsd: 2_100 }).match(/<dt>Pay<\/dt>.*?<\/dd>/)![0];
+      expect(pay(SOLD)).toContain(`d="${STROKE.cracks}"`);
+      expect(pay(0)).toContain(`d="${STROKE.throughSmall}"`);
+    });
   });
 
   test('фокус на заголовок, Escape закрывает, после закрытия фокус на кнопке', () => {
