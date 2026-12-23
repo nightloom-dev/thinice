@@ -36,8 +36,9 @@ const usualLength = 280;
 /** Строка разбора: цитата номер `claim`, сумма из поста `sum` или, если нет ни того ни другого, просто текст в `before`. */
 interface Line { claim?: number; sum?: string; before: string; after: string }
 
-// Точка в «1.5», в «x.com» и после номера пункта «1.» предложения не кончает. Кавычка и эмодзи за точкой — ещё его.
-const SENTENCE_END = /(?<!^\s*\d{1,2})[.!?]+[^\s\p{L}\p{N}]*(?=\s|$)|\n/gmu;
+// Точка в «1.5», в «x.com» и после номера пункта «1.» предложения не кончает. Вторая точка, кавычка и эмодзи за ней —
+// ещё его: их берёт второй класс, а «+» у первого делил бы с ним «!!!…» всеми способами и вешал страницу.
+const SENTENCE_END = /(?<!^\s*\d{1,2})[.!?][^\s\p{L}\p{N}]*(?=\s|$)|\n/gmu;
 // «$3k», «$3,000», «3000$» целиком: «$3m» и «$1.5m» — не они.
 const DOLLARS = /(?<![\p{L}\p{N}_])(?:\$ ?\d+(?:[.,]\d+)*k?|\d+(?:[.,]\d+)*k? ?\$)(?![\p{L}\p{N}_]|[.,]\d)/giu;
 
@@ -203,8 +204,9 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
   const text = checked.text.slice(0, AI_MAX_CHARS);
   const { lines, rest, lost } = splitPost(text, claims.map(({ quote }) => quote), coin?.amountUsd);
   const m = state && model(state);
-  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её.
-  const ready = (!claims.length || !!checked.explain) && (!!state || lines.every(({ sum }) => sum === undefined));
+  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её. Нет такой строки — ответы о монете перу не важны.
+  const hasSum = lines.some(({ sum }) => sum !== undefined);
+  const ready = (!claims.length || !!checked.explain) && (!!state || !hasSum);
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
   const back = exit?.back === undefined ? undefined : inPen(exit.back);
@@ -225,7 +227,7 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status"><Summary checked={{ ...checked, explain }} onRetry={onRetry} /></div>
-        <Writing answer={ready ? `post ${JSON.stringify([text, explain?.data?.claims, back])}` : null} budgetMs={2_000}>
+        <Writing answer={ready ? `post ${JSON.stringify([text, explain?.data?.claims, hasSum && back])}` : null} budgetMs={2_000}>
           <ul>
             {lines.map(({ claim, sum, before, after }, i) => {
               if (claim === undefined && sum === undefined) return <li key={i} className="tw-plain"><p className={size}>{before}</p></li>;

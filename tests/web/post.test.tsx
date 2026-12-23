@@ -6,6 +6,7 @@ import { PostScreen } from '../../components/post';
 import { type Checked, PostView, splitPost } from '../../components/post/view';
 import { ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
+import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { gluedText, text } from './text';
 
@@ -83,6 +84,14 @@ describe('текст по строкам', () => {
     const { lines, rest } = splitPost(text, quotes, amountUsd);
     return [...lines.map(({ claim, sum, before, after }) => before + (claim === undefined ? sum ?? '' : quotes[claim]) + after), ...(rest ? [rest] : [])];
   };
+
+  test('ряд одинаковых знаков на весь предел поста разбирается сразу, а не перебором', () => {
+    // С перебором «!!!…a» занимает больше минуты: тест упал бы по времени.
+    for (const run of ['!', '. ', '1.', '$1,', ', ']) {
+      const long = `${run.repeat(AI_MAX_CHARS / run.length)}a`;
+      expect(read(long, [], 3_000).join('').replace(/\s/g, '') === long.replace(/\s/g, ''), run).toBe(true);
+    }
+  });
 
   test('фраза без обещания и фраза с суммой — свои строки, склеенный текст равен исходному', () => {
     expect(splitPost(hype, hypeQuotes, 3_000)).toEqual({

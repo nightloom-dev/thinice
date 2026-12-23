@@ -74,12 +74,25 @@ describe('пост из X', () => {
     expect(written(box)).toEqual(['LP is burned forever', 'contradicted', 'nobody can sell', 'supported', 'The whole team is doxxed', 'contradicted']);
   });
 
+  const coinState: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } }, amountUsd: 500 };
+
+  test('суммы в посте нет: статусы пишутся, не дожидаясь ответов о монете, и с ними второй раз не пишутся', () => {
+    const burned = (state?: ScreenState) => post('LP is burned forever', [['LP is burned forever', 'contradicted']], true, state);
+    const page = mount(burned());
+    expect(page.writing()).toBe('on');
+    wait(2_100);
+    expect(page.writing()).toBeUndefined();
+    page.show(burned(coinState));
+    expect(page.box.textContent).toMatch(/\$\d+ back/);
+    expect(page.writing()).toBeUndefined();
+  });
+
   test('сумма из поста — в том же порядке чтения; статусы пришли раньше неё — всё пишется один раз, вместе', () => {
     const aped = (state?: ScreenState) => post('LP is burned. Aped $500, nobody can sell', [['LP is burned', 'contradicted'], ['nobody can sell', 'supported']], true, state);
     const page = mount(aped());
     expect(page.writing()).toBeUndefined();
     expect(page.box.textContent).not.toMatch(/contradicted|supported/);
-    page.show(aped({ token: { data: token() }, curve: { data: curve }, clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } }, amountUsd: 500 }));
+    page.show(aped(coinState));
     expect(page.writing()).toBe('on');
     expect(written(page.box)).toEqual(['LP is burned', 'contradicted', '$500', expect.stringMatching(/^\$\d+ back$/), 'nobody can sell', 'supported']);
     expect(ends(page.box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(2_000);
