@@ -20,7 +20,7 @@ export function Phrase({ coinType, symbol, amountUsd, sellable, onMove, tokens, 
   const [empty, setEmpty] = useState(false); // сумму стёрли и ещё не набрали
   const shown = empty ? '$' : usd(amountUsd);
   const [draft, setDraft] = useState<string>(); // набранные монеты: «1.» не должно схлопнуться в «1»
-  const held = draft ?? tokens?.toLocaleString('en-US', { maximumFractionDigits: 6 });
+  const held = draft ?? tokens?.toLocaleString('en-US', { maximumFractionDigits: tokens >= 1000 ? 2 : 6 });
   const word = tokens === undefined ? 'Buying' : 'Holding';
   const mode = onMode
     ? <button type="button" className="pick mode" aria-label={`Mode: ${word}`} title={tokens === undefined ? 'I already hold it' : 'I want to buy it'} onClick={onMode}>{word}</button>

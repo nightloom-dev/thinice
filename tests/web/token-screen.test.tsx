@@ -1,4 +1,6 @@
+import type { ReactElement, ReactNode } from 'react';
 import { Risks } from '../../components/answer';
+import { Phrase } from '../../components/phrase';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
@@ -731,7 +733,34 @@ describe('режим «Holding»', () => {
     expect(markup).toContain('aria-label="Amount in tokens"');
     expect(text(markup)).toContain('They sell');
     for (const gone of ['You buy', 'Price returns', 'Fix this trade', 'type="range"', 'before you bought', '>Share<',
-      'Amount in dollars', 'aria-label="Entry timing"', 'aria-label="Live simulation"']) expect(markup).not.toContain(gone);
+      'Amount in dollars', 'aria-label="Entry timing"', 'aria-label="Live simulation"', 'class="act"']) expect(markup).not.toContain(gone);
+  });
+
+  test('переключение на $20,000: монеты на руках не выходят за верх сетки', () => {
+    // Та же кривая в другом масштабе монет: округление buy($20,000) вверх уводит сумму за сетку.
+    const k = 1.2783527;
+    const scaled = { ...curve, buy: curve.buy.map((p) => ({ ...p, tokens: p.tokens * k })), sell: curve.sell.map((p) => ({ ...p, tokens: p.tokens * k })) };
+    const group = Math.floor(scaled.sell.at(-1)!.tokens - scaled.buy.at(-1)!.tokens); // самая большая группа, под которую снята сетка
+    const part = { curve: { data: scaled }, clusters: { data: report(coins(group)) }, amountUsd: 20_000 };
+    const onHolding = vi.fn();
+    let onMode: (() => void) | undefined;
+    const visit = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node || typeof node !== 'object' || !('props' in node)) return;
+      const element = node as ReactElement<{ children?: ReactNode; onMode?: () => void }>;
+      if (element.type === Phrase) onMode = element.props.onMode;
+      visit(element.props.children);
+    };
+    function Probe() {
+      const tree = TokenView({ coinType: LOFI, state: state(part), onHolding, onAmount: () => {}, onSettled: () => {}, onOutcome: () => {}, onCheck: () => {}, onFix: () => {}, onClose: () => {}, onShare: () => {}, onExplain: () => {} });
+      visit(tree);
+      return tree;
+    }
+    html(<Probe />);
+    onMode!();
+    const m = model(state({ ...part, holding: onHolding.mock.calls[0]![0] as number }));
+    expect(sumOf(m, 'you')).not.toBeNull();
+    expect(sumOf(m, 'linked')).not.toBeNull();
   });
 
   test('в покупке слово Buying — переключатель, без цен — просто текст', () => {

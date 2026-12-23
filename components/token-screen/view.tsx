@@ -76,7 +76,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onH
     <div className="sheet">
       <Phrase coinType={coinType} symbol={m.info?.symbol || 'Token'} amountUsd={state.amountUsd} onMove={move}
         tokens={holding} onTokens={onHolding}
-        onMode={!buying ? () => onHolding(undefined) : bought === null ? undefined : () => onHolding(Number(bought.toPrecision(4)))}
+        onMode={!buying ? () => onHolding(undefined) : bought === null ? undefined : () => onHolding(bought)}
         sellable={m.dead ? false : token.data && token.data.sellable.status !== 'unknown' && !curve.error ? true : undefined}>
         {buying && <>
           {share}
