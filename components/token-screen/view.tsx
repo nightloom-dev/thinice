@@ -15,6 +15,7 @@ import { TokenRights } from '../rights';
 import { AmountSlider, useMove } from '../slider';
 import { UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
+import { DEFAULT_LIMITS } from '../swap/view';
 import { Button, Card, Notice, usd } from '../ui';
 import { answerFor, model, sameRequest, type OutcomeId, type ScreenState } from './model';
 
@@ -35,6 +36,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
   const m = model(state);
   const move = useMove(onAmount, onSettled);
   const [open, setOpen] = useState<Partial<Record<RowId, boolean>>>({});
+  const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const row = (id: RowId) => ({ id, open: !!open[id], onToggle: () => setOpen((o) => ({ ...o, [id]: !o[id] })) });
   const { token, curve, clusters, amountUsd } = state;
   const proof = state.proof && sameRequest(state.proof, amountUsd, m.x) ? state.proof : undefined;
@@ -86,7 +88,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
         <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
         <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
           amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown}
-          planOpen={planOpen} onOutcome={onOutcome} />
+          shieldPct={planOpen ? limits.slippagePct : undefined} onOutcome={onOutcome} />
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
         <Scenario outcomes={m.outcomes} shown={m.answer.shown} report={m.counted} onOutcome={onOutcome}>
           {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
@@ -139,7 +141,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
     {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
     {state.fixUsd !== undefined && (
       <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
-        amountUsd={state.fixUsd} token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
+        amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
+        token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
         open={!state.fixClosed} onClose={onClose} />
     )}
     </>

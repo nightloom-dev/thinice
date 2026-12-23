@@ -5,9 +5,11 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
-import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
+import { useMove } from '../slider';
 import { build, frozenInput, heldLimit, signAndSend, type Signer, type SwapState } from './send';
-import { chosenPlan, SwapPlan, SwapStep, WalletList, type PlanId, type PlanProps, type Token } from './view';
+import {
+  chosenPlan, SwapPlan, SwapStep, WalletList, type Limits, type PlanId, type PlanProps, type Token,
+} from './view';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
 const dAppKit = createDAppKit({ networks: ['mainnet'], createClient: () => client });
@@ -82,29 +84,39 @@ function Swap({ input, token, onFreeze }: SwapBlockProps) {
     requote();
   };
 
-  return <SwapStep state={state} token={token} amountUsd={first.amountUsd} onSign={() => void sign()} onRetry={retry} />;
+  return (
+    <SwapStep state={state} token={token} amountUsd={first.amountUsd}
+      limits={{ slippagePct: first.slippagePct!, maxPoolFeePct: first.maxPoolFeePct! }}
+      onSign={() => void sign()} onRetry={retry} />
+  );
 }
 
-export function FixTrade({ token, ...plan }: PlanProps & { token: Token }) {
+export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
+  token: Token; limits: Limits; onLimits: (limits: Limits) => void;
+}) {
   const { curve, error, amountUsd } = plan;
   const account = useCurrentAccount({ dAppKit });
   const [frozen, setFrozen] = useState<SwapInput | null>(null);
   const [choice, setChoice] = useState<PlanId>();
+  // В котировку пределы уходят после остановки ползунка, как сумма (AC-4).
+  const [settled, setSettled] = useState(limits);
+  const move = useMove(onLimits, setSettled);
   const quoted = error === undefined && curve && curve.buy.length > 0 && curve.sell.length > 0 ? curve : null;
   const swapUsd = quoted ? chosenPlan(quoted, amountUsd, choice)?.usd : undefined;
   const next: SwapInput | null = account && quoted && swapUsd !== undefined
     ? {
         sender: account.address, coinType: quoted.coinType, amountUsd: swapUsd,
-        slippagePct: SLIPPAGE_PCT, maxPoolFeePct: MAX_POOL_FEE_PCT,
+        ...settled,
       }
     : null;
   const input = frozen ?? next;
   return (
-    <SwapPlan {...plan} choice={choice} onChoose={setChoice} locked={frozen !== null}>
+    <SwapPlan {...plan} choice={choice} onChoose={setChoice} locked={frozen !== null}
+      limits={limits} onLimits={move}>
       {!account && quoted && <Connect />}
       {input && (
         <Swap
-          key={`${input.sender}:${input.coinType}:${input.amountUsd}`}
+          key={Object.values(input).join()}
           token={token}
           input={input}
           onFreeze={setFrozen}

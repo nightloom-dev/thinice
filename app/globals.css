@@ -688,8 +688,8 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .kg input { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; --track: var(--line); }
 .kg input::-webkit-slider-runnable-track { height: 12px; border-radius: 2px; background: var(--track); }
 .kg input::-moz-range-track { height: 12px; border-radius: 2px; background: var(--track); }
-.kg input::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -7px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
-.kg input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
+.kg input::-webkit-slider-thumb, .guards input::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -7px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
+.kg input::-moz-range-thumb, .guards input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 7px solid var(--ink); }
 .marks { grid-column: 2; position: relative; height: 44px; margin: -6px 13px 0; }
 .marks button { position: absolute; top: 0; transform: translateX(-50%); min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; color: var(--mute); white-space: nowrap; cursor: pointer; }
 .marks button:first-child { transform: translateX(-13px); }
@@ -779,7 +779,12 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .plans em small { font-weight: 400; }
 .guards { margin-top: 16px; }
 .guards legend { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
-.guards p b { float: right; }
+.guards label b { float: right; }
+.guards input { appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.guards input:disabled { cursor: default; opacity: .5; }
+.guards input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line); }
+.guards input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+.guards input::-webkit-slider-thumb { margin-top: -10px; }
 .route { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
 .fix .fine { margin-top: 10px; }
 @media (min-width: 1080px) {
