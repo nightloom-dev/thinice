@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `lib/wallet.ts`, `lib/wallet/`, `tests/wallet/`
 - Контракты: `contracts/wallet.md`
-- Связанные ADR: ADR-0004, ADR-0013, ADR-0019; P1 — ADR-0010, ADR-0028
+- Связанные ADR: ADR-0004, ADR-0010, ADR-0013, ADR-0019, ADR-0028, ADR-0030
 - Для карточки: `read: docs/spec/SPEC.md#11.1, docs/spec/SPEC.md#11.2, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/spec/ACCEPTANCE.md#AC-8, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
