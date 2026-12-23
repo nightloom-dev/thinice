@@ -37,7 +37,8 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
         <b>{usd(sumUsd)}</b>
         <span className="beside">
           <span>comes back <strong>−{lossText(sumUsd, amountUsd)}%</strong></span>
-          {worst && (worst.outcome === shown
+          {/* Равные на экране суммы — это тоже худший случай: кнопка обещала бы разницу, которой не видно. */}
+          {worst && (usd(worst.usd) === usd(sumUsd)
             ? <small className="worst">this is the worst case</small>
             : <button type="button" className="worst" onClick={() => onOutcome(worst.outcome)}>worst case <b>{usd(worst.usd)}</b></button>)}
         </span>
