@@ -297,7 +297,7 @@ test('потеря меньше процента — безубыток с де�
 
 describe('без посчитанной суммы число не пишем', () => {
   test.each([
-    ['загрузка', { curves: undefined }, 'reading the pool', 1],
+    ['загрузка', { curves: undefined }, 'selling it on paper', 1],
     ['рынка нет', { curves: null }, 'no exit market No market', 1],
     ['сумма вне сетки', { amountUsd: 90_000 }, 'we can’t tell This amount is outside the measured range', 1],
     // Пул не ответил — выбирать сумму не из чего: вместо линейки повтор запроса.

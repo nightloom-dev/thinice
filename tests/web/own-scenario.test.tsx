@@ -227,7 +227,7 @@ describe('сценарий в адресе', () => {
     let answer = () => {};
     held = new Promise<void>((done) => { answer = done; });
     const page = await open('linked-1.3_sell.9');
-    expect(page.said()).toContain('reading the pool');
+    expect(page.said()).toContain('reading the holders');
     expect(page.said()).not.toMatch(/\$[\d,]+ back/);
     answer();
     await page.settle();

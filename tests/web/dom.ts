@@ -63,6 +63,7 @@ class Doc extends EventTarget {
   width = 0;   // ширина любого блока, 0 — не измерена
   defaultView: unknown;
   activeElement: El | null = null;
+  head = this.createElement('head');
   createElement(name: string) { return new El(name.toUpperCase(), this); }
   // Node снимает слушатель с `true` третьим аргументом как обычный, а не capture; браузеры — правильно.
   removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
@@ -70,6 +71,13 @@ class Doc extends EventTarget {
   }
   createElementNS(_: string, name: string) { return new El(name, this); }
   createTextNode(text: string) { return Object.assign(new El('#text', this), { nodeType: 3, data: text }); }
+}
+
+/** Нажатие. Всплытия у EventTarget нет: событие слушает корень React, цель ему называем сами. */
+export function click(root: El, target: El) {
+  const event = new Event('click');
+  Object.defineProperty(event, 'target', { value: target });
+  root.dispatchEvent(event);
 }
 
 /** Окно и фейковые таймеры на каждый тест файла. `reduced` — prefers-reduced-motion. */

@@ -1,0 +1,216 @@
+// Состояния экранов (DESIGN.md «Состояния»): ждём, пул не ответил, проверка устарела, ничего не нашли, страница не открылась.
+import { HTTPAccessFallbackBoundary } from 'next/dist/client/components/http-access-fallback/error-boundary';
+import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import ErrorPage from '../../app/error';
+import NotFound from '../../app/not-found';
+import { tokenRequest } from '../../app/t/[coinType]/request';
+import WalletPage from '../../app/w/[address]/page';
+import { FixTrade } from '../../components/swap';
+import { DEFAULT_LIMITS } from '../../components/swap/view';
+import { TokenScreen } from '../../components/token-screen';
+import { SCREEN_STALE_MS } from '../../lib/thresholds';
+import { curve, LOFI, token, WALLET } from '../../e2e/mocks';
+import type { ErrorCode } from '../../src/contracts';
+import { browser, click, type El } from './dom.ts';
+import { text } from './text';
+
+const page = vi.hoisted(() => ({ params: {} as Record<string, string> }));
+vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: () => {} }), usePathname: () => '/', useParams: () => page.params, useSearchParams: () => new URLSearchParams(),
+}));
+
+const tab = browser();
+const realImmediate = setImmediate;   // браузер в тестах подменяет таймеры, а React и fetch ждут настоящего цикла
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((done) => realImmediate(done)); };
+
+const clusters = {
+  check: { id: 'clusters', status: 'ok', title: 'Linked wallets', detail: 'Analysed', source: 'Sui GraphQL' },
+  clusters: [{ id: '1', kind: 'linked', wallets: [WALLET, LOFI], links: [], tokens: '4000000000000000', supplyPct: 0.4, netChange24h: '0', valueUsd: null }],
+  largestHolder: null, analysedWallets: 100, stamp: curve.stamp,
+};
+type Route = 'token' | 'curve' | 'clusters';
+const waits = () => new Promise<Response>(() => {});
+const answers = (body: unknown) => () => Promise.resolve(Response.json(body));
+const fails = (code: ErrorCode, message: string) => () => Promise.resolve(Response.json({ error: { code, message } }, { status: 502 }));
+const down = fails('UPSTREAM_UNAVAILABLE', 'Data source is unavailable');
+let routes: Record<Route, () => Promise<Response>>;
+let asked: string[];
+let unmount = () => {};
+
+beforeEach(() => {
+  page.params = { coinType: encodeURIComponent(LOFI) };
+  routes = { token: answers(token()), curve: answers(curve), clusters: answers(clusters) };
+  asked = [];
+  vi.stubGlobal('fetch', (url: string) => {
+    const name = /^\/api\/(\w+)/.exec(url)![1]!;
+    asked.push(name);
+    return (routes[name as Route] ?? waits)();
+  });
+});
+afterEach(() => { unmount(); unmount = () => {}; });
+
+const all = (box: El, name: string): El[] => box.childNodes.flatMap((c) => [...(c.nodeName === name ? [c] : []), ...all(c, name)]);
+const visible = (el: El): boolean => !('hidden' in el.attrs) && (!el.parentNode || visible(el.parentNode));
+async function open(part: Partial<typeof routes> = {}) {
+  Object.assign(routes, part);
+  const box = tab.doc.createElement('div');
+  const root = createRoot(box as unknown as Element);
+  flushSync(() => root.render(<HTTPAccessFallbackBoundary notFound={<NotFound />}><TokenScreen coinType={LOFI} initialAmountUsd={1_000} /></HTTPAccessFallbackBoundary>));
+  unmount = () => flushSync(() => root.unmount());
+  await settle();
+  const buttons = (name: string) => all(box, 'BUTTON').filter((b) => b.textContent === name && visible(b));
+  return {
+    buttons,
+    says: () => box.textContent,
+    part: (name: string) => box.querySelectorAll(`.${name}`)[0]!.textContent,
+    row: (name: string) => box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(name))!.textContent,
+    async press(name: string) {
+      click(box, buttons(name)[0]!);
+      await settle();
+    },
+  };
+}
+const pass = async (ms: number) => { vi.advanceTimersByTime(ms); await settle(); };
+
+describe('ждём', () => {
+  test.each<[string, Partial<Record<Route, () => Promise<Response>>>]>([
+    ['reading the pool', { token: waits, curve: waits, clusters: waits }],
+    ['reading the pool', { token: waits }],
+    ['reading the holders', { curve: waits, clusters: waits }],
+    ['selling it on paper', { curve: waits }],
+    ['selling it on paper', { curve: waits, clusters: down }],
+  ])('пером — «%s»: то, что ещё не пришло', async (said, part) => {
+    const screen = await open(part);
+    expect(screen.part('ti-busy')).toBe(said);
+    expect(screen.part('main')).toContain('Buying');
+    // Время фразу не меняет: её меняет только ответ.
+    await pass(60_000);
+    expect(screen.part('ti-busy')).toBe(said);
+  });
+});
+
+describe('проверка устарела', () => {
+  test('через SCREEN_STALE_MS — полоса, купить нельзя; «Check again» перечитывает', async () => {
+    const screen = await open();
+    await pass(SCREEN_STALE_MS - 60_000);
+    expect(screen.says()).not.toContain('Checked');
+    expect(screen.buttons('Fix this trade')).toHaveLength(1);
+
+    await pass(60_000);
+    expect(screen.part('ti-notice')).toContain('Checked 10 minutes ago.');
+    expect(screen.buttons('Fix this trade')).toEqual([]);
+    expect(screen.buttons('Check again')).toHaveLength(2);
+    expect(screen.part('old')).toContain(' back');   // суммы стоят, но бледные
+
+    asked = [];
+    await screen.press('Check again');
+    expect(asked).toEqual(expect.arrayContaining(['token', 'curve', 'clusters']));
+    expect(screen.says()).not.toContain('Checked 10 minutes ago.');
+    expect(screen.buttons('Fix this trade')).toHaveLength(1);
+  });
+
+  test('открытая панель «Order» тоже не продаёт: вместо кошелька и подписи «Check again»', async () => {
+    const screen = await open();
+    await screen.press('Fix this trade');
+    expect(screen.part('slip')).toContain('Connect wallet');
+    await pass(SCREEN_STALE_MS);
+    expect(screen.part('slip')).not.toContain('Connect wallet');
+    expect(screen.part('slip')).toContain('Check again');
+    await screen.press('Check again');
+    expect(screen.part('slip')).toContain('Connect wallet');
+  });
+
+  test('суммы, которую советуют не покупать, старая проверка не продаёт и «всё равно»', () => {
+    const order = (old: boolean) => text(html(
+      <FixTrade curve={curve} amountUsd={500} blocked={{ reason: 'One address can mint more' }} token={{ symbol: 'LOFI', decimals: 9 }}
+        limits={DEFAULT_LIMITS} onLimits={() => {}} old={old} />));
+    expect(order(false)).toContain('Buy anyway');
+    expect(order(true)).toContain('Keep $500');
+    expect(order(true)).not.toContain('Buy anyway');
+  });
+});
+
+describe('источник не ответил', () => {
+  test('/api/curve: ни одной суммы, права на месте, «Try again» спрашивает снова', async () => {
+    const screen = await open({ curve: down });
+    expect(screen.part('main')).toContain('the pool didn’t answer');
+    expect(screen.part('main')).toContain('No number is better than a wrong one.');
+    expect(screen.says()).not.toMatch(/ back(?!\.)|\$0/);
+    expect(screen.part('outs')).not.toContain('$');
+    expect(screen.part('outs')).toContain('Not checked');
+    expect(screen.row('Contract')).toContain('nothing dangerous');
+    // Точную котировку без кривой не спрашиваем: одна сумма среди «Not checked» — уже не «не знаем».
+    expect(asked).not.toContain('stress');
+
+    routes.curve = answers(curve);
+    await screen.press('Try again');
+    expect(screen.part('main')).toContain(' back');
+  });
+
+  test('только /api/clusters: «Not checked» в строке Holders, сумма есть', async () => {
+    const screen = await open({ clusters: down });
+    expect(screen.row('Holders')).toContain('Not checked');
+    expect(screen.row('Contract')).not.toContain('Not checked');
+    expect(screen.part('main')).toContain(' back');
+  });
+});
+
+describe('ничего не нашли', () => {
+  const lost = (params: Record<string, string>) => { page.params = params; return html(<NotFound />); };
+
+  test.each<ErrorCode>(['TOKEN_NOT_FOUND', 'INVALID_INPUT'])('неизвестная монета (%s) — страница с полем и примерами вместо экрана', async (code) => {
+    const screen = await open({ token: fails(code, 'No such coin on Sui') });
+    expect(screen.says()).toContain(`We found nothing called ${LOFI}nothing at this address`);
+    expect(screen.says()).toContain('An X post');
+    expect(screen.says()).not.toContain('Buying');
+  });
+
+  test('монета есть, а кривая её не знает (нет decimals) — экран остаётся', async () => {
+    const screen = await open({ curve: fails('TOKEN_NOT_FOUND', 'No such coin on Sui') });
+    expect(screen.says()).not.toContain('We found nothing');
+    expect(screen.row('Contract')).toContain('nothing dangerous');
+  });
+
+  test('в адресе не монета и не кошелёк — 404 ещё на сервере', async () => {
+    const none = { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' };
+    const coin = (coinType: string) => tokenRequest({ params: Promise.resolve({ coinType }), searchParams: Promise.resolve({}) });
+    await expect(coin('LOFI')).rejects.toMatchObject(none);
+    await expect(coin('0x12')).rejects.toMatchObject(none);
+    await expect(coin(encodeURIComponent(LOFI))).resolves.toMatchObject({ coinType: LOFI });
+    const wallet = (address: string) => WalletPage({ params: Promise.resolve({ address }), searchParams: Promise.resolve({}) });
+    await expect(wallet('0x12')).rejects.toMatchObject(none);
+    await expect(wallet(WALLET)).resolves.toBeTruthy();
+  });
+
+  test('имя, адрес, чужая фраза и адрес, которого нет на сайте', () => {
+    expect(text(lost({ coinType: 'NOPE' }))).toContain('We found nothing called NOPE nothing to check A name is easy to copy');
+    expect(text(lost({ address: '0x12' }))).toContain('We found nothing called 0x12 nothing at this address');
+    expect(text(lost({}))).toContain('This page does not exist');
+    // Фразу из ссылки крупно не печатаем: её мог написать кто угодно.
+    const forged = text(lost({ coinType: encodeURIComponent('Your wallet is at risk, open evil.com') }));
+    expect(forged).toContain('This page does not exist');
+    expect(forged).not.toContain('evil');
+    // Поле на странице одно — большое, с примерами.
+    expect(lost({}).match(/role="search"/g)).toHaveLength(1);
+    expect(lost({})).toContain('aria-label="Examples"');
+  });
+});
+
+test('страница упала: слова и повтор — перезагрузка, а не пустой экран', async () => {
+  const box = tab.doc.createElement('div');
+  const root = createRoot(box as unknown as Element);
+  flushSync(() => root.render(<ErrorPage />));
+  unmount = () => flushSync(() => root.unmount());
+  expect(box.textContent).toContain('This pagedid not open');
+  const reload = vi.fn();
+  Object.assign(window, { location: { reload } });
+  await settle();
+  click(box, all(box, 'BUTTON').find((b) => b.textContent === 'Try again')!);
+  expect(reload).toHaveBeenCalledOnce();
+});

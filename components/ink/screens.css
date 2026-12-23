@@ -105,6 +105,24 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .from-post mark { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
 /* A long label takes a second line instead of pushing the page wider than a phone. */
 .detail .strip-go .ti-btn:not(.ti-btn-sm) { height: auto; min-height: var(--control-lg); white-space: normal; }
+/* An old check: its sums fade. A finished trade and the claims of a post are not sums of this check. */
+.check.old > :not(.slip, .from-post), .slip.old { --pen: var(--ink-soft); }
+.ti-notice + .check { margin-top: var(--space-4); }
+/* While we count, the pen stands beside the sum and the lines of the answer are kept, so the answer does not push the page. */
+main > .check .print-headline > br:has(+ .ti-busy) { display: none; }
+main > .check .ti-busy.ti-pen { margin-left: .2em; font-size: .58em; }
+main > .check .print-lead[role] { min-height: 3.1em; }
+@container (max-width: 870px) {
+  main > .check .print-headline { min-height: 3.7em; }
+  main > .check .ti-busy.ti-pen { margin: .52em 0 .34em; font-size: 1.05em !important; }
+}
+@container (max-width: 700px) { main > .check .print-lead[role] { min-height: 4.5em; } }
+@container (max-width: 560px) {
+  main > .check .print-headline { min-height: 3.9em; }
+  main > .check .ti-busy.ti-pen { margin: .5em 0 .36em; font-size: 1.2em !important; }
+  main > .check .print-lead[role] { min-height: 7.15em; }
+}
+@media (max-width: 600px) { main > .check > .main:has(.ti-busy) { & > .level { min-height: 3lh; } & > .fine { min-height: 2lh; } } }
 
 /* what a tracker shows */
 .facts { margin-top: var(--space-5); }

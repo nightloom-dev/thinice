@@ -70,6 +70,18 @@ test('отправка из панели: переход, поле и ответ
   expect(panel().hint).toBeFalsy();
 });
 
+test('тикера нет ни у одной монеты — страница «ничего не нашли»; ответ на вопрос остаётся под полем', async () => {
+  vi.stubGlobal('fetch', () => new Promise((resolve) => replies.push(() => resolve(Response.json({ kind: 'choose', options: [], amountUsd: 500, stamp: { source: 'GeckoTerminal', at: '' } })))));
+  const sent = ['$NOPE 1,500', 'nope', 'is NOPE any good'];
+  for (const [i, value] of sent.entries()) {
+    type(value);
+    submit();
+    await reply(i);
+  }
+  expect(hooks.push.mock.calls).toEqual([['/t/NOPE'], ['/t/nope']]);
+  expect(shows(panel().hint)).toContain('"answer"');
+});
+
 test('Escape во время загрузки отменяет запрос: поздний ответ не уводит и не стирает ввод', async () => {
   type('0xa1');
   submit();
