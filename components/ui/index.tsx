@@ -1,6 +1,7 @@
 // Примитивы экранов. Цвета и отступы — app/globals.css. Остальные блоки web собираются из этих частей.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
+import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Check, Explanation, Stamp, Status, Verdict } from '../../src/contracts';
 
 type Tone = Verdict['level'] | 'unknown';
@@ -51,6 +52,10 @@ export const usdFloor = (n: number) => usd(Math.floor(n));
 /** Доллары с центами, если они есть: «$333.33». Для сумм, которые подписывают. */
 export const usdCents = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
+/** Ответ depthUsd словами: null — глубже сетки, 0 — цена падает раньше первой её точки (ADR-0012). */
+export const depthText = (depth: number | null, gridTopUsd: number) =>
+  depth === null ? `over ${usd(gridTopUsd)}` : depth === 0 ? `under ${usd(GRID_MIN_USD)}` : `≈ ${usd(depth)}`;
+
 // Точная котировка ответила null: причины для цифры и для ползунка общие.
 export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';
 export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
@@ -58,7 +63,7 @@ export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
-export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] | 'Can be sold' | 'Can’t be sold' | 'Not checked' | 'No way out' }) {
+export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] | 'Can be sold' | 'Can’t be sold' | 'Not checked' }) {
   const { tone, word: fallback } = BADGES[kind];
   return (
     // Отступ и размер иконки — здесь, в em: next/og классов не видит, а значок на картинке карточки тот же.

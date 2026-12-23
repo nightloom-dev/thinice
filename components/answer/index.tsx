@@ -89,11 +89,12 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, quoted, err
   );
 }
 
-export function Risks({ risks, dead }: { risks: Risk[]; dead: boolean }) {
+// «Why it looks safe» — только при solid: пока вердикта нет или он мягче, список не успокаивает.
+export function Risks({ risks, dead, level }: { risks: Risk[]; dead: boolean; level?: Verdict['level'] }) {
   if (!risks.length) return <div className="risks"><Skeleton label="reasons" /></div>;
   const title = dead ? 'Why it’s a trap'
     : risks.some((r) => r.tone === 'bad') ? 'Why it’s risky'
-      : risks.some((r) => r.tone !== 'ok') ? 'What to watch' : 'Why it looks safe';
+      : level !== 'solid' || risks.some((r) => r.tone !== 'ok') ? 'What to watch' : 'Why it looks safe';
   return (
     <div className="risks">
       <h2>{title}</h2>

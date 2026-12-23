@@ -1,7 +1,8 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ChangeEvent, ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Answer } from '../../components/answer';
+import { Phrase } from '../../components/phrase';
 import { AmountSlider, STOPS, useMove } from '../../components/slider';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { returnedUsd } from '../../lib/curve.ts';
@@ -147,6 +148,48 @@ describe('AC-4: движение и остановка', () => {
     slider.moveTo(slider.value + 1);
     slider.moveTo(slider.value - 1);
     expect(onAmount.mock.calls).toEqual([[1_100], [950]]);
+  });
+});
+
+// Поле суммы во фразе — тот же useMove, что у ползунка.
+function sumInput(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: number) => void) {
+  let found: ReactElement<ComponentProps<'input'>> | undefined;
+  const visit = (node: ReactNode): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object' || !('props' in node)) return;
+    const element = node as ReactElement<{ children?: ReactNode }>;
+    if (element.type === 'input') found = element as typeof found;
+    visit(element.props.children);
+  };
+  function Probe() {
+    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled) });
+    visit(tree);
+    return tree;
+  }
+  html(<Probe />);
+  return (value: string) => found!.props.onChange!({ target: { value } } as ChangeEvent<HTMLInputElement>);
+}
+
+describe('сумма во фразе', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  test('правка меняет сумму сразу, onSettled — один раз после паузы; стёртое поле сумму не меняет', () => {
+    const onAmount = vi.fn();
+    const onSettled = vi.fn();
+    const type = sumInput(onAmount, onSettled);
+    type('$');
+    type('');
+    vi.advanceTimersByTime(60_000);
+    expect(onAmount).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+
+    type('$200');
+    vi.advanceTimersByTime(299);
+    type('$2,000');
+    vi.advanceTimersByTime(300);
+    expect(onAmount.mock.calls).toEqual([[200], [2_000]]);
+    expect(onSettled.mock.calls).toEqual([[2_000]]);
   });
 });
 

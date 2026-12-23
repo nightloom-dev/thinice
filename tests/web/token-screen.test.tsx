@@ -394,6 +394,21 @@ describe('ответ и причины', () => {
     expect(text(render({ token: { data: unverified() } }))).toContain('Not checked');
   });
 
+  test('«Why it looks safe» — только при solid; непришедшая проверка — своя строка', () => {
+    const risks = (part: Partial<ScreenState>) => text(render(part).match(/class="risks">.*?<\/ul>/)![0]);
+    const clean = { clusters: { data: NONE } };
+    expect(risks({ ...clean, amountUsd: 100 })).toContain('Why it looks safe');
+    for (const [part, row] of [
+      [{ clusters: {}, amountUsd: 100 }, 'Linked wallets are still being checked'],
+      [{ ...clean, curve: down, amountUsd: 100 }, 'Exit price Data source is unavailable'],
+      [{ ...clean, amountUsd: 2_000 }, 'No linked wallets found'],          // своя потеря выше порога
+    ] as const) {
+      expect(model(state(part)).verdict!.level).toBe('cracking');
+      expect(risks(part)).toContain('What to watch');
+      expect(risks(part)).toContain(row);
+    }
+  });
+
   test('продать нельзя или нет рынка — No way out', () => {
     const t = token();
     const trap = { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
@@ -418,6 +433,8 @@ describe('ответ и причины', () => {
     // Выбор исхода уровень не меняет; без группы исход один.
     expect(model(state({ outcome: 'you' })).verdict).toEqual(m.verdict);
     expect(model(state({ clusters: { data: NONE }, outcome: 'linked' })).answer.shown).toBe('you');
+    // Исход один — сравнивать не с чем, «worst case» не пишем.
+    expect(answer({ clusters: { data: NONE } })).not.toContain('worst case');
     // Пока кластеры считаются, худший случай не называем.
     expect(answer({ clusters: {} })).not.toContain('worst case');
   });
@@ -425,16 +442,28 @@ describe('ответ и причины', () => {
   test('не больше пяти причин, сначала худшие; заголовок по самой тяжёлой', () => {
     expect(model(state()).risks.length).toBeLessThanOrEqual(5);
     expect(text(render({ amountUsd: 100 }))).toContain('What to watch');
-    expect(text(html(<Risks dead={false} risks={[{ tone: 'ok', row: 'rights', title: 'Clean', detail: 'ok' }]} />))).toContain('Why it looks safe');
+    expect(text(html(<Risks dead={false} level="solid" risks={[{ tone: 'ok', row: 'rights', title: 'Clean', detail: 'ok' }]} />))).toContain('Why it looks safe');
     const m = model(state({ token: { data: token('danger') } }));
     expect(m.risks[0]).toMatchObject({ tone: 'bad', row: 'rights' });
     expect(text(render({ token: { data: token('danger') } }))).toContain('Why it’s risky');
   });
 
   test('засечка и «Safe up to»', () => {
-    expect(text(render({ amountUsd: 100 }))).toContain('Safe up to $928 , and yours is within it.');
+    expect(text(render({ amountUsd: 100, clusters: { data: NONE } }))).toContain('Safe up to $928 , and yours is within it.');
+    // Очередь за группой ломает лёд внутри предела: предел — только при продаже первым.
+    const queued = { amountUsd: 300, clusters: { data: report(coins(16_000_000)) } };
+    expect(model(state(queued)).verdict!.level).not.toBe('solid');
+    const seen = text(render(queued));
+    expect(seen).toContain('Safe up to $928 if you sell first.');
+    expect(seen).not.toContain('within it');
     expect(text(render({ amountUsd: 2_000 }))).toContain('Safe up to $928 , and yours is 2.2× that.');
     expect(render()).toContain('class="notch"');
     expect(text(render({ curve: { data: { ...curve, iceHoldsUsd: null } } }))).toContain('No amount is safe here.');
   });
+});
+
+test('отказ Share виден рядом с кнопкой', () => {
+  const markup = render({ share: down });
+  const side = markup.slice(markup.indexOf('>Share<'), markup.indexOf('class="canvas"'));
+  expect(text(side)).toContain('Data source is unavailable');
 });

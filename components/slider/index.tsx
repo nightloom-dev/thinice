@@ -80,7 +80,9 @@ export function AmountSlider({ curves, verdict, returnedUsd: back, dead, safety,
   else safe = (
     <p>
       Safe up to <b>{usdFloor(ice)}</b>
-      {amountUsd > ice ? `, and yours is ${(amountUsd / ice).toFixed(1)}× that.` : ', and yours is within it.'}{' '}
+      {/* iceHoldsUsd чужих продаж не учитывает: при не solid «ваша сумма внутри» противоречило бы вердикту. */}
+      {amountUsd > ice ? `, and yours is ${(amountUsd / ice).toFixed(1)}× that.`
+        : verdict?.level === 'solid' ? ', and yours is within it.' : ' if you sell first.'}{' '}
       <StampLabel stamp={curves.stamp} />
     </p>
   );

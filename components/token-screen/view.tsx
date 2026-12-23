@@ -55,6 +55,9 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         sellable={m.dead ? false : token.data && token.data.sellable.status !== 'unknown' && !curve.error ? true : undefined}>
         {share}
         {sharing && <span role="status">Making the card…</span>}
+        {state.share?.error && (
+          <Notice kind={UNKNOWN.includes(state.share.error.code) ? 'unknown' : 'error'} reason={state.share.error.message} />
+        )}
       </Phrase>
       <div className="canvas">
         <div className="then">
@@ -62,7 +65,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
             error={curve.error?.message} noMarket={m.noMarket} quoted={m.quoted} onOutcome={onOutcome}>
             {fixButton}
           </Answer>
-          <Risks risks={m.risks} dead={m.dead} />
+          <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level} />
         </div>
         {/* Место графика и исходов: пока здесь прежние три цифры. */}
         <div className="figures">
@@ -84,9 +87,6 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         <div className="act">{fixButton}</div>
       </div>
       <div className="proof page">
-        {state.share?.error && (
-          <Notice kind={UNKNOWN.includes(state.share.error.code) ? 'unknown' : 'error'} reason={state.share.error.message} />
-        )}
         {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
         {state.fixUsd !== undefined && (
           <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}

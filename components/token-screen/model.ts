@@ -4,7 +4,7 @@ import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
-import { usd } from '../ui';
+import { depthText } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
@@ -42,7 +42,7 @@ const fromCheck = (row: Risk['row'], c: Check): Risk => ({ tone: TONES[c.status]
 
 /** Причины из настоящих проверок, сначала худшие (DESIGN.md «Ответ и причины»). */
 function risks(
-  { token, amountUsd }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined, failed: Check | undefined,
+  { token, curve, amountUsd }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined, failed: Check | undefined,
   queueLossPct: number | null,
 ): Risk[] {
   const found: Risk[] = [];
@@ -63,11 +63,14 @@ function risks(
     const heavy = supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT || (queueLossPct !== null && queueLossPct >= CRACKING_QUEUE_LOSS_PCT);
     found.push({ tone: heavy ? 'bad' : 'warn', row: 'holders', title: `${wallets} linked wallets hold ${supplyPct.toFixed(1)}%`, detail: 'and can sell before you' });
   } else if (counted) found.push({ tone: 'ok', row: 'holders', title: 'No linked wallets found', detail: `among ${counted.analysedWallets} analysed` });
+  else if (data || token.error) found.push({ tone: 'unknown', row: 'holders', title: 'Linked wallets', detail: 'are still being checked' });
 
+  if (curve.error && curve.error.code !== 'NO_MARKET') {
+    found.push({ tone: 'unknown', row: 'money', title: 'Exit price', detail: curve.error.message });
+  }
   if (curves) {
     const depth = depthUsd(curves, 10);
-    // 0 — цена падает раньше первой точки сетки; null — глубже сетки (ADR-0012).
-    const shown = depth === null ? `over ${usd(curves.sell.at(-1)!.usd)}` : depth === 0 ? `under ${usd(curves.buy[0]!.usd)}` : `≈${usd(depth)}`;
+    const shown = depthText(depth, curves.sell.at(-1)!.usd);
     const thin = depth !== null && depth < amountUsd;
     found.push({ tone: thin ? 'bad' : 'ok', row: 'money', title: `${thin ? 'Only ' : ''}${shown} holds a 10% drop`, detail: 'in the pools' });
   }
@@ -218,8 +221,8 @@ export function model(s: ScreenState) {
   const shown = s.outcome && outcomes.includes(s.outcome) ? s.outcome : outcomes[0]!;
   const known = outcomes.filter((o) => sums[o] !== null).sort((a, b) => sums[a]! - sums[b]!);
   const worst = known[0];
-  // Пока очередь не посчитана, «худший случай» не называем.
-  const complete = !!counted && known.length === outcomes.length;
+  // Пока очередь не посчитана или исход один (сравнивать не с чем), «худший случай» не называем.
+  const complete = !!counted && outcomes.length > 1 && known.length === outcomes.length;
 
   const sellable = token.data?.sellable.status;
   // Продать нельзя или рынка нет — «No way out»; уровень в API тот же.
