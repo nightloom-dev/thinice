@@ -76,6 +76,8 @@ describe('разбор сделки', () => {
     expect(out).toContain('The mistake cost under $1 (estimate)');
     expect(out).not.toMatch(/\$0|left of it|As it went/);
     expect(screen({ diagnoses: [small, { ...small, kind: 'tilt', costUsd: null }] })).toContain('is not counted');
+    // продажа на $50: без таблицы с «You got $50 / $50»
+    expect(screen({ diagnoses: [small], swap: { symbol: 'LOFI', side: 'sell', usd: 50 } })).not.toMatch(/\$0|You got/);
   });
 
   test('меньше процента — не «−0%», источник и под таблицей', () => {
