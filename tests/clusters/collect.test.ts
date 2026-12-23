@@ -42,7 +42,7 @@ test('записанный LOOM: покупатели, источники ден
   const buyer = '0x01e1736f26a3b257d2fd189e4577c582661475b6e9357bfc0c760549472e6b50';
   expect(data.launchpad).toBe(false);
   expect(data.buyers).toHaveLength(62);
-  expect(data.buyers[0]).toEqual({ address: buyer, checkpoint: 358542760, amount: 71_000_000_000n });
+  expect(data.buyers[0]).toEqual({ address: buyer, checkpoint: 358542760, boughtAt: '2026-12-21T23:45:17.316Z', amount: 71_000_000_000n });
   expect(data.funders.get(buyer)).toBe('0x4f06f4a7f90e206de3fc7e90a2ca112d2292011ac0ee65ad0d4e7e5dcc267ee0');
   // Купил и одной транзакцией отдал другому адресу.
   const heir = '0xfa5e8195cf483d8f7a200bd61a825a3b90ad606c55b68d8dc3ebe3aca15bc496';
@@ -59,7 +59,8 @@ test('записанный SUCKER с MovePump: покупатели берутс
   expect(data.launchpad).toBe(false);
   expect(data.buyers).toHaveLength(17);
   expect(data.buyers[0]).toEqual({
-    address: '0xab12adeeebd048f2c0818209e1c90409bf7be8dab5ffa41c9860466865ebf340', checkpoint: 143015410, amount: 7_481_108_312_342_570n,
+    address: '0xab12adeeebd048f2c0818209e1c90409bf7be8dab5ffa41c9860466865ebf340', checkpoint: 143015410,
+    boughtAt: '2025-05-09T04:50:09.612Z', amount: 7_481_108_312_342_570n,
   });
 });
 

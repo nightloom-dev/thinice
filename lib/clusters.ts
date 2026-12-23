@@ -134,6 +134,13 @@ export async function findClusters(sui: Reader, input: ClusterInput): Promise<Cl
     const share = (tokens: bigint) => Number((tokens * 1_000_000n) / input.supply) / 10_000;
     const sum = (wallets: Iterable<string>, of: Map<string, bigint>) =>
       [...wallets].reduce((total, a) => total + (of.get(a) ?? 0n), 0n);
+    const bought = new Set(data.buyers.map((b) => b.address));
+    const tokensOf = (address: string) => balances.get(address) ?? 0n;
+    // Покупатели собраны в порядке сделок пула, то есть по времени; за ними остальные — по остатку.
+    const members = (wallets: string[]) => [
+      ...data.buyers.filter((b) => wallets.includes(b.address)),
+      ...wallets.filter((a) => !bought.has(a)).sort(byTokens(tokensOf)).map((address) => ({ address, boughtAt: null })),
+    ].map(({ address, boughtAt }) => ({ address, tokens: String(tokensOf(address)), boughtAt }));
     const held = (kind: Cluster['kind']) => share(sum(groups.filter((g) => g.kind === kind).flatMap((g) => g.wallets), balances));
     const clusters = groups
       .map((group) => ({ group, tokens: sum(group.wallets, balances) }))
@@ -145,6 +152,7 @@ export async function findClusters(sui: Reader, input: ClusterInput): Promise<Cl
         supplyPct: share(tokens),
         netChange24h: String(sum(group.wallets, changed)),
         valueUsd: null,
+        members: members(group.wallets),
       }));
     const incomplete = groups.flatMap((g) => g.wallets).filter((a) => partial.has(a)).length;
 
