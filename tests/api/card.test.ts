@@ -108,9 +108,9 @@ test("очередь — по крупнейшему linked, даже если c
     const { store, send } = await setup(lofi, { ...report, clusters });
     return (await readCard((await send()).body.id, store))!.queueUsd;
   };
-  // Верх сетки кривой зависит от крупнейшей группы (ADR-0023), поэтому сравнение не до цента.
+  // Верх сетки кривой зависит от суммы всех групп (ADR-0027): интерполяция сдвигается на проценты. Очередь за creator была бы вдвое меньше.
   const linked = await queueOf(report.clusters);
-  expect(await queueOf([creator, ...report.clusters])).toBeCloseTo(linked!, 0);
+  expect(Math.abs((await queueOf([creator, ...report.clusters]))! / linked! - 1)).toBeLessThan(0.05);
   expect(await queueOf([creator])).toBeNull();
 });
 

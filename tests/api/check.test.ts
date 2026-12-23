@@ -85,7 +85,11 @@ test("linked нет — очередь за крупнейшим держате�
 });
 
 test("держатель больше сетки, котировки отказали — продавец в ответе есть, суммы нет", async () => {
-  const store = await withCluster({ clusters: [], largestHolder: { tokens: String(900_000_000n * 10n ** 9n), supplyPct: 90 } });
+  // Держатель вне групп в сетку входит всегда (ADR-0027); выйти за неё может лишь тот, чей остаток больше доли его группы.
+  const store = await withCluster({
+    clusters: [{ kind: "creator", ...PART, wallets: ["0xa"] }],
+    largestHolder: { address: "0xa", tokens: String(900_000_000n * 10n ** 9n), supplyPct: 90 },
+  });
   await handle({}, store)(); // кривая и права в кэше, дальше источник цен молчит
   const { status, body } = await handle({ quoter: { quote: async () => { throw new Error("down"); } } }, store)();
   expect(status).toBe(200);
