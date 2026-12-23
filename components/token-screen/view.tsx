@@ -11,7 +11,7 @@ import { Pools } from '../pools';
 import { LiveProof } from '../proof';
 import { TokenRights } from '../rights';
 import { AmountSlider } from '../slider';
-import { SmartInput, UNKNOWN } from '../smart-input';
+import { UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
 import { Button, Card, Notice } from '../ui';
 import { answerFor, model, sameRequest, type ScreenState } from './model';
@@ -43,7 +43,6 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
   const quoteError = failed?.code !== 'INVALID_INPUT' ? failed?.message : undefined;
   return (
     <>
-      <SmartInput />
       <h1>{m.info?.symbol || 'Token'}</h1>
       <code>{coinType}</code>
       <VerdictFigures

@@ -109,7 +109,7 @@ describe('верхняя панель', () => {
 
   test('на главной строки в панели нет: поле на странице одно', () => {
     expect(html(<TopBar search={false} />)).not.toContain('<input');
-    expect(html(<HomePage />).match(/<input/g)).toHaveLength(1);
+    expect(html(<HomePage />).match(/<(input|textarea)\b/g)).toHaveLength(1);
   });
 });
 

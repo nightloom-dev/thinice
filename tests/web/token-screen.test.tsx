@@ -30,11 +30,13 @@ const noDecimals = (): TokenResponse => {
 
 test('порядок блоков §12', () => {
   const markup = render();
-  const order = ['Token, wallet or post', 'aria-label="Verdict"', 'aria-label="Your exit"', 'aria-label="Your amount"',
+  const order = ['aria-label="Verdict"', 'aria-label="Your exit"', 'aria-label="Your amount"',
     'Fix this trade', '>Share<', 'aria-label="Live simulation"', 'aria-label="Wallet graph"', 'aria-label="Linked wallets"', 'aria-label="Token rights"',
     'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
+  // Строка поиска — в верхней панели страницы, не на самом экране.
+  expect(markup).not.toContain('role="search"');
   // Открыт по ссылке: обещаний нет.
   expect(markup).not.toContain('Claims in the post');
 });

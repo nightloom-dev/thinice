@@ -2,12 +2,12 @@
 // Умная строка главной (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
 import { savePost } from '../post-memo';
-import { Button, Card, Notice, Skeleton, tokenHref } from '../ui';
+import { Notice, Skeleton, StampLabel, tokenHref } from '../ui';
 
 export type Answer =
   | { status: 'loading' }
@@ -18,7 +18,7 @@ const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one 
 // Источник ответил, но проверить нечего — unknown. Остальные коды — ошибка источника.
 export const UNKNOWN: ErrorCode[] = ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'];
 const PASTE_TEXT = 'We cannot read X links. Paste the text of the post instead.';
-const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address or the text of a post.';
+const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address, a transaction digest or the text of a post.';
 
 /** Куда уходим сразу. null — остаёмся на главной: выбор или подсказка. */
 export function hrefFor(result: ResolveResult): string | null {
@@ -55,20 +55,22 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
   if (result.kind === 'choose') {
     if (result.options.length === 0) return <Notice kind="unknown" reason="No token with a market matches this ticker." />;
     return (
-      <Card title="Which token?" stamp={result.stamp}>
+      <>
+        <p>Which token?</p>
         <ul className="options">
           {result.options.slice(0, 5).map((option) => (
             <li key={option.coinType}>
               <Link href={tokenHref(option.coinType, result.amountUsd)} onClick={() => rememberChoice(result, option.coinType)}>
                 <strong>{option.symbol}</strong> <code>{option.coinType}</code>
               </Link>
-              <span className="stamp">
+              <small>
                 Liquidity ${Math.round(option.liquidityUsd).toLocaleString('en-US')}{option.createdAt && ` · created ${option.createdAt.slice(0, 10)}`}
-              </span>
+              </small>
             </li>
           ))}
         </ul>
-      </Card>
+        <p><StampLabel stamp={result.stamp} /></p>
+      </>
     );
   }
 
@@ -93,7 +95,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
   return <p role="status">{UNCLEAR}</p>;
 }
 
-/** `bar` — строка верхней панели: без примеров и кнопки, ответ выпадает под полем. */
+/** Строка старта; `bar` — строка верхней панели: без примеров и кнопки. Ответ в обеих выпадает под полем. */
 export function SmartInput({ bar = false }: { bar?: boolean }) {
   const router = useRouter();
   const [text, setText] = useState('');
@@ -117,49 +119,46 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     }
   }
 
-  const field = (
-    <input
-      className={bar ? undefined : 'input'}
-      type="text"
-      aria-label="Token, wallet or post"
-      placeholder="$LOFI 500, a wallet address or a post"
-      autoComplete="off"
-      spellCheck={false}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-    />
-  );
+  const field = {
+    'aria-label': 'Token, wallet, transaction digest or post',
+    placeholder: '$LOFI 500, a wallet, a transaction digest or a post',
+    autoComplete: 'off',
+    spellCheck: false,
+    value: text,
+    onChange: (event: { target: { value: string } }) => setText(event.target.value),
+  };
   const send = (event: FormEvent) => {
     event.preventDefault();
     void submit(text);
   };
+  // Поле старта — textarea: пост вставляют с переносами строк. Enter всё равно отправляет.
+  const enter = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    send(event);
+  };
 
-  if (bar) {
-    return (
-      <form className="find" role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') setAnswer(null); }}>
-        {field}
-        {answer && (
-          <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) setAnswer(null); }}>
-            <ResolveAnswer answer={answer} />
-          </div>
-        )}
-      </form>
-    );
-  }
+  const form = (
+    <form className={bar ? 'find' : 'find big'} role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') setAnswer(null); }}>
+      {bar ? <input type="text" {...field} /> : <textarea rows={1} {...field} onKeyDown={enter} />}
+      {!bar && <button type="submit" className="fill" disabled={loading}>Check</button>}
+      {answer && (
+        <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) setAnswer(null); }}>
+          <ResolveAnswer answer={answer} />
+        </div>
+      )}
+    </form>
+  );
+  if (bar) return form;
 
   return (
     <>
-      <form className="smart-input" onSubmit={send}>
-        {field}
-        <Button type="submit" primary disabled={loading}>Check</Button>
-      </form>
-      <div className="examples">
-        <span className="stamp">Try:</span>
+      {form}
+      <p className="tries">
+        <span>Try:</span>
         {EXAMPLES.map((example) => (
-          <Button key={example} disabled={loading} onClick={() => void submit(example)}>{example}</Button>
+          <button type="button" key={example} disabled={loading} onClick={() => void submit(example)}>{example}</button>
         ))}
-      </div>
-      {answer && <ResolveAnswer answer={answer} />}
+      </p>
     </>
   );
 }
