@@ -23,7 +23,8 @@ run = "npm run -s arch"
 [[step]]
 name = "test"
 run = "npm run -s test"
-fast = "npx vitest run --passWithNoTests $LONGHAUL_PATHS"
+# Локально — только тесты, которых касается правка; весь модуль и весь набор гоняет CI на том же SHA.
+fast = "npx vitest run --passWithNoTests --changed ${LONGHAUL_BASE_SHA:-origin/main} $LONGHAUL_PATHS"
 
 # Дубли кода (L27): новый клон в строках ветки — красный.
 [[step]]
