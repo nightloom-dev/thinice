@@ -10,12 +10,11 @@ type Reason = Verdict["reason"];
 type Finding = Reason & { level: "cracking" | "broken" };
 
 // Права и продаваемость: что говорим при danger и что именно не проверили при unknown.
-// sellable — первой: при равных потерях главная — первая, а «продать нельзя» даёт No way out (ADR-0027).
 const REQUIRED = [
-  ["sellable", "Selling this token failed", "that this token can be sold"],
   ["mint", "The supply can be increased", "mint rights"],
   ["freeze", "Your tokens can be frozen", "freeze rights"],
   ["upgrade", "The token contract can be changed", "upgrade rights"],
+  ["sellable", "Selling this token failed", "that this token can be sold"],
 ] as const;
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -37,6 +36,9 @@ export function decide(i: VerdictInput): Verdict {
     if (status === "danger") add("broken", id, `${danger}: your ${entry} is at risk`, entryKnown ? i.entryUsd : null);
     if (status === "unknown") add("cracking", id, `Could not verify ${subject} for your ${entry}`);
   }
+  // Продать нельзя — впереди прав: при равных потерях главная первая, и это No way out (ADR-0027).
+  // sellable в REQUIRED последняя, её находка сейчас в конце. unknown порядок не меняет.
+  if (check("sellable")?.status === "danger") found.unshift(found.pop()!);
 
   if (!entryKnown || i.returnedUsd === null || !Number.isFinite(i.returnedUsd)) {
     add("cracking", "exit", `Could not estimate what your ${entry} would return`);
