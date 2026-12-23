@@ -1,18 +1,20 @@
 'use client';
-// Экран кошелька (SPEC §11.1, §11.2). Нет ни report, ни error — идёт загрузка.
+// Экран кошелька (SPEC §11.1, §11.2): вкладки, свой и чужой, подключение. Вкладка «In hand now» — в hand.tsx.
+import { normalizeSuiAddress } from '@mysten/sui/utils';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { DEFAULT_AMOUNT_USD, HISTORY_DAYS, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thresholds';
-import type { ApiError, Diagnosis, Position, Stamp, WalletReport } from '../../src/contracts';
+import { useRouter } from 'next/navigation';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { HISTORY_DAYS, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import type { ApiError, Diagnosis, Stamp, WalletReport } from '../../src/contracts';
+import { Button, Field, Tabs } from '../ink/forms';
+import { shortAddress } from '../ink/pen';
+import { Verdict } from '../ink/text';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
-import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd, usdSmall } from '../ui';
+import { Connect, useAccount } from '../swap';
+import { StampLabel, usdSmall } from '../ui';
 import { DIAGNOSES } from './diagnoses';
-
-const NOTES: Record<NonNullable<Position['note']>, 'broken' | 'cracking'> = {
-  'no exit market': 'broken',
-  'This wallet is the market': 'cracking',
-};
+import { Hand, whose } from './hand';
 
 type Answer = { report?: WalletReport; error?: ApiError['error'] };
 
@@ -25,43 +27,6 @@ export async function loadWallet(address: string, request: typeof fetch = fetch)
 const share = (part: number, whole: number) => ({ width: `${whole > 0 ? Math.min(100, (100 * part) / whole) : 0}%` });
 
 const Fine = ({ stamp }: { stamp: Stamp }) => <p className="fine"><StampLabel stamp={stamp} /></p>;
-
-function Total({ name, value, tone }: { name: string; value: number; tone?: 'real' | 'hole' }) {
-  return (
-    <p className={tone} role="group" aria-label={name}>
-      <span>{name}</span>
-      <b>{usd(value)}</b>
-    </p>
-  );
-}
-
-function Coins({ positions, stamp }: { positions: Position[]; stamp: Stamp }) {
-  const top = Math.max(0, ...positions.map((position) => position.paperUsd));
-  return (
-    <section className="coins" aria-label="Positions">
-      {positions.length === 0 ? (
-        <p className="fine">No positions worth more than $1 found.</p>
-      ) : (
-        <ul>
-          {positions.map(({ coinType, symbol, paperUsd, handUsd, note }) => (
-            <li key={coinType}>
-              <Link href={tokenHref(coinType, DEFAULT_AMOUNT_USD)} prefetch={false}>
-                <b className="tk">{symbol}</b>
-                <span className="money" aria-hidden="true">
-                  <i className="full" style={share(paperUsd, top)}><i style={share(handUsd, paperUsd)} /></i>
-                </span>
-                <span className="nums"><b>{usd(handUsd)}</b> <small>of {usd(paperUsd)}</small></span>
-                {note && <span className="risk"><IceIcon tone={NOTES[note]} />{note}</span>}
-                <code>{coinType}</code>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Fine stamp={stamp} />
-    </section>
-  );
-}
 
 // Та же сумма, что mistakesUsd отчёта, но за период; модуль wallet серверный, экрану его брать нельзя (INV-20).
 function cost(diagnoses: Diagnosis[]): number {
@@ -148,63 +113,99 @@ export function Habits({ report, days, kind, onDays, onKind }: {
   );
 }
 
-export function Wallet({ address, report, error }: Answer & { address: string }) {
-  const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[0]);
-  const [kind, setKind] = useState<Diagnosis['kind'] | null>(null);
-  const title = <h1 className="addr">{address}</h1>;
-  if (!report || error) {
-    return (
-      <>
-        <div className="pocket">{title}</div>
-        <div className="page">
-          <Card title="Totals">
-            {error ? <Notice kind={UNKNOWN.includes(error.code) ? 'unknown' : 'error'} reason={error.message} /> : <Skeleton label="wallet" />}
-          </Card>
-        </div>
-      </>
-    );
-  }
-
-  const { paperUsd, handUsd, positions, unpriced, stamp } = report;
+/** Поле адреса: чужой кошелёк смотрят без подключения. */
+function AddressForm() {
+  const router = useRouter();
+  const go = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.push(`/w/${encodeURIComponent(String(new FormData(event.currentTarget).get('address')).trim())}`);
+  };
   return (
-    <>
-      <div className="pocket">
-        {title}
-        <div className="gap">
-          <Total name="Your wallet shows" value={paperUsd} />
-          <Total name="You’d get right now" value={handUsd} tone="real" />
-          <Total name="Out of reach" value={Math.max(0, paperUsd - handUsd)} tone="hole" />
-        </div>
-        <p className="note">Each coin is priced as if sold on its own. LP positions, staking and lending are not counted.</p>
-        <Fine stamp={stamp} />
-      </div>
-
-      <Coins positions={positions} stamp={stamp} />
-
-      {unpriced.length > 0 && (
-        <section className="unpriced" aria-label="Coins not counted">
-          <h2>Coins not counted</h2>
-          <p>No price or no exit quote right now. Not included in the totals.</p>
-          <ul>
-            {unpriced.map((coin) => (
-              <li key={coin.coinType}>
-                <b>{coin.symbol}</b> <code>{coin.coinType}</code>
-              </li>
-            ))}
-          </ul>
-          <Fine stamp={stamp} />
-        </section>
-      )}
-
-      <Habits report={report} days={days} kind={kind} onDays={setDays} onKind={setKind} />
-    </>
+    <form className="wallet-find" onSubmit={go}>
+      <Field name="address" label="Or paste a wallet address" placeholder="0x…" autoComplete="off" spellCheck={false}
+        required pattern="\s*0x[0-9a-fA-F]{64}\s*" title="0x and 64 letters or digits after it" />
+      <Button type="submit">Check</Button>
+    </form>
   );
 }
 
-export function WalletScreen({ address }: { address: string }) {
+interface WalletProps extends Answer {
+  /** Нет, пока свой кошелёк не подключён. */
+  address?: string;
+  /** Свой — подключён в этом браузере. */
+  own: boolean;
+  /** Из адреса страницы: незнакомая вкладка — это первая. */
+  tab?: string | string[];
+  /** Своя страница `/w`: вкладки ведут на неё, а не на `/w/<адрес>`. */
+  home?: boolean;
+  /** Кошелёк не подключён: что показать вместо отчёта. */
+  connect?: ReactNode;
+  onRetry?: () => void;
+}
+
+/** Нет ни report, ни error — идёт загрузка. */
+export function Wallet({ address, own, tab, home, connect, report, error, onRetry }: WalletProps) {
+  const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[0]);
+  const [kind, setKind] = useState<Diagnosis['kind'] | null>(null);
+  const base = home || !address ? '/w' : `/w/${encodeURIComponent(address)}`;
+  const items = [
+    { id: 'hand', label: 'In hand now', href: base },
+    { id: 'trades', label: 'How it trades', href: `${base}?tab=trades` },
+    ...(own ? [{ id: 'watching', label: 'Watching', href: `${base}?tab=watching` }] : []),
+  ];
+  const { id, label } = items.find((item) => item.id === tab) ?? items[0]!;
+  const unknown = error && UNKNOWN.includes(error.code);
+
+  return (
+    <div className="wallet">
+      <Tabs items={items} value={id} label={whose(own)} line>
+        {address && !unknown && <span title={address}>Wallet {shortAddress(address)}</span>}
+      </Tabs>
+      {connect ? (
+        <>
+          <Verdict title={label} say="needs your wallet" reason="Connect it to see how much of it comes back, and what its mistakes cost." />
+          <div className="btns"><div className="connect">{connect}</div></div>
+          <AddressForm />
+        </>
+      ) : id === 'watching' ? <Verdict title={label} say="nothing yet" reason="This browser is not watching any coins." />
+        : unknown ? (
+          <>
+            <Verdict title="This address" say="nothing to check" reason={error.message} />
+            <AddressForm />
+          </>
+        ) : error ? (
+          <>
+            <Verdict title={whose(own)} say="not checked"
+              reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
+            <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
+          </>
+        ) : id === 'hand' ? <Hand report={report} own={own} />
+          : report ? (
+            <>
+              <h1 className="print-title">What {own ? 'you' : 'it'} bought and sold</h1>
+              <Habits report={report} days={days} kind={kind} onDays={setDays} onKind={setKind} />
+            </>
+          ) : <Verdict title={whose(own)} say="reading the trades" busy reason={`Every trade of the last ${HISTORY_DAYS} days.`} />}
+    </div>
+  );
+}
+
+/** `home` — это `/w`: кошелёк точно свой. На `/w/<адрес>` свой он, только если подключён именно этот. */
+export function WalletScreen({ address, tab, home = false }: { address: string; tab?: string | string[]; home?: boolean }) {
+  const { account } = useAccount();
   const [answer, setAnswer] = useState<Answer>({});
-  useEffect(() => {
+  const read = useCallback(() => {
+    setAnswer({});
     void loadWallet(address).then(setAnswer);
   }, [address]);
-  return <Wallet address={address} {...answer} />;
+  useEffect(read, [read]);
+  const own = home || (account !== undefined && normalizeSuiAddress(account) === normalizeSuiAddress(address));
+  return <Wallet address={address} own={own} home={home} tab={tab} {...answer} onRetry={read} />;
+}
+
+/** `/w`: подключённый кошелёк сразу, без него — кнопка и поле адреса. */
+export function WalletHome({ tab }: { tab?: string | string[] }) {
+  const { account, waiting } = useAccount();
+  if (account) return <WalletScreen key={account} address={account} tab={tab} home />;
+  return <Wallet own home tab={tab} connect={waiting ? undefined : <Connect />} />;
 }

@@ -121,11 +121,15 @@ describe('верхняя панель', () => {
     expect([...html(<TopBar />).matchAll(/aria-current="page"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(section ? [section] : []);
   });
 
-  test.each([[WalletHomePage, '/w'], [PostPage, '/post']])('%s: заголовок и поиск', (Page, path) => {
+  test.each([
+    ['/w', () => WalletHomePage({ searchParams: Promise.resolve({}) }), 2],   // поиск и поле адреса кошелька
+    ['/post', PostPage, 1],
+  ])('%s: заголовок и поиск', async (path, make, inputs) => {
     at.path = path;
-    const page = html(<Page />);
+    const page = html(await make());
     expect(page.match(/<h1/g)).toHaveLength(1);
-    expect(page.match(/<input/g)).toHaveLength(1);
+    expect(page.match(/role="search"/g)).toHaveLength(1);
+    expect(page.match(/<input/g)).toHaveLength(inputs);
   });
 
   test('на главной строки в панели нет: поле на странице одно', () => {

@@ -1,6 +1,6 @@
 'use client';
 // Панель «Order»: план, кошелёк, подпись. Отправка — gRPC, адрес mainnet константой (A-14).
-import { createDAppKit, useCurrentAccount, useWallets } from '@mysten/dapp-kit-react';
+import { createDAppKit, useCurrentAccount, useWalletConnection, useWallets } from '@mysten/dapp-kit-react';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { useCallback, useEffect, useState } from 'react';
@@ -29,8 +29,14 @@ const signer: Signer = {
   },
 };
 
-/** `top` — в верхней панели страницы; без него — главная кнопка «Order». */
-function Connect({ top }: { top?: boolean }) {
+/** Подключённый кошелёк. `waiting` — браузер ещё возвращает прошлое подключение: «кошелька нет» говорить рано. */
+export function useAccount(): { account?: string; waiting: boolean } {
+  const { account, isReconnecting } = useWalletConnection({ dAppKit });
+  return { account: account?.address, waiting: isReconnecting };
+}
+
+/** `top` — в верхней панели страницы; без него — главная кнопка: «Order», страница кошелька. */
+export function Connect({ top }: { top?: boolean }) {
   const wallets = useWallets({ dAppKit });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
