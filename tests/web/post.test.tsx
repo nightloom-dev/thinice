@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -134,6 +135,19 @@ describe('разбор поста', () => {
     expect(rows(waiting)).toHaveLength(rows(render()).length);
     expect(text(waiting)).not.toMatch(/Not checked|supported|contradicted|back/);
     expect(text(html(<PostView checked={{ text: post }} onRetry={() => {}} />))).toBe(`reading the post ${post}`);
+  });
+
+  test('ответ печатью стоит на месте не ниже ожидания: строки под ним не сдвигаются', () => {
+    // Ответ — второй в строке и пока ждём, и пером, и печатью: правило `.tw > :nth-child(2)` достаёт до каждого.
+    const second = (markup: string) => rows(markup).map((row) => /^<li class="tw"><p[^>]*>.*?<\/p><p class="([^"]*)/.exec(row)![1]);
+    expect(second(render({ explain: undefined }))).toEqual(Array(3).fill('ti-pen pen-note tw-pen'));
+    expect(second(render())).toEqual(['print-lead', 'ti-pen pen-note tw-pen', 'ti-pen pen-note tw-pen']);
+    expect(second(render({ explain: { error } }))).toEqual(Array(3).fill('print-lead'));
+    // Высота слова пером — кегль на межстрочный; кегль один на оба правила, и телефон меняет его, а не `.tw-pen`.
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    const [, leading] = /^\.tw-pen \{ font-size: var\(--tw-pen\); line-height: ([\d.]+);/m.exec(css)!;
+    expect(css).toContain(`.tw > :nth-child(2) { min-height: calc(${leading} * var(--tw-pen));`);
+    expect(css.match(/\.tw-pen \{[^}]*font-size/g)).toHaveLength(1);
   });
 
   test('пост без обещаний и слишком длинный пост названы', () => {
