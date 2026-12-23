@@ -41,6 +41,7 @@ export const LP_POSITIONS_MAX = 500;    // позиций пула читаем 
 export const VOLUME_MIRROR_TOLERANCE_PCT = 5;
 export const VOLUME_MIRROR_WARN_PCT = 50;
 export const VOLUME_TOP_SELLERS = 10;
+export const EXIT_VOLUME_PCT = 5;   // столько оборота за сутки можно продать, почти не двигая цену: счёт дней выхода (ADR-0032)
 
 // Кластеры, §5.3
 export const EARLY_TRANSACTIONS = 200;   // считаем только те, что двигали монету: ADR-0020

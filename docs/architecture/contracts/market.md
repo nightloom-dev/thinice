@@ -20,7 +20,8 @@ interface MarketData {
   /** Часовые свечи в USD. coinType — чья цена: пул отдаёт обе монеты (ADR-0013). */
   candles(pool: string, o: { coinType: string; before?: string; limit: number }): Promise<Candle[]>;
   search(ticker: string): Promise<TokenHit[]>;                                      // A-22
-  priceUsd(coinTypes: string[]): Promise<Record<string, number | null>>;            // A-23
+  /** A-23, ADR-0032. Нет цены — нет ключа или null; volume24hUsd: null — оборот неизвестен. */
+  priceUsd(coinTypes: string[]): Promise<Record<string, { usd: number; volume24hUsd: number | null } | null>>;
 }
 /** P1, ADR-0010: сделки пула за 24 ч, сколько отдал GeckoTerminal. side — относительно coinType. */
 interface TradeFeed { trades(pool: string, coinType: string): Promise<Trade[]> }

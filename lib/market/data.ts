@@ -142,7 +142,7 @@ export function createMarketData(
     },
 
     async priceUsd(coinTypes) {
-      const prices: Record<string, number | null> = {};
+      const prices: Awaited<ReturnType<MarketData['priceUsd']>> = {};
       // Цену возвращаем под тем ключом, который передал вызывающий: источник пишет адрес по-своему.
       const asked = new Map<string, string[]>();
       for (const coinType of coinTypes) {
@@ -153,12 +153,17 @@ export function createMarketData(
       // Пачки идут по очереди: лимит запросов у источника жёсткий.
       for (let i = 0; i < forms.length; i += GECKO_PRICE_BATCH) {
         const batch = forms.slice(i, i + GECKO_PRICE_BATCH).map(encodeURIComponent).join(',');
-        const body = await get<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
-          `/simple/networks/${NETWORK}/token_price/${batch}`,
+        const body = await get<{
+          data: { attributes: { token_prices: Record<string, string | null>; h24_volume_usd?: Record<string, string | null> } };
+        }>(
+          `/simple/networks/${NETWORK}/token_price/${batch}?include_24hr_vol=true`,
         );
         for (const [key, price] of Object.entries(body?.data.attributes.token_prices ?? {})) {
           if (price === null) continue;
-          for (const coinType of asked.get(sourceForm(key)) ?? []) prices[coinType] = Number(price);
+          const volume = body?.data.attributes.h24_volume_usd?.[key];
+          for (const coinType of asked.get(sourceForm(key)) ?? []) {
+            prices[coinType] = { usd: Number(price), volume24hUsd: volume == null ? null : Number(volume) };
+          }
         }
       }
       return prices;
