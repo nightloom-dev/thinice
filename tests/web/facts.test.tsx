@@ -6,6 +6,7 @@ import { Holders } from '../../components/facts/holders.tsx';
 import { sinksUsd } from '../../components/facts/pool.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Button } from '../../components/ink/forms.tsx';
+import { STROKE } from '../../components/ink/pen.ts';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { events } from '../../components/token-screen/scenario.ts';
 import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
@@ -55,12 +56,18 @@ const markup = (part: Partial<ScreenState> = {}, open?: FactId, props: Partial<C
     onCheck={nothing} onExplain={nothing} {...props} />);
 };
 const shown = (...args: Parameters<typeof markup>) => text(markup(...args).replaceAll('\u00a0', ' '));
+const cells = (name: string, part: Partial<ScreenState> = {}) => {
+  const row = markup(part).split('<div class="ti-fact">').find((piece) => piece.includes(`<span class="print-row">${name}</span>`));
+  return row!.slice(0, row!.indexOf('</button>'));
+};
 /** Закрытая строка: слова и есть ли галочка. */
 function fact(name: string, part: Partial<ScreenState> = {}) {
-  const row = markup(part).split('<div class="ti-fact">').find((piece) => piece.includes(`<span class="print-row">${name}</span>`));
-  const cells = row!.slice(0, row!.indexOf('</button>'));
-  return { says: text(cells.replaceAll('\u00a0', ' ')), tick: cells.includes('ti-tick') };
+  const row = cells(name, part);
+  return { says: text(row.replaceAll('\u00a0', ' ')), tick: row.includes('ti-tick') };
 }
+/** Каким жестом зачеркнуты чужие слова. */
+const gesture = (name: string, part: Partial<ScreenState>) =>
+  (['holds', 'cracks', 'through'] as const).filter((how) => cells(name, part).includes(`d="${STROKE[how]}"`));
 const region = (whole: string, name: string) => {
   const from = whole.indexOf(`aria-label="${name}"`);
   expect(from).toBeGreaterThan(-1);
@@ -99,6 +106,44 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Holders', { clusters: { data: two } })).toEqual({ says: 'Holders', tick: false });
   });
 
+  test('две пары, которые сошлись по чекпоинту и размеру, — не один владелец', () => {
+    const pairs: Cluster = {
+      ...LINKED, wallets: [1, 2, 3, 4].map(wallet),
+      links: [
+        { from: wallet(1), to: wallet(2), type: 'funding' }, { from: wallet(3), to: wallet(4), type: 'funding' },
+        { from: wallet(2), to: wallet(3), type: 'checkpoint' }, { from: wallet(2), to: wallet(3), type: 'size' },
+      ],
+    };
+    const part = (group: Cluster) => ({ clusters: { data: report({ clusters: [group] }) } });
+    expect(fact('Holders', part(pairs)).says).toContain('4 linked wallets, 6.7%');
+    const inside = shown(part(pairs), 'holders');
+    expect(inside).toContain('4 linked wallets: what links them');
+    expect(inside).not.toContain('one owner');
+    // Цепочка, где до последнего кошелька доходят через остальных и против направления перевода, — один.
+    const chain: Cluster = { ...pairs, links: [[3, 4], [3, 2], [1, 2]].map(([from, to]) => ({ from: wallet(from!), to: wallet(to!), type: 'transfer' })) };
+    expect(fact('Holders', part(chain)).says).toContain('one owner, 6.7%');
+    expect(shown(part(chain), 'holders')).toContain('4 linked wallets: why one owner');
+  });
+
+  test('группа всё продала: в ответ не идёт, создателя не прячет, галочку снимает', () => {
+    const sold: Cluster = { ...LINKED, id: 'sold', wallets: [4, 5, 6].map(wallet), tokens: '0', supplyPct: 0 };
+    const creator = (supplyPct: number): Cluster => ({ ...LINKED, id: 'c', kind: 'creator', supplyPct });
+    const part = (...clusters: Cluster[]) => ({ clusters: { data: report({ clusters }) } });
+    expect(fact('Holders', part(creator(30), sold))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
+    expect(gesture('Holders', part(creator(0.002), sold))).toEqual(['cracks']);
+    expect(fact('Holders', part(LINKED, sold))).toEqual({ says: 'Holders 100 analysed one owner, 6.7%', tick: false });
+    // Одни проданные: продавать некому, значит и не «through», даже когда свой выход дорогой.
+    for (const amountUsd of [1_000, 20_000]) {
+      const only = { ...part(sold), amountUsd };
+      expect(fact('Holders', only)).toEqual({ says: 'Holders 100 analysed linked wallets hold nothing now', tick: false });
+      expect(gesture('Holders', only)).toEqual(['cracks']);
+    }
+    expect(model(state({ ...part(sold), amountUsd: 20_000 })).rows.holders.tone).toBe('bad');
+    const inside = shown(part(sold), 'holders');
+    expect(inside).toContain('1 group holds nothing now');
+    expect(inside).not.toMatch(/comes back|Out of your/);
+  });
+
   test('только группа создателя: доля названа, галочка — пока она мала', () => {
     const creator = (supplyPct: number) => ({ clusters: { data: report({ clusters: [{ ...LINKED, kind: 'creator' as const, supplyPct }] }) } });
     expect(fact('Holders', creator(0.002))).toEqual({ says: 'Holders 100 analysed creator holds 0.002%', tick: true });
@@ -132,6 +177,12 @@ describe('закрытые строки: хорошо, плохо, не пров
   test('Simulation', () => {
     expect(fact('Simulation', proof())).toEqual({ says: 'Simulation Our formula says $967.74 the network says $967.70', tick: true });
     expect(fact('Simulation', proof({ ...simulation, leftUsd: 600 } as typeof simulation))).toEqual({ says: 'Simulation Our formula says $967.74 the network says $600.00', tick: false });
+    // Сеть дала больше: формула ошиблась в девять раз, это не «сошлось».
+    const paid = (curveUsd: number, leftUsd: number) => proof({ ...simulation, curveUsd, leftUsd } as typeof simulation);
+    expect(fact('Simulation', paid(100, 900))).toEqual({ says: 'Simulation Our formula says $100.00 the network says $900.00', tick: false });
+    for (const [leftUsd, how] of [[900, 'through'], [110, 'cracks'], [90, 'cracks'], [102, 'holds'], [98, 'holds']] as const) {
+      expect([leftUsd, gesture('Simulation', paid(100, leftUsd))]).toEqual([leftUsd, [how]]);
+    }
     const asked = (answer: object) => fact('Simulation', { proof: { amountUsd: 1_000, x: BASE, ...answer } });
     const none = { says: 'Simulation Our formula against the network Not checked', tick: false };
     expect(fact('Simulation')).toEqual(none);
@@ -206,6 +257,16 @@ describe('Holders внутри', () => {
     const none = shown({ clusters: { data: NONE } }, 'holders');
     expect(none).toContain('No linked wallet groups found');
     expect(none).toContain('Wallets analysed: 100');
+    // Продавать некому: заголовка, сумм и времени кривой над пустым списком нет.
+    const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
+    for (const data of [launchpad, NONE]) {
+      const priced = { data: { ...curve, stamp: { source: 'Curve source', at } } };
+      const inside = markup({ clusters: { data }, curve: priced }, 'holders');
+      expect(inside).not.toMatch(/comes back|sell before you|class="who"|Curve source/);
+      expect(markup({ curve: priced }, 'holders')).toContain('Curve source');
+      expect(text(inside)).toContain('Open the map');
+    }
+    expect(shown({ clusters: { data: launchpad } }, 'holders')).toContain('Not checked. Started on a launchpad');
     expect(shown({ clusters: {} }, 'holders')).toContain('Checking linked wallets…');
     expect(shown({ clusters: down }, 'holders')).toContain('Not checked. Data source is unavailable');
   });

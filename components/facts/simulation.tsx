@@ -18,9 +18,11 @@ export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 
   const says = 'Our formula against the network';
   const { data } = proof ?? {};
   if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error };
+  // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.
+  const agreed = data.leftUsd === null ? null : data.curveUsd - Math.abs(data.curveUsd - data.leftUsd);
   return {
     says: `Our formula says ${cents(data.curveUsd)}`,
-    ...(data.leftUsd !== null && { truth: `the network says ${cents(data.leftUsd)}`, state: iceState(data.curveUsd, data.leftUsd) }),
+    ...(agreed !== null && { truth: `the network says ${cents(data.leftUsd!)}`, state: iceState(data.curveUsd, agreed) }),
   };
 }
 
