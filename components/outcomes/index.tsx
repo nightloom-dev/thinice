@@ -26,6 +26,19 @@ function queueLevel(amountUsd: number, back: number, own: Verdict['level']): Ver
   return LEVELS[Math.max(LEVELS.indexOf(queue), LEVELS.indexOf(own))]!;
 }
 
+/** Исходы для графика, с цветом линии. */
+export function chartOutcomes(amountUsd: number, outcomes: Outcomes) {
+  const back = outcomes.find((o) => o.id === 'you')!.usd;
+  const own = back === null ? 'solid' : lossLevel(amountUsd, back);
+  return outcomes.map((o) => ({
+    name: o.name,
+    // NaN — продавцы есть, а сколько у них монет, неизвестно: для графика это null.
+    tokens: Number.isFinite(o.tokens) ? o.tokens : null,
+    usd: o.usd,
+    level: o.usd === null ? undefined : o.id === 'you' ? own : queueLevel(amountUsd, o.usd, own),
+  }));
+}
+
 interface WaysProps extends Shared {
   pricing: boolean;                       // кривая ещё в пути: сумм нет ни у кого
   loading: boolean;                       // продавцы ещё в пути
@@ -67,8 +80,6 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
   }
   const chosen = outcomes.find((o) => o.id === shown)!;
   const quoted = outcomes.filter((o) => o.quoted);
-  const back = outcomes.find((o) => o.id === 'you')!.usd;
-  const own = back === null ? 'solid' : lossLevel(amountUsd, back);
   return (
     <>
       <div className="now">
@@ -88,13 +99,7 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
         candles={liquidity?.candles}
         hours={hours}
         amountUsd={amountUsd}
-        outcomes={outcomes.map((o) => ({
-          name: o.name,
-          // NaN — продавцы есть, а сколько у них монет, неизвестно: для графика это null.
-          tokens: Number.isFinite(o.tokens) ? o.tokens : null,
-          usd: o.usd,
-          level: o.usd === null ? undefined : o.id === 'you' ? own : queueLevel(amountUsd, o.usd, own),
-        }))}
+        outcomes={chartOutcomes(amountUsd, outcomes)}
         chosen={chosen.name}
         shieldPct={shieldPct}
         onChoose={(name) => onOutcome(outcomes.find((o) => o.name === name)!.id)}

@@ -6,7 +6,7 @@ import { REASON_NAMES } from '../figures';
 import type { model, OutcomeId, Risk } from '../token-screen/model';
 import { BADGES, IceIcon, lossText, NO_QUEUE_QUOTE, Notice, outcomeText, Skeleton, StampLabel, usd } from '../ui';
 
-const LEVEL_CLASS = { solid: 'solid', cracking: 'crack', broken: 'broken' } as const;
+export const LEVEL_CLASS = { solid: 'solid', cracking: 'crack', broken: 'broken' } as const;
 
 interface Props {
   verdict?: Verdict;                                       // нет — загрузка
