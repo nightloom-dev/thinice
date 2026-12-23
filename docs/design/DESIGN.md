@@ -100,7 +100,7 @@
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
 | Holders | столько-то кошельков среди проверенных | «one owner, 6.7%» или «no links found» | «What comes back if they sell first», почему это один владелец, ссылка на карту |
-| Pool | объявленный TVL | «$2.6K moves it 20%» | лесенка глубины 10, 20, 50 %, таблица пулов, LP, объём |
+| Pool | объявленный TVL | «about $2.6K moves it 20%» | лесенка глубины 10, 20, 50 %, таблица пулов, LP, объём |
 | Contract | объём за сутки | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
 | Simulation | «Our formula says $X» | «the network says $Y» | котировка, разница, чекпоинт, кнопка «Check against live network state» |
 
