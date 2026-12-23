@@ -65,29 +65,6 @@ export function queueBestUsd(c: Curves, a: number, x: number): number | null {
   return all === null || rest === null ? null : all - rest;
 }
 
-// SPEC §5.5, A-30: dollars sold before the marginal price (slope of S) falls by dropPct from the start.
-// 0: it falls that far before the first grid point. null: deeper than the grid, or no curve (ADR-0012).
-export function depthUsd(c: Curves, dropPct: 2 | 10): number | null {
-  const first = c.sell[0];
-  if (!first) return null;
-  const start = first.usd / first.tokens;
-  const target = start * (1 - dropPct / 100);
-  // A chord's slope is the marginal price near the middle of the chord.
-  let prev = { tokens: first.tokens / 2, price: start };
-  for (const [i, right] of c.sell.entries()) {
-    const left = c.sell[i - 1];
-    if (!left) continue;
-    const next = { tokens: (left.tokens + right.tokens) / 2, price: (right.usd - left.usd) / (right.tokens - left.tokens) };
-    if (next.price <= target) {
-      const t = (prev.price - target) / (prev.price - next.price);
-      const tokens = prev.tokens + t * (next.tokens - prev.tokens);
-      return tokens < first.tokens ? 0 : sell(c, tokens);
-    }
-    prev = next;
-  }
-  return null;
-}
-
 // SPEC §7.1: entering in steps, if the price recovers between them. null: no split needed or possible.
 export function splitPlan(c: Curves, a: number): { steps: number; stepUsd: number; savingUsd: number } | null {
   const ice = iceHoldsUsd(c);
