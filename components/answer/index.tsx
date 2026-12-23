@@ -22,7 +22,7 @@ interface Props {
 
 export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMarket, onOutcome, children }: Props) {
   const how = useRef<HTMLDialogElement>(null);
-  const { shown, sumUsd, reason, estimate, worst, stamp, queueGap } = answer;
+  const { shown, sumUsd, reason, estimate, worst, stamp, queueGap, analysedOnly } = answer;
   const level = verdict && (dead ? 'broken' : verdict.level);
 
   let sum: ReactNode;
@@ -57,7 +57,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
         )}
         {/* Время — у любого числа: и у суммы, и у потери в причине. */}
         {verdict && error === undefined && (sumUsd !== null || verdict.reason.lossUsd !== null) && (
-          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{outcomeText(shown)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
+          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{outcomeText(shown, analysedOnly)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
         )}
         {verdict && <p className="why"><strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}</p>}
         {verdict?.preliminary && (
@@ -73,7 +73,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
         <p>We ask a swap router what buying and selling would give at twelve sizes, and read the sums between them off that curve.</p>
         <p><b>You sell first:</b> you buy, the price returns to where it was, you sell everything you bought.</p>
         <p><b>Linked wallets dump first:</b> the largest linked group sells all it holds, then you sell.</p>
-        <p><b>Largest holder dumps first:</b> the same for the largest holder outside the groups.</p>
+        <p><b>Largest holder dumps first:</b> the same for the largest holder {analysedOnly && 'among analysed wallets '}outside the groups.</p>
         <p><b>All of them dump first:</b> every group found and that holder sell, then you. It is an estimate from the curve.</p>
         <p>The level compares the loss with fixed limits and with the checks of token rights and linked wallets. Anything we could not check is never Safe.</p>
         <p>After the slider stops, the router quotes your exact amount, and that replaces the curve numbers.</p>
