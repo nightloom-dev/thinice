@@ -1,6 +1,5 @@
 'use client';
-// Экран токена: отчёты грузит reports.ts, здесь — то, что зависит от суммы: котировка, объяснение, симуляция, карточка.
-import { useRouter } from 'next/navigation';
+// Экран токена: отчёты грузит reports.ts, здесь — то, что зависит от суммы: котировка, объяснение, симуляция.
 import { useEffect, useState } from 'react';
 import type { ExplainResponse, SimulateResponse, StressResponse } from '../../src/contracts';
 import { load } from '../load';
@@ -66,14 +65,6 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     reload();
   }
 
-  const router = useRouter();
-  async function share() {
-    patch({ share: {} });
-    const answer = await load<{ id: string }>('/api/verdict', { coinType, amountUsd: state.amountUsd });
-    if (answer.data) router.push(`/v/${answer.data.id}`);
-    else patch({ share: answer });
-  }
-
   function check() {
     const { amountUsd } = state;
     patch({ proof: { amountUsd, x } });
@@ -102,7 +93,6 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onOutcome={(outcome) => patch({ outcome })}
       onHolding={(holding) => patch({ holding })}
       onCheck={check}
-      onShare={() => void share()}
       onExplain={() => patch({ explainUsd: state.amountUsd })}
     />
   );

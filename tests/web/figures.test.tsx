@@ -1,20 +1,18 @@
-import { renderToStaticMarkup as html } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { IceHolds } from '../../components/figures';
-import type { Stamp } from '../../src/contracts';
-import { text } from './text';
+import { figures } from '../../components/snapshot';
+import type { CardSnapshot } from '../../src/contracts';
 
-const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' };
-// Кусок разметки от начала группы до её метки времени.
-const figure = (markup: string, label: string) =>
-  text(markup.match(new RegExp(`<div class="figure" role="group" aria-label="${label}">.*?</time>`))?.[0] ?? '');
+const holds = (iceHoldsUsd: number | null) => figures({
+  id: 'x', coinType: '0x1::a::A', symbol: 'A', amountUsd: 100, checkpoint: 1, createdAt: '2026-12-22T14:32:05Z', pricesAt: '2026-12-22T14:32:05Z',
+  verdict: { level: 'solid', preliminary: false, reason: { checkId: 'exit', text: 't', lossUsd: 1 } },
+  iceHoldsUsd, returnedUsd: 99, queueUsd: null,
+} satisfies CardSnapshot)[0]!;
 
 test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
-  expect(figure(html(<IceHolds iceHoldsUsd={149.6} stamp={STAMP} />), 'Ice holds up to')).toContain('$149 Sui GraphQL');
+  expect(holds(149.6)).toMatchObject({ label: 'Ice holds up to', value: '$149' });
 });
 
 test('лёд не держит — так и написано, без «$0»', () => {
-  const markup = html(<IceHolds iceHoldsUsd={null} stamp={STAMP} />);
-  expect(figure(markup, 'Ice holds up to')).toContain('Ice doesn&#x27;t hold Even the smallest entry');
-  expect(markup).not.toContain('$0');
+  expect(holds(null)).toMatchObject({ label: 'Ice holds up to', value: 'Ice doesn’t hold', note: expect.stringMatching(/^Even the smallest entry/) });
+  expect(JSON.stringify(holds(null))).not.toContain('$0');
 });

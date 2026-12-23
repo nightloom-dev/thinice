@@ -6,7 +6,7 @@ import RootLayout from '../../app/layout';
 import PostPage from '../../app/post/page';
 import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
-import { cardColors, SnapshotImage } from '../../components/snapshot/image';
+import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
 import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
@@ -209,17 +209,17 @@ describe('globals.css', () => {
     expect(new Set([...pairs.flat(), ...GRAPHICS])).toEqual(new Set(Object.keys(themes.light)));
   });
 
-  test('картинка карточки берёт цвета из :root, тёмную пару', () => {
-    const colors = cardColors(css);
-    expect(colors['--bg']).toBe(themes.dark.bg);
-    expect(colors['--foam']).toBe(themes.dark.foam);
+  test('картинка карточки берёт цвета из components/ink/tokens.css', () => {
+    const colors = cardColors(readFileSync('components/ink/tokens.css', 'utf8'));
+    expect(colors['--paper']).toBe('#ffffff');
+    expect(colors['--pen']).toMatch(/^#[\da-f]{6}$/);
     const card: CardSnapshot = {
       id: 'x', coinType: '0x1::a::A', symbol: 'A', amountUsd: 1, checkpoint: 1, createdAt: STAMP.at, pricesAt: STAMP.at,
       verdict: { level: 'broken', preliminary: false, reason: { checkId: 'queue', text: 't', lossUsd: 1 } },
       iceHoldsUsd: null, returnedUsd: 1, queueUsd: null,
     };
     for (const level of ['solid', 'cracking', 'broken'] as const) {
-      const image = html(<SnapshotImage card={{ ...card, verdict: { ...card.verdict, level } }} colors={colors} />);
+      const image = html(<CardImage drawing={tokenDrawing({ ...card, verdict: { ...card.verdict, level } })} colors={colors} site="thinice.example" />);
       const used = [...image.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]!);
       expect(used.length).toBeGreaterThan(0);
       expect(used.filter((token) => !colors[token])).toEqual([]);

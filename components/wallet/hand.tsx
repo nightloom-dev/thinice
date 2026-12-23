@@ -4,6 +4,7 @@ import type { Position, WalletReport } from '../../src/contracts';
 import { type Holding, HoldingsTable } from '../ink/lists';
 import { iceState } from '../ink/pen';
 import { Verdict } from '../ink/text';
+import { WalletCard } from '../snapshot/dialog';
 import { StampLabel, tokenHref } from '../ui';
 
 /** Свой кошелёк или чужой: чужой своим не называем. */
@@ -53,6 +54,7 @@ export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
         {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
       </p>
       {(!report || rows.length > 0) && <HoldingsTable rows={report ? rows : BLANK} waiting={!report} />}
+      {report && positions.length > 0 && <WalletCard address={report.address} />}
     </>
   );
 }

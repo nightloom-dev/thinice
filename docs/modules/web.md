@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Страницы `/`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents` и картинка карточки 1200×675.
+Страницы `/`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents` и картинки 1200×675: карточки `/v/[id]/opengraph-image`, кошелька `/w/[address]/card` (`?hide` — без адреса).
 
 ## Зависит от
 
@@ -36,6 +36,6 @@
 - Без кошелька работает всё, кроме отправки. Адрес gRPC в браузере — A-14.
 - Кошелёк может сам заблокировать сделку, которая отменится: демонстрацию отмены делает `tools` (SPEC §7.4).
 - Пример на старте — `components/demo/`: считает `model()` по `snapshot.json`. Снимок обновляет `node components/demo/record.mjs <адрес сайта>`, руками числа не правим.
-- Карточка: «Post on X» (`https://x.com/intent/post`), «Save image», дата, номер чекпоинта, ссылка «Check again». Блок — `components/snapshot/`: `index.tsx` — страница, `image.tsx` — картинка для `next/og` (только flex и inline-стили; цвета маршрут читает из `app/globals.css`).
+- Карточка — `components/snapshot/`: `index.tsx` — страница `/v/[id]`, `dialog.tsx` — окно «Card for X» (`TokenCard` — кнопка Share и под постом, `WalletCard` — кошелёк), `image.tsx` — один рисунок на всё для `next/og`: только flex и inline-стили, цвета из `components/ink/tokens.css`, шрифты — TTF из `public/fonts/`. Окно ничего не рисует и не считает: PNG и текст поста (заголовок `x-card-text`) берёт с адреса картинки. Новая карточка — ещё одна функция, которая возвращает `Drawing`.
 - Логотип и персонажа Lofi не использовать. Подвал: «Not an official Lofi product. Not financial advice.» и политика приватности (SPEC §8).
 - Карту кошельков урезаем третьей: строка Holders должна работать без неё.

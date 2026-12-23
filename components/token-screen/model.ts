@@ -30,7 +30,6 @@ export interface ScreenState {
   proof?: Asked<SimulateResponse & { at: string }>;
   explainUsd?: number;                      // сумма, для которой попросили объяснение кнопкой
   explain?: Remote<ExplainResponse> & { amountUsd: number; post?: Post };
-  share?: Remote<{ id: string }>;           // запрос /api/verdict: пусто — в пути
 }
 
 /** Сколько вернётся пользователю, если продавец выйдет первым; usd = null — посчитать нельзя. */

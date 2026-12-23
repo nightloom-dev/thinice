@@ -1,20 +1,26 @@
 // Карточка `/v/[id]` (SPEC §11.3): снимок из readCard, цифры не пересчитываются. Всё приходит аргументом.
-import Link from 'next/link';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
-import { CantSell, Figure, IceHolds, REASON_NAMES } from '../figures';
-import { BADGES, ButtonLink, IceIcon, lossText, Notice, outcomeText, StampLabel, tokenHref, usd, utc } from '../ui';
+import { REASON_NAMES } from '../figures';
+import { Button } from '../ink/forms.tsx';
+import { type Ice, iceOf } from '../ink/pen.ts';
+import { Verdict } from '../ink/text.tsx';
+import { outcomeLevel } from '../token-screen/model';
+import { BADGES, outcomeText, StampLabel, tokenHref, usd, usdFloor, utc } from '../ui';
 
-/** Символ — недоверенный ввод и бывает пустым. */
-export const symbolOf = (card: CardSnapshot) => card.symbol || 'Token';
+/** Символ — недоверенный ввод: бывает пустым и любой длины, а текст с ним уходит в пост и в заголовок ответа. */
+export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${symbol.slice(0, 40)}…` : symbol || 'Token');
 
-/** Продать нельзя — «No way out» (DESIGN.md). Видно по главной причине: статусов проверок снимок не хранит. */
-export const wordOf = ({ verdict }: CardSnapshot) =>
-  verdict.level === 'broken' && verdict.reason.checkId === 'sellable' ? 'No way out' as const : undefined;
+/** Продать нельзя. Видно по главной причине: статусов проверок снимок не хранит. */
+const unsellable = ({ verdict }: CardSnapshot) => verdict.level === 'broken' && verdict.reason.checkId === 'sellable';
+export const wordOf = (card: CardSnapshot) => (unsellable(card) ? 'No way out' : BADGES[card.verdict.level].word);
 
 /** Главная сумма картинки, страницы и поста: очередь за связанными кошельками, нет её — «продаёшь первым», продать нельзя — $0. */
-export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof typeof WHEN } {
-  if (wordOf(card)) return { sumUsd: 0 };
-  return card.queueUsd === null ? { sumUsd: card.returnedUsd, outcome: 'you' } : { sumUsd: card.queueUsd, outcome: 'linked' };
+export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof typeof WHEN; state: Ice } {
+  if (unsellable(card)) return { sumUsd: 0, state: 'through' };
+  const outcome = card.queueUsd === null ? 'you' : 'linked';
+  const sumUsd = card.queueUsd ?? card.returnedUsd;
+  // Жест — как на экране токена.
+  return { sumUsd, outcome, state: iceOf(outcomeLevel(card.amountUsd, sumUsd, card.returnedUsd, outcome === 'linked'), card.verdict.level !== 'solid') };
 }
 
 const WHEN = { you: ' if price returns', linked: ' if linked wallets sell first' };
@@ -22,14 +28,36 @@ const WHEN = { you: ' if price returns', linked: ' if linked wallets sell first'
 /** Одна фраза для поста и описания страницы. */
 export function summary(card: CardSnapshot) {
   const { sumUsd, outcome } = mainSum(card);
-  const word = wordOf(card) ?? BADGES[card.verdict.level].word;
-  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${word}. ${usd(sumUsd)} comes back${outcome ? WHEN[outcome] : ''}.`;
+  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card)}. ${usd(sumUsd)} comes back${outcome ? WHEN[outcome] : ''}.`;
 }
 
-/** Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков. */
-export const queueReason = ({ verdict }: CardSnapshot) => verdict.preliminary
-  ? 'Linked wallets were not checked.'
-  : 'Linked wallets were not found or could not be checked, or the price curve does not cover them.';
+/** Условие главной суммы сразу за процентом. */
+export function condition(card: CardSnapshot) {
+  const { outcome } = mainSum(card);
+  return outcome ? outcomeText(outcome).replace(/^If/, ' if') : ' because sales are blocked';
+}
+
+export const reasonOf = ({ verdict: { reason, preliminary } }: CardSnapshot) =>
+  `${REASON_NAMES[reason.checkId]}: ${reason.text.replace(/\.$/, '')}.${preliminary ? ' Preliminary verdict: linked wallets were not checked.' : ''}`;
+
+export interface Figure { label: string; value: string; note?: string }
+/** Три цифры SPEC §11.3, одни на странице и картинке. Продать нельзя — сумм выхода и предела входа нет. */
+export function figures(card: CardSnapshot): Figure[] {
+  const { iceHoldsUsd, queueUsd, verdict } = card;
+  const labels = ['Ice holds up to', 'You keep if price returns', 'You keep if linked wallets exit first'] as const;
+  if (unsellable(card)) return labels.map((label) => ({ label, value: 'Can’t be sold' }));
+  return [
+    // Порог чужих продаж не учитывает: вердикт не solid — называем условие.
+    iceHoldsUsd === null ? { label: labels[0], value: 'Ice doesn’t hold', note: 'Even the smallest entry loses too much if price returns.' }
+      : { label: labels[0], value: usdFloor(iceHoldsUsd), note: verdict.level === 'solid' ? undefined : 'If you sell first' },
+    { label: labels[1], value: usd(card.returnedUsd), note: 'If price returns to where it was before you bought' },
+    // Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков.
+    queueUsd !== null ? { label: labels[2], value: usd(queueUsd) } : {
+      label: labels[2], value: 'Not checked', note: verdict.preliminary ? 'Linked wallets were not checked.'
+        : 'Linked wallets were not found or could not be checked, or the price curve does not cover them.',
+    },
+  ];
+}
 
 const postHref = (card: CardSnapshot, url: string) =>
   `https://x.com/intent/post?${new URLSearchParams({ text: summary(card), url })}`;
@@ -41,49 +69,43 @@ interface Props {
 }
 
 export function Snapshot({ card, error, url }: Props) {
-  if (error !== undefined) return <Notice kind="error" reason={error} />;
+  if (error !== undefined) return <Verdict title="This card" say="no answer" reason={<span role="status">{error}</span>} />;
   if (!card) {
     return (
-      <Notice kind="unknown" reason="Card not found. Cards are kept for 90 days.">
-        <Link href="/">Check a token</Link>
-      </Notice>
+      <>
+        <Verdict title="This card" say="not found" reason="Cards are kept for 90 days. The link may also be incomplete." />
+        <div className="btns after"><Button variant="primary" href="/">Check a token</Button></div>
+      </>
     );
   }
   // Все цифры карточки — с одной кривой (ADR-0023), её источник — lib/curve/build.ts.
   const stamp: Stamp = { source: 'Cetus Aggregator', at: card.pricesAt };
-  const { level, reason, preliminary } = card.verdict;
-  const word = wordOf(card);
-  const { sumUsd, outcome } = mainSum(card);
+  const { sumUsd, state } = mainSum(card);
+  const symbol = symbolOf(card);
   return (
     <>
-      <h1>{symbolOf(card)}, {usd(card.amountUsd)} in</h1>
-      <code>{card.coinType}</code>
-      <div className={`verdict ${level === 'cracking' ? 'crack' : level}${word ? ' dead' : ''}`} role="status" aria-label="Verdict">
-        <p className="state"><IceIcon tone={level} />{word ?? BADGES[level].word}</p>
-        <p className="big">
-          <b>{usd(sumUsd)}</b>
-          <span className="beside"><span>comes back <strong>−{lossText(sumUsd, card.amountUsd)}%</strong></span></span>
-        </p>
-        <p className="fine">{outcome && <>{outcomeText(outcome)} · </>}<StampLabel stamp={stamp} /></p>
-        <p className="why"><strong>{REASON_NAMES[reason.checkId]}:</strong> {reason.text}</p>
-        {preliminary && <p className="stamp">Preliminary verdict: linked wallets were not checked.</p>}
-      </div>
-      <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} unsellable={!!word} sellFirst={level !== 'solid'} />
-      <Figure label="You keep if price returns" stamp={stamp}>
-        {word ? <CantSell /> : <strong>{usd(card.returnedUsd)}</strong>}
-        <p>If price returns to where it was before you bought</p>
-      </Figure>
-      <Figure label="You keep if linked wallets exit first" stamp={stamp}>
-        {word ? <CantSell /> : card.queueUsd === null ? <Notice kind="unknown" reason={queueReason(card)} /> : <strong>{usd(card.queueUsd)}</strong>}
-      </Figure>
-      <p className="stamp">
+      <Verdict title={<>Buying <span className="lost-name">{symbol}</span><br />for</>} amount={card.amountUsd} back={sumUsd} state={state}
+        long={symbol.length > 7} reason={`${condition(card).trim()}.`} />
+      <p className="level print-text" role="status" aria-label="Verdict"><b>{wordOf(card)}.</b> {reasonOf(card)}</p>
+      <dl className="figures">
+        {figures(card).map(({ label, value, note }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd className="print-field">{value}</dd>
+            {note && <dd className="fine">{note}</dd>}
+            <dd className="fine"><StampLabel stamp={stamp} /></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="fine">
         Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time> · Sui checkpoint {card.checkpoint} · prices
-        from <time dateTime={card.pricesAt}>{utc(card.pricesAt)}</time>. The numbers do not update.
+        from <time dateTime={card.pricesAt}>{utc(card.pricesAt)}</time>. The numbers do not update.<br />
+        <code>{card.coinType}</code>
       </p>
-      <div className="examples">
-        <ButtonLink primary href={postHref(card, url)} target="_blank" rel="noreferrer">Post on X</ButtonLink>
-        <ButtonLink href={`/v/${card.id}/opengraph-image`} download={`thinice-${card.id}.png`}>Save image</ButtonLink>
-        <ButtonLink href={tokenHref(card.coinType, card.amountUsd)}>Check again</ButtonLink>
+      <div className="btns after">
+        <Button variant="primary" href={postHref(card, url)} target="_blank" rel="noreferrer">Post on X</Button>
+        <Button href={`/v/${card.id}/opengraph-image`} prefetch={false} download={`thinice-${card.id}.png`}>Save image</Button>
+        <Button href={tokenHref(card.coinType, card.amountUsd)} prefetch={false}>Check again</Button>
       </div>
     </>
   );

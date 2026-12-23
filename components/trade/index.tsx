@@ -111,7 +111,6 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
 
       <div className="trade-end">
         <p className="fine"><StampLabel stamp={stamp} /></p>
-        {/* Здесь же встанет «Card for X» (thinice-vbw.25). */}
         <div className="btns">
           <Button variant="text" href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">View transaction</Button>
         </div>
