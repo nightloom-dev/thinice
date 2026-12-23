@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/swap.ts`, `lib/swap/`, `tests/swap/`
 - Контракты: `contracts/swap.md`
-- Связанные ADR: ADR-0005, ADR-0008, ADR-0014
+- Связанные ADR: ADR-0005, ADR-0008, ADR-0014, ADR-0030
 - Для карточки: `read: docs/spec/SPEC.md#7.2, docs/spec/SPEC.md#7.3, docs/architecture/contracts/guard.md#Контракт, docs/architecture/contracts/market.md#Контракт, docs/spec/ACCEPTANCE.md#AC-17`
 
 ## Назначение

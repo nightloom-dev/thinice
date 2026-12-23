@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/liquidity.ts`, `tests/liquidity/`
 - Контракты: `contracts/liquidity.md`
-- Связанные ADR: ADR-0006, ADR-0013, ADR-0020; P1 — ADR-0010
+- Связанные ADR: ADR-0006, ADR-0010, ADR-0013, ADR-0020, ADR-0027 (`candles`), ADR-0030
 - Для карточки: `read: docs/spec/SPEC.md#5.5, docs/spec/SPEC.md#5.6, docs/architecture/contracts/market.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`readLiquidity(market, coinType, sui?)` → таблица пулов, главный и первый пул, проверка комиссии, момент входа. `entryTiming(candles, at, priceUsd?)` — чистая, её же использует `wallet`.
+`readLiquidity(market, coinType, sui?)` → таблица пулов, главный и первый пул, проверка комиссии, момент входа и `candles` — те же часовые свечи для графика; источник отказал — поля нет. `entryTiming(candles, at, priceUsd?)` — чистая, её же использует `wallet`.
 
 `volumeQuality(trades)` → проверка `volume` по сделкам главного пула; `lpConcentration(sui, pool)` → проверка `lp` по пулу Cetus (ADR-0010); живые ответы — `tests/fixtures/sui/lp/`.
 
@@ -27,4 +27,4 @@
 - Первый пул — самый старый. С `sui` дата — первая транзакция пула в сети (ADR-0020), иначе `pool_created_at`. Хоть у одного
   пула даты нет — `firstPool` равен `null` (ADR-0013).
 - Свечей мало (токену меньше суток) — `unknown` с причиной.
-- P1: концентрация LP и качество объёма. У 69.8% ликвидности LOFI/SUI владелец обёрнут **[проверено]**: статус `unknown`, не `danger`.
+- Концентрация LP: у 69.8% ликвидности LOFI/SUI владелец обёрнут **[проверено]**: статус `unknown`, не `danger`.

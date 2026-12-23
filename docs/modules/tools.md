@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `tools/`, `tests/tools/`
 - Контракты: своего нет, читает и пишет ключи Redis из `contracts/api.md`
-- Связанные ADR: ADR-0006, ADR-0008, ADR-0009, ADR-0014, ADR-0017, ADR-0024, ADR-0026
+- Связанные ADR: ADR-0006, ADR-0008, ADR-0009, ADR-0014, ADR-0017, ADR-0024, ADR-0026, ADR-0030
 - Для карточки: `read: docs/spec/SPEC.md#5.4, docs/spec/SPEC.md#7.4, docs/spec/SPEC.md#13. Нефункциональные, docs/spec/SPEC.md#15. Риски, docs/spec/ACCEPTANCE.md#AC-19` и контракты вызываемых модулей
 
 ## Назначение

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/ai.ts`, `lib/ai/`, `tests/ai/`
 - Контракты: `contracts/ai.md`
-- Связанные ADR: ADR-0007, ADR-0012, ADR-0014, ADR-0021
+- Связанные ADR: ADR-0007, ADR-0012, ADR-0014, ADR-0021, ADR-0027 (слова вердикта), ADR-0029
 - Для карточки: `read: docs/spec/SPEC.md#8. AI, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/common.md#Контракт, docs/spec/ACCEPTANCE.md#AC-15`
 
 ## Назначение

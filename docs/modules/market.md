@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/market.ts`, `lib/market/`, `tests/market/`
 - Контракты: `contracts/market.md`
-- Связанные ADR: ADR-0005, ADR-0006, ADR-0013; P1 — ADR-0010
+- Связанные ADR: ADR-0005, ADR-0006, ADR-0010 (`TradeFeed`), ADR-0013, ADR-0027 (`Candle.volumeUsd`)
 - Для карточки: `read: docs/spec/SPEC.md#6.1, docs/spec/SPEC.md#5.5, docs/spec/SPEC.md#5.6, docs/spec/SPEC.md#7.2, docs/spec/SPEC.md#13. Нефункциональные`
 
 ## Назначение
