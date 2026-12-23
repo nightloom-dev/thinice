@@ -1,0 +1,275 @@
+// Свой сценарий на экране токена (ADR-0031): «Before you sell», чёрные метки, адрес страницы.
+// Экран монтирует настоящий react-dom, запросы считаем на fetch.
+import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { lastStep } from '../../components/ink/chart.tsx';
+import { TokenScreen } from '../../components/token-screen';
+import { type Plan, planText, readPlan, toggled } from '../../components/token-screen/scenario.ts';
+import { inPen } from '../../components/ink/pen.ts';
+import { queueUsd } from '../../lib/curve.ts';
+import { SUI_DROP_PCT } from '../../lib/thresholds.ts';
+import { curve, LOFI, token } from '../../e2e/mocks';
+import type { ClusterReport, Status } from '../../src/contracts';
+import { browser, type El } from './dom.ts';
+
+/** Настоящий: в тестах таймеры фейковые, а разбор ответа и планировщик React — нет. */
+const turn = setImmediate;
+let search = '';
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/', useSearchParams: () => new URLSearchParams(search),
+}));
+
+// Предзагрузке ссылок Next нужен настоящий браузер.
+vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+
+const coins = (n: number) => `${n}000000000`;                      // decimals = 9
+const GROUP = 1_000_000, HOLDER = 500_000;
+const report: ClusterReport = {
+  check: { id: 'clusters', status: 'ok', title: 'Linked wallets', detail: 'Analysed', source: 'Sui GraphQL' },
+  clusters: [{ id: 'linked-1', kind: 'linked', wallets: ['0xd1', '0xd2', '0xd3'], links: [], tokens: coins(GROUP), supplyPct: 0.8, netChange24h: '0', valueUsd: null }],
+  largestHolder: { address: '0xbig', tokens: coins(HOLDER), supplyPct: 0.4 }, analysedWallets: 100, stamp: curve.stamp,
+};
+const back = (sold: number, amountUsd = 1_000) => inPen(queueUsd(curve, amountUsd, sold)!);
+
+const tab = browser();
+const opened: (() => void)[] = [];
+afterEach(() => opened.splice(0).forEach((unmount) => unmount()));
+
+let asked: string[];
+/** Ответ, который держим; остальные приходят сразу. */
+let held: Promise<unknown> | undefined;
+beforeEach(() => {
+  search = '';
+  asked = [];
+  held = undefined;
+});
+
+async function open(own = '', { mint, amountUsd = 1_000 }: { mint?: Status; amountUsd?: number } = {}) {
+  const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
+  search = url.search;
+  const location = { href: url.href };
+  Object.assign(window, { location, history: { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; } } });
+  vi.stubGlobal('sessionStorage', { getItem: () => null });
+  const answers: Record<string, unknown> = { '/api/token': token(mint), '/api/curve': curve, '/api/clusters': report };
+  vi.stubGlobal('fetch', async (to: string) => {
+    const path = to.split('?')[0]!;
+    asked.push(path);
+    if (path === '/api/clusters') await held;
+    const body = answers[path];
+    return new Response(JSON.stringify(body ?? { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } }), { status: body ? 200 : 502 });
+  });
+  const box = tab.doc.createElement('div');
+  const root = createRoot(box as unknown as Element);
+  flushSync(() => root.render(<TokenScreen coinType={LOFI} initialAmountUsd={amountUsd} />));
+  opened.push(() => flushSync(() => root.unmount()));
+  const settle = async (ms = 0) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    for (let i = 0; i < 20; i++) await new Promise(turn);
+  };
+  await settle();
+
+  const all = (cls: string) => box.querySelectorAll(`.${cls}`);
+  const named = (el: El) => el.attrs['aria-label'] ?? el.textContent;
+  const find = (cls: string, words: string) => {
+    const el = all(cls).find((e) => named(e).startsWith(words));
+    if (!el) throw new Error(`Нет «${words}» среди: ${all(cls).map(named).join(' | ')}`);
+    return el;
+  };
+  /** Событие слушает корень React: цель называем сами — всплытия в этом DOM нет. */
+  const fire = (type: string, el: El, part: object = {}) =>
+    flushSync(() => { box.dispatchEvent(Object.defineProperty(Object.assign(new Event(type), part), 'target', { value: el })); });
+  return {
+    settle, all, find, location,
+    click: (cls: string, words: string) => fire('click', find(cls, words)),
+    key: (words: string, key: string, times = 1) => { for (let i = 0; i < times; i++) fire('keydown', find('ti-tag', words), { key }); },
+    said: () => all('main')[0]!.textContent,
+    own: () => new URL(location.href).searchParams.get('own'),
+    /** Отмеченные строки: события в списке или исход среди готовых. */
+    ticked: () => all('ti-event').filter((e) => e.attrs['aria-checked'] === 'true').map((e) => e.childNodes[1]!.textContent),
+    marked: () => all('ti-scenario').filter((e) => e.attrs['aria-pressed'] === 'true').map((e) => e.childNodes[0]!.textContent),
+    tags: () => all('ti-tag').map((e) => `${named(e)} ${e.attrs['aria-valuetext']}`),
+  };
+}
+const BUYING = 'if price returns to where it was before you bought';
+
+describe('список «Before you sell»', () => {
+  test('галочка меняет сумму, текст, метки и адрес без единого запроса', async () => {
+    const page = await open();
+    const before = asked.length;
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(page.tags()).toEqual([]);                     // готовый исход только смотрят
+
+    page.click('own-open', 'Make your own');
+    expect(page.ticked()).toEqual(['3 linked wallets sell']);
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(tab.doc.activeElement).toBe(page.all('outs')[0]);   // нажатой кнопки больше нет
+
+    page.click('ti-event', 'SUI falls');
+    expect(page.said()).toContain(`${inPen(queueUsd(curve, 1_000, GROUP)! * (1 - SUI_DROP_PCT / 100))} back`);
+    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell first, and SUI falls 10%.`);
+    page.click('ti-event', 'The largest among');
+    page.click('ti-event', 'SUI falls');
+    expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
+    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell first, and the largest among analysed wallets sells first.`);
+    expect(page.tags().map((tag) => tag.replace(/ \d+ h$/, ''))).toEqual(['When: 3 linked wallets sell', 'When: The largest among analysed wallets sells', 'When you sell']);
+
+    // Час в списке — тот же, что у метки.
+    for (const row of page.all('ti-event').filter((e) => e.attrs['aria-checked'] === 'true')) {
+      expect(page.tags()).toContain(`When: ${row.childNodes[1]!.textContent} ${row.childNodes[2]!.textContent}`);
+    }
+    await page.settle(5_000);
+    expect(asked).toHaveLength(before);
+  });
+
+  test('только события этой монеты: без прав нет выпуска, «sales are blocked» не предлагаем и из адреса не берём', async () => {
+    const page = await open('blocked.1_mint.2_nobody.3_sell.9');
+    expect(page.said()).toContain(`${back(0)} back`);
+    expect(page.said()).toContain(`${BUYING} and you sell first.`);
+    expect(page.marked()).toEqual(['You sell first']);
+    page.click('own-open', 'Make your own');
+    const rows = () => page.all('ti-event').map((e) => e.childNodes[1]!.textContent);
+    const clean = ['3 linked wallets sell', 'The largest among analysed wallets sells', 'SUI falls 10%', '0.2% of supply sells', '0.5% of supply sells', '1% of supply sells'];
+    expect(rows()).toEqual(clean);
+    expect(page.ticked()).toEqual([]);
+
+    const risky = await open('mint.2_sell.9', { mint: 'danger' });
+    expect(risky.said()).toContain('and the creator mints 1%.');
+    risky.click('own-open', 'Make your own');
+    expect(risky.ticked()).toEqual(['The creator mints 1%']);
+  });
+
+  test('доля выпуска: 0.2% — та же сумма, что у queueUsd; отмечена одна; уровень льда от долей не зависит', async () => {
+    const page = await open('sell.11');
+    const supply = Number(token().rights.token.supply) / 1e9;
+    const level = () => page.find('level', 'Verdict').textContent;
+    const ice = level();
+    page.click('own-open', 'Make your own');
+    for (const pct of [0.2, 0.5, 1]) {
+      page.click('ti-event', `${pct}%`);
+      expect(page.ticked()).toEqual([`${pct}% of supply sells`]);
+      expect(page.said()).toContain(`${back((supply * pct) / 100)} back`);
+      expect(level()).toBe(ice);
+    }
+    // 1% есть среди готовых исходов — отмечен он.
+    page.click('ti-text', 'Done');
+    expect(page.marked()).toEqual(['1% of supply dumps first']);
+  });
+});
+
+describe('чёрные метки', () => {
+  test('порядок не меняет сумму, пока набор до тебя тот же; своя продажа раньше всех — меняет', async () => {
+    const page = await open('linked-1.4_holder.7_sell.10');
+    const sum = `${back(GROUP + HOLDER)} back`;
+    expect(page.said()).toContain(sum);
+    page.key('When: 3 linked', 'ArrowRight', 5);         // теперь группа после держателя
+    expect(page.own()).toBe('linked-1.9_holder.7_sell.10');
+    expect(page.said()).toContain(sum);
+    page.key('When: The largest', 'Home');
+    expect(page.said()).toContain(sum);
+    page.key('When you sell', 'ArrowLeft', 2);           // группа продаёт уже после тебя
+    expect(page.said()).toContain(`${back(HOLDER)} back`);
+    expect(page.marked()).toEqual(['Largest holder dumps first']);
+    expect(page.tags()).toContain('When: 3 linked wallets sell 20 h');
+  });
+
+  test('снятая метка возвращает готовый исход: он отмечен, сумма его', async () => {
+    const page = await open('linked-1.3_sui.6_sell.11');
+    expect(page.marked()).toEqual([]);
+    page.key('When: SUI', 'Delete');
+    expect(page.marked()).toEqual(['Linked wallets dump first']);
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(page.find('ti-scenario', 'Linked wallets').textContent).toContain(back(GROUP));
+    expect(tab.doc.activeElement?.attrs['aria-label']).toBe('When: 3 linked wallets sell');   // фокус не потерян
+    page.click('ti-tag-drop', 'Remove 3 linked');
+    expect(page.marked()).toEqual(['You sell first']);
+    page.key('When you sell', 'Delete');                 // своя продажа есть всегда
+    expect(page.tags()).toEqual(['When you sell 24 h']);
+    // Готовый исход — уже не свой сценарий: меток и строки в адресе нет.
+    page.click('ti-scenario', 'All of them');
+    expect(page.marked()).toEqual(['All of them dump first']);
+    expect(page.tags()).toEqual([]);
+    expect(page.own()).toBeNull();
+  });
+
+  test('«Put on the chart» в строке Holders ставит того же продавца, «Take off» снимает', async () => {
+    const page = await open();
+    const before = asked.length;
+    page.click('ti-fact-row', 'Holders');
+    page.click('ti-btn', 'Put on the chart');            // группа уже на графике: кнопка — у держателя
+    expect(page.marked()).toEqual(['All of them dump first']);
+    expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
+    page.click('ti-btn', 'Take off the chart');          // первая — у группы
+    expect(page.marked()).toEqual(['Largest holder dumps first']);
+    page.click('own-open', 'Make your own');
+    expect(page.ticked()).toEqual(['The largest among analysed wallets sells']);
+    expect(asked).toHaveLength(before);
+  });
+});
+
+describe('сценарий в адресе', () => {
+  test('ссылка открывает ту же фразу, те же метки и сумму', async () => {
+    const page = await open();
+    page.click('own-open', 'Make your own');
+    page.click('ti-event', 'SUI falls');
+    page.click('ti-event', '0.5%');
+    page.key('When you sell', 'ArrowLeft', 2);
+    const [said, tags] = [page.said(), page.tags()];
+    const again = await open(page.own()!);
+    expect(again.said()).toBe(said);
+    expect(again.tags()).toEqual(tags);
+    again.click('own-open', 'Make your own');
+    expect(again.ticked()).toEqual(page.ticked());
+  });
+
+  test('отчёт о кошельках в пути: суммы без этих продавцов не показываем', async () => {
+    let answer = () => {};
+    held = new Promise<void>((done) => { answer = done; });
+    const page = await open('linked-1.3_sell.9');
+    expect(page.said()).toContain('reading the pool');
+    expect(page.said()).not.toMatch(/\$[\d,]+ back/);
+    answer();
+    await page.settle();
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(page.tags()).toEqual(['When: 3 linked wallets sell 8 h', 'When you sell 20 h']);
+  });
+
+  test('другая сумма остаётся в ссылке, котировка — одна и после остановки', async () => {
+    const page = await open('sui.3_sell.9');
+    await page.settle(1_000);
+    asked = [];
+    const range = page.all('ti-range')[0]! as unknown as Record<string, { onChange: (event: unknown) => void }>;
+    const { onChange } = range[Object.keys(range).find((key) => key.startsWith('__reactProps'))!]!;
+    flushSync(() => onChange({ target: { value: '10' } }));
+    expect(asked).toEqual([]);
+    await page.settle(300);
+    const url = new URL(page.location.href);
+    expect(Number(url.searchParams.get('amount'))).not.toBe(1_000);
+    expect(url.searchParams.get('own')).toBe('sui.3_sell.9');
+    expect(asked).toEqual(['/api/stress']);
+  });
+});
+
+describe('Plan', () => {
+  const plan: Plan = { at: { 'linked-1': 6, 'supply-0.2': 2 }, sellAt: 11 };
+
+  test('в адрес и обратно; чужие шаги, мусор и вторая доля пропускаются', () => {
+    expect(planText(plan)).toBe('linked-1.6_supply-0.2.2_sell.11');
+    expect(readPlan(planText(plan), lastStep)).toEqual(plan);
+    expect(readPlan('sui.12_holder.-1_x_.4_mint.3_sell.11', lastStep)).toEqual({ at: { mint: 3 }, sellAt: 11 });
+    expect(readPlan('supply-0.2.1_supply-1.3_sell.5', lastStep)).toEqual({ at: { 'supply-1': 3 }, sellAt: 5 });
+    for (const text of [null, '', 'sui.3', 'sell.12', '__proto__']) expect(readPlan(text, lastStep)).toBeUndefined();
+  });
+
+  test('новое событие встаёт до твоей продажи и не на занятый час, пока есть место', () => {
+    let now: Plan = { at: {}, sellAt: 6 };
+    for (const id of ['a', 'b', 'c', 'd']) now = toggled(now, id);
+    const steps = Object.values(now.at);
+    expect(new Set(steps).size).toBe(4);
+    expect(Math.max(...steps)).toBeLessThan(6);
+    expect(toggled(now, 'b').at).not.toHaveProperty('b');
+    // Продаёшь сразу: место одно, но событие всё равно до тебя.
+    expect(toggled({ at: {}, sellAt: 0 }, 'a')).toEqual({ at: { a: 0 }, sellAt: 0 });
+  });
+});

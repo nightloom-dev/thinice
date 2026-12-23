@@ -68,7 +68,7 @@ const data: ExplainResponse = { text: 'Selling moves this pool a lot.', by: 'ai'
 const base: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500 };
 const render = (part: Partial<ScreenState>) => html(
   <TokenView coinType={LOFI} state={{ ...base, ...part }}
-    onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onExplain={() => {}} onRetry={() => {}} />);
+    onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onExplain={() => {}} onRetry={() => {}} onOwn={() => {}} />);
 
 describe('объяснение и обещания на экране токена', () => {
   test('из поста: статусы, источник и время, пометка об обрезке', () => {

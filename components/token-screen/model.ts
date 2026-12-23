@@ -34,7 +34,7 @@ export interface ScreenState {
 
 /** Сколько вернётся пользователю, если продавец выйдет первым; usd = null — посчитать нельзя. */
 interface IfFirst { usd: number | null; stamp?: Stamp }
-interface Sellers { amountUsd: number; groups: Record<string, IfFirst>; holder?: IfFirst }
+interface Sellers { groups: Record<string, IfFirst>; holder?: IfFirst }
 
 /** Четыре исхода (ADR-0027) и доля выпуска (SPEC §6.3). */
 export type OutcomeId = 'you' | 'linked' | 'holder' | 'all' | (typeof QUEUE_PRESETS_PCT)[number];
@@ -283,7 +283,6 @@ export function model(s: ScreenState) {
     quoted([source]) ?? { usd: afterOthers(coins(tokens)), stamp: curves?.stamp };
   const holder = clusters.data?.largestHolder;
   const sellersFirst: Sellers = {
-    amountUsd,
     groups: Object.fromEntries((clusters.data?.clusters ?? []).map((c) => [c.id, first(c.tokens, { source: 'cluster', clusterId: c.id })])),
     holder: holder ? first(holder.tokens, { source: 'holder' }) : undefined,
   };
