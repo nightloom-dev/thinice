@@ -2,7 +2,7 @@
 // Умная строка главной (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
@@ -101,12 +101,21 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const loading = answer?.status === 'loading';
+  const pending = useRef<AbortController>(null);
+
+  // Убрать ответ — значит и отменить запрос: поздний ответ не уводит с экрана и не стирает новый ввод.
+  function dismiss() {
+    pending.current?.abort();
+    setAnswer(null);
+  }
 
   async function submit(value: string) {
     if (loading || !value.trim()) return;
     setText(value);
     setAnswer({ status: 'loading' });
-    const next = await ask(value.trim());
+    const { signal } = (pending.current = new AbortController());
+    const next = await ask(value.trim(), (url, init) => fetch(url, { ...init, signal }));
+    if (signal.aborted) return;
     setAnswer(next);
     if (next.status === 'done') remember(next.result);
     const href = next.status === 'done' ? hrefFor(next.result) : null;
@@ -138,7 +147,7 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
   };
 
   const form = (
-    <form className={bar ? 'find' : 'find big'} role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') setAnswer(null); }}>
+    <form className={bar ? 'find' : 'find big'} role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}>
       {bar ? <input type="text" {...field} /> : <textarea rows={1} {...field} onKeyDown={enter} />}
       {!bar && <button type="submit" className="fill" disabled={loading}>Check</button>}
       {answer && (
