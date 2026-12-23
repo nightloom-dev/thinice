@@ -24,18 +24,22 @@ export interface Metadata { coinMetadata: { decimals: number | null; supply: str
 export const curveHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }) =>
   async ({ type }: z.output<typeof schema>, { store }: { store: Store }) => {
     const report = await peek<ClusterReport>(store, "clusters", type);
-    const cluster = report?.clusters[0]?.tokens ?? "0"; // по убыванию доли, первый — крупнейший
-    // Кластер — часть входа: нашёлся после первого запроса — кривую считаем заново (A-15).
+    // Все, кто может продать раньше (ADR-0027): каждая группа и крупнейший держатель, если он вне групп.
+    const clusters = report?.clusters ?? [];
+    const holder = report?.largestHolder;
+    const outside = holder && !clusters.some((c) => c.wallets.includes(holder.address)) ? BigInt(holder.tokens) : 0n;
+    const sellers = String(clusters.reduce((sum, c) => sum + BigInt(c.tokens), outside));
+    // Их сумма — часть входа: кластеры нашлись после первого запроса — кривую считаем заново (ADR-0015, A-15).
     let supplyLost = false;
-    const { value } = await cached<CurveResponse>(store, "curve", `${type}:${cluster}`, CURVE_CACHE_TTL_SEC, async () => {
+    const { value } = await cached<CurveResponse>(store, "curve", `${type}:${sellers}`, CURVE_CACHE_TTL_SEC, async () => {
       const { coinMetadata: token } = await sui.query<Metadata>(METADATA, { coin: type });
       if (!token || token.decimals === null) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
-      // X_max — максимум из крупнейшего кластера и 1% выпуска (SPEC §6.1).
+      // X_max — максимум из суммы продавцов и 1% выпуска (ADR-0027, A-44).
       const supply = await supplyOf(sui, store, type, token.supply).catch(() => {
         supplyLost = true;
         return null;
       });
-      const xMax = Math.max(Number(cluster), Number(supply ?? 0) / 100) / 10 ** token.decimals;
+      const xMax = Math.max(Number(sellers), Number(supply ?? 0) / 100) / 10 ** token.decimals;
       const curves = await buildCurves(quoter, { type, decimals: token.decimals }, xMax);
       if (!curves) throw new ApiFailure("NO_MARKET", "No market for this coin");
       return { ...curves, iceHoldsUsd: iceHoldsUsd(curves) };

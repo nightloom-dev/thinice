@@ -49,9 +49,25 @@ test("кластер из кэша меняет верх кривой, даже 
   const store = memoryStore();
   const get = handle({}, store);
   await get();
-  const report = { clusters: [{ tokens: String(50_000_000n * 10n ** 9n) }] };
+  const report = { clusters: [group("linked", 50n, "0xa")], largestHolder: null };
   await store.set(`cache:clusters:${TYPE}`, JSON.stringify({ value: report, at: "2026-12-22T00:00:00Z" }), 600);
   expect(xMax((await get()).body)).toBeCloseTo(50_000_000, 0);
+});
+
+const millions = (n: bigint) => String(n * 1_000_000n * 10n ** 9n);
+const group = (kind: "linked" | "creator", tokens: bigint, ...wallets: string[]) => ({ kind, tokens: millions(tokens), wallets });
+
+// Выпуск — 1 000 000 000 монет, 1% — 10 000 000.
+test.each([
+  ["две группы и держатель вне их", [group("linked", 30n, "0xa"), group("linked", 20n, "0xb")], { address: "0xc", tokens: millions(15n) }, 65],
+  ["группа creator входит в сумму", [group("linked", 30n, "0xa"), group("creator", 20n, "0xb")], null, 50],
+  ["держатель внутри группы — без двойного счёта", [group("linked", 30n, "0xa"), group("creator", 20n, "0xb")], { address: "0xb", tokens: millions(15n) }, 50],
+  ["сумма меньше 1% выпуска", [group("linked", 3n, "0xa"), group("linked", 2n, "0xb")], { address: "0xc", tokens: millions(1n) }, 10],
+])("X_max: %s", async (_name, clusters, largestHolder, expected) => {
+  const store = memoryStore();
+  const report = { clusters, largestHolder };
+  await store.set(`cache:clusters:${TYPE}`, JSON.stringify({ value: report, at: "2026-12-22T00:00:00Z" }), 600);
+  expect(xMax((await handle({}, store)()).body)).toBeCloseTo(expected * 1_000_000, 0);
 });
 
 test.each([
