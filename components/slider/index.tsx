@@ -6,6 +6,7 @@ import {
   BROKEN_LOSS_PCT, CRACKING_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD,
 } from '../../lib/thresholds';
 import type { CurveResponse, Verdict } from '../../src/contracts';
+import { noSafeAmount } from '../safe';
 import { BADGES, StampLabel, usd, usdFloor } from '../ui';
 
 // Логарифмическая шкала из круглых сумм: 100, 110 … 200, 220 … 500, 550 … 1,000 — и так в каждой декаде.
@@ -67,15 +68,6 @@ export function useMove<T = number>(onAmount: (value: T) => void, onSettled: (va
     clearTimeout(timer.current);
     timer.current = setTimeout(() => settled.current(value), EXACT_QUOTE_DELAY_MS);
   };
-}
-
-/**
- * Причины без суммы, по которым ни одну сумму не называем безопасной, — для ползунка и плана покупки.
- * undefined — таких причин нет.
- */
-export function noSafeAmount(safety?: 'danger' | 'unknown', sellFirst?: Verdict): { unknown?: true; reason?: string } | undefined {
-  if (safety) return safety === 'unknown' ? { unknown: true } : {};
-  return sellFirst && sellFirst.level !== 'solid' ? { reason: sellFirst.reason.text } : undefined;
 }
 
 interface Props {

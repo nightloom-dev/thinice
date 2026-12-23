@@ -24,7 +24,12 @@ const sui = {
     if (!hit) throw new Error("unrecorded query");
     return hit.response.data;
   },
+  async simulate() {
+    return { ok: true, checkpoint: 1 };
+  },
 } as unknown as SuiReader;
+// Пробная продажа проходит: без неё sellable — unknown, и безопасной суммы нет ни у одной монеты.
+const aggregator = { routerSwap: async ({ inputCoin }: { inputCoin: unknown }) => inputCoin } as unknown as AggregatorClient;
 
 // Пул с постоянным произведением: 1 000 000 USDC против 10 000 000 монет.
 const quoter: Quoter = {
@@ -41,7 +46,7 @@ const withKey = () => new Anthropic({ apiKey: "test", fetch: async () => new Res
 const noKey = () => new Anthropic({ apiKey: null, authToken: null, fetch: async () => { throw new Error("no key, no request"); } });
 
 const handle = (deps: { ai?: () => Anthropic; quoter?: Quoter } = {}, store: Store = memoryStore()) => {
-  const post = route(schema, explainHandler({ sui, quoter, market, aggregator: {} as AggregatorClient, ai: withKey, ...deps }), { store });
+  const post = route(schema, explainHandler({ sui, quoter, market, aggregator, ai: withKey, ...deps }), { store });
   return async (input: object = {}) => {
     const body = JSON.stringify({ coinType: lofi.coinType, amountUsd: 1000, ...input });
     const response = await post(new Request("http://t/api/explain", { method: "POST", body }));
@@ -71,8 +76,19 @@ test("без ключа — шаблон с теми же числами", async
   expect(body.text).toContain("Your amount: $1,000.00.");
 });
 
-test("ice_holds_usd округляется вниз до доллара", async () => {
+/** Отчёт кластеров в кэш: чистая монета или группа с долей supplyPct. */
+const seedClusters = (store: Store, supplyPct = 0, status = "ok") => store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({
+  value: {
+    check: { id: "clusters", status, title: "Linked wallets", detail: "", source: "Sui GraphQL" },
+    clusters: supplyPct ? [{ kind: "linked", tokens: String(1_000_000n * 10n ** 9n), supplyPct }] : [],
+    largestHolder: null, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
+  },
+  at: new Date().toISOString(),
+}), 600);
+
+test("чистая монета: ice_holds_usd округляется вниз до доллара", async () => {
   const store = memoryStore();
+  await seedClusters(store);
   const post = handle({ ai: noKey }, store);
   await post();
   // 149.6 из пула не получить: правим число в кривой, которую первый запрос положил в кэш.
@@ -81,6 +97,18 @@ test("ice_holds_usd округляется вниз до доллара", async 
   entry.value.iceHoldsUsd = 149.6;
   await store.set(key, JSON.stringify(entry), 600);
   expect((await post()).body.text).toContain("Ice holds up to: $149.00.");
+});
+
+test.each([
+  ["доля связанной группы", 10, "ok"],
+  ["кластеры не проверены", 0, "unknown"],
+  ["danger в проверках", 0, "danger"],
+])("безопасной суммы нет (%s) — «Ice holds up to» не называем", async (_name, supplyPct, status) => {
+  const store = memoryStore();
+  await seedClusters(store, supplyPct, status);
+  const { body } = await handle({ ai: noKey }, store)();
+  expect(body.text).toContain(EXIT);
+  expect(body.text).not.toContain("Ice holds up to");
 });
 
 test("лимит AI исчерпан — шаблон, а не RATE_LIMITED", async () => {

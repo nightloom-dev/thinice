@@ -5,7 +5,7 @@ import { returnedUsd, splitPlan } from '../../lib/curve';
 import {
   MAX_POOL_FEE_PCT, MAX_POOL_FEE_RANGE_PCT, SLIPPAGE_PCT, SLIPPAGE_RANGE_PCT, SWAP_DEADLINE_MS,
 } from '../../lib/thresholds';
-import type { noSafeAmount } from '../slider';
+import type { noSafeAmount } from '../safe';
 import { Badge, Button, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Quote, SwapState } from './send';
 
