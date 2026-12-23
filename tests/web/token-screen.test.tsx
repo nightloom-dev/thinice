@@ -735,7 +735,7 @@ describe('режим «Holding»', () => {
   });
 
   test('в покупке слово Buying — переключатель, без цен — просто текст', () => {
-    expect(render()).toMatch(/<button[^>]*class="pick mode"[^>]*>Buying<\/button>/);
+    expect(render()).toMatch(/<button[^>]*class="pick mode" aria-label="Mode: Buying"[^>]*>Buying<\/button>/); // не «Buy…»: AC-10 так ищет кнопку свопа
     expect(render({ curve: down })).not.toContain('pick mode');
   });
 });

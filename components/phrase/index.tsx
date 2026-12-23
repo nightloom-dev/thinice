@@ -23,7 +23,7 @@ export function Phrase({ coinType, symbol, amountUsd, sellable, onMove, tokens, 
   const held = draft ?? tokens?.toLocaleString('en-US', { maximumFractionDigits: 6 });
   const word = tokens === undefined ? 'Buying' : 'Holding';
   const mode = onMode
-    ? <button type="button" className="pick mode" title={tokens === undefined ? 'I already hold it' : 'I want to buy it'} onClick={onMode}>{word}</button>
+    ? <button type="button" className="pick mode" aria-label={`Mode: ${word}`} title={tokens === undefined ? 'I already hold it' : 'I want to buy it'} onClick={onMode}>{word}</button>
     : word;
   const ticker = <Link className="pick" href="/" title="Check another token">{symbol}</Link>;
   return (
