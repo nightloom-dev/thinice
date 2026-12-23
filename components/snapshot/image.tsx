@@ -2,7 +2,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { CardSnapshot } from '../../src/contracts';
 import { Badge, usd, usdFloor, utc } from '../ui';
-import { queueReason, symbolOf, wordOf } from './index';
+import { mainSum, queueReason, symbolOf, wordOf } from './index';
 
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24 };
 const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
@@ -45,8 +45,7 @@ export function SnapshotImage({ card, colors, site }: { card: CardSnapshot; colo
             </div>
           </div>
           <div style={{ ...column }}>
-            {/* Главная сумма — как на экране: очередь за связанными кошельками, нет её — «продаёшь первым». */}
-            <div style={{ fontSize: 112, fontWeight: 800, lineHeight: 1.1 }}>{usd(card.queueUsd ?? card.returnedUsd)}</div>
+            <div style={{ fontSize: 112, fontWeight: 800, lineHeight: 1.1 }}>{usd(mainSum(card).sumUsd)}</div>
             <div style={{ color: 'var(--haze)' }}>{`comes back from ${usd(card.amountUsd)}`}</div>
           </div>
           <div style={{ display: 'block', lineClamp: 3, fontSize: 24 }}>{preliminary ? `Preliminary: ${reason.text}` : reason.text}</div>

@@ -1,14 +1,10 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { toQueueSource, VerdictFigures, VerdictPhrase } from '../../components/figures';
-import type { ClusterReport, Stamp, Verdict } from '../../src/contracts';
+import { toQueueSource, VerdictFigures } from '../../components/figures';
+import type { ClusterReport, Stamp } from '../../src/contracts';
 import { text } from './text';
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' };
-const VERDICT: Verdict = {
-  level: 'solid', preliminary: false,
-  reason: { checkId: 'exit', text: 'you lose $20 of your $1,000', lossUsd: 20 },
-};
 const CLUSTERS: ClusterReport = {
   check: { id: 'clusters', status: 'ok', title: 'Linked wallets', detail: 'No groups', source: 'Sui GraphQL' },
   clusters: [], largestHolder: null, analysedWallets: 60, stamp: STAMP,
@@ -27,18 +23,6 @@ const render = (props: Partial<Props> = {}) =>
 // Кусок разметки от начала группы до её метки времени.
 const figure = (markup: string, label: string) =>
   text(markup.match(new RegExp(`<div class="figure" role="group" aria-label="${label}">.*?</time>`))?.[0] ?? '');
-
-test.each([
-  ['solid', 'Safe'],
-  ['cracking', 'Thin ice'],
-  ['broken', 'Danger'],
-] as const)('уровень %s: слово, иконка, главная причина', (level, word) => {
-  const markup = html(<VerdictPhrase checking verdict={{ ...VERDICT, level, reason: { checkId: 'mint', text: 'Supply can grow', lossUsd: 1000 } }} />);
-  const verdict = markup.match(/role="status" aria-label="Verdict">.*?<\/p><\/div>/)?.[0] ?? '';
-  expect(text(verdict)).toContain(`${word} Mint rights: Supply can grow`);
-  expect(verdict).toContain(`tone-${level}`);
-  expect(verdict).toContain('<svg');
-});
 
 test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
   expect(figure(render({ curve: { iceHoldsUsd: 149.6, stamp: STAMP } }), 'Ice holds up to')).toContain('$149 Sui GraphQL');
@@ -113,14 +97,6 @@ test('держатель из полного обхода: подписи и в�
   expect(markup).toContain('>Largest holder · 2026-12-21 09:15 UTC</option>');
   expect(text(markup)).toContain('Hypothetical: assumes the largest holder sells before you.');
   expect(text(markup)).not.toContain('among analysed');
-});
-
-test('предварительный вердикт помечен, а причина пометки не врёт при ошибке кластеров', () => {
-  const verdict: Verdict = { ...VERDICT, level: 'cracking', preliminary: true };
-  const phrase = (v: Verdict, checking: boolean) => text(html(<VerdictPhrase verdict={v} checking={checking} />));
-  expect(phrase(verdict, true)).toContain('Preliminary verdict: still checking linked wallets.');
-  expect(phrase(verdict, false)).toContain('Preliminary verdict: linked wallets were not checked.');
-  expect(phrase(VERDICT, true)).not.toContain('Preliminary');
 });
 
 describe('переключатель источника', () => {

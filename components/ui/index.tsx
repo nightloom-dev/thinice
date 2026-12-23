@@ -63,6 +63,18 @@ export const depthText = (depth: number | null, gridTopUsd: number) =>
 export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';
 export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
 
+/** Подпись главной суммы: кто продаёт раньше вас. */
+export const OUTCOME_NAMES = {
+  you: 'If price returns to where it was before you bought and you sell first',
+  linked: 'If price returns to where it was before you bought and linked wallets sell first',
+};
+
+/** Потеря в «comes back −99%»: ненулевую меньше процента не показываем как 0. */
+export const lossText = (sumUsd: number, amountUsd: number) => {
+  const pct = Math.max(0, (1 - sumUsd / amountUsd) * 100);
+  return pct > 0 && pct < 1 ? '<1' : String(Math.round(pct));
+};
+
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
