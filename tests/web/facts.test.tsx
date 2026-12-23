@@ -125,6 +125,18 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(shown(part(chain), 'holders')).toContain('4 linked wallets: why one owner');
   });
 
+  test('живы и связанные, и создатель — строка называет большую долю, жест от связанных', () => {
+    const part = (linkedPct: number, creatorPct: number) => ({
+      clusters: { data: report({ clusters: [{ ...LINKED, id: 'c', kind: 'creator', supplyPct: creatorPct }, { ...LINKED, supplyPct: linkedPct }] }) },
+      wider: { data: curve },
+    });
+    expect(fact('Holders', part(0.5, 30))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
+    expect(gesture('Holders', part(0.5, 30))).toEqual(['cracks']);
+    expect(gesture('Holders', part(6, 30))).toEqual(['through']);
+    expect(fact('Holders', part(6.7, 6.7)).says).toContain('one owner, 6.7%');
+    expect(fact('Holders', part(30, 0.5)).says).toContain('one owner, 30%');
+  });
+
   test('группа всё продала: в ответ не идёт, создателя не прячет, галочку снимает', () => {
     const sold: Cluster = { ...LINKED, id: 'sold', wallets: [4, 5, 6].map(wallet), tokens: '0', supplyPct: 0 };
     const creator = (supplyPct: number): Cluster => ({ ...LINKED, id: 'c', kind: 'creator', supplyPct });
