@@ -32,7 +32,7 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const noop = () => {};
-const handlers = { coinType: LOFI, onAmount: noop, onSettled: noop, onOutcome: noop, onHolding: noop, onCheck: noop, onFix: noop, onClose: noop, onShare: noop, onExplain: noop, onRetry: noop };
+const handlers = { coinType: LOFI, onAmount: noop, onSettled: noop, onOutcome: noop, onHolding: noop, onCheck: noop, onFix: noop, onClose: noop, onExplain: noop, onRetry: noop };
 const render = (part: Partial<ScreenState> = {}, props: Partial<ComponentProps<typeof TokenView>> = {}) =>
   html(<TokenView {...handlers} state={state(part)} {...props} />);
 /** Куски экрана: фраза с вердиктом, строка вердикта, исходы (имя, сумма, выбран ли), панель Order, строка фактов. */
@@ -773,13 +773,6 @@ describe('полоса «Checked … ago»', () => {
     // Цифры остаются на месте: устарели, но не исчезли.
     expect(seen).toContain('$934 back');
   });
-});
-
-test('отказ Share виден рядом с кнопкой', () => {
-  const markup = render({ share: down });
-  const side = markup.slice(markup.indexOf('>Share<'), markup.indexOf('class="wide facts"'));
-  expect(text(side)).toContain('No card. Data source is unavailable');
-  expect(render({ share: {} })).toMatch(/<button[^>]*disabled=""[^>]*>Share</);
 });
 
 describe('режим «Holding»', () => {

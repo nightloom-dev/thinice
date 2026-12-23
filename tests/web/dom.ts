@@ -43,13 +43,22 @@ export class El extends EventTarget {
   querySelectorAll(selector: string): El[] {
     return this.childNodes.flatMap((c) => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);
   }
-  focus() {}
+  focus() { (this.ownerDocument as Doc).activeElement = this; }
+  // Для <dialog>: Escape браузер сам превращает в close().
+  open = false;
+  showModal() { this.open = true; }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  }
   getContext() { return null; }   // холст: ширину строк оцениваем по числу букв
   querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
 }
 class Doc extends EventTarget {
   nodeType = 9;
   defaultView: unknown;
+  activeElement: El | null = null;
   createElement(name: string) { return new El(name.toUpperCase(), this); }
   // Node снимает слушатель с `true` третьим аргументом как обычный, а не capture; браузеры — правильно.
   removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
@@ -66,7 +75,7 @@ export function browser() {
     vi.useFakeTimers();
     page.reduced = false;
     const doc = page.doc = new Doc();
-    const window = { document: doc, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }) };
+    const window = { document: doc, location: { origin: 'https://thinice.example' }, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }) };
     doc.defaultView = window;
     vi.stubGlobal('window', window);
     vi.stubGlobal('document', doc);

@@ -68,7 +68,7 @@ const view = (over: Given = {}, part: Partial<ScreenState> = {}) => {
   const { state, onAmount, onSettled } = props(over);
   return {
     coinType: curves.coinType, state: { ...state, ...part }, onAmount, onSettled,
-    onOutcome: noop, onHolding: noop, onCheck: noop, onExplain: noop, onFix: noop, onClose: noop, onShare: noop, onRetry: noop,
+    onOutcome: noop, onHolding: noop, onCheck: noop, onExplain: noop, onFix: noop, onClose: noop, onRetry: noop,
   };
 };
 const render = (over?: Given) => html(<TokenView {...view(over)} />);

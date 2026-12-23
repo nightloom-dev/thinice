@@ -1,4 +1,4 @@
-import '../../globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
+import '../../../components/ink/ink.css';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { cache } from 'react';
@@ -35,11 +35,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CardPage({ params }: Props) {
   const { id } = await params;
   return (
-    <>
+    <div className="ti-page frame">
       <TopBar />
-      <main className="page">
-        <Snapshot {...await load(id)} url={`${await origin()}/v/${id}`} />
-      </main>
-    </>
+      <main><Snapshot {...await load(id)} url={`${await origin()}/v/${id}`} /></main>
+    </div>
   );
 }

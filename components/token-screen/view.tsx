@@ -12,6 +12,7 @@ import { NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
 import { cx, iceOf, inPen, usd } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
+import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
 import { BADGES, NO_QUEUE_QUOTE, outcomeText, StampLabel } from '../ui';
@@ -30,21 +31,20 @@ export interface ViewProps {
   onCheck: () => void;
   onFix: () => void;
   onClose: () => void;
-  onShare: () => void;
   onExplain: () => void;
   onRetry: () => void;
 }
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
-export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onShare, onExplain, onRetry }: ViewProps) {
+export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onExplain, onRetry }: ViewProps) {
   const m = model(state);
   const move = useMove(onAmount, onSettled);
   const [open, setOpen] = useState<string | null>(null);
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   // Что стоит на графике, если это не готовый исход: id событий.
   const [own, setOwn] = useState<string[]>();
-  const { token, curve, clusters, holding, explain, share } = state;
+  const { token, curve, clusters, holding, explain } = state;
   const { amountUsd, answer, verdict, dead, unsellable } = m;   // в «Holding» сумма — цена монет на руках, null — цены нет
   const buying = holding === undefined;
   const planOpen = buying && !unsellable && state.fixUsd !== undefined && !state.fixClosed;
@@ -129,7 +129,6 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
-  const sharing = !!share && !share.error;
   const stamp = scenario?.stamp ?? (own ? m.curves?.stamp : answer.stamp);
   const { worst } = answer;
   const post = explain?.post;
@@ -193,16 +192,14 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
             <div className="tools">
               <AmountRuler label="How much you buy" value={state.amountUsd} onChange={move} safeUpTo={m.safeUpTo} word={word} />
               <div>
-                <div className="btns">
+                <TokenCard coinType={coinType} amountUsd={state.amountUsd} label="Share">
                   {old ? <Button variant="primary" onClick={onRetry}>Check again</Button>
                     : !dead && (
                       <Button variant="primary" aria-expanded={planOpen}
                         // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
                         onClick={(event) => { event.currentTarget.focus(); onFix(); }}>{gesture === 'holds' ? 'Buy safely' : 'Fix this trade'}</Button>
                     )}
-                  <Button disabled={sharing} onClick={onShare}>Share</Button>
-                </div>
-                <p className="fine" role="status">{sharing ? 'Making the card…' : share?.error ? `No card. ${share.error.message}` : '\u00a0'}</p>
+                </TokenCard>
               </div>
             </div>
           </div>

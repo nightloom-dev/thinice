@@ -404,9 +404,13 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .card::backdrop { background: var(--paper); opacity: .88; }
 .card-in { padding: var(--space-3) 24px 24px; }
 .card header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--space-2); }
-.card canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); margin-bottom: var(--space-2); }
 .card .btns { margin-top: var(--space-3); }
 .hide { display: flex; gap: 10px; align-items: center; min-height: 44px; } .hide input { width: 20px; height: 20px; accent-color: var(--ink); }
+/* The picture's place is taken before it arrives. */
+.card-picture { display: grid; place-content: center; justify-items: center; gap: var(--space-2); aspect-ratio: 1200 / 675; border: 1px solid var(--line); margin-bottom: var(--space-2); }
+.card-picture img { display: block; width: 100%; height: auto; }
+.card-text { min-height: 2.7em; overflow-wrap: anywhere; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
 
 
 /* a wallet: the line above both pages, and how it trades */

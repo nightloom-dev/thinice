@@ -11,6 +11,7 @@ import { Amount, evenLine } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
 import { POST_CUT } from '../post-memo';
+import { TokenCard } from '../snapshot/dialog';
 import { model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { outcomeText, StampLabel, tokenHref } from '../ui';
 
@@ -180,7 +181,11 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
       {coin && (
         <section className="post-end" aria-label="What comes back">
           <div className="post-sum print-row" role="status"><Money coin={coin} state={state} onRetry={onRetry} /></div>
-          <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>
+          <div>
+            <TokenCard {...coin} label="Card for X">
+              <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>
+            </TokenCard>
+          </div>
         </section>
       )}
     </>
