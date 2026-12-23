@@ -2,32 +2,16 @@
 // Ползунок $100–$20,000, логарифмический (SPEC §12, DESIGN.md «Ползунок», AC-4). Считают lib/curve и lib/verdict.
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { returnedUsd } from '../../lib/curve.ts';
-import {
-  EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD,
-} from '../../lib/thresholds';
+import { EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD } from '../../lib/thresholds';
 import type { CurveResponse, Verdict } from '../../src/contracts';
 import { lossLevel } from '../ink/pen.ts';
+import { place, stopAt, STOPS, valueText } from '../ink/ruler.tsx';
 import { noSafeAmount } from '../safe';
-import { BADGES, StampLabel, usd, usdFloor } from '../ui';
+import { BADGES, StampLabel, usdFloor } from '../ui';
 
-// Логарифмическая шкала из круглых сумм: 100, 110 … 200, 220 … 500, 550 … 1,000 — и так в каждой декаде.
-// Шаг — 4–10% суммы, от точного логарифма положение отходит меньше чем на 2% шкалы.
-export const STOPS = [SLIDER_MIN_USD];
-for (let at = SLIDER_MIN_USD; at < SLIDER_MAX_USD; STOPS.push(at)) {
-  const decade = 10 ** Math.floor(Math.log10(at));
-  at += decade / (at < 2 * decade ? 10 : at < 5 * decade ? 5 : 2);
-}
-const last = STOPS.length - 1;
+export { STOPS };
 
 const MARKS = [[100, '$100'], [500, '$500'], [2_000, '$2K'], [5_000, '$5K'], [20_000, '$20K']] as const;
-
-/** Место суммы на дорожке в процентах: по тем же позициям, что и бегунок. */
-function place(amountUsd: number): number {
-  const i = STOPS.findIndex((sum) => sum >= amountUsd);
-  if (i < 0) return 100;
-  if (i === 0) return 0;
-  return ((i - 1 + (amountUsd - STOPS[i - 1]!) / (STOPS[i]! - STOPS[i - 1]!)) * 100) / last;
-}
 
 const TRACK = { solid: 'var(--firm)', cracking: 'var(--crack)', broken: 'var(--break)' } as const;
 
@@ -78,7 +62,6 @@ interface Props {
 
 export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, dead, safety, amountUsd, onMove }: Props) {
   const word = dead ? 'No way out' : verdict && back !== null ? BADGES[verdict.level].word : undefined;
-  const stop = STOPS.findIndex((sum) => sum >= amountUsd);   // сумма из ссылки может быть и не круглой
   const ice = curves?.iceHoldsUsd;
   // Вход у 24h high, доля группы: от суммы и очереди не зависит — безопасной суммы нет ни в тексте, ни засечкой.
   const blocked = noSafeAmount(safety, sellFirst);
@@ -107,16 +90,16 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
     <div className="weight">
       <div className="kg">
         <label htmlFor="slide">Amount</label>
-        <input id="slide" type="range" min={0} max={last} step={1} value={stop < 0 ? last : stop}
+        <input id="slide" type="range" min={0} max={STOPS.length - 1} step={1} value={stopAt(amountUsd, STOPS)}
           style={trackFill ? { '--track': trackFill } as CSSProperties : undefined}
-          aria-valuetext={word ? `${usd(amountUsd)}, ${word}` : usd(amountUsd)}
+          aria-valuetext={valueText(amountUsd, word)}
           onChange={(event) => onMove(STOPS[Number(event.target.value)] ?? SLIDER_MAX_USD)} />
         <div className="marks">
           {MARKS.map(([sum, label]) => (
-            <button key={sum} type="button" style={{ left: `${place(sum)}%` }} aria-current={sum === amountUsd || undefined}
+            <button key={sum} type="button" style={{ left: `${place(sum, STOPS)}%` }} aria-current={sum === amountUsd || undefined}
               onClick={() => onMove(sum)}>{label}</button>
           ))}
-          {ice != null && !blocked && <i className="notch" style={{ left: `${place(ice)}%` }} aria-hidden="true" />}
+          {ice != null && !blocked && <i className="notch" style={{ left: `${place(ice, STOPS)}%` }} aria-hidden="true" />}
         </div>
       </div>
       {safe}

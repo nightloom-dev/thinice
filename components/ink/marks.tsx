@@ -30,22 +30,22 @@ export function useSize<T extends HTMLElement>(first: number) {
   return [ref, width] as const;
 }
 
-/** Перерисовать, когда шрифты загрузились: до этого ширина строк измерена по запасным. */
+let paper: CanvasRenderingContext2D | null = null;
+/** Включить измерение строк и перерисовать, когда шрифты загрузились. Без этого хука ширина строк — оценка. */
 export function useFonts() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let on = true;
+    paper ??= document.createElement('canvas').getContext('2d');
     // jsdom и старые браузеры: document.fonts нет.
-    void Promise.all([document.fonts?.load('36px "Nanum Pen Script"'), document.fonts?.load('700 16px Besley')]).then(() => on && setReady(true));
+    void Promise.allSettled([document.fonts?.load('36px "Nanum Pen Script"'), document.fonts?.load('700 16px Besley')]).then(() => on && setReady(true));
     return () => { on = false; };
   }, []);
   return ready;
 }
 
-let paper: CanvasRenderingContext2D | null | undefined;
-/** На сервере и без canvas — оценка по числу букв: в браузере строка измерится заново. */
+/** На сервере и в первом рендере — оценка по числу букв: другой ответ гидрация не заметит и оставит в разметке серверный. */
 function widthOf(text: string, font: string, letter: number) {
-  if (typeof document !== 'undefined' && paper === undefined) paper = document.createElement('canvas').getContext('2d');
   if (paper) paper.font = font;
   return Math.max(...text.split('\n').map((line) => paper?.measureText(line).width ?? line.length * letter));
 }
