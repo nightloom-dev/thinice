@@ -94,6 +94,11 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
           </>
         )}
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
+        {!m.unsellable && (
+          <Scenario outcomes={m.outcomes} shown={m.answer.shown!} report={m.counted} onOutcome={onOutcome}>
+            {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
+          </Scenario>
+        )}
         {fixButton && <div className="act">{fixButton}</div>}
       </div>
       {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
