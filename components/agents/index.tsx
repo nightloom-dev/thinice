@@ -71,12 +71,12 @@ export function Agents() {
         <form className="form" onSubmit={submit}>
           <label>
             Token (coin type)
-            <input value={coinType} disabled={loading} spellCheck={false} autoComplete="off" required
+            <input value={coinType} readOnly={loading} spellCheck={false} autoComplete="off" required
               onChange={(e) => edit(setCoinType)(e.target.value)} />
           </label>
           <label>
             Amount, USD
-            <input type="number" value={amount} disabled={loading} min="0" step="any" required
+            <input type="number" value={amount} readOnly={loading} min="0" step="any" required
               onChange={(e) => edit(setAmount)(e.target.value)} />
           </label>
           <button type="submit" className="fill" disabled={loading}>Check token</button>
