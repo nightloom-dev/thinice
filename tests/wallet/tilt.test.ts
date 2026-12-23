@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { entryTiming } from '../../lib/liquidity.ts';
 import { readTrade, readWallet } from '../../lib/wallet.ts';
-import { USDC } from '../../lib/wallet/portfolio.ts';
+import { USDC } from '../../src/contracts/network.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import { SUI } from '../../lib/wallet/history.ts';

@@ -1,10 +1,10 @@
 // Чистые диагнозы прошлых сделок. SPEC §11.2; contracts/wallet.md.
 import type { Candle, Pool } from '../../src/contracts/market.ts';
 import type { EntryTimingFn } from '../../src/contracts/liquidity.ts';
+import { USDC } from '../../src/contracts/network.ts';
 import type { Diagnosis } from '../../src/contracts/wallet.ts';
 import { CHEAP_POOL_LIQUIDITY_PCT, HOUR_MS, THIN_ICE_PCT, TILT_LOSS_PCT, TILT_LOSS_USD, TILT_WINDOW_MIN } from '../thresholds.ts';
 import type { Trade } from './history.ts';
-import { USDC } from './portfolio.ts';
 
 const found = (trade: Trade, kind: Diagnosis['kind'], costUsd: number): Diagnosis =>
   ({ kind, digest: trade.digest, at: trade.at, symbol: trade.token.symbol, costUsd, estimate: false });

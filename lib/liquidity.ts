@@ -2,6 +2,7 @@
 import type { Check, Status } from '../src/contracts/common.ts';
 import type { EntryTiming, LiquidityReport } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool, Trade } from '../src/contracts/market.ts';
+import { CETUS_CLMM } from '../src/contracts/network.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import {
   ADDRESS_BATCH, GRAPHQL_PAGE, HOUR_MS, LP_OWNER_WARN_PCT, LP_POSITIONS_MAX, PEAK_GROWTH_4H_PCT, PEAK_TOP_RANGE_PCT,
@@ -154,8 +155,7 @@ export async function readLiquidity(
 
 // Концентрация LP, SPEC §5.5, ADR-0010.
 
-/** Первая версия пакета Cetus CLMM: по ней называется тип пула. */
-const CETUS_POOL = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<';
+const CETUS_POOL = `${CETUS_CLMM}::pool::Pool<`;
 
 const lpCheck = (status: Status, detail: string): Check =>
   ({ id: 'lp', status, title: 'Liquidity concentration', detail, source: 'Sui GraphQL' });

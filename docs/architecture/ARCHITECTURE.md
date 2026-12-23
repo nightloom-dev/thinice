@@ -58,7 +58,7 @@ tools ──> любые lib/*
 
 ## Общие файлы
 
-Меняет только лид, до старта параллельной работы: `src/contracts/` (типы из `contracts/*.md`), `lib/thresholds.ts`
+Меняет только лид, до старта параллельной работы: `src/contracts/` (типы из `contracts/*.md`, адреса сети — `network.ts`), `lib/thresholds.ts`
 (`contracts/verdict.md#Пороги`), `package.json` и lock-файл, `next.config.ts`, `.env.example`, `app/layout.tsx`.
 Все зависимости из `deps.allow` ставятся разом в M0, чтобы ветки не спорили за lock-файл.
 

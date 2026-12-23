@@ -1,5 +1,5 @@
 // Точные котировки очереди, SPEC §6.2: общие для /api/stress и полного расчёта.
-import { USDC } from "../../lib/wallet.ts";
+import { USDC } from "../../src/contracts/network.ts";
 import type { Quoter } from "../../src/contracts/market.ts";
 
 /** Покупка на `amountUsd`: сколько монет Q получит вошедший. */

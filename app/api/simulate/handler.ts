@@ -2,7 +2,7 @@
 import type { z } from "zod";
 import type { Store } from "../../../lib/cache.ts";
 import { proveQueue } from "../../../lib/simulate.ts";
-import { USDC } from "../../../lib/wallet.ts";
+import { USDC } from "../../../src/contracts/network.ts";
 import type { QueueSource, SimulateResponse } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
