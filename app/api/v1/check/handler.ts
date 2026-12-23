@@ -40,9 +40,10 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search
       coinType, symbol: token.rights.token.symbol, amountUsd,
       exit: { bestUsd: bestUsd(curves, amountUsd), expectedUsd: returned, breakevenPct: breakeven },
       iceHoldsUsd: curves.iceHoldsUsd ?? 0,
-      queue: ahead && leftUsd !== null ? { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd } : null,
+      queue: ahead && { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd },
       checks,
       checkpoint,
       generatedAt: new Date().toISOString(),
+      pricesAt: curves.stamp.at,
     };
   };

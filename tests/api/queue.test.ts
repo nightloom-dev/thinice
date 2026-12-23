@@ -62,12 +62,13 @@ test("группа дешевле сетки — та же очередь, чт�
   expect((await readCard(id, store))!.queueUsd).toBe(stress.queueUsd);
 });
 
-test("котировка очереди отказала — NaN, не solid, в check и карточке null", async () => {
+test("котировка очереди отказала — NaN, не solid, в check и карточке суммы нет", async () => {
   const { store, deps } = await setup(pool(GROUP).quoter);
   const full = await fullCalc(deps, input, store);
   expect(full.queue).toBeNaN();
   expect(full.verdict.level).not.toBe("solid");
-  expect((await checkHandler(deps, 1_000, () => {})(input, { store })).queue).toBeNull();
+  // Продавец известен, не посчитана только сумма (ADR-0029).
+  expect((await checkHandler(deps, 1_000, () => {})(input, { store })).queue).toMatchObject({ source: "cluster", leftUsd: null });
   const { id } = await verdictHandler(deps)(input, { store });
   expect((await readCard(id, store))!.queueUsd).toBeNull();
 });

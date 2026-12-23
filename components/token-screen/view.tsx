@@ -101,7 +101,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onCh
           <Button onClick={onExplain}>Explain this amount</Button>
         </Card>
       ) : (
-        <Explain data={state.explain?.data} error={state.explain?.error?.message} checkedAt={checkedAt} />
+        <Explain data={state.explain?.data} error={state.explain?.error?.message} level={m.verdict?.level} />
       )}
       {post && (
         <>

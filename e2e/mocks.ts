@@ -2,7 +2,7 @@
 // вердикт и три цифры считает сам браузер. Живую сеть проверяет `npm run check`.
 import type { Page, Request } from "@playwright/test";
 import type {
-  ClusterReport, CurveResponse, Explanation, ResolveResult, RightsReport, SimulateResponse, Stamp,
+  ClusterReport, CurveResponse, ExplainResponse, ResolveResult, RightsReport, SimulateResponse, Stamp,
   Status, StressResponse, TokenResponse, WalletReport,
 } from "../src/contracts/index";
 
@@ -93,8 +93,8 @@ export const CLAIMS = [
   { quote: "liquidity is $5M deep", type: "liquidity" },
 ] as const;
 
-const explanation = (by: Explanation["by"]): Explanation => ({
-  text: "Selling moves this pool a lot.", by,
+const explanation = (by: ExplainResponse["by"]): ExplainResponse => ({
+  text: "Selling moves this pool a lot.", by, level: "solid", pricesAt: at,
   claims: [
     { quote: CLAIMS[0].quote, status: "not checkable" },
     { quote: CLAIMS[1].quote, status: "supported" },
@@ -102,7 +102,7 @@ const explanation = (by: Explanation["by"]): Explanation => ({
   ],
 });
 
-interface Options { mint?: Status; ai?: Explanation["by"]; resolve?: ResolveResult }
+interface Options { mint?: Status; ai?: ExplainResponse["by"]; resolve?: ResolveResult }
 
 /** Подменяет все маршруты и возвращает журнал запросов: AC-4 считает по нему. */
 export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {

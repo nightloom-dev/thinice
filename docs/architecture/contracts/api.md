@@ -15,7 +15,7 @@
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |
 | `GET /api/wallet?address=` | – | `WalletReport` | wallet |
 | `GET /api/trade?digest=` (P1, ADR-0010) | – | `TradeReport` | wallet |
-| `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `Explanation` | ai, расчёт сервера |
+| `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `ExplainResponse` | ai, расчёт сервера |
 | `POST /api/verdict` | `{ coinType, amountUsd }` | `{ id }` | полный расчёт |
 | `POST /api/v1/check` | `{ coinType, amountUsd }` | `CheckResult` | полный расчёт |
 | `/api/mcp` (P1, ADR-0011) | инструмент `check_token` | `CheckResult` | полный расчёт |
@@ -44,6 +44,9 @@ type CurveResponse = Curves & { iceHoldsUsd: number | null };
 interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
 type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
   // curveUsd — из curveSui, leftUsd — из leftSui, курс один: amountUsd / buyMist; null при ok: false (ADR-0017)
+type ExplainResponse = Explanation & {
+  level: Verdict["level"];             // вердикт, по которому написан текст: у экрана он может быть другим
+  pricesAt: string | null };           // stamp.at кривой; null — кривой не было (ADR-0029)
 ~~~
 
 ## Карточка
@@ -66,10 +69,12 @@ interface CardSnapshot {              // SPEC §11.3
 - Вход — `zod`, иначе `INVALID_INPUT`. Лимит на IP — `RATE_LIMITED`. Числа в запросах, кроме `amountUsd` и
   параметров свопа, не принимаем.
 - Отказ одного источника не роняет ответ: его часть — `unknown`.
-- В каждом ответе с цифрами есть `stamp`, кроме `Explanation`: он повторяет цифры `token`, `curve` и `clusters`
-  (ADR-0021), и `SimulateResponse`: он не кэшируется, момент задаёт `checkpoint` (ADR-0024). Откуда пришёл пост, в
+- В каждом ответе с цифрами есть `stamp`, кроме `CheckResult`, `ExplainResponse` и `CardSnapshot`: у них `pricesAt` — время
+  кривой (ADR-0023, ADR-0029), и `SimulateResponse`: он не кэшируется, момент задаёт `checkpoint` (ADR-0024). Откуда пришёл пост, в
   `/api/explain` не передаём. `checkpoint` — только там, где читали сеть: у `CheckResult` и `CardSnapshot` он из запроса
   прав или симуляции.
+- `CheckResult.queue = null` — впереди никого не нашли; при `clusters` = `unknown` поиск не закончен. `leftUsd: null` —
+  продавец есть, а сумма не посчитана (ADR-0029).
 - `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «лёд не держит». Внутри и в `/api/curve` — `null`.
 - `liquidity.firstPool = null` — кластеры не ищем, их проверка `unknown`.
 - `/api/stress` с `cluster` или `holder` берёт отчёт `/api/clusters` из кэша; отчёта ещё нет — `INVALID_INPUT` с просьбой

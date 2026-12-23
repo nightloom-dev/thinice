@@ -2,7 +2,7 @@
 // Загрузка экрана токена: token, curve и clusters — параллельно, каждый блок показывается по мере прихода.
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { CurveResponse, Explanation, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
+import type { CurveResponse, ExplainResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
 import { load, loadClusters } from '../load';
 import { onPost, readPost } from '../post-memo';
 import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
@@ -58,7 +58,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     if (!clustersDone) return;
     const post = readPost(coinType);
     setState((s) => ({ ...s, explain: { amountUsd: explainUsd, post } }));
-    void load<Explanation>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
+    void load<ExplainResponse>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
       setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
   }, [clustersDone, explainUsd, coinType, postVersion]);
 
