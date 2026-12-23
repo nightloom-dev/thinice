@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, vi } from 'vitest';
+
+// Библиотеки с DOM в проекте нет, а серверный рендер не запускает эффекты. Здесь ровно столько DOM, сколько нужно
+// настоящему react-dom: монтирование, обновление и размонтирование — его, не наши.
+export class El extends EventTarget {
+  nodeType = 1;
+  namespaceURI = 'http://www.w3.org/1999/xhtml';
+  childNodes: El[] = [];
+  parentNode: El | null = null;
+  attrs: Record<string, string> = {};
+  data = '';
+  vars: Record<string, string> = {};
+  style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
+  constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
+  get tagName() { return this.nodeName; }
+  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
+  get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
+  set textContent(text: string) { this.childNodes = []; this.data = text; }
+  get firstChild(): El | null { return this.childNodes[0] ?? null; }
+  get lastChild(): El | null { return this.childNodes.at(-1) ?? null; }
+  get nodeValue() { return this.data; }
+  set nodeValue(text: string) { this.data = text; }
+  setAttribute(name: string, value: unknown) { this.attrs[name] = String(value); }
+  removeAttribute(name: string) { delete this.attrs[name]; }
+  appendChild(child: El) { return this.insertBefore(child, null); }
+  insertBefore(child: El, next: El | null) {
+    child.parentNode?.removeChild(child);
+    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
+    child.parentNode = this;
+    return child;
+  }
+  removeChild(child: El) {
+    this.childNodes.splice(this.childNodes.indexOf(child), 1);
+    child.parentNode = null;
+    return child;
+  }
+  /** Селекторы — только `[атрибут]` и `.класс`. */
+  matches(selector: string) {
+    const [, attr, name] = selector.match(/^(?:\[([\w-]+)\]|\.([\w-]+))$/)!;
+    return attr ? attr in this.attrs : (this.attrs.class ?? '').split(' ').includes(name!);
+  }
+  closest(selector: string): El | null { return this.matches(selector) ? this : this.parentNode?.closest(selector) ?? null; }
+  querySelectorAll(selector: string): El[] {
+    return this.childNodes.flatMap((c) => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);
+  }
+  getContext() { return null; }   // холст: ширину строк оцениваем по числу букв
+  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
+}
+class Doc extends EventTarget {
+  nodeType = 9;
+  defaultView: unknown;
+  createElement(name: string) { return new El(name.toUpperCase(), this); }
+  // Node снимает слушатель с `true` третьим аргументом как обычный, а не capture; браузеры — правильно.
+  removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
+    super.removeEventListener(type, listener, typeof options === 'boolean' ? { capture: options } : options);
+  }
+  createElementNS(_: string, name: string) { return new El(name, this); }
+  createTextNode(text: string) { return Object.assign(new El('#text', this), { nodeType: 3, data: text }); }
+}
+
+/** Окно и фейковые таймеры на каждый тест файла. `reduced` — prefers-reduced-motion. */
+export function browser() {
+  const page = { doc: new Doc(), reduced: false };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    page.reduced = false;
+    const doc = page.doc = new Doc();
+    const window = { document: doc, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }) };
+    doc.defaultView = window;
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    // Планировщик React взял настоящий setImmediate при импорте: пусть доработает, пока window на месте.
+    await new Promise(setImmediate);
+    vi.unstubAllGlobals();
+  });
+  return page;
+}

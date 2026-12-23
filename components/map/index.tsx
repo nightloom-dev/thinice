@@ -10,6 +10,7 @@ import { ScenarioList } from '../ink/lists.tsx';
 import { inPen, pct, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { WalletMap } from '../ink/wallets.tsx';
+import { Writing } from '../ink/writing.tsx';
 import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
 import { StampLabel, tokenHref } from '../ui';
@@ -33,6 +34,9 @@ interface Props {
 }
 
 export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
+  // Кто вычеркнут на карте. Фраза считает по ним, а не по нажатым: пока перо пишет, она о прежних и меняется один раз, в конце.
+  const [written, setWritten] = useState<ReadonlySet<string> | null>(null);   // null — перо ещё не обвело группы
+  const told = written ?? sold;
   const { clusters, curve, token, amountUsd } = state;
   const m = model(state);
   const { counted, curves, decimals, dead } = m;
@@ -60,8 +64,8 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
     onSold(next);
   };
 
-  const back = backAfter(sold);
-  const { words, wallets } = whoSells(sellers, sold);
+  const back = backAfter(told);
+  const { words, wallets } = whoSells(sellers, told);
   const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
   const missing = curve.error?.message ?? (wallets > 0 && decimals === null ? NO_DECIMALS : OUT_OF_RANGE);
   const phrase = (): { title: string; say: string; busy?: boolean; reason: ReactNode; breakEven?: number; again?: boolean } => {
@@ -88,7 +92,7 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
       <div className="check">
         <div className="main" aria-live="polite">
           <Verdict {...verdict} />
-          {again && <div className="btns after"><Button size="sm" onClick={onRetry}>Try again</Button></div>}
+          {again && <div className="btns after"><Button size="sm" onClick={() => { setWritten(null); onRetry(); }}>Try again</Button></div>}
         </div>
         {/* Выйти нельзя — сумм выхода нет нигде на экране. */}
         {!dead && (sellers.length > 0 || (!clusters.data && !clusters.error)) && (
@@ -106,7 +110,12 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
           <Button size="sm" onClick={() => onSold(NOBODY)}>Nobody</Button>
         </div>
       )}
-      {sellers.length > 0 && <WalletMap groups={groups} sold={dead ? NOBODY : sold} onPress={dead ? undefined : press} />}
+      {sellers.length > 0 && (
+        // Обвести группы — 1,2 с, вычеркнуть кошельки — 0,5 с вместе с запасом Writing в 0,1 с (docs/design/MOTION.md).
+        <Writing answer={['map', coinType, ...groups.map(({ note }) => note), ...sold].join(' ')} budgetMs={written ? 400 : 1_200} onDone={() => setWritten(sold)}>
+          <WalletMap groups={groups} sold={dead ? NOBODY : sold} written={written} onPress={dead ? undefined : press} />
+        </Writing>
+      )}
       {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} />)}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
       {clusters.data && verdict.reason !== clusters.data.check.detail && <p className="fine">{unchecked !== undefined && `${NOT_CHECKED}. `}{clusters.data.check.detail}</p>}
