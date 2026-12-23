@@ -27,8 +27,8 @@ export async function loadWallet(address: string, request: typeof fetch = fetch)
   return data ? { report: data } : { error };
 }
 
-/** Ширина полосы в процентах; делить не на что — 0. */
-const share = (part: number, whole: number) => ({ width: `${whole > 0 ? (100 * part) / whole : 0}%` });
+/** Ширина полосы в процентах, не больше 100 (цена и котировка из разных источников); делить не на что — 0. */
+const share = (part: number, whole: number) => ({ width: `${whole > 0 ? Math.min(100, (100 * part) / whole) : 0}%` });
 
 const Fine = ({ stamp }: { stamp: Stamp }) => <p className="fine"><StampLabel stamp={stamp} /></p>;
 
