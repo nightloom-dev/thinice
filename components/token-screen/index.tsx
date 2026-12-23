@@ -90,9 +90,10 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
         settled,
         ...(state.stress?.error && { stress: undefined }),
         ...(state.linked?.error && { linked: undefined }),
-        ...(state.fixUsd !== undefined && { fixUsd: settled }),
+        ...(state.fixUsd !== undefined && !state.fixClosed && { fixUsd: settled }),
       })}
-      onFix={() => patch({ fixUsd: state.amountUsd })}
+      onFix={() => patch({ fixUsd: state.amountUsd, fixClosed: false })}
+      onClose={() => patch({ fixClosed: true })}
       onSource={(choice) => patch({ choice })}
       onOutcome={(outcome) => patch({ outcome })}
       onCheck={check}

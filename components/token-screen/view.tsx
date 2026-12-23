@@ -28,11 +28,12 @@ export interface ViewProps {
   onOutcome: (outcome: Outcome) => void;
   onCheck: () => void;
   onFix: () => void;
+  onClose: () => void;
   onShare: () => void;
   onExplain: () => void;
 }
 
-export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOutcome, onCheck, onFix, onShare, onExplain }: ViewProps) {
+export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOutcome, onCheck, onFix, onClose, onShare, onExplain }: ViewProps) {
   const m = model(state);
   const move = useMove(onAmount, onSettled);
   const [open, setOpen] = useState<Partial<Record<RowId, boolean>>>({});
@@ -58,9 +59,12 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
   const quoteError = failed?.code !== 'INVALID_INPUT' ? failed?.message : undefined;
   const share = <button type="button" className="ghost" disabled={sharing} onClick={onShare}>Share</button>;
   const fixButton = (
-    <button type="button" className="fill" aria-expanded={state.fixUsd !== undefined} onClick={onFix}>Fix this trade</button>
+    <button type="button" className="fill" aria-expanded={state.fixUsd !== undefined && !state.fixClosed}
+      // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
+      onClick={(event) => { event.currentTarget.focus(); onFix(); }}>Fix this trade</button>
   );
   return (
+    <>
     <div className="sheet">
       <Phrase coinType={coinType} symbol={m.info?.symbol || 'Token'} amountUsd={amountUsd} onMove={move}
         sellable={m.dead ? false : token.data && token.data.sellable.status !== 'unknown' && !curve.error ? true : undefined}>
@@ -100,13 +104,6 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         <div className="act">{fixButton}</div>
       </div>
       {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
-      {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
-      {state.fixUsd !== undefined && (
-        <div className="page">
-          <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
-            amountUsd={state.fixUsd} token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }} />
-        </div>
-      )}
       <div className="proof">
         <Row {...row('holders')} {...m.rows.holders} question="Who can sell before you">
           <div className="two">
@@ -148,5 +145,12 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         </Row>
       </div>
     </div>
+    {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
+    {state.fixUsd !== undefined && (
+      <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
+        amountUsd={state.fixUsd} token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
+        open={!state.fixClosed} onClose={onClose} />
+    )}
+    </>
   );
 }
