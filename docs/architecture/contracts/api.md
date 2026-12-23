@@ -14,7 +14,7 @@
 | `POST /api/simulate` | `{ coinType, amountUsd, x: QueueSource }` | `SimulateResponse` | simulate |
 | `POST /api/swap` | `SwapInput` | `SwapResult` | swap |
 | `GET /api/wallet?address=` | – | `WalletReport` | wallet |
-| `GET /api/wallet/card?address=&hide=1` (ADR-0033) | – | PNG 1200×675; `hide=1` — без адреса; продавать нечего — `NO_MARKET` | wallet |
+| `GET /api/wallet/card?address=&hide=1` (ADR-0033) | – | PNG 1200×675 и заголовок `x-card-text: text=<текст поста в кодировке URL>`; `hide=1` — без адреса и там, и там; продавать нечего — `NO_MARKET` | wallet |
 | `GET /api/trade?digest=` (P1, ADR-0010) | – | `TradeReport` | wallet |
 | `POST /api/explain` (A-21) | `{ coinType, amountUsd, claims? }` | `ExplainResponse` | ai, расчёт сервера |
 | `POST /api/verdict` | `{ coinType, amountUsd }` | `{ id }` | полный расчёт |
