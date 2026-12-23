@@ -6,9 +6,9 @@ import { fromBase64 } from '@mysten/sui/utils';
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
-import { Button, Notice } from '../ui';
+import { Button } from '../ui';
 import { build, frozenInput, signAndSend, type Signer, type SwapState } from './send';
-import { swapAmountUsd, SwapPlan, SwapStep, type PlanProps, type Token } from './view';
+import { swapAmountUsd, SwapPlan, SwapStep, WalletList, type PlanProps, type Token } from './view';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
 const dAppKit = createDAppKit({ networks: ['mainnet'], createClient: () => client });
@@ -30,19 +30,15 @@ function Connect({ primary = true, className = 'notice' }: { primary?: boolean; 
     <div className={className}>
       <Button primary={primary} aria-expanded={open} onClick={() => setOpen(!open)}>Connect wallet</Button>
       {open && (
-        <div className="examples">
-          {wallets.map((wallet) => (
-            <Button key={wallet.name} onClick={() => {
-              setError(undefined);
-              dAppKit.connectWallet({ wallet }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-            }}>
-              {wallet.name}
-            </Button>
-          ))}
-          {wallets.length === 0 && <p>No Sui wallet found in this browser.</p>}
-        </div>
+        <WalletList
+          names={wallets.map((wallet) => wallet.name)}
+          error={error}
+          onPick={(index) => {
+            setError(undefined);
+            dAppKit.connectWallet({ wallet: wallets[index]! }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+          }}
+        />
       )}
-      {error && <Notice kind="error" reason={error} />}
     </div>
   );
 }

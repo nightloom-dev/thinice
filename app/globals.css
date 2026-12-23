@@ -581,6 +581,13 @@ textarea {
   gap: var(--space-2);
 }
 
+/* Ошибка подключения — своей строкой в списке кошельков; длинный текст переносится, а не растягивает блок. */
+.examples .notice {
+  flex-basis: 100%;
+  max-width: 36ch;
+  overflow-wrap: anywhere;
+}
+
 .options {
   display: grid;
   gap: 2px;

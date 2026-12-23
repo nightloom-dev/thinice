@@ -155,3 +155,14 @@ export function SwapPlan({ curve, error, errorKind, amountUsd, children }: PlanP
     </Card>
   );
 }
+
+/** Выпадающий список кошельков; ошибка подключения — в нём же, чтобы панель не росла. */
+export function WalletList({ names, error, onPick }: { names: string[]; error?: string; onPick: (index: number) => void }) {
+  return (
+    <div className="examples">
+      {names.map((name, index) => <Button key={name} onClick={() => onPick(index)}>{name}</Button>)}
+      {names.length === 0 && <p>No Sui wallet found in this browser.</p>}
+      {error && <Notice kind="error" reason={error} />}
+    </div>
+  );
+}

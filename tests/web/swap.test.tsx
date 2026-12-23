@@ -3,7 +3,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
 import { build, frozenInput, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { swapAmountUsd, SwapPlan, SwapStep } from '../../components/swap/view';
+import { swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -149,4 +149,10 @@ describe('подпись', () => {
       expect(html(<SwapPlan amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
     }
   });
+});
+
+test('ошибка подключения кошелька — внутри выпадающего списка, а не под ним', () => {
+  const shown = html(<WalletList names={['Slush']} error="User rejected the request" onPick={() => {}} />);
+  // Блок списка закрывается последним: всё, что в разметке, лежит в нём.
+  expect(shown).toMatch(/^<div class="examples">.*Slush.*User rejected the request.*<\/div>$/);
 });
