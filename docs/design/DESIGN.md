@@ -199,7 +199,8 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 - `.plans` — radio: `Your size $2,000`, `Safe size $300` (`iceHoldsUsd`), `Three buys of $667` (`splitPlan`, «if price
   recovers between steps»); справа `em` «−$1,296 at risk».
 - `.guards` — «Shield»: `Price can move at most 1%` (`slippagePct`), `Pool fee can be at most 1%` (`maxPoolFeePct`),
-  под ползунком — «Cancels if you’d get less than N LOFI».
+  каждый — ползунок (`SLIPPAGE_RANGE_PCT`, `MAX_POOL_FEE_RANGE_PCT`), в начале 1% и 1%. Под первым — «Cancels if you’d get
+  less than N LOFI». Значения уходят в `/api/swap` после остановки, как сумма (AC-4).
 - `.route` — пул и маршрут; `.fill` — «Connect wallet» или «Buy for $300 with a shield». Без кошелька кнопки подписи нет.
 - `.fine` — «The shield works at the moment you buy. It won’t protect you from people who sell later.»
 - Итог: «Trade went through» с digest или «The shield held» — что вышло за предел и сколько было. Только по ответу сети.

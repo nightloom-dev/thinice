@@ -64,6 +64,8 @@ export const CHECKPOINT_WINDOW_SLACK = 1.25;     // запас окна «за �
 // Своп, §7.2
 export const SLIPPAGE_PCT = 1;
 export const MAX_POOL_FEE_PCT = 1;
+export const SLIPPAGE_RANGE_PCT = { min: 0.5, max: 10, step: 0.5 };       // ползунок «Price can move at most»
+export const MAX_POOL_FEE_RANGE_PCT = { min: 0.3, max: 3, step: 0.1 };    // ползунок «Pool fee can be at most»
 export const SWAP_DEADLINE_MS = 60_000;
 export const QUOTE_STALE_MS = 15_000;
 
