@@ -46,7 +46,7 @@
 | Вход | `components/ink/ink.css` — его импортирует страница нового вида |
 | Штрихи: `Struck`, `Pen`, `Tick`, `Over`, `Wordmark`, измерение ширины | `components/ink/marks.tsx` |
 | Чистое, годится и серверу: `iceState`, `iceOf`, `lossLevel`, `queueLevel`, `usd`, `pct`, `penText`, `STROKE`, `ringAt`, `crossAt`, `curvePath` | `components/ink/pen.ts` |
-| Анимация пера: обёртка `Writing` | `components/ink/writing.tsx` |
+| Анимация пера: обёртка `Writing` и её CSS | `components/ink/writing.tsx`, `components/ink/motion.css` |
 | Остальные части | `components/ink/<text, forms, ruler, time, chart, lists, wallets, mistake>.tsx` |
 
 - **Переход.** Старая страница первой строкой импортирует `app/globals.css`. Задача, которая переносит экран, меняет эту
