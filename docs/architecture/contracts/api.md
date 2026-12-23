@@ -44,6 +44,9 @@ type CurveResponse = Curves & { iceHoldsUsd: number | null };
 interface StressResponse { returnedUsd: number | null; queueUsd: number | null; stamp: Stamp }
 type SimulateResponse = Proof & { curveUsd: number | null; leftUsd: number | null };
   // curveUsd — из curveSui, leftUsd — из leftSui, курс один: amountUsd / buyMist; null при ok: false (ADR-0017)
+type ExplainResponse = Explanation & {
+  level: Verdict["level"];             // вердикт, по которому написан текст: у экрана он может быть другим
+  pricesAt: string | null };           // stamp.at кривой; null — кривой не было (ADR-0029)
 ~~~
 
 ## Карточка

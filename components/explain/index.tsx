@@ -4,7 +4,8 @@ import { BADGES, Card, Notice, Skeleton, utc } from '../ui';
 
 const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'template' };
 
-// Текст пишет сервер по своей кривой (ADR-0029): время цен — его, а `level` экрана к этому моменту мог уйти.
+// Текст пишет сервер по своей кривой (ADR-0029): время цен — его. Вердикт экрана может отличаться: экран судит и по
+// точным котировкам.
 export function Explain({ data, level, error }: { data?: ExplainResponse; level?: Verdict['level']; error?: string }) {
   return (
     <Card title="Explanation">
@@ -16,7 +17,7 @@ export function Explain({ data, level, error }: { data?: ExplainResponse; level?
         <>
           {level && level !== data.level && (
             <p role="note">
-              The text says “{BADGES[data.level].word}”, the screen says “{BADGES[level].word}”: they were calculated at different moments.
+              The text says “{BADGES[data.level].word}”, the screen says “{BADGES[level].word}”: they were calculated separately.
             </p>
           )}
           {/* Шаблон разделяет предложения переводом строки. */}

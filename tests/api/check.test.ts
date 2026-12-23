@@ -5,7 +5,7 @@ import { tokenHandler } from "../../app/api/token/handler.ts";
 import { checkHandler, schema } from "../../app/api/v1/check/handler.ts";
 import { memoryStore, type Store } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
-import { RATE_CHECKS_PER_MIN } from "../../lib/thresholds.ts";
+import { CURVE_CACHE_TTL_SEC, RATE_CHECKS_PER_MIN } from "../../lib/thresholds.ts";
 import type { CheckResult } from "../../src/contracts/api.ts";
 import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
 import { lofi, market, quoter, sui } from "./fakes.ts";
@@ -65,6 +65,17 @@ test("полный ответ", async () => {
   expect(body.checkpoint).toBeGreaterThan(0);
   expect(Date.parse(body.generatedAt)).not.toBeNaN();
   expect(body.pricesAt).toBe("2026-12-22T00:00:00Z"); // время кривой, а не ответа
+});
+
+test("кривая старше срока кэша, Cetus молчит — pricesAt прежний, generatedAt — время ответа", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T10:00:00Z") });
+  const store = await withCluster();
+  const first = (await handle({}, store)()).body;
+  vi.advanceTimersByTime((CURVE_CACHE_TTL_SEC + 30) * 1_000);
+  const { status, body } = await handle({ quoter: { quote: async () => { throw new Error("down"); } } }, store)();
+  expect(status).toBe(200);
+  expect(body.pricesAt).toBe(first.pricesAt);
+  expect(body.generatedAt).toBe("2026-12-22T10:01:00.000Z");
 });
 
 test("linked нет — очередь за крупнейшим держателем", async () => {

@@ -2,7 +2,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { onPost, readPost, savePost } from '../../components/post-memo';
 import { remember, rememberChoice } from '../../components/smart-input';
-import type { ScreenState } from '../../components/token-screen/model';
+import { model, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import type { ExplainResponse } from '../../src/contracts';
@@ -57,8 +57,9 @@ describe('AC-6: пост ведёт на экран с обещаниями', ()
 });
 
 const data: ExplainResponse = { text: 'Selling moves this pool a lot.', by: 'ai', level: 'cracking', pricesAt: '2026-12-22T11:58:00Z', claims: [{ quote: claims[1]!.quote, status: 'supported' }] };
+const base: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500 };
 const render = (part: Partial<ScreenState>) => html(
-  <TokenView coinType={LOFI} state={{ token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500, ...part }}
+  <TokenView coinType={LOFI} state={{ ...base, ...part }}
     onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} onExplain={() => {}} />);
 
 describe('объяснение и обещания на экране токена', () => {
@@ -68,6 +69,14 @@ describe('объяснение и обещания на экране токен�
     expect(seen).toContain('Claims in the post Checks on this screen · 2026-12-22 12:00 UTC');
     expect(seen).toContain('no one can mint more supported');
     expect(seen).toContain('longer than 4,000 characters');
+  });
+
+  test('вердикт текста разошёлся с вердиктом экрана — строка об этом, совпал — строки нет', () => {
+    const level = model(base).verdict!.level;
+    const other = level === 'broken' ? 'cracking' as const : 'broken' as const;
+    const note = (said: ExplainResponse['level']) => render({ explain: { amountUsd: 500, data: { ...data, level: said } } });
+    expect(note(other)).toContain('they were calculated separately');
+    expect(note(level)).not.toContain('they were calculated separately');
   });
 
   test('без поста обещаний нет; текст про другую сумму не показываем, предлагаем запросить', () => {

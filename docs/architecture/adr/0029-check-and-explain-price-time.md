@@ -1,6 +1,6 @@
 # ADR-0029: Время цен и «не посчитано» в ответах check и explain
 
-- Статус: proposed
+- Статус: accepted
 - Дата: 2026-12-23
 - Машина/автор: naezo
 - Задача: thinice-234 (закрывает thinice-dfn.35, thinice-dfn.36, thinice-dfn.37)
