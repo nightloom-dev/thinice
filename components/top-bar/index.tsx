@@ -30,8 +30,7 @@ export function TopBar({ search = true }: { search?: boolean }) {
           <WalletButton />
         </div>
       </header>
-      {/* Карточка /v/… ещё в старом виде: стилей строки там нет. */}
-      {page !== 'v' && <News />}
+      <News />
     </>
   );
 }

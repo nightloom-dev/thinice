@@ -212,7 +212,7 @@ describe('вкладка Watching', () => {
     expect(asked()).toEqual([LOFI, '0x2::b::B', LOFI]);
     press(box, 'Stop');
     expect(readCoins().map(({ symbol }) => symbol)).toEqual(['LOFI']);
-    expect((page.doc as unknown as { activeElement: El }).activeElement.attrs['aria-label']).toBe('Watching');
+    expect(page.doc.activeElement?.attrs['aria-label']).toBe('Watching');
   });
 
   test('проверки по одной и не больше предела сервера в минуту', async () => {
@@ -337,7 +337,7 @@ describe('после покупки', () => {
     const view = (holding?: number) => {
       const noop = () => {};
       return mount(<TokenView coinType={LOFI} state={{ ...reports(), amountUsd: 500, holding }} onAmount={noop} onSettled={noop} onOutcome={noop}
-        onHolding={noop} onCheck={noop} onFix={noop} onClose={noop} onShare={noop} onExplain={noop} onRetry={noop} />).textContent;
+        onHolding={noop} onCheck={noop} onFix={noop} onClose={noop} onExplain={noop} onRetry={noop} />).textContent;
     };
     const tokens = curve.buy[5]!.tokens;
     expect(view(tokens)).not.toContain('You paid');
