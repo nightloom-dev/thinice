@@ -160,12 +160,36 @@ describe('кошелёк', () => {
   test('четыре ошибки всегда на месте: дорогая первой, под каждой её сделки, оценка названа', () => {
     const out = habits({ ...REPORT, thinIceNotMeasured: 0 }, 30);
     expect(mistakes(out)).toEqual([
-      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. -$420', trades: ['2026-12-01 LOFI -$420'] },
-      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). -$12', trades: ['2026-12-02 DEAD estimate -$12'] },
+      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. -$420', trades: ['2026-12-01 LOFI -$420'] },
+      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. -$12', trades: ['2026-12-02 DEAD estimate -$12'] },
       { says: 'Thin ice None found.', trades: [] },
       { says: 'Tilt None found.', trades: [] },
     ]);
     expect(text(out)).toContain('Some of the cost is an estimate.');
+  });
+
+  test('совет «Next time» — печатью у каждой найденной ошибки; у ненайденной и непроверенной его нет', () => {
+    const kinds = ['thin_ice', 'fomo', 'tilt', 'overpaid_pool'] as const;
+    const diagnoses = kinds.map((kind, i) => ({ ...REPORT.diagnoses[0]!, kind, digest: digest(i + 1), costUsd: 40 - i }));
+    const show = (report: Partial<WalletReport>, own: boolean) => html(<Habits report={{ ...REPORT, ...report }} days={30} own={own} />);
+    const advice = (out: string) => mistakes(out).map(({ says }) => says.match(/Next time, [^.]*\./g));
+    const [buyLess, lowerFee] = ['Next time, buy less or split the buy.', 'Next time, set a lower pool fee limit in the order.'];
+    expect(advice(show({ diagnoses }, true))).toEqual([
+      [buyLess], ['Next time, look at the day’s range before you buy.'], ['Next time, wait before you buy again.'], [lowerFee],
+    ]);
+    const other = show({ diagnoses }, false);
+    expect(advice(other)).toEqual([
+      [buyLess], ['Next time, look at the day’s range before buying.'], ['Next time, wait before buying again.'], [lowerFee],
+    ]);
+    expect(text(other)).not.toMatch(/\byou(r)?\b/i);
+    expect(other).not.toMatch(/<(\w+)[^>]*class="[^"]*pen[^"]*"[^>]*>[^<]*Next time/);
+
+    // Найдена одна: у трёх остальных — «None found», «Not fully checked» и «Not measured» — совета нет.
+    for (const pricesMissing of [0, 3]) {
+      expect(advice(show({ diagnoses: [diagnoses[1]!], pricesMissing }, true)).map((found) => found?.length ?? 0)).toEqual([1, 0, 0, 0]);
+      expect(text(show({ diagnoses: [], pricesMissing }, true))).not.toContain('Next time');
+    }
+    expect(text(html(<Habits days={30} own />))).not.toContain('Next time');
   });
 
   test('ссылка на разбор — только с настоящим digest', () => {
@@ -193,7 +217,7 @@ describe('кошелёк', () => {
     expect(mistakes(habits(REPORT, 30))[2]).toEqual({ says: `Thin ice ${missed}`, trades: [] });
     const thin = { ...REPORT.diagnoses[0]!, kind: 'thin_ice' as const };
     expect(mistakes(habits({ ...REPORT, diagnoses: [thin] }, 30))[0]!.says)
-      .toBe(`Thin ice 1 trade. The buy was large for this pool and pushed its own price up. ${missed} -$420`);
+      .toBe(`Thin ice 1 trade. The buy was large for this pool and pushed its own price up. Next time, buy less or split the buy. ${missed} -$420`);
     const none = text(habits({ ...REPORT, diagnoses: [] }, 30));
     expect(none).toContain(missed);
     expect(none).not.toContain('$');

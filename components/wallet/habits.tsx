@@ -7,7 +7,7 @@ import { lossInPen, Mistake } from '../ink/mistake';
 import { count } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { StampLabel, usdSmall } from '../ui';
-import { DIAGNOSES, WHY } from './diagnoses';
+import { DIAGNOSES, NEXT_TIME, WHY } from './diagnoses';
 
 const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
 
@@ -44,11 +44,12 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
     return { kind, found, usd, rank: found.length > 0 ? usd ?? 0 : -1 };
   }).sort((a, b) => b.rank - a.rank);
 
+  const who = own ? 'you' : 'it';
   const detail = (kind: Diagnosis['kind'], found: number) => {
     if (!report) return '\u00a0';
     const unmeasured = kind === 'thin_ice' && thinIceNotMeasured > 0
       && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in the last ${HISTORY_DAYS} days.`;
-    if (found > 0) return [`${count(found, 'trade')}.`, WHY[kind](own ? 'you' : 'it'), unmeasured].filter(Boolean).join(' ');
+    if (found > 0) return [`${count(found, 'trade')}.`, WHY[kind](who), NEXT_TIME[kind](who), unmeasured].filter(Boolean).join(' ');
     return unmeasured || (pricesMissing > 0 ? 'Not fully checked.' : 'None found.');
   };
 
