@@ -30,14 +30,17 @@ export function holdersAnswer({ counted, rows }: FactProps['m']): Answer {
   const linked = holding.filter((c) => c.kind === 'linked');
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
   const creator = holding.find((c) => c.kind === 'creator');
-  if (!linked.length && creator) {
-    return { truth: `creator holds ${sharePct(creator.supplyPct)}`, state: sold || creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? 'cracks' : 'holds' };
+  const linkedPct = linked.reduce((sum, c) => sum + c.supplyPct, 0);
+  // Строка называет большую из двух долей. Есть живая связанная группа — жест по-прежнему её.
+  if (creator && (!linked.length || creator.supplyPct > linkedPct)) {
+    const alone = sold || creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? 'cracks' : 'holds';
+    return { truth: `creator holds ${sharePct(creator.supplyPct)}`, state: linked.length ? GESTURE[rows.holders.tone] : alone };
   }
   // rows.holders.tone судит и по очереди, а продавать здесь уже некому.
   if (sold) return { truth: 'linked wallets hold nothing now', state: 'cracks' };
   const state = GESTURE[rows.holders.tone];
   if (!linked.length) return { truth: 'no links found', state };
-  const share = sharePct(linked.reduce((sum, c) => sum + c.supplyPct, 0));
+  const share = sharePct(linkedPct);
   const wallets = linked.reduce((sum, c) => sum + c.wallets.length, 0);
   return { truth: linked.length === 1 && oneOwner(linked[0]!) ? `one owner, ${share}` : `${wallets} linked wallets, ${share}`, state };
 }
