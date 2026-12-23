@@ -1,7 +1,7 @@
 import { type ComponentProps, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { LinkedWallets, pack, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
+import { LinkedWallets, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
 import { text } from './text';
 
 const address = (i: number) => `0x${i.toString(16).padStart(64, 'a')}`;
@@ -150,6 +150,89 @@ describe('карта кошельков', () => {
       expect(a.r).toBeGreaterThanOrEqual(22);
       for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r - 1e-6);
     });
+  });
+});
+
+describe('карта по времени покупки', () => {
+  const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1_000).toISOString();
+  /** Кошелёк: доля и секунда покупки; null — монету переслали. */
+  const timed = (wallets: [number, number | null][], over: Partial<WalletGroup> = {}, from = 0): WalletGroup => ({
+    id: 'linked-1', linked: true, supplyPct: 12, ...over,
+    wallets: wallets.map(([supplyPct, s], i) => ({ address: address(from + i), supplyPct, boughtAt: s === null ? null : at(s) })),
+  });
+  const circles = (markup: string) => [...markup.matchAll(/<circle[^>]* cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), r: Number(m[3]) }));
+
+  test('площадь растёт с остатком, проданный в ноль — самый мелкий, но виден', () => {
+    const [a, b, zero] = circles(map([timed([[8, 0], [2, 60], [0, 120]])]));
+    expect(a!.r ** 2 / b!.r ** 2).toBeCloseTo(4);
+    expect(zero!.r).toBeGreaterThan(0);
+    expect(zero!.r).toBeLessThan(b!.r);
+  });
+
+  test('слева направо и в разметке — порядок покупки, кому переслали — в конце и правее всех', () => {
+    const markup = map([timed([[1, 3_600], [5, null], [3, 0], [0.1, null], [0.5, 600]])]);
+    expect([...markup.matchAll(/data-ink="dot" data-ink-order="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([0, 1, 2, 3, 4]);
+    const spots = circles(markup);
+    expect(spots[0]!.x).toBeLessThan(spots[1]!.x);
+    expect(spots[1]!.x).toBeLessThan(spots[2]!.x);
+    for (const sent of spots.slice(3)) expect(sent.x).toBeGreaterThan(spots[2]!.x);
+    expect(spots[0]!.r).toBeGreaterThan(spots[1]!.r);        // первым купил тот, у кого 3%
+    expect(count(markup, 'ti-stroke-pen')).toBe(2);          // у каждой кучки своё кольцо
+    expect(text(markup)).toMatch(/launch.*got it\s+by transfer/);
+    expect(text(markup)).toContain('Left to right: when it first bought.');
+  });
+
+  test('порядок появления — общий на все группы; после первого письма кружки не движутся', () => {
+    const groups = [timed([[4, 0], [3, 20]]), timed([[2, 10], [1, 30]], { id: 'creator' }, 10)];
+    expect([...map(groups).matchAll(/data-ink-order="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([0, 2, 1, 3]);
+    expect(html(<WalletMap groups={groups} sold={none} written={none} onPress={() => {}} />)).not.toContain('data-ink="dot"');
+  });
+
+  test('покупок не нашли — шкалы нет; времени не знаем — «переслали» не пишем', () => {
+    const sent = text(map([timed([[4, null], [3, null]])]));
+    expect(sent).toMatch(/got it\s+by transfer/);
+    expect(sent).not.toMatch(/launch|Left to right/);
+    const old = map([group({ shares: [8, 4] })]);
+    expect(text(old)).not.toMatch(/launch|by transfer|Left to right/);
+    expect(old).not.toContain('data-ink="dot"');
+  });
+
+  test('390 кошельков на телефоне: ничего не шире карты, места под палец не накрываются, скрытые посчитаны', () => {
+    const wallets = Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i % 5 ? i * 7 : null]);
+    const markup = map([timed(wallets), group({ id: 'holder', linked: false, supplyPct: 1, shares: [1], from: 500 })]);
+    const row = circles(markup.split('map-group')[2]!.split('map-when')[0]!);
+    expect(row).toHaveLength(39);
+    for (const [i, a] of row.entries()) {
+      expect(a.x - 22).toBeGreaterThanOrEqual(0);
+      expect(a.x + 22).toBeLessThanOrEqual(335);
+      for (const b of row.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(44 - 1e-6);
+    }
+    for (const [, left, width] of markup.matchAll(/<p style="left:([\d.]+)(?:px)?;width:([\d.]+)px"/g)) expect(Number(left) + Number(width)).toBeLessThanOrEqual(335);
+    expect(text(markup)).toContain('and 351 more wallets');
+  });
+
+  test.each([335, 1160])('ряды на %i px: кольцо внутри, купивший раньше не правее такого же соседа', (width) => {
+    for (const time of [(i: number) => i / 99, (i: number) => Math.sqrt(i / 99), () => 0]) {
+      const { rows } = swarm([Array.from({ length: 100 }, (_, i) => ({ size: 22, at: time(i) })), [], [{ size: 40, at: 1 }]], width);
+      for (const { circles: own, ring } of rows) {
+        expect(ring.x - ring.rx).toBeGreaterThanOrEqual(-1e-6);
+        expect(ring.x + ring.rx).toBeLessThanOrEqual(width + 1e-6);
+        own.forEach((a, i) => own.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r - 1e-6)));
+      }
+      const xs = rows[0]!.circles.map(({ x }) => x);
+      expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    }
+  });
+
+  test('деления — только там, где они правда разделяют покупки', () => {
+    const place = (after: number) => after / 1_000;
+    const names = (dots: { x: number; after: number }[]) => timeMarks(dots, 1_000, place).map(({ text: name }) => name);
+    expect(names([])).toEqual([]);
+    expect(names([{ x: 40, after: 0 }])).toEqual(['launch']);
+    expect(names([{ x: 40, after: 0 }, { x: 300, after: 130_000 }, { x: 900, after: 3_700_000 }])).toEqual(['launch', '+2 min', '+5 min', '+10 min', '+1 hour']);
+    expect(names([{ x: 40, after: 0 }, { x: 900, after: 130_000 }, { x: 300, after: 3_700_000 }])).not.toContain('+1 hour');   // перемешались
+    const marks = timeMarks(Array.from({ length: 50 }, (_, i) => ({ x: i * 6, after: i * 60_000 })), 300, (ms) => ms / 10_000);
+    marks.slice(1).forEach((mark, i) => expect(mark.left).toBeGreaterThan(marks[i]!.left + marks[i]!.width));
   });
 });
 

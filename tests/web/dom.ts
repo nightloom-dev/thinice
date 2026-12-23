@@ -12,6 +12,7 @@ export class El extends EventTarget {
   vars: Record<string, string> = {};
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
+  get clientWidth() { return (this.ownerDocument as Doc).width; }
   get tagName() { return this.nodeName; }
   get parentElement() { return this.parentNode; }
   get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
@@ -59,6 +60,7 @@ export class El extends EventTarget {
 }
 class Doc extends EventTarget {
   nodeType = 9;
+  width = 0;   // ширина любого блока, 0 — не измерена
   defaultView: unknown;
   activeElement: El | null = null;
   createElement(name: string) { return new El(name.toUpperCase(), this); }

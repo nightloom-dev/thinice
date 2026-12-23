@@ -4,6 +4,7 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-writing] [data-ink], [data-ink-now] { animation: ti-write var(--ink-for, 0s) linear var(--ink-at, 0s) backwards; }
   [data-writing] path[data-ink] { animation-name: ti-draw; }
+  [data-writing] circle[data-ink] { animation-name: ti-appear; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
 }
 /* Запас по краям: буквы Nanum Pen и концы штрихов вылезают за бокс. */
@@ -15,4 +16,8 @@
 @keyframes ti-draw {
   from { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; }
   to { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
+}
+/* Кружок не проступает, а появляется сразу: до своей очереди его не видно. */
+@keyframes ti-appear {
+  from, to { opacity: 0; }
 }

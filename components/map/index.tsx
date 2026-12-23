@@ -111,7 +111,7 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
         </div>
       )}
       {sellers.length > 0 && (
-        // Обвести группы — 1,2 с, вычеркнуть кошельки — 0,5 с вместе с запасом Writing в 0,1 с (docs/design/MOTION.md).
+        // Кружки по порядку покупки и кольца групп — 1,2 с, вычеркнуть кошельки — 0,5 с вместе с запасом Writing в 0,1 с (docs/design/MOTION.md).
         <Writing answer={['map', coinType, ...groups.map(({ note }) => note), ...sold].join(' ')} budgetMs={written ? 400 : 1_200} onDone={() => setWritten(sold)}>
           <WalletMap groups={groups} sold={dead ? NOBODY : sold} written={written} onPress={dead ? undefined : press} />
         </Writing>

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { Over, Pen, Struck, Tick } from '../../components/ink/marks.tsx';
+import { WalletMap } from '../../components/ink/wallets.tsx';
 import { Writing } from '../../components/ink/writing.tsx';
 import { browser, type El } from './dom.ts';
 
@@ -174,6 +175,37 @@ test('data-ink-whole — один жест по частям: время одн�
   const quote = <span data-ink-whole="">{['no', 'one', 'can', 'mint'].map((word) => <Struck key={word} state="cracks">{word}</Struck>)}</span>;
   const w = mount({ answer: 'whole', children: <><Pen>ok</Pen>{quote}<Tick /></> });
   expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '50ms'], ['330ms', '50ms'], ['380ms', '50ms'], ['430ms', '50ms'], ['560ms', '200ms']]);
+});
+
+test('кружки карты — первыми и по порядку покупки, секунда на всех; кольцо и слова — после', () => {
+  const w = mount({ answer: 'dots', children: <><svg><circle data-ink="dot" data-ink-order={2} /><circle data-ink="dot" data-ink-order={0} /><path data-ink="ring" /></svg><Pen>ok</Pen><svg><circle data-ink="dot" data-ink-order={1} /><circle data-ink="dot" data-ink-order={3} /></svg></> });
+  expect(w.times()).toEqual([['500ms', '250ms'], ['0ms', '250ms'], ['1080ms', '300ms'], ['1460ms', '200ms'], ['250ms', '250ms'], ['750ms', '250ms']]);
+});
+
+test.each([[1160, 100], [350, 40]])('карта кошельков на %i px: очередь — по настоящей ширине, а не по телефону до измерения', (width, most) => {
+  let resize = () => {};
+  vi.stubGlobal('ResizeObserver', class { constructor(measure: () => void) { resize = measure; } observe() {} disconnect() {} });
+  for (const members of [true, false]) {
+    tab.doc.width = width;
+    const wallets = Array.from({ length: 390 }, (_, i) => ({
+      address: `0x${i.toString(16).padStart(64, '0')}`, supplyPct: members ? 5 / (i + 1) : null,
+      ...(members && { boughtAt: i % 5 ? new Date(Date.UTC(2026, 0, 1, 0, 0, 390 - i)).toISOString() : null }),
+    }));
+    const groups = [{ id: 'linked-1', linked: true, supplyPct: 40, wallets, note: '390 linked wallets' }];
+    const w = mount({ answer: `map ${width} ${members}`, budgetMs: 1_200, children: <WalletMap groups={groups} sold={new Set()} /> });
+    const starts = (ink: string) => w.el.querySelectorAll('[data-ink]').filter(({ dataset }) => dataset.ink === ink)
+      .sort((a, b) => Number(a.dataset.inkOrder) - Number(b.dataset.inkOrder)).map(({ vars }) => parseInt(vars['--ink-at']!));
+    const [dots, rings, words] = [starts('dot'), starts('ring'), starts('word')];
+    expect([w.state(), dots.length, rings.length, words.length]).toEqual(['on', members ? most : 0, members ? 2 : 1, 1]);
+    // Каждый позже предыдущего: по порядку покупки, потом кольца и слова. Без задержки — NaN, и сравнение не пройдёт.
+    const queue = [...dots, ...rings, ...words];
+    queue.forEach((at, i) => expect(at).toBeGreaterThan(queue[i - 1] ?? -1));
+    // Пока перо пишет, карта стала уже (появилась полоса прокрутки): те же штрихи дорисовываются по той же очереди.
+    tab.doc.width = width - 15;
+    flushSync(resize);
+    expect([...starts('dot'), ...starts('ring'), ...starts('word')]).toEqual(queue);
+    w.unmount();
+  }
 });
 
 test('answer={null} — ответа ждём: не пишем, а показанный раньше ответ потом сразу на месте', () => {

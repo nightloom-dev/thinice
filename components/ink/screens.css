@@ -512,6 +512,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }
 .map-group > .pen-note { width: fit-content; margin: 10px 0 0; white-space: pre-line; }
+.map-when { flex: 0 0 100%; min-height: 2lh; } .map-when > p { text-align: center; white-space: pre; }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
 .holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .holders .ti-scenario { font-weight: 400; } .map-wait { min-height: 420px; }
 .holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }
