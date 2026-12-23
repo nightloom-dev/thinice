@@ -1,0 +1,12 @@
+/* scroll.tsx sets data-both; without it everything is in place. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-both] [data-ink]:not(path) { clip-path: inset(-1em calc(-8% - .2em) -1em calc(-8% - .2em)); transition: clip-path var(--ink-for, 0s) linear var(--ink-at, 0s); }
+  /* In a stretched drawing a dash of 1 is shorter than the outline and would leave a gap in the ring. */
+  [data-both] path[data-ink] { stroke-dasharray: 1 0; stroke-dashoffset: 0; transition: stroke-dashoffset var(--ink-for, 0s) linear var(--ink-at, 0s), stroke-dasharray 0s calc(var(--ink-at, 0s) + var(--ink-for, 0s)); }
+  [data-both="off"] [data-ink]:not(path) { clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); transition: clip-path calc(var(--ink-for, 0s) / 2) linear; }
+  [data-both="off"] path[data-ink] { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; transition: stroke-dashoffset calc(var(--ink-for, 0s) / 2) linear; }
+  /* useAnew hides the changed word for a moment, then the transition writes it. */
+  [data-ink]:not(path):is([data-anew], [data-anew] *) { clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); transition: none; }
+  path[data-ink]:is([data-anew], [data-anew] *) { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; transition: none; }
+}
+.ti-gauge { position: fixed; top: 0; width: 0; height: 100vh; visibility: hidden; }
