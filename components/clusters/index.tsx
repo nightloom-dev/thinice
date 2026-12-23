@@ -96,28 +96,34 @@ export function ClusterList({ report, error, decimals, valueLoading = false, val
   const { check, clusters, largestHolder, analysedWallets, stamp } = report;
   const unknown = check.status === 'unknown';
   let linked = 0;
+  // Номера даём до отсева пустых: они должны совпадать с подписями графа.
+  const titled = clusters.map((cluster) => ({ cluster, name: cluster.kind === 'creator' ? 'Creator group' : `Linked group ${++linked}` }));
+  const holding = titled.filter(({ cluster }) => BigInt(cluster.tokens) > 0n);
+  const empty = titled.length - holding.length;
   return (
     <Card title={title} stamp={stamp}>
       <CheckNotice check={check} />
-      {clusters.length > 0 ? (
+      {holding.length > 0 && (
         <ul className="who">
-          {clusters.map((cluster) => (
+          {holding.map(({ cluster, name }) => (
             <Group key={cluster.id} cluster={cluster} decimals={decimals} valueLoading={valueLoading} valueStamp={valueStamp} sellers={sellers}
-              title={cluster.kind === 'creator' ? 'Creator group' : `Linked group ${++linked}`} />
+              title={name} />
           ))}
         </ul>
-      ) : (
-        !unknown && <p>No linked wallet groups found.</p>
       )}
-      {largestHolder && sellers?.holder && (
-        <FirstOut who="this holder sells" first={sellers.holder} amountUsd={sellers.amountUsd} loading={valueLoading} />
+      {empty > 0 && (
+        <p>{`${empty}${holding.length > 0 ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now`}</p>
       )}
+      {clusters.length === 0 && !unknown && <p>No linked wallet groups found.</p>}
       {largestHolder && (
         <p>
           {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}: <Address address={largestHolder.address} /> holds{' '}
           {pct(largestHolder.supplyPct)} of supply.{' '}
           {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
         </p>
+      )}
+      {largestHolder && sellers?.holder && (
+        <FirstOut who="this holder sells" first={sellers.holder} amountUsd={sellers.amountUsd} loading={valueLoading} />
       )}
       {!unknown && <p className="stamp">Wallets analysed: {analysedWallets}</p>}
     </Card>
