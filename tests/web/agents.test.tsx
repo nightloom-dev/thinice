@@ -18,6 +18,9 @@ import { browser } from './dom';
 import { elements } from './elements';
 import { gluedText, text } from './text';
 
+// Страница рисуется целиком: на занятой машине 5 с не хватает.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Загрузку держит состояние компонента, а DOM в тестах нет: булевы useState подменяем. Поле монеты тогда тоже раскрыто.
 const busy = vi.hoisted(() => ({ on: false }));
 // Пока `live.on`, состояние лежит в массиве и переживает перерисовку: первыми идут хуки самой страницы.

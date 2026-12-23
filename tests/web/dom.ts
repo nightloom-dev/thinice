@@ -56,7 +56,14 @@ export class El extends EventTarget {
     this.dispatchEvent(new Event('close'));
   }
   getContext() { return null; }   // холст: ширину строк оцениваем по числу букв
-  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
+  /** Первый по порядку документа; дальше него дерево не обходит. */
+  querySelector(selector: string): El | null {
+    for (const c of this.childNodes) {
+      const found = c.matches(selector) ? c : c.querySelector(selector);
+      if (found) return found;
+    }
+    return null;
+  }
 }
 class Doc extends EventTarget {
   nodeType = 9;

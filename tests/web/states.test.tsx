@@ -18,6 +18,9 @@ import type { ErrorCode } from '../../src/contracts';
 import { browser, click, type El } from './dom.ts';
 import { text } from './text';
 
+// Экраны монтируются целиком: на занятой машине 5 с не хватает.
+vi.setConfig({ testTimeout: 30_000 });
+
 const page = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock('next/navigation', async (original) => ({

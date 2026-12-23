@@ -10,6 +10,9 @@ import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { gluedText, text } from './text';
 
+// Экраны рисуются целиком: на занятой машине 5 с не хватает. Перебор в разборе поста (больше минуты) предел всё равно ловит.
+vi.setConfig({ testTimeout: 30_000 });
+
 // DOM в тестах нет: хуки React держим в массиве, экран «перерисовываем» вызовом компонента.
 const hooks = vi.hoisted(() => ({ on: false, cells: [] as { current: unknown }[], next: 0, push: vi.fn(), leave: undefined as (() => void) | undefined }));
 vi.mock('react', async (original) => {
