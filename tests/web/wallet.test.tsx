@@ -47,6 +47,8 @@ describe('кошелёк', () => {
     expect(out).toMatch(/class="risk"><svg class="ic broken".*?<\/svg>no exit market</);
     expect(out).toMatch(/class="risk"><svg class="ic crack".*?<\/svg>This wallet is the market</);
     expect(text(out)).toContain('$3,100 of $4,000');
+    // Адрес — отдельный элемент сетки последним в строке (CSS растягивает его на всю ширину), а не в колонке символа.
+    expect(out).toContain('This wallet is the market</span><code>0x1::lofi::LOFI</code></a>');
     expect(text(out)).toContain('No price or no exit quote right now. Not included in the totals. WHO 0x3::who::WHO');
   });
 

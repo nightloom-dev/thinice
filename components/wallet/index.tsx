@@ -52,15 +52,13 @@ function Coins({ positions, stamp }: { positions: Position[]; stamp: Stamp }) {
           {positions.map(({ coinType, symbol, paperUsd, handUsd, note }) => (
             <li key={coinType}>
               <Link href={tokenHref(coinType, DEFAULT_AMOUNT_USD)} prefetch={false}>
-                <span>
-                  <b className="tk">{symbol}</b>
-                  <code>{coinType}</code>
-                </span>
+                <b className="tk">{symbol}</b>
                 <span className="money" aria-hidden="true">
                   <i className="full" style={share(paperUsd, top)}><i style={share(handUsd, paperUsd)} /></i>
                 </span>
                 <span className="nums"><b>{usd(handUsd)}</b> <small>of {usd(paperUsd)}</small></span>
                 {note && <span className="risk"><IceIcon tone={NOTES[note]} />{note}</span>}
+                <code>{coinType}</code>
               </Link>
             </li>
           ))}
