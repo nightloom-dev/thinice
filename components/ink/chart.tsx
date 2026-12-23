@@ -49,9 +49,9 @@ const wrap = (text: string, width: number, size: number) => penText(text).split(
   return `${done}${penWidth(line, size) > width ? '\n' : ' '}${word}`;
 });
 
-/** Сколько дней истории есть на самом деле: у молодого пула недели нет. */
+/** Сколько дней истории есть на самом деле, до ближайшего целого: у молодого пула недели нет. */
 const daysOf = (candles: Candle[]) =>
-  candles.length ? Math.ceil((Date.parse(candles.at(-1)!.at) - Date.parse(candles[0]!.at)) / HOUR_MS / 24) : 0;
+  candles.length ? Math.round((Date.parse(candles.at(-1)!.at) - Date.parse(candles[0]!.at)) / HOUR_MS / 24) : 0;
 
 export function WhatIfChart(props: WhatIfChartProps) {
   const [box, width] = useSize<HTMLDivElement>(1344);
@@ -88,9 +88,10 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     { id: 'sell', label: 'You sell', at: sellAt, says: 'When you sell', drop: false },
   ] : [];
 
-  // Свой сценарий добавляет место под метки ниже графика: масштаб цены от этого не меняется.
+  // Свой сценарий добавляет место под метки ниже графика: масштаб цены от этого не меняется. Место считаем по `at`, а не
+  // по нарисованным меткам: до ответа кривой и после отказа в сделке меток нет, а блок прыгать не должен.
   const base = small ? 400 : 450;
-  const H = base + (own ? tagsHeight(Math.max(2, tags.length)) : 0);
+  const H = base + (onMove ? tagsHeight(Math.max(2, Object.keys(at).length + 1)) : 0);
   const [axis, bottom] = [H - 45, base - 45];
   const bands = W >= 1000 && curves ? priceBands(curves, PRICE_BAND_PCT) : [];
   const poolW = W >= 1000 ? 150 : 0;               // место занято и до ответа кривой
@@ -139,12 +140,18 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const sold = run?.blocked ? 'you can’t sell' : `you sell, ${back}`;
   const ink = [line, after, ...(cross || ring ? [[[end[0] - 13, end[1]], [(cross ?? end)[0] + 14, end[1]]] satisfies Point[]] : [])];
   const stems = tags.filter((t) => priceAt(t.at) !== null).map((t) => [[X(t.at), y(priceAt(t.at)!)], [X(t.at), bottom]] satisfies Point[]);
-  // Важное первым: ему достаётся лучшее место.
-  const notes = placeNotes(notSent ? [note('sent', notSent.pen, end[0] + 20, end[1], 'right')] : !run ? [] : [
+  // Важное первым: ему достаётся лучшее место. Почему продать нельзя — сразу после своей продажи.
+  const cause = (m: typeof marks[number]) => Number(!!run?.blocked && m.e.kind === 'block');
+  const wanted = (falls: boolean) => (notSent ? [note('sent', notSent.pen, end[0] + 20, end[1], 'right')] : !run ? [] : [
     note('sell', unknown ? 'you sell' : sold, end[0], end[1] - 14, 'over', unknown && ' '),
-    ...marks.map((m) => note(m.e.id, m.e.pen, m.x, m.y, 'right', (small && past.length) || !m.fell ? '' : `price ${m.fell}`)),
+    ...[...marks].sort((a, b) => cause(b) - cause(a)).map((m) => note(m.e.id, m.e.pen, m.x, m.y, 'right', falls && m.fell ? `price ${m.fell}` : '')),
     ...(holding || priceAt(0) === null ? [] : [note('buy', 'you buy', X(0), spot(0, priceAt(0)!)[1] - 6, 'over')]),
-  ], box, ink, stems);
+  ]);
+  // Тесно — сначала уходят вторые строки «price −17%»: цена есть в таблице, а событие без подписи не узнать.
+  const falls = !(small && past.length) && marks.some((m) => m.fell);
+  const full = wanted(falls);
+  let notes = placeNotes(full, box, ink, stems);
+  if (falls && notes.length < full.length) notes = placeNotes(wanted(false), box, ink, stems);
 
   // Глубина пула: чем длиннее печатная строка, тем больше денег стоит у этой цены. Кривая знает только цены ниже нынешней.
   const thick = (b: typeof bands[number]) => b.usd / (b.toPct - b.fromPct);

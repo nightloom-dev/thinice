@@ -96,6 +96,19 @@ describe('график «что если»', () => {
     }
   });
 
+  test('тесно — уходят вторые строки, а не события; почему продать нельзя, видно сразу после своей продажи', () => {
+    const roomy = notesOf(draw(chart({ 'linked-1': 4 }))).map((n) => n.words);
+    expect(roomy.find((w) => w.startsWith(list[0]!.pen))).toMatch(/\nprice -\d+%$/);
+    for (const sellAt of [4, 8, 11]) {
+      const crowded = notesOf(draw(chart(EVERYTHING, sellAt, own))).map((n) => n.words);
+      // Своя продажа, шесть событий, покупка: пропала хоть одна подпись — вторых строк уже нет ни у кого.
+      if (crowded.length < 8) expect(crowded.join()).not.toContain('price');
+      if (sellAt === 11) expect(crowded.slice(0, 2)).toEqual(['you can’t sell', 'sales blocked']);
+    }
+    // Запрет после своей продажи ей не мешает: он на своём месте по часам.
+    expect(notesOf(draw(chart({ 'linked-1': 2, freeze: 10 }, 8)))[1]!.words).toContain(list[0]!.pen);
+  });
+
   test('подписи без свободного места нет: поверх чужой она не встанет', () => {
     const note = (id: string): Note => ({ id, text: id, x: 10, y: 10, w: 90, h: 30, side: 'over' });
     const box = { x0: 0, x1: 100, y0: 0, y1: 100 };
@@ -122,7 +135,10 @@ describe('график «что если»', () => {
     const tabs = (hours: number, width = 1100) =>
       [...draw(chart({}, 8, { liquidity: { ...token.liquidity, candles: Array.from({ length: hours }, (_, i) => hour(i)) } }), width).matchAll(/aria-pressed="\w+">(\d+ days)/g)].map((m) => m[1]);
     expect(tabs(40)).toEqual([]);
-    expect(tabs(100)).toEqual(['2 days', '5 days']);
+    expect(tabs(50)).toEqual([]);                             // 49 часов — те же два дня, переключать нечего
+    expect(tabs(74)).toEqual(['2 days', '3 days']);
+    expect(tabs(100)).toEqual(['2 days', '4 days']);
+    expect(tabs(168)).toEqual(['2 days', '7 days']);
     expect(tabs(400)).toEqual(['2 days', '7 days']);
     expect(tabs(400, 335)).toEqual([]);
   });
@@ -207,6 +223,17 @@ describe('график «что если»', () => {
     press('When you sell', 'Delete');
     expect(onDrop).not.toHaveBeenCalled();
     expect(draw(chart({ 'linked-1': 3 }))).not.toContain('role="slider"');   // готовый исход только смотрят
+  });
+
+  test.each([335, 1100])('свой сценарий: до ответа кривой, с ним и после отказа в сделке график одной высоты: %i px', (width) => {
+    const height = (props: WhatIfChartProps) => Number(draw(props, width).match(/^<div class="ti-chart[^"]*" style="height:(\d+)px"/)![1]);
+    const notSent = { pen: 'price moved\nnot sent', price: 1.06 };
+    for (const at of [{}, { 'linked-1': 4 }, EVERYTHING] as Record<string, number>[]) {
+      const ready = height(chart(at, 8, own));
+      expect(height(chart(at, 8, { ...own, scenario: undefined, curves: undefined, events: undefined }))).toBe(ready);
+      expect(height(chart(at, 8, { ...own, notSent }))).toBe(ready);
+      expect(ready).toBeGreaterThan(height(chart(at, 8)));     // у готового исхода меток нет — и места под них
+    }
   });
 
   test('вкладка меняет, сколько истории видно', () => {
