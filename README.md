@@ -4,8 +4,9 @@
 
 **See what your trade is really worth before you make it.**
 
-THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet or the text of an X post, and it
-shows in dollars what comes back from *your* position size, and what is left if a group of linked wallets sells first.
+THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet, a transaction digest or the text of an
+X post, and it shows in dollars what comes back from *your* position size, and what is left if a group of linked wallets
+sells first.
 No wallet and no sign-up needed: a wallet is only used to send a swap.
 
 ## What it does
@@ -13,11 +14,13 @@ No wallet and no sign-up needed: a wallet is only used to send a swap.
 - **Token X-ray.** Mint, freeze and upgrade rights, whether the coin can be sold, groups of linked wallets, pools
   and depth, entry timing. Every check is `ok`, `warn`, `danger` or `unknown`, and `unknown` is never shown as green.
 - **Stress test.** Drag a slider from $100 to $20,000. THINICE shows what you get back if the price returns to where it
-  was before you bought, the size the ice still holds, and the exit queue: your result if a cluster sells before you.
+  was before you bought, the size the ice still holds, and the exit queue: your result if linked wallets sell before
+  you. The chart continues the real candles with that scenario, step by step.
 - **Proof by simulation.** The exit queue is replayed on live chain state in one simulated transaction: buy, let the
   cluster sell its real coins, sell yours. The result comes with its checkpoint number.
 - **Protected swap.** A smaller size or a split order, then a swap wrapped in the `thinice::guard` Move package.
-- **Wallet report.** What a portfolio is worth on paper and in hand, and what past mistakes cost.
+- **Claims in a post.** Each claim is marked `supported`, `contradicted` or `not checkable` by the checks above.
+- **Wallet and trade report.** What a wallet shows and what you would get right now, and what a past mistake cost.
 
 Numbers are computed by code. AI only reads the pasted text and explains the result: without it the figures and the
 verdict stay the same.
@@ -64,7 +67,8 @@ sui move test --path move/thinice --build-env testnet
 
 ## For trading agents
 
-The same check over HTTP, no key needed:
+The same check over HTTP, no key needed. The page `/agents` lets you try it, and `/api/mcp` serves it as the MCP tool
+`check_token`:
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/check \
