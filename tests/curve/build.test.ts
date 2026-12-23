@@ -68,6 +68,17 @@ describe('buildCurves', () => {
     }
   });
 
+  test('the queue behind X_max is priced when X_max drains the pool', async () => {
+    const xMax = 5e9; // five times the coins of the pool
+    const c = (await buildCurves(quoter().q, COIN, xMax))!;
+    expect(c.sell).toHaveLength(12);
+    const sold = (tokens: number) => (1e6 * tokens * 0.9975) / (1e9 + tokens * 0.9975);
+    for (const a of [1000, 5000, 20_000]) {
+      const exact = sold(xMax + buy(c, a)!) - sold(xMax);
+      expect(Math.abs(queueUsd(c, a, xMax)! / exact - 1), `A = ${a}`).toBeLessThan(0.02);
+    }
+  });
+
   test('no route at all is null', async () => {
     expect(await build(quoter(() => null).q)).toBeNull();
   });
