@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { loadWallet, Wallet } from '../../components/wallet';
+import { Habits, loadWallet, Wallet } from '../../components/wallet';
 import type { WalletReport } from '../../src/contracts';
 import { text } from './text';
 
@@ -22,67 +22,103 @@ const REPORT: WalletReport = {
   pricesMissing: 0,
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
+const view = (report: WalletReport) => html(<Wallet address={report.address} report={report} />);
+const habits = (report: WalletReport, days: number, kind: 'fomo' | 'tilt' | null = null) =>
+  html(<Habits report={report} days={days} kind={kind} onDays={() => {}} onKind={() => {}} />);
 const EMPTY: WalletReport = {
   ...REPORT, paperUsd: 0, handUsd: 0, positions: [], unpriced: [], diagnoses: [], mistakesUsd: 0, thinIceNotMeasured: 0,
 };
 
 describe('кошелёк', () => {
-  test('две суммы с источником и оговоркой под итогом', () => {
-    const out = html(<Wallet report={REPORT} />);
-    expect(out).toMatch(/role="group" aria-label="On paper"><span>On paper<\/span><strong>\$5,000</);
-    expect(out).toMatch(/role="group" aria-label="In hand"><span>In hand<\/span><strong>\$3,100</);
+  test('три суммы с источником и оговоркой под итогом', () => {
+    const out = view(REPORT);
+    expect(out).toMatch(/role="group" aria-label="Your wallet shows"><span>Your wallet shows<\/span><b>\$5,000</);
+    expect(out).toMatch(/aria-label="You’d get right now"><span>You’d get right now<\/span><b>\$3,100</);
+    expect(out).toMatch(/aria-label="Out of reach"><span>Out of reach<\/span><b>\$1,900</);
     expect(text(out)).toContain('LP positions, staking and lending are not counted');
     expect(text(out)).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
   });
 
-  test('позиции: no exit market и This wallet is the market словом, монеты без цены отдельно', () => {
-    const out = text(html(<Wallet report={REPORT} />));
-    expect(out).toContain('Danger no exit market');
-    expect(out).toContain('Warning This wallet is the market');
-    expect(out).toContain('Coins not counted');
-    expect(out).toContain('No price or no exit quote right now. Not included in the totals. WHO 0x3::who::WHO');
+  test('монеты: полосы, ссылка на токен, метки словом и значком, монеты без цены отдельно', () => {
+    const out = view(REPORT);
+    expect(out).toContain('href="/t/0x1%3A%3Alofi%3A%3ALOFI?amount=1000"');
+    expect(out).toContain('<i class="full" style="width:100%"><i style="width:77.5%">');
+    expect(out).toContain('<i class="full" style="width:25%"><i style="width:0%">');
+    expect(out).toMatch(/class="risk"><svg class="ic broken".*?<\/svg>no exit market</);
+    expect(out).toMatch(/class="risk"><svg class="ic crack".*?<\/svg>This wallet is the market</);
+    expect(text(out)).toContain('$3,100 of $4,000');
+    expect(text(out)).toContain('No price or no exit quote right now. Not included in the totals. WHO 0x3::who::WHO');
   });
 
-  test('диагнозы: цена ошибки, оценка, ссылка на транзакцию, not measured', () => {
-    const out = html(<Wallet report={REPORT} />);
-    expect(text(out)).toContain('FOMO · LOFI Cost: $420 2026-12-01');
-    expect(text(out)).toContain('Overpaid pool · DEAD Cost: $12 (estimate)');
-    expect(text(out)).toContain('Total cost: $432');
-    expect(out).toContain('href="https://suiscan.xyz/mainnet/tx/9xYz"');
-    expect(text(out)).toContain('not measured for 3 trades');
+  test('период по дате сделки: сумма, карточки видов и ссылки на разбор', () => {
+    const month = habits(REPORT, 30);
+    expect(text(month)).toContain('Mistakes cost $432 in 30 days');
+    expect(text(month)).toContain('FOMO $420 1 trade');
+    expect(text(month)).toContain('Overpaid pool $12 1 trade');
+    expect(text(month)).toContain('Overpaid pool · DEAD estimate $12 2026-12-01 FOMO · LOFI $420');
+    expect(month).toContain('href="/w/tx/9xYz"');
+    expect(text(month)).toContain('not measured for 3 trades');
+    const week = text(habits(REPORT, 7));
+    expect(week).toContain('Mistakes cost $0 in 7 days');
+    expect(week).toContain('No mistakes found in the analysed trades of the last 7 days');
+    expect(week).not.toContain('FOMO');
+    expect(view(REPORT)).toMatch(/aria-pressed="true">7 days/);
+  });
+
+  test('фильтр по виду: в списке только он, сумма периода не меняется', () => {
+    const out = habits(REPORT, 30, 'fomo');
+    expect(out).toMatch(/aria-pressed="true"><b>FOMO/);
+    expect(out).toContain('href="/w/tx/9xYz"');
+    expect(out).not.toContain('href="/w/tx/AbC"');
+    expect(text(out)).toContain('Mistakes cost $432');
+    expect(habits(REPORT, 30, 'tilt')).toContain('href="/w/tx/AbC"');
+  });
+
+  test('сделка с двумя диагнозами считается один раз, по дорогому', () => {
+    const diagnoses = REPORT.diagnoses.map((diagnosis) => ({ ...diagnosis, digest: 'same' }));
+    expect(text(habits({ ...REPORT, diagnoses }, 30))).toContain('Mistakes cost $420 in 30 days');
+  });
+
+  test('тильт без цены среди ошибок — рядом с суммой сказано, что она не посчитана', () => {
+    const tilted = { kind: 'tilt' as const, digest: 'T', at: '2026-12-22T10:00:00Z', symbol: 'LOFI', costUsd: null, estimate: false };
+    const out = text(habits({ ...REPORT, diagnoses: [tilted] }, 7));
+    expect(out).toMatch(/Mistakes cost \$0 in 7 days 7 days 30 days The cost of tilt is not counted/);
+    expect(out).toContain('Tilt · LOFI not counted');
+    expect(text(habits(REPORT, 30))).not.toContain('cost of tilt');
   });
 
   test('pricesMissing: число сделок и нижняя граница; при 0 строки нет', () => {
-    const out = text(html(<Wallet report={{ ...REPORT, pricesMissing: 3 }} />));
+    const out = text(habits({ ...REPORT, pricesMissing: 3 }, 30));
     expect(out).toContain('3 trades were only partly checked');
     expect(out).toContain('The real total may be higher.');
-    expect(text(html(<Wallet report={REPORT} />))).not.toContain('only partly checked');
+    expect(text(habits(REPORT, 30))).not.toContain('only partly checked');
   });
 
-  test('ошибок 0, но цены не найдены — не говорит no mistakes', () => {
-    const out = text(html(<Wallet report={{ ...EMPTY, pricesMissing: 3 }} />));
+  test('ошибок 0, но цены не найдены — не говорит no mistakes и не называет $0', () => {
+    const out = text(view({ ...EMPTY, pricesMissing: 3 }));
     expect(out).toContain('3 trades were only partly checked');
-    expect(out).not.toMatch(/no mistakes/i);
+    expect(out).toContain('Mistakes in 7 days: not fully checked');
+    expect(out).not.toMatch(/no mistakes|mistakes cost/i);
   });
 
   test('пустой кошелёк', () => {
-    const out = text(html(<Wallet report={EMPTY} />));
-    expect(out).toContain('On paper $0');
+    const out = text(view(EMPTY));
+    expect(out).toContain('Your wallet shows $0');
     expect(out).toContain('No positions worth more than $1 found.');
     expect(out).toContain('No mistakes found');
     expect(out).not.toContain('Coins not counted');
     expect(out).not.toContain('not measured');
   });
 
-  test('загрузка, unknown с причиной и ошибка источника', () => {
-    expect(text(html(<Wallet />))).toContain('Loading wallet…');
-    expect(text(html(<Wallet error={{ code: 'INVALID_INPUT', message: 'Not an address' }} />))).toContain('Unknown Not an address');
-    expect(text(html(<Wallet error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} />))).toContain('Source error Sui timed out');
+  test('загрузка, unknown с причиной и ошибка источника — с адресом', () => {
+    expect(text(html(<Wallet address="0xa1" />))).toContain('0xa1 Totals Loading wallet…');
+    expect(text(html(<Wallet address="0xa1" error={{ code: 'INVALID_INPUT', message: 'Not an address' }} />))).toContain('Unknown Not an address');
+    expect(text(html(<Wallet address="0xa1" error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} />))).toContain('Source error Sui timed out');
   });
 
   test('символ с разметкой — текст', () => {
     const unpriced = [{ coinType: '0x4', symbol: '<img src=x>', amount: '1' }];
-    expect(html(<Wallet report={{ ...EMPTY, unpriced }} />)).not.toContain('<img');
+    expect(view({ ...EMPTY, unpriced })).not.toContain('<img');
   });
 });
 

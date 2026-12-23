@@ -634,18 +634,6 @@ textarea {
   font-size: 13px;
 }
 
-.totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-}
-
-.totals strong {
-  display: block;
-  font-size: 40px;
-  line-height: 1.2;
-}
-
 .graph {
   width: 100%;
   max-height: 420px;
@@ -667,6 +655,237 @@ textarea {
 .graph-checkpoint,
 .graph-size {
   stroke-dasharray: 4 3;
+}
+
+/* Кошелёк: тёмная полоса с тремя суммами, монеты полосами, ошибки за период. */
+.pocket {
+  --mute: var(--haze);
+  padding-bottom: 26px;
+  background: var(--water);
+  color: var(--foam);
+}
+
+.pocket :focus-visible {
+  outline-color: var(--edge);
+}
+
+.addr {
+  padding: var(--space-3) var(--pad) var(--space-2);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px clamp(24px, 5vw, 80px);
+  padding: 4px var(--pad) 22px;
+}
+
+.gap p {
+  display: grid;
+}
+
+.gap span {
+  color: var(--haze);
+}
+
+.gap b {
+  font-size: clamp(28px, 3.6vw, 44px);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variation-settings: 'SHRP' 100;
+}
+
+.gap .real b {
+  font-size: clamp(52px, 7.4vw, 96px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.gap .hole b {
+  color: var(--them);
+}
+
+.pocket .note,
+.pocket .fine,
+.coins > .fine,
+.unpriced,
+.habits > .note,
+.habits > .fine {
+  padding: 8px var(--pad) 0;
+}
+
+.coins ul,
+.unpriced ul,
+.tape {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coins a {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 190px minmax(0, 300px);
+  gap: 6px 24px;
+  align-items: center;
+  min-height: 68px;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.coins a:hover,
+.tape a:hover {
+  background: var(--wash);
+}
+
+.tk {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Адрес монеты виден всегда. */
+.coins code {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.money i {
+  display: block;
+  height: 100%;
+  font-style: normal;
+}
+
+.money .full {
+  height: 26px;
+  border: 1.5px dashed var(--break);
+  border-radius: 2px;
+}
+
+.money .full i {
+  background: var(--firm);
+}
+
+.nums b {
+  margin-right: 6px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.risk {
+  grid-column: 4;
+  display: flex;
+  gap: 9px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.unpriced h2 {
+  padding-top: var(--space-4);
+}
+
+.habits {
+  padding: clamp(24px, 3.4vw, 48px) 0 40px;
+}
+
+.say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 0 var(--pad) 14px;
+}
+
+.habits h2 {
+  font-size: clamp(23px, 2.7vw, 34px);
+}
+
+.habits > .note {
+  padding-top: 0;
+  padding-bottom: 14px;
+}
+
+.hab {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  padding: 0 var(--pad) 18px;
+}
+
+.hab button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  align-content: start;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hab button:hover {
+  background: var(--wash);
+}
+
+.hab [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2.5px var(--firm);
+}
+
+.hab b {
+  font-weight: 650;
+}
+
+.hab span {
+  font-weight: 700;
+}
+
+.hab .bar {
+  grid-column: 1 / 3;
+  height: 8px;
+  background: var(--wash);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.hab .bar > i {
+  display: block;
+  height: 100%;
+  background: var(--break);
+}
+
+.hab small {
+  grid-column: 1 / 3;
+}
+
+.tape a {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.tt b {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.tape .cost {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--bad);
 }
 
 /* Точки перелома макета: 1200, 1079, 820, 640 px. */
@@ -702,6 +921,57 @@ textarea {
   .top .button {
     padding: 0 12px;
     font-size: 14px;
+  }
+}
+
+@media (max-width: 1079px) {
+  .coins a {
+    grid-template-columns: 110px minmax(0, 1fr) auto;
+  }
+
+  .risk {
+    grid-column: 1 / 4;
+  }
+}
+
+@media (max-width: 640px) {
+  .gap {
+    gap: 12px 28px;
+  }
+
+  .gap .real {
+    order: -1;
+    width: 100%;
+  }
+
+  .coins a {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .coins .money {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .coins .risk {
+    grid-column: 1 / 3;
+  }
+
+  .hab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tape a {
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .tt b {
+    font-size: 16px;
+  }
+
+  .tape .cost {
+    font-size: 18px;
   }
 }
 

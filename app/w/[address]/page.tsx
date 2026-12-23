@@ -6,9 +6,7 @@ export default async function WalletPage({ params }: { params: Promise<{ address
   return (
     <>
       <TopBar />
-      <main className="page">
-        <h1>Wallet</h1>
-        <code>{address}</code>
+      <main>
         <WalletScreen key={address} address={address} />
       </main>
     </>
