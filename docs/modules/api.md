@@ -18,7 +18,7 @@
 
 ## Зависит от
 
-Все модули `lib/`, `src/contracts/`, `components/safe.ts` (единственный импорт из `components/`), `zod`, `@upstash/redis`; `@mysten/sui`, `@cetusprotocol/aggregator-sdk`, `@anthropic-ai/sdk` — здесь создаются клиенты для модулей (ADR-0014). Env: все серверные, таблица — в `ARCHITECTURE.md`.
+Все модули `lib/`, `src/contracts/`, `components/safe.ts` и `components/snapshot/image.tsx` (других импортов из `components/` нет, ADR-0033), `zod`, `@upstash/redis`; `@mysten/sui`, `@cetusprotocol/aggregator-sdk`, `@anthropic-ai/sdk` — здесь создаются клиенты для модулей (ADR-0014). Env: все серверные, таблица — в `ARCHITECTURE.md`.
 
 ## Заметки для воркера
 
