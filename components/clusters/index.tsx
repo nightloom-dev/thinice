@@ -1,5 +1,6 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
 import type { Cluster, ClusterReport, Stamp } from '../../src/contracts';
+import { sharePct } from '../ink/pen.ts';
 import { Card, CheckNotice, Notice, Skeleton, StampLabel, usd, usdSmall } from '../ui';
 
 export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
@@ -8,9 +9,6 @@ export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   checkpoint: 'bought in the same checkpoint',
   size: 'similar buy size',
 };
-
-// Три значащие цифры: ранние группы держат и 0.002% выпуска, это не ноль.
-const pct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 
 function value(n: number | null) {
   return n === null ? 'unknown' : usdSmall(n);
@@ -59,7 +57,7 @@ function Group({ cluster, title, decimals, valueLoading, valueStamp, sellers }: 
   return (
     <li>
       <h3>{title}</h3>
-      <p>Share of supply: {pct(cluster.supplyPct)}</p>
+      <p>Share of supply: {sharePct(cluster.supplyPct)}</p>
       {first && <FirstOut who="they sell" first={first} amountUsd={sellers!.amountUsd} loading={valueLoading} />}
       <p>Value: {valueLoading ? 'loading…' : value(cluster.valueUsd)}</p>
       {valueStamp && !valueLoading && cluster.valueUsd !== null && <StampLabel stamp={valueStamp} />}
@@ -118,7 +116,7 @@ export function ClusterList({ report, error, decimals, valueLoading = false, val
       {largestHolder && (
         <p>
           {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}: <Address address={largestHolder.address} /> holds{' '}
-          {pct(largestHolder.supplyPct)} of supply.{' '}
+          {sharePct(largestHolder.supplyPct)} of supply.{' '}
           {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
         </p>
       )}

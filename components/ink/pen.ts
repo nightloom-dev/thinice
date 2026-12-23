@@ -11,6 +11,9 @@ export const pct = (share: number) => {
   const p = Math.round(share * 100);
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
+/** Доля выпуска, уже в процентах. Три значащие цифры: ранние группы держат и 0.002%, это не ноль. */
+export const sharePct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
+export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 /** Уровень по доле потери. Формула и границы — как у вердикта: ровно 3% ещё держит (A-16). */
 export function lossLevel(amountUsd: number, backUsd: number): Verdict['level'] {
@@ -36,7 +39,6 @@ export const STROKE = {
   throughSmall: 'M-2 80C14 54 30 36 41 28C39 48 35 66 34 80C47 56 61 38 73 28C71 46 67 64 66 76C79 60 91 48 104 40',
   ring: 'M8 22C28 2 78 -4 94 18C106 44 98 88 66 97C38 104 6 100 1 62C-3 26 20 6 52 5',
   old: 'M-2 62C28 52 62 56 102 44',
-  group: 'M15.6 12.5C44.4 -2.5 91.9 0 100 36.3C106.7 73.8 76.3 100 45.2 100C15.6 100 -1.5 82.5 0 52.5C1.5 23.8 26.7 5 61.5 8.8',
   tick: 'M4 50C12 62 18 74 24 88C32 58 48 28 76 2',
 } as const;
 
