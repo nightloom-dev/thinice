@@ -6,6 +6,7 @@ import { PostScreen } from '../../components/post';
 import { type Checked, PostView, splitPost } from '../../components/post/view';
 import { ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
+import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { gluedText, text } from './text';
 
@@ -73,7 +74,63 @@ describe('текст по строкам', () => {
 
   test('цитата с концом посреди слова не рвёт его, соседняя цитата вплотную остаётся целой', () => {
     expect(splitPost('safe/liquid', ['safe', 'liquid']).lines.map(({ after }) => after)).toEqual(['/', '']);
-    expect(splitPost('unmintable token', ['unmint'])).toMatchObject({ lines: [{ after: 'able' }], rest: 'token' });
+    expect(splitPost('unmintable token', ['unmint'])).toMatchObject({ lines: [{ after: 'able token' }], rest: '' });
+  });
+
+  const hype = 'Hidden gem $LOFI while nobody is watching. LP is locked, team can not mint. Aped $3k, 10x soon';
+  const hypeQuotes = ['LP is locked', 'team can not mint', '10x soon'];
+  /** Строки, как их видит читатель: цитата или сумма между своим началом и концом. */
+  const read = (text: string, quotes: string[], amountUsd?: number) => {
+    const { lines, rest } = splitPost(text, quotes, amountUsd);
+    return [...lines.map(({ claim, sum, before, after }) => before + (claim === undefined ? sum ?? '' : quotes[claim]) + after), ...(rest ? [rest] : [])];
+  };
+
+  test('ряд одинаковых знаков на весь предел поста разбирается сразу, а не перебором', () => {
+    // С перебором «!!!…a» занимает больше минуты: тест упал бы по времени.
+    for (const run of ['!', '. ', '1.', '$1,', ', ']) {
+      const long = `${run.repeat(AI_MAX_CHARS / run.length)}a`;
+      expect(read(long, [], 3_000).join('').replace(/\s/g, '') === long.replace(/\s/g, ''), run).toBe(true);
+    }
+  });
+
+  test('фраза без обещания и фраза с суммой — свои строки, склеенный текст равен исходному', () => {
+    expect(splitPost(hype, hypeQuotes, 3_000)).toEqual({
+      lines: [
+        { before: 'Hidden gem $LOFI while nobody is watching.', after: '' },
+        { claim: 0, before: '', after: ',' },
+        { claim: 1, before: '', after: '.' },
+        { sum: '$3k', before: 'Aped ', after: ',' },
+        { claim: 2, before: '', after: '' },
+      ],
+      rest: '', lost: [],
+    });
+    expect(read(hype, hypeQuotes, 3_000).join(' ')).toBe(hype);
+  });
+
+  test('суммы в тексте нет или она внутри цитаты — строки с суммой нет', () => {
+    const sums = (text: string, quotes: string[], amountUsd = 3_000) => splitPost(text, quotes, amountUsd).lines.flatMap(({ sum }) => sum ?? []);
+    expect(sums(hype, hypeQuotes, 1_000)).toEqual([]);
+    expect(sums('Aped $3k, 10x soon', ['Aped $3k, 10x soon'])).toEqual([]);
+    expect(read(hype, hypeQuotes, 1_000)).toEqual(read(hype, hypeQuotes, 3_000));
+    for (const same of ['$3k', '$3K', '$3,000', '$3000', '3000$', '3k$', '$3,000.00']) expect(sums(`Aped ${same}. LFG`, []), same).toEqual([same]);
+    for (const other of ['$3m', '$3.5k', '$30k', '13000$', '$3kk', '$LOFI3000', '3000']) expect(sums(`Aped ${other}. LFG`, []), other).toEqual([]);
+  });
+
+  test.each<[string, string[], string[]]>([
+    // Часть предложения без границы остаётся с цитатой, с обеих сторон.
+    ['I checked: LP is locked and safe. Buy now! Also no mint here', ['LP is locked', 'no mint'], ['I checked: LP is locked and safe.', 'Buy now!', 'Also no mint here']],
+    ['LP is locked and no mint', ['LP is locked', 'no mint'], ['LP is locked', 'and no mint']],
+    // Перевод строки кончает фразу, точка в числе, адресе и номере пункта — нет.
+    ['gm\n1. LP is locked\n2. no mint', ['LP is locked', 'no mint'], ['gm', '1. LP is locked', '2. no mint']],
+    ['See x.com at 1.5 LP is locked', ['LP is locked'], ['See x.com at 1.5 LP is locked']],
+    // Точка внутри самой цитаты и эмодзи за восклицательным знаком.
+    ['LP is locked. LFG!🚀 no mint', ['LP is locked.', 'no mint'], ['LP is locked.', 'LFG!🚀', 'no mint']],
+    // Фраза с суммой отдельно от соседних фраз и от цитаты, с которой она в одном предложении.
+    ['LP is locked so I aped $3k because no mint', ['LP is locked', 'no mint'], ['LP is locked', 'so I aped $3k because', 'no mint']],
+    ['LP is locked. gm. Aped $3k into it. LFG', ['LP is locked'], ['LP is locked.', 'gm.', 'Aped $3k into it.', 'LFG']],
+  ])('%j', (post, quotes, expected) => {
+    expect(read(post, quotes, 3_000)).toEqual(expected);
+    expect(expected.join('').replace(/\s/g, '')).toBe(post.replace(/\s/g, ''));
   });
 });
 
@@ -157,6 +214,38 @@ describe('разбор поста', () => {
   });
 });
 
+describe('сумма из поста', () => {
+  const aped = `${post}. Aped $500`;
+  const row = (part: Partial<Checked> = {}) => rows(render({ text: aped, ...part })).at(-1)!;
+
+  test('зачёркнута, справа пером та же сумма назад и то же условие, что внизу', () => {
+    const [, back] = /(\$\d+) back/.exec(text(render({ text: aped }).split('What comes back')[1]!))!;
+    expect(rows(render({ text: aped }))).toHaveLength(4);
+    expect(struck(row())).toBe('$500');
+    expect(text(row())).toBe(`Aped $500 ${back} back If price returns to where it was before you bought and you sell first.`);
+    expect(row()).toContain('ti-pen pen-note tw-pen');
+    // Фраза без обещания — без статуса и без места под него.
+    expect(render({ text: `gm. ${aped}` })).toContain('<li class="tw-plain"><p class="tw-line">gm.</p></li>');
+  });
+
+  test('продать нельзя — $0, рынка нет и цена не пришла — слова вместо суммы, без штриха', () => {
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
+    expect(text(row({ state: { ...state, token: { data: blocked } } }))).toBe('Aped $500 $0 back A test sale failed.');
+    const noPrice = (code: ApiError['error']['code']) => row({ state: { ...state, curve: { error: { code, message: 'No price' } } } });
+    expect(text(noPrice('UPSTREAM_UNAVAILABLE'))).toBe('Aped $500 Not checked No price.');
+    expect(text(noPrice('NO_MARKET'))).toBe('Aped $500 no exit market No price.');
+    expect(struck(noPrice('NO_MARKET'))).toBe('');
+  });
+
+  test('статусы и сумма ждут друг друга; обещаний никто не разбирал — ждать нечего', () => {
+    for (const part of [{ state: undefined }, { explain: undefined }]) {
+      expect(rows(render({ text: aped, ...part }))).toHaveLength(4);
+      expect(rows(render({ text: aped, ...part })).join('')).not.toMatch(/back|supported|contradicted|not checkable|Not checked/);
+    }
+    expect(text(row({ claims: undefined, explain: undefined }))).toMatch(/Aped \$500 \$\d+ back/);
+  });
+});
+
 describe('сумма под разбором', () => {
   const money = (part: Partial<NonNullable<Checked['state']>>) => text(render({ state: { ...state, ...part } }).split('What comes back')[1]!);
 
@@ -166,7 +255,9 @@ describe('сумма под разбором', () => {
     expect(money({})).toMatch(/Buying LOFI\. If price returns to where it was before you bought and you sell first: \$500 \$49\d back/);
     expect(money({})).toMatch(/To break even, the price has to rise [\d.]+%/);
     expect(money({})).toContain('2026-12-22 12:00 UTC');
-    expect(money({})).toContain(LOFI);
+    // Адрес монеты коротко, полностью — в подсказке.
+    expect(money({})).toContain('0xf22d…7503::LOFI');
+    expect(markup).toContain(`<code title="${LOFI}">`);
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=500"`);
   });
 
@@ -182,6 +273,37 @@ describe('сумма под разбором', () => {
     const markup = render({ state: { ...state!, clusters: { error } } }).split('What comes back')[1]!;
     expect(text(markup)).toContain('Linked wallets were not checked.');
     expect(markup).not.toContain('ti-tick');
+  });
+});
+
+describe('график под суммой', () => {
+  const { liquidity } = token();
+  const candles = Array.from({ length: 168 }, (_, i) => ({
+    at: new Date(Date.UTC(2026, 11, 15, i)).toISOString(), open: 1, high: 1.1, low: 0.9, close: i % 2 ? 1 : 1.05, volumeUsd: 100,
+  }));
+  const linked: ClusterReport = {
+    ...clusters, clusters: [{ id: '1', kind: 'linked', wallets: ['0x1', '0x2', '0x3'], links: [], tokens: String(4e15), supplyPct: 0.4, netChange24h: '0', valueUsd: null }],
+  };
+  const under = (part: Partial<NonNullable<Checked['state']>> = {}, prices = candles) =>
+    render({ state: { ...state!, token: { data: { ...token(), liquidity: { ...liquidity, candles: prices } } }, ...part } }).split('What comes back')[1]!;
+
+  test('свечи и линия в том же исходе, с той же суммой; вкладок, меток и столбца пула нет', () => {
+    const alone = under();
+    const [, back] = /(\$\d+) back/.exec(text(alone))!;
+    expect(alone).toMatch(/ti-candle[^>]* d="M/);
+    expect(alone).toMatch(/ti-stroke-pen" d="M/);
+    expect(text(alone)).toContain(`you sell, ${back}`);
+    expect(alone).not.toMatch(/Money in the pool|role="tab|ti-chart-tools|Slide the black tags/);
+    // Есть связанная группа — исход её, на графике она продаёт раньше.
+    const group = under({ clusters: { data: linked } });
+    expect(text(group)).toContain('and linked wallets sell first:');
+    expect(text(group)).toContain('3 linked wallets sell');
+    expect(text(group)).toContain(`you sell, ${/(\$\d+) back/.exec(text(group))![1]}`);
+    expect(text(alone)).not.toContain('3 linked wallets sell');
+  });
+
+  test('нет свечей или кривой — графика нет, и место под него не занято', () => {
+    for (const markup of [under({ token: { data: token() } }), under({}, []), under({ curve: { error } }), render({ state: undefined })]) expect(markup).not.toContain('c-day');
   });
 });
 

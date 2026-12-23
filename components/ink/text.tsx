@@ -9,12 +9,16 @@ import { crossAt, cx, type Ice, iceState, inPen, pct, usd } from './pen.ts';
 export const Back = () => <span className="ti-back"> back</span>;
 
 /**
- * Доллары из того, что набрал человек: «2k», «$2,000», «1.5k» — в границах ползунка; непонятное — null.
+ * Доллары, как их пишет человек: «2k», «$2,000», «1.5k», «2000$»; непонятное — NaN.
  * Похожий разбор в lib/resolve.ts — часть серверного модуля, экрану его брать нельзя (INV-20).
  */
+export function parseUsd(typed: string): number {
+  const [, digits, k] = /^\$?([\d.]+)(k?)\$?$/i.exec(typed.replace(/[,\s]/g, '')) ?? [];
+  return Number(digits) * (k ? 1_000 : 1);
+}
+/** Набранная сумма в границах ползунка; непонятное — null. */
 function readUsd(typed: string): number | null {
-  const [, digits, k] = /^\$?([\d.]+)(k?)$/i.exec(typed.replace(/[,\s]/g, '')) ?? [];
-  const amount = Math.round(Number(digits) * (k ? 1_000 : 1));
+  const amount = Math.round(parseUsd(typed));
   return amount > 0 ? Math.min(SLIDER_MAX_USD, Math.max(SLIDER_MIN_USD, amount)) : null;
 }
 

@@ -54,9 +54,9 @@ const ends = (marks: El[]) => Math.max(...marks.map((el) => ms(el, '--ink-at') +
 
 describe('пост из X', () => {
   type Status = NonNullable<NonNullable<Checked['explain']>['data']>['claims'][number]['status'];
-  const post = (text: string, claims: [string, Status][], answered = true): ReactNode => {
+  const post = (text: string, claims: [string, Status][], answered = true, state?: ScreenState): ReactNode => {
     const checked: Checked = {
-      text, coin: { coinType: LOFI, amountUsd: 500 }, claims: claims.map(([quote]) => ({ quote, type: 'safety' })),
+      state, text, coin: { coinType: LOFI, amountUsd: 500 }, claims: claims.map(([quote]) => ({ quote, type: 'safety' })),
       explain: answered ? { data: { text: '', by: 'ai', level: 'solid', pricesAt: null, claims: claims.map(([quote, status]) => ({ quote, status })) } } : undefined,
     };
     return <PostView checked={checked} onRetry={() => {}} />;
@@ -72,6 +72,30 @@ describe('пост из X', () => {
       ['The whole team is doxxed', 'contradicted'], ['100x soon', 'not checkable'], ['nobody can sell', 'supported'], ['LP is burned forever', 'contradicted'],
     ]));
     expect(written(box)).toEqual(['LP is burned forever', 'contradicted', 'nobody can sell', 'supported', 'The whole team is doxxed', 'contradicted']);
+  });
+
+  const coinState: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } }, amountUsd: 500 };
+
+  test('суммы в посте нет: статусы пишутся, не дожидаясь ответов о монете, и с ними второй раз не пишутся', () => {
+    const burned = (state?: ScreenState) => post('LP is burned forever', [['LP is burned forever', 'contradicted']], true, state);
+    const page = mount(burned());
+    expect(page.writing()).toBe('on');
+    wait(2_100);
+    expect(page.writing()).toBeUndefined();
+    page.show(burned(coinState));
+    expect(page.box.textContent).toMatch(/\$\d+ back/);
+    expect(page.writing()).toBeUndefined();
+  });
+
+  test('сумма из поста — в том же порядке чтения; статусы пришли раньше неё — всё пишется один раз, вместе', () => {
+    const aped = (state?: ScreenState) => post('LP is burned. Aped $500, nobody can sell', [['LP is burned', 'contradicted'], ['nobody can sell', 'supported']], true, state);
+    const page = mount(aped());
+    expect(page.writing()).toBeUndefined();
+    expect(page.box.textContent).not.toMatch(/contradicted|supported/);
+    page.show(aped(coinState));
+    expect(page.writing()).toBe('on');
+    expect(written(page.box)).toEqual(['LP is burned', 'contradicted', '$500', expect.stringMatching(/^\$\d+ back$/), 'nobody can sell', 'supported']);
+    expect(ends(page.box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(2_000);
   });
 
   test('пост на 4000 знаков с 50 обещаниями — 2 с на всё, и у каждого слова статуса есть время', () => {

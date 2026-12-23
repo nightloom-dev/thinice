@@ -29,6 +29,8 @@ export interface WhatIfChartProps {
   holding?: boolean;
   /** Сделка не отправлена: крест на цене, которая помешала (доля от цены «сейчас»), и слова пером. */
   notSent?: { pen: string; price: number | null };
+  /** Только свечи и линия: без вкладок и столбца пула. */
+  bare?: boolean;
   /** Свой сценарий: линейка и чёрные метки. `id` — событие или «sell». */
   onMove?: (id: string, at: number) => void;
   onDrop?: (id: string) => void;
@@ -60,7 +62,7 @@ export function WhatIfChart(props: WhatIfChartProps) {
 }
 
 /** График в известной ширине: всё считается в настоящих пикселях. */
-export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
+export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
   useFonts();
   const [span, setSpan] = useState('short');
   const small = W < 620;
@@ -73,7 +75,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const say = (share: number | null | undefined) => (share == null ? NOT_CHECKED : price(p0 * share));
   const week = recent(known, WEEK_HOURS);
   const days = daysOf(week);
-  const tabs = wide && days * 24 > CHART_SHORT_HOURS;
+  const tabs = !bare && wide && days * 24 > CHART_SHORT_HOURS;
   const past = merge(tabs && span === 'long' ? week : recent(known, CHART_SHORT_HOURS), small ? 9 : W < 1000 ? 18 : 26)
     .map((c) => ({ from: c.open / p0, to: c.close / p0 }));
 
@@ -94,8 +96,9 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const base = small ? 400 : 450;
   const H = base + (onMove ? tagsHeight(Math.max(2, Object.keys(at).length + 1)) : 0);
   const [axis, bottom] = [H - 45, base - 45];
-  const bands = W >= 1000 && curves ? priceBands(curves, PRICE_BAND_PCT) : [];
-  const poolW = W >= 1000 ? 150 : 0;               // место занято и до ответа кривой
+  const pool = !bare && W >= 1000;
+  const bands = pool && curves ? priceBands(curves, PRICE_BAND_PCT) : [];
+  const poolW = pool ? 150 : 0;                    // место занято и до ответа кривой
   const x0 = nowX + (small ? 16 : 38);
   const step = (W - (poolW || (small ? 18 : 60)) - x0) / lastStep;
   const X = (i: number) => x0 + i * step;
