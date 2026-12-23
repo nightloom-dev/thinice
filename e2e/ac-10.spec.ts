@@ -11,6 +11,13 @@ test("AC-10: на 375 px без кошелька доступно всё, кро
   }
   await page.goto(tokenUrl(20_000));
   await expect(page.getByRole("slider")).toBeVisible();
+  // Тела строк доказательств закрыты и в замер выше не попали: раскрываем все пять.
+  const asks = page.locator(".proof .ask");
+  await expect(asks).toHaveCount(5);
+  for (const ask of await asks.all()) await ask.click();
+  await expect(page.getByRole("region", { name: "Pool list" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Linked group 1" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "открытые строки").toBeLessThanOrEqual(375);
   await expect(page.getByRole("button", { name: "Share" })).toBeEnabled();
   await page.getByRole("button", { name: "Fix this trade" }).click();
   await expect(page.getByText("if price recovers between steps")).toBeVisible();

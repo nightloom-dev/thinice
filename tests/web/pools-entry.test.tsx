@@ -90,15 +90,15 @@ describe('рабочая глубина', () => {
 
   test('2% и 10% рядом с заявленным TVL, источник кривой', () => {
     const out = depth(curves(100_000));
-    expect(out).toMatch(/drops 2%: ≈ \$[\d,]+ .*drops 10%: ≈ \$[\d,]+ Reported TVL: \$120,000/);
+    expect(out).toMatch(/Shown by trackers \$120,000 Holds a 2% drop ≈ \$[\d,]+ Holds a 10% drop ≈ \$[\d,]+/);
     expect(out).toContain('Cetus · 2026-12-22 14:30 UTC');
   });
 
   test('мельче и глубже сетки', () => {
-    expect(depth(curves(500))).toContain('drops 2%: under $50');
+    expect(depth(curves(500))).toContain('Holds a 2% drop under $50');
     // цена не падает вовсе: 2% и 10% дальше последней точки
     const flat = [50, 100, 150].map((n) => ({ tokens: n, usd: n }));
-    expect(depth({ ...curves(500), sell: flat })).toContain('drops 10%: over $150');
+    expect(depth({ ...curves(500), sell: flat })).toContain('Holds a 10% drop over $150');
   });
 
   test('загрузка, нет рынка, ошибка источника: без цифр, таблица на месте', () => {
@@ -107,7 +107,7 @@ describe('рабочая глубина', () => {
     const failed = text(html(<Pools report={REPORT} curvesError="Quoter timed out" />));
     expect(failed).toContain('Source error Quoter timed out');
     expect(failed).toContain('$120,000 $4,500');
-    expect(failed).not.toContain('drops 2%');
+    expect(failed).not.toContain('2% drop');
   });
 });
 

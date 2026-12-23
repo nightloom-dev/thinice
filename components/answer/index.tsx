@@ -1,6 +1,7 @@
 // Ответ и причины (DESIGN.md «Ответ и причины»). Только показывает: считает components/token-screen/model.
 import { useRef, type ReactNode } from 'react';
 import type { Verdict } from '../../src/contracts';
+import { RISK_TONE } from '../evidence';
 import { REASON_NAMES } from '../figures';
 import type { model, Outcome, Risk } from '../token-screen/model';
 import { BADGES, IceIcon, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd } from '../ui';
@@ -10,7 +11,6 @@ const NAMES: Record<Outcome, string> = {
   linked: 'If price returns to where it was before you bought and linked wallets sell first',
 };
 const LEVEL_CLASS = { solid: 'solid', cracking: 'crack', broken: 'broken' } as const;
-const RISK_TONE = { bad: 'broken', warn: 'cracking', unknown: 'unknown', ok: 'solid' } as const;
 
 interface Props {
   verdict?: Verdict;                                       // нет — загрузка
@@ -90,7 +90,9 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, quoted, err
 }
 
 // «Why it looks safe» — только при solid: пока вердикта нет или он мягче, список не успокаивает.
-export function Risks({ risks, dead, level }: { risks: Risk[]; dead: boolean; level?: Verdict['level'] }) {
+export function Risks({ risks, dead, level, onOpen }: {
+  risks: Risk[]; dead: boolean; level?: Verdict['level']; onOpen?: (row: Risk['row']) => void;
+}) {
   if (!risks.length) return <div className="risks"><Skeleton label="reasons" /></div>;
   const title = dead ? 'Why it’s a trap'
     : risks.some((r) => r.tone === 'bad') ? 'Why it’s risky'
@@ -101,7 +103,7 @@ export function Risks({ risks, dead, level }: { risks: Risk[]; dead: boolean; le
       <ul aria-label={title}>
         {risks.map((r) => (
           <li key={r.title} className={r.tone}>
-            <a href={`#p-${r.row}`}>
+            <a href={`#row-${r.row}`} onClick={() => onOpen?.(r.row)}>
               <IceIcon tone={RISK_TONE[r.tone]} />
               <span><b>{r.title}</b> {r.detail}</span>
             </a>

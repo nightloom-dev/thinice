@@ -6,6 +6,7 @@ test("AC-7: без Claude API цифры и вердикт те же, текст
     await page.unrouteAll();
     await mockApi(page, { ai: by });
     await page.goto(tokenUrl());
+    await page.getByRole("button", { name: /^Explanation/ }).click();
     await expect(page.getByRole("region", { name: "Explanation" })).toContainText(label);
     return [
       await page.getByRole("status", { name: "Verdict" }).innerText(),

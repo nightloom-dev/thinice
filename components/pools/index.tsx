@@ -12,18 +12,26 @@ function Depth({ curves, error, tvlUsd }: { curves?: Curves | null; error?: stri
   if (curves === undefined) return <Skeleton label="working depth" />;
   const last = curves?.sell.at(-1);
   if (!curves || !last) return <Notice kind="unknown" reason="No exit price curve, so working depth is not measured." />;
+  const bars = [
+    { name: 'Shown by trackers', text: usd(tvlUsd), value: tvlUsd, real: false },
+    ...([2, 10] as const).map((dropPct) => {
+      const value = depthUsd(curves, dropPct);
+      return { name: `Holds a ${dropPct}% drop`, text: depthText(value, last.usd), value, real: true };
+    }),
+  ];
   return (
-    <div className="figure" role="group" aria-label="Working depth">
-      {([2, 10] as const).map((dropPct) => {
-        const depth = depthUsd(curves, dropPct);
-        return (
-          <p key={dropPct}>
-            Sells before price drops {dropPct}%:{' '}
-            <strong>{depthText(depth, last.usd)}</strong>
-          </p>
-        );
-      })}
-      <p>Reported TVL: <strong>{usd(tvlUsd)}</strong></p>
+    <div role="group" aria-label="Working depth">
+      <ul className="bars">
+        {bars.map(({ name, text, value, real }) => (
+          <li key={name} className={real ? 'real' : undefined}>
+            <span>{name}</span> <strong>{text}</strong>
+            {/* Ширина — доля от заявленного TVL; глубже сетки (null) — вся полоса. */}
+            <span className="bar" aria-hidden="true">
+              <i style={{ width: `${value === null ? 100 : Math.min(100, (value / tvlUsd) * 100 || 0)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
       <StampLabel stamp={curves.stamp} />
     </div>
   );
@@ -56,7 +64,7 @@ export function Pools({ report, error, curves, curvesError, lp, volume }: Props)
           </div>
           {/* tabIndex: на узком экране таблицу прокручивают и с клавиатуры */}
           <div className="table-scroll" role="region" aria-label="Pool list" tabIndex={0}>
-            <table>
+            <table className="pools">
               <thead>
                 <tr>
                   <th scope="col">DEX</th>
