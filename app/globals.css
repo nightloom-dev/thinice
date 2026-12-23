@@ -138,7 +138,7 @@ textarea {
   white-space: nowrap;
 }
 
-/* Кнопки: fill главная, ghost с рамкой, quiet текстом, sm мелкая. .button и .button-primary — старая разметка. */
+/* Кнопки: fill главная, ghost с рамкой, quiet текстом. .button и .button-primary — старая разметка. */
 .fill,
 .ghost,
 .button {
@@ -182,13 +182,6 @@ textarea {
 .fill:hover,
 .button-primary:hover {
   opacity: 0.88;
-}
-
-.fill.sm,
-.ghost.sm {
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
 }
 
 .fill:disabled,
@@ -461,8 +454,7 @@ textarea {
   text-underline-offset: 4px;
 }
 
-.page,
-.footer {
+.page {
   max-width: 760px;
   margin: 0 auto;
   padding: var(--space-3);
@@ -472,11 +464,6 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-}
-
-.footer {
-  color: var(--mute);
-  font-size: 14px;
 }
 
 .card {
@@ -1423,11 +1410,6 @@ dialog p, dialog form { margin-top: 12px; }
     animation: none !important;
     transition: none !important;
   }
-}
-
-/* Длинный пункт списка (держатель и время обхода) не шире карточки. */
-select.button {
-  max-width: 100%;
 }
 
 /* Разбор сделки (.desk.receipt) */
