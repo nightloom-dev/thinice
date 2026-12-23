@@ -2,6 +2,8 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { Demo, type Snapshot } from '../../components/demo';
 import recorded from '../../components/demo/snapshot.json';
+import { usd } from '../../components/ink/pen';
+import { model } from '../../components/token-screen/model';
 import HomePage from '../../app/page';
 import { text } from './text';
 
@@ -17,10 +19,20 @@ describe('пример на старте', () => {
     expect(markup).toContain(`href="/t/${encodeURIComponent(snapshot.coinType)}?amount=${snapshot.amountUsd}"`);
   });
 
-  test('записанный снимок даёт посчитанную сумму и график', () => {
+  test('записанный снимок: суммы из расчёта экрана токена, вложенное зачёркнуто, условие названо', () => {
+    const { token, curve, clusters, amountUsd } = snapshot;
+    const { outcomes, answer } = model({ token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd });
     const markup = html(<Demo />);
-    expect(text(markup)).toMatch(/\$[\d,]+ comes back −/);
-    expect(markup).toContain('class="plot"');
+    expect(outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)).toHaveLength(2);
+    for (const { name, usd: back } of outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)) {
+      expect(text(markup)).toContain(`${name} ${usd(amountUsd)} ${usd(back!)} back`);
+    }
+    expect(markup.match(/class="ti-struck"/g)).toHaveLength(2);
+    expect(text(markup)).toContain('If price returns to where it was before you bought');
+  });
+
+  test('вердикт не solid — галочки нет ни у одной суммы', () => {
+    expect(html(<Demo />)).not.toContain('ti-tick');
   });
 
   // Next в production сам запрашивает маршрут видимой ссылки; в тестах и next dev этого не видно.
@@ -35,6 +47,6 @@ describe('пример на старте', () => {
   test('на / по-прежнему одно поле ввода', () => {
     const markup = html(<HomePage />);
     expect(markup.match(/<(textarea|input)/g)).toHaveLength(1);
-    expect(markup).toContain('canvas demo');
+    expect(markup).toContain('class="demo"');
   });
 });

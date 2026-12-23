@@ -1,25 +1,32 @@
 'use client';
-// Верхняя панель (docs/design/DESIGN.md). Ставит её страница: app/layout.tsx защищён.
-import Link from 'next/link';
+// Панель всех страниц (docs/design/DESIGN.md «Рамка всех страниц»). Ставит её страница: app/layout.tsx защищён.
+import { usePathname } from 'next/navigation';
+import { Tabs } from '../ink/forms';
+import { Wordmark } from '../ink/marks';
 import { SmartInput } from '../smart-input';
 import { WalletButton } from '../swap';
+import './old.css'; // панель на страницах старого вида: уйдёт вместе с app/globals.css (ADR-0031)
 
-/** `search={false}` — на главной: там своя строка, и на странице ровно одно поле. */
+const SECTIONS = [
+  { id: 'trade', label: 'Trade', href: '/' },
+  { id: 'wallet', label: 'Wallet', href: '/w' },
+  { id: 'post', label: 'X post', href: '/post' },
+  { id: 'agents', label: 'For agents', href: '/agents' },
+];
+/** Начало адреса → раздел: токен и карточка — это Trade, прошлая сделка — Wallet. */
+const SECTION_OF: Record<string, string> = { '': 'trade', t: 'trade', v: 'trade', w: 'wallet', post: 'post', agents: 'agents' };
+
+/** `search={false}` — на главной: там своё поле, и на странице оно ровно одно. */
 export function TopBar({ search = true }: { search?: boolean }) {
+  const section = SECTION_OF[usePathname().split('/')[1] ?? ''] ?? '';
   return (
-    <header className="top">
-      <Link className="logo" href="/" aria-label="THINICE, home">
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-          <path d="M13 1l10.4 6v12L13 25 2.6 19V7z" fill="currentColor" />
-          <path d="M13 1l-2.2 7.2 4 3.4-4.6 4.8L13 25" fill="none" stroke="var(--bg)" strokeWidth="2" />
-        </svg>
-        <b>THINICE</b>
-      </Link>
-      {search && <SmartInput bar />}
-      <nav>
-        <Link href="/agents">For agents</Link>
+    <header className="ti-topbar print-base">
+      <div className="ti-topbar-in">
+        <Wordmark href="/" />
+        <Tabs items={SECTIONS} value={section} label="Sections" />
+        {search && <SmartInput bar />}
         <WalletButton />
-      </nav>
+      </div>
     </header>
   );
 }

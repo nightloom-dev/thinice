@@ -1,0 +1,25 @@
+/* Панель на страницах старого вида (app/globals.css), пока их не перенесли (ADR-0031). Там она лежит прямо в body, а на
+   новых — внутри .ti-page, поэтому новых эти правила не касаются. Удалить вместе с app/globals.css. */
+body > .ti-topbar { position: sticky; top: var(--bar-top, 0px); z-index: 20; padding: 0 var(--pad); background: var(--bg); border-bottom: 1px solid var(--line); }
+body > .ti-topbar .ti-topbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; padding-top: 8px; }
+body > .ti-topbar .ti-topbar-in > :not(.ti-tabs) { margin-bottom: 8px; }
+body > .ti-topbar .ti-wordmark { font-size: 20px; font-weight: 800; line-height: 44px; text-decoration: none; }
+body > .ti-topbar .ti-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body > .ti-topbar .ti-tabs { display: flex; align-self: stretch; gap: 0 24px; }
+body > .ti-topbar .ti-tabs a { display: flex; align-items: center; min-height: 44px; border-block: 4px solid transparent; text-decoration: none; white-space: nowrap; }
+body > .ti-topbar .ti-tabs a:hover { text-decoration: underline; text-underline-offset: 4px; }
+body > .ti-topbar .ti-tabs [aria-current] { border-bottom-color: var(--ink); font-weight: 700; }
+body > .ti-topbar .find { flex: 1 1 260px; margin-inline: auto; }
+body > .ti-topbar :is(.connect, code) { margin-left: auto; }
+body > .ti-topbar .ti-btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--mute); background: var(--bg); cursor: pointer; }
+body > .ti-topbar .hint button { display: block; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; background: none; text-align: left; cursor: pointer; }
+body > .ti-topbar .hint button:hover b { text-decoration: underline; }
+body > .ti-topbar .hint button span { display: block; overflow: hidden; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
+body > .ti-topbar .toks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; padding: 6px 10px; }
+body > .ti-topbar .toks a { line-height: 44px; }
+@media (max-width: 1071px) { body > .ti-topbar .ti-tabs { order: 4; flex-basis: 100%; } }
+@media (max-width: 600px) {
+  body > .ti-topbar { --bar-top: -112px; } /* две строки по 44 px с отступами: при прокрутке остаются разделы */
+  body > .ti-topbar .find { order: 3; flex-basis: 100%; }
+  body > .ti-topbar .ti-tabs { justify-content: space-between; gap: 0 10px; }
+}

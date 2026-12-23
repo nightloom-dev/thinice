@@ -46,7 +46,7 @@ function Connect({ top }: { top?: boolean }) {
     />
   );
   return top
-    ? <div className="connect"><button type="button" className="ghost" {...button} />{list}</div>
+    ? <div className="connect"><Button size="sm" {...button} />{list}</div>
     : <><Button variant="primary" {...button} />{list}</>;
 }
 

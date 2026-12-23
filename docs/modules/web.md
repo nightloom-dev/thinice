@@ -1,7 +1,7 @@
 # Модуль web
 
 - Владелец: artem (см. OWNERS)
-- Пути: `app/page.tsx`, `app/globals.css` (старый вид, уйдёт), `app/t/`, `app/w/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
+- Пути: `app/page.tsx`, `app/globals.css` (старый вид, уйдёт), `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
 - Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Страницы `/`, `/t/[coinType]`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/agents` и картинка карточки 1200×675.
+Страницы `/`, `/t/[coinType]`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents` и картинка карточки 1200×675.
 
 ## Зависит от
 
@@ -20,7 +20,7 @@
 
 ## Заметки для воркера
 
-- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`.
+- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`. Новая страница импортирует `components/ink/ink.css` и кладёт панель и `main` в `div.ti-page.frame`; на старой панель стоит прямо в `body`, её вид — `components/top-bar/old.css` (уйдёт с `app/globals.css`).
 - Экран токена сверху вниз: `phrase` (сумма или «Holding»), `answer` (главная сумма и причины), `outcomes` (исходы и сценарий) с графиком `what-if`, `slider`, строки `evidence`, внутри них `clusters` и `cluster-graph`, `pools` (с `liquidity`) и `entry`, `rights`, `proof`, `explain`. Пост и обещания — `claims`. План покупки, пределы и отправка — панель «Order», `swap`.
 - «Безопасной суммы нет» решает одна функция — `noSafeAmount` из `components/safe.ts`: ползунок, план и `/api/explain`. Файл без React: его читает маршрут. Причина есть — «Order» открывается на «Don’t buy», котировка и подпись только после «Buy anyway».
 - Продать нельзя — «No way out»: сумм выхода нет нигде на экране. Не проверено — не «Safe».

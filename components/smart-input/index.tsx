@@ -1,24 +1,46 @@
 'use client';
-// Умная строка главной (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
+// Поиск в панели и большое поле старта (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { AI_MAX_CHARS } from '../../lib/thresholds';
+import { AI_MAX_CHARS, DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
+import { Button, Field } from '../ink/forms';
 import { load } from '../load';
 import { savePost } from '../post-memo';
-import { Notice, Skeleton, StampLabel, tokenHref } from '../ui';
+import { StampLabel, tokenHref } from '../ui';
 
 export type Answer =
   | { status: 'loading' }
   | { status: 'failed'; error: ApiError['error'] }
   | { status: 'done'; result: ResolveResult; text?: string };
 
-const EXAMPLES = ['$LOFI 500', 'lofi 2k', '$LOFI going to 10x this week, no one can mint more. Aping $500'];
+const LABEL = 'Token, wallet, trade or X post';
+// Кошелёк и сделка — настоящие, из docs/state/MILESTONES.md (M4 и M7).
+const EXAMPLES = [
+  ['A token and an amount', '$LOFI 500'],
+  ['An X post', '$LOFI going to 10x this week, no one can mint more. Aping $500'],
+  ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
+  ['A past trade', '2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d'],
+] as const;
+const TOKENS = {
+  LOFI: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
+  SUDENG: '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG',
+  WAL: '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL',
+  DEEP: '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP',
+};
 // Источник ответил, но проверить нечего — unknown. Остальные коды — ошибка источника.
 export const UNKNOWN: ErrorCode[] = ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'];
 const PASTE_TEXT = 'We cannot read X links. Paste the text of the post instead.';
 const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address, a transaction digest or the text of a post.';
+
+/** На что похож текст, пока Enter не нажали: только подпись строки. Что это на самом деле, решает /api/resolve. */
+function looksLike(text: string) {
+  if (/^https?:/i.test(text)) return 'Link';
+  if (/^0x\w+$/i.test(text)) return 'Address';
+  if (/^\w{43,44}$/.test(text)) return 'Trade';
+  return text.split(/\s+/).length > 6 ? 'X post' : 'Token';
+}
 
 /** Куда уходим сразу. null — остаёмся на главной: выбор или подсказка. */
 export function hrefFor(result: ResolveResult): string | null {
@@ -44,16 +66,22 @@ export function remember(result: ResolveResult, text?: string) {
 export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string, text?: string) =>
   savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated, text: text?.slice(0, AI_MAX_CHARS) }, result.amountUsd);
 
-export function ResolveAnswer({ answer }: { answer: Answer }) {
-  if (answer.status === 'loading') return <Skeleton label="answer" />;
+export function ResolveAnswer({ answer, onRetry }: { answer: Answer; onRetry?: () => void }) {
+  if (answer.status === 'loading') return <p role="status">Loading answer…</p>;
   if (answer.status === 'failed') {
     const { code, message } = answer.error;
-    return <Notice kind={UNKNOWN.includes(code) ? 'unknown' : 'error'} reason={message} />;
+    if (UNKNOWN.includes(code)) return <p role="status"><b>Nothing to check</b> {message}</p>;
+    return (
+      <>
+        <p role="status"><b>Not checked</b> {message}</p>
+        {onRetry && <button type="button" onClick={onRetry}><b>Try again</b></button>}
+      </>
+    );
   }
 
   const { result } = answer;
   if (result.kind === 'choose') {
-    if (result.options.length === 0) return <Notice kind="unknown" reason="No token with a market matches this ticker." />;
+    if (result.options.length === 0) return <p role="status"><b>Nothing to check</b> No token with a market matches this ticker.</p>;
     return (
       <>
         <p>Which token?</p>
@@ -95,19 +123,27 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
   return <p role="status">{UNCLEAR}</p>;
 }
 
-/** Строка старта; `bar` — строка верхней панели: без примеров и кнопки. Ответ в обеих выпадает под полем. */
+/** Примеры: в панели — под пустым полем, на старте — под большим. */
+const Examples = ({ onPick }: { onPick: (text: string) => void }) => EXAMPLES.map(([what, text]) => (
+  <button type="button" key={what} onClick={() => onPick(text)}><b>{what}</b><span>{text}</span></button>
+));
+
+/** Поле старта; `bar` — поле верхней панели: примеры и распознанная строка — в списке под ним. Ответ выпадает под полем в обоих. */
 export function SmartInput({ bar = false }: { bar?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [open, setOpen] = useState(false);
   const loading = answer?.status === 'loading';
   const pending = useRef<AbortController>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   // Убрать ответ — значит и отменить запрос: поздний ответ не уводит с экрана и не стирает новый ввод.
   function dismiss() {
     pending.current?.abort();
     setAnswer(null);
+    setOpen(false);
   }
 
   // Ушли с экрана (размонтирование) или сменился путь под той же панелью — то же самое.
@@ -117,6 +153,7 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     if (loading || !value.trim()) return;
     setText(value);
     setAnswer({ status: 'loading' });
+    setOpen(true);
     const { signal } = (pending.current = new AbortController());
     const next = await ask(value.trim(), (url, init) => fetch(url, { ...init, signal }));
     if (signal.aborted) return;
@@ -125,20 +162,24 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     const href = next.status === 'done' ? hrefFor(next.result) : null;
     if (!href) return;
     router.push(href);
-    // Панель переживает переход между экранами одного вида: прошлый ответ убираем.
+    // Панель переживает переход между экранами одного вида: прошлый ответ убираем, клавиатуру телефона тоже.
     if (bar) {
       setText('');
-      setAnswer(null);
+      dismiss();
+      field.current?.blur();
     }
   }
 
-  const field = {
-    'aria-label': 'Token, wallet, transaction digest or post',
-    placeholder: '$LOFI 500, a wallet, a transaction digest or a post',
+  const input = {
+    placeholder: LABEL,
     autoComplete: 'off',
     spellCheck: false,
     value: text,
-    onChange: (event: { target: { value: string } }) => setText(event.target.value),
+    onChange: (event: { target: { value: string } }) => {
+      dismiss();   // ответ был про прежний текст
+      setText(event.target.value);
+      setOpen(true);
+    },
   };
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -149,14 +190,40 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     send(event);
   };
+  const typed = text.trim();
 
   const form = (
-    <form className={bar ? 'find' : 'find big'} role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}>
-      {bar ? <input type="text" {...field} /> : <textarea rows={1} {...field} onKeyDown={enter} />}
-      {!bar && <button type="submit" className="fill" disabled={loading}>Check</button>}
-      {answer && (
-        <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) setAnswer(null); }}>
-          <ResolveAnswer answer={answer} />
+    <form
+      className={bar ? 'find' : 'find big'}
+      role="search"
+      onSubmit={send}
+      onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}
+      onBlur={(event) => { if (bar && !loading && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+    >
+      {bar
+        ? <Field label={LABEL} hideLabel size="sm" ref={field} onFocus={() => setOpen(true)} {...input} />
+        : <textarea className="ti-input print-field" aria-label={LABEL} rows={1} {...input} onKeyDown={enter} />}
+      {!bar && <Button type="submit" variant="primary" disabled={loading}>Check</Button>}
+      {(bar ? open : answer) && (
+        <div
+          className="hint"
+          // Нажатие в списке панели не уводит фокус из поля: иначе Safari закроет список раньше, чем сработает кнопка.
+          onMouseDown={(event) => { if (bar) event.preventDefault(); }}
+          onClick={(event) => { if ((event.target as Element).closest('a')) dismiss(); }}
+        >
+          {answer ? <ResolveAnswer answer={answer} onRetry={() => void submit(text)} />
+            : typed ? <button type="submit"><b>{looksLike(typed)}</b><span>{typed}</span></button>
+            : (
+              <>
+                <Examples onPick={(example) => void submit(example)} />
+                <div className="toks">
+                  <b>Sample tokens</b>
+                  {Object.entries(TOKENS).map(([symbol, coinType]) => (
+                    <Link key={symbol} href={tokenHref(coinType, DEFAULT_AMOUNT_USD)} prefetch={false}>{symbol}</Link>
+                  ))}
+                </div>
+              </>
+            )}
         </div>
       )}
     </form>
@@ -166,12 +233,7 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
   return (
     <>
       {form}
-      <p className="tries">
-        <span>Try:</span>
-        {EXAMPLES.map((example) => (
-          <button type="button" key={example} disabled={loading} onClick={() => void submit(example)}>{example}</button>
-        ))}
-      </p>
+      <div className="tries" role="group" aria-label="Examples"><Examples onPick={(example) => void submit(example)} /></div>
     </>
   );
 }

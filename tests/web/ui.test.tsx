@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import HomePage from '../../app/page';
 import RootLayout from '../../app/layout';
+import PostPage from '../../app/post/page';
+import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
 import { cardColors, SnapshotImage } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
@@ -11,7 +13,8 @@ import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
+const at = vi.hoisted(() => ({ path: '/' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => at.path }));
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 
@@ -99,13 +102,30 @@ test('политика приватности называет сроки хра
 });
 
 describe('верхняя панель', () => {
-  test('логотип ведёт домой, поиск, ссылка для агентов и кошелёк', () => {
+  afterEach(() => { at.path = '/'; });
+
+  test('логотип ведёт домой, поиск, разделы и кошелёк', () => {
     const bar = html(<TopBar />);
-    expect(bar).toMatch(/<a [^>]*aria-label="THINICE, home"[^>]*href="\/"/);
+    expect(bar).toMatch(/<a [^>]*aria-label="THINICE"[^>]*href="\/"/);
     expect(bar).toContain('role="search"');
     expect(bar.match(/<input/g)).toHaveLength(1);
-    expect(bar).toContain('href="/agents"');
+    for (const href of ['/w', '/post', '/agents']) expect(bar).toContain(`href="${href}"`);
     expect(text(bar)).toContain('Connect wallet');
+  });
+
+  test.each([
+    ['/', 'Trade'], ['/t/0xabc%3A%3Alofi%3A%3ALOFI', 'Trade'], ['/v/k3', 'Trade'], ['/w', 'Wallet'], ['/w/0xa1', 'Wallet'],
+    ['/w/tx/9xYz', 'Wallet'], ['/post', 'X post'], ['/agents', 'For agents'], ['/privacy', undefined],
+  ])('%s — текущий раздел %s', (path, section) => {
+    at.path = path;
+    expect([...html(<TopBar />).matchAll(/aria-current="page"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(section ? [section] : []);
+  });
+
+  test.each([[WalletHomePage, '/w'], [PostPage, '/post']])('%s: заголовок и поиск', (Page, path) => {
+    at.path = path;
+    const page = html(<Page />);
+    expect(page.match(/<h1/g)).toHaveLength(1);
+    expect(page.match(/<input/g)).toHaveLength(1);
   });
 
   test('на главной строки в панели нет: поле на странице одно', () => {
