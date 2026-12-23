@@ -3,7 +3,7 @@
 // Только показывает: суммы и продавцов считает components/token-screen/model.
 import { useState, type ReactNode } from 'react';
 import {
-  BROKEN_QUEUE_LOSS_PCT, CHART_SHORT_HOURS, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT, SLIPPAGE_PCT, WEEK_HOURS,
+  BROKEN_QUEUE_LOSS_PCT, CHART_SHORT_HOURS, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT, WEEK_HOURS,
 } from '../../lib/thresholds';
 import type { ClusterReport, Curves, LiquidityReport, Verdict } from '../../src/contracts';
 import { lossLevel } from '../slider';
@@ -53,10 +53,10 @@ interface ChartProps extends Shared {
   noMarket: boolean;
   liquidity?: LiquidityReport;            // свечи
   amountUsd: number;
-  planOpen: boolean;
+  shieldPct?: number;                     // открыт план: выбранный предел цены
 }
 
-export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, planOpen, onOutcome }: ChartProps) {
+export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, shieldPct, onOutcome }: ChartProps) {
   const [hours, setHours] = useState<number>(CHART_SHORT_HOURS);
   if (error !== undefined || !curves) {
     return (
@@ -96,7 +96,7 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
           level: o.usd === null ? undefined : o.id === 'you' ? own : queueLevel(amountUsd, o.usd, own),
         }))}
         chosen={chosen.name}
-        shieldPct={planOpen ? SLIPPAGE_PCT : undefined}
+        shieldPct={shieldPct}
         onChoose={(name) => onOutcome(outcomes.find((o) => o.name === name)!.id)}
       />
     </>

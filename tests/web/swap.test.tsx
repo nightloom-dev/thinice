@@ -1,9 +1,10 @@
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
+import { isValidElement, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
 import { build, frozenInput, heldLimit, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { chosenPlan, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
+import { chosenPlan, DEFAULT_LIMITS, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -25,9 +26,9 @@ const QUOTE: Quote = {
 };
 
 const plan = (amountUsd: number, curve: CurveResponse = CURVE) =>
-  text(html(<FixTrade curve={curve} amountUsd={amountUsd} token={TOKEN} />));
-const step = (state: SwapState) =>
-  html(<SwapStep state={state} token={TOKEN} amountUsd={500} onSign={() => {}} onRetry={() => {}} />);
+  text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} curve={curve} amountUsd={amountUsd} token={TOKEN} />));
+const step = (state: SwapState, limits = DEFAULT_LIMITS) =>
+  html(<SwapStep state={state} token={TOKEN} amountUsd={500} limits={limits} onSign={() => {}} onRetry={() => {}} />);
 const answer = (body: SwapResult) => vi.fn(async () => Response.json(body));
 const DIGEST = TransactionDataBuilder.getDigestFromBytes(new Uint8Array([0])); // bytes 'AA=='
 const fakeSigner = () => ({
@@ -36,6 +37,13 @@ const fakeSigner = () => ({
 });
 
 afterEach(() => vi.useRealTimers());
+
+test('пределы ещё не дошли до котировки — кнопка Buy disabled', () => {
+  const button = (pending: boolean) => html(<SwapStep state={{ status: 'ready', quote: QUOTE }} token={TOKEN} amountUsd={500}
+    limits={DEFAULT_LIMITS} pending={pending} onSign={() => {}} onRetry={() => {}} />).match(/<button[^>]*>/)![0];
+  expect(button(true)).toContain('disabled');
+  expect(button(false)).not.toContain('disabled');
+});
 
 describe('план без кошелька', () => {
   test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
@@ -72,8 +80,8 @@ describe('план без кошелька', () => {
     expect(plan(500, { ...CURVE, iceHoldsUsd: null })).toContain('We recommend no amount.');
     expect(swapAmountUsd({ ...CURVE, iceHoldsUsd: null }, 500)).toBeNull();
     expect(plan(500, { ...CURVE, buy: [], sell: [] })).toContain('Unknown No quotes for this token');
-    expect(text(html(<FixTrade amountUsd={500} token={TOKEN} />))).toContain('Loading trade plan…');
-    expect(text(html(<FixTrade amountUsd={500} token={TOKEN} error="Router timed out" />))).toContain('Source error Router timed out');
+    expect(text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} amountUsd={500} token={TOKEN} />))).toContain('Loading trade plan…');
+    expect(text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} amountUsd={500} token={TOKEN} error="Router timed out" />))).toContain('Source error Router timed out');
   });
 });
 
@@ -177,6 +185,10 @@ describe('подпись', () => {
     expect(text(step(state))).toContain('The shield held');
     expect(text(step(state))).toContain('more than 1%: you would have got less than 490,000 LOFI');
     expect(step(state)).toContain(DIGEST);
+    const wide = { slippagePct: 2.5, maxPoolFeePct: 0.7 };
+    expect(text(step(state, wide))).toContain('more than 2.5%');
+    expect(text(step({ status: 'failed', reason: 'MoveAbort', held: { limit: 'fee', minOut: '1' } }, wide)))
+      .toContain('above your limit of 0.7%');
     expect(text(step({ status: 'failed', reason: 'no gas', digest: DIGEST }))).not.toContain('shield held');
 
     const abort = (abortCode: string, module: string) => heldLimit({ message: 'MoveAbort', MoveAbort: { abortCode, location: { module } } });
@@ -211,9 +223,34 @@ describe('подпись', () => {
 
   test('блок свопа остаётся на месте, когда кривая грузится или источник упал', () => {
     for (const props of [{}, { error: 'down' }, { curve: { ...CURVE, buy: [] } }]) {
-      expect(html(<SwapPlan amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
+      expect(html(<SwapPlan limits={DEFAULT_LIMITS} amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
     }
   });
+});
+
+test('ползунки щита: диапазоны из thresholds, подпись с aria-valuetext, движение меняет только свой предел', () => {
+  const onLimits = vi.fn();
+  const inputs: ComponentProps<'input'>[] = [];
+  // Без DOM: разворачиваем тело панели, компоненты в нём без хуков.
+  const visit = (node: ReactNode): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!isValidElement<{ children?: ReactNode }>(node)) return;
+    if (typeof node.type === 'function') return visit((node.type as (props: object) => ReactNode)(node.props));
+    if (node.type === 'input' && (node.props as ComponentProps<'input'>).type === 'range') inputs.push(node.props as ComponentProps<'input'>);
+    visit(node.props.children);
+  };
+  function Probe() {
+    const tree = SwapPlan({ curve: CURVE, amountUsd: 500, limits: DEFAULT_LIMITS, onLimits });
+    visit(tree);
+    return tree;
+  }
+  const shown = html(<Probe />);
+  expect(inputs.map((i) => [i.min, i.max, i.step, i.value, i['aria-valuetext']]))
+    .toEqual([[0.5, 10, 0.5, 1, '1%'], [0.3, 3, 0.1, 1, '1%']]);
+  expect(shown).toMatch(/<label>Price can move at most <b>1%<\/b><input type="range"/);
+  inputs.forEach((i, n) => i.onChange!({ target: { value: ['2.5', '0.7'][n] } } as ChangeEvent<HTMLInputElement>));
+  expect(onLimits.mock.calls).toEqual([[{ slippagePct: 2.5, maxPoolFeePct: 1 }], [{ slippagePct: 1, maxPoolFeePct: 0.7 }]]);
+  expect(html(<SwapPlan curve={CURVE} amountUsd={500} limits={DEFAULT_LIMITS} locked />)).toMatch(/<fieldset class="guards" disabled="">/);
 });
 
 test('ошибка подключения кошелька — внутри выпадающего списка, а не под ним', () => {

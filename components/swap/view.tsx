@@ -1,12 +1,22 @@
 // Боковая панель «Buy plan» (SPEC §7.1, §7.2; DESIGN.md «План покупки»): только аргументы, без сети и кошелька.
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { CurveResponse } from '../../src/contracts';
+import type { CurveResponse, SwapInput } from '../../src/contracts';
 import { returnedUsd, splitPlan } from '../../lib/curve';
-import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT, SWAP_DEADLINE_MS } from '../../lib/thresholds';
+import {
+  MAX_POOL_FEE_PCT, MAX_POOL_FEE_RANGE_PCT, SLIPPAGE_PCT, SLIPPAGE_RANGE_PCT, SWAP_DEADLINE_MS,
+} from '../../lib/thresholds';
 import { Badge, Button, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Quote, SwapState } from './send';
 
 export interface Token { symbol: string; decimals: number | null }
+
+/** Пределы щита (SPEC §7.2): выбираются ползунками, уходят в /api/swap. */
+export type Limits = Required<Pick<SwapInput, 'slippagePct' | 'maxPoolFeePct'>>;
+export const DEFAULT_LIMITS: Limits = { slippagePct: SLIPPAGE_PCT, maxPoolFeePct: MAX_POOL_FEE_PCT };
+const GUARDS = [
+  ['slippagePct', 'Price can move at most', SLIPPAGE_RANGE_PCT],
+  ['maxPoolFeePct', 'Pool fee can be at most', MAX_POOL_FEE_RANGE_PCT],
+] as const;
 
 const floorCents = (n: number) => Math.floor(n * 100) / 100;
 
@@ -120,17 +130,25 @@ function TxLink({ digest }: { digest: string }) {
 }
 
 /** Что вышло за предел и каким он был: больше сеть в отказе не сообщает. */
-function heldText({ limit, minOut }: NonNullable<Extract<SwapState, { status: 'failed' }>['held']>, token: Token) {
+function heldText(
+  { limit, minOut }: NonNullable<Extract<SwapState, { status: 'failed' }>['held']>,
+  { slippagePct, maxPoolFeePct }: Limits, token: Token,
+) {
   if (limit === 'price') {
-    return `The price moved more than ${SLIPPAGE_PCT}%: you would have got less than ${tokens(minOut, token)}.`;
+    return `The price moved more than ${slippagePct}%: you would have got less than ${tokens(minOut, token)}.`;
   }
-  if (limit === 'fee') return `A pool fee was above your limit of ${MAX_POOL_FEE_PCT}%.`;
+  if (limit === 'fee') return `A pool fee was above your limit of ${maxPoolFeePct}%.`;
   return `The trade did not run within ${SWAP_DEADLINE_MS / 1000} seconds.`;
 }
 
-interface SwapProps { state: SwapState; token: Token; amountUsd: number; onSign: () => void; onRetry: () => void }
+interface SwapProps {
+  state: SwapState; token: Token; amountUsd: number;
+  limits: Limits;                          // с которыми собрана котировка: их называет отказ сети
+  pending?: boolean;                       // пределы на ползунках ещё не дошли до котировки
+  onSign: () => void; onRetry: () => void;
+}
 
-export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps) {
+export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onRetry }: SwapProps) {
   const retry = <Button onClick={onRetry}>Get a new quote</Button>;
   switch (state.status) {
     case 'building':
@@ -153,7 +171,7 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
             <p role="status">The quote was older than 15 seconds. Check the new numbers and sign again.</p>
           )}
           <QuoteDetails quote={state.quote} token={token} />
-          <button type="button" className="fill" disabled={state.status === 'signing'} onClick={onSign}>
+          <button type="button" className="fill" disabled={pending || state.status === 'signing'} onClick={onSign}>
             Buy for {usd(amountUsd)} with a shield
           </button>
         </div>
@@ -180,7 +198,7 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
         return (
           <div className="notice" role="status">
             <header className="guard"><h2>The shield held</h2></header>
-            <p>{heldText(state.held, token)} Only the network fee was charged.</p>
+            <p>{heldText(state.held, limits, token)} Only the network fee was charged.</p>
             {state.digest && <p>Transaction: <TxLink digest={state.digest} /></p>}
             {retry}
           </div>
@@ -206,9 +224,10 @@ export interface PlanProps {
   onClose?: () => void;
 }
 
-type ChoiceProps = Pick<PlansProps, 'choice' | 'locked' | 'onChoose'>;
+type ChoiceProps = Pick<PlansProps, 'choice' | 'locked' | 'onChoose'>
+  & { limits: Limits; onLimits?: (limits: Limits) => void };
 
-function PlanBody({ curve, error, errorKind = 'error', ...plans }: PlanProps & ChoiceProps) {
+function PlanBody({ curve, error, errorKind = 'error', limits, onLimits, ...plans }: PlanProps & ChoiceProps) {
   if (error !== undefined) return <Notice kind={errorKind} reason={error} />;
   if (!curve) return <Skeleton label="trade plan" />;
   if (curve.buy.length === 0 || curve.sell.length === 0) {
@@ -218,10 +237,15 @@ function PlanBody({ curve, error, errorKind = 'error', ...plans }: PlanProps & C
     <>
       <Plans curve={curve} {...plans} />
       <p className="fine"><StampLabel stamp={curve.stamp} /></p>
-      <fieldset className="guards">
+      <fieldset className="guards" disabled={plans.locked}>
         <legend>Shield</legend>
-        <p>Price can move at most <b>{SLIPPAGE_PCT}%</b></p>
-        <p>Pool fee can be at most <b>{MAX_POOL_FEE_PCT}%</b></p>
+        {GUARDS.map(([key, name, range]) => (
+          <label key={key}>
+            {name} <b>{limits[key]}%</b>
+            <input type="range" {...range} value={limits[key]} aria-valuetext={`${limits[key]}%`}
+              onChange={(event) => onLimits?.({ ...limits, [key]: Number(event.target.value) })} />
+          </label>
+        ))}
       </fieldset>
     </>
   );
