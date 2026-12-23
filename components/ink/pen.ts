@@ -1,5 +1,5 @@
 // Чистая часть пера: форматы, жест по потере, контуры штрихов. Без 'use client': её зовёт и сервер — картинка карточки (ADR-0031).
-import { BROKEN_LOSS_PCT, CRACKING_LOSS_PCT } from '../../lib/thresholds.ts';
+import { BROKEN_LOSS_PCT, BROKEN_QUEUE_LOSS_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT } from '../../lib/thresholds.ts';
 import type { Verdict } from '../../src/contracts';
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
@@ -12,18 +12,25 @@ export const pct = (share: number) => {
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
 
-/** Уровень по доле потери. Формула и границы — как у вердикта: ровно 3% ещё держит (A-16). */
+const lostPct = (amountUsd: number, backUsd: number) => ((amountUsd - backUsd) * 100) / amountUsd;
+/** Уровень по доле потери. Формула и границы — как у вердикта: ровно 3% ещё держит (A-16). Не число — не держит. */
 export function lossLevel(amountUsd: number, backUsd: number): Verdict['level'] {
-  const lossPct = ((amountUsd - backUsd) * 100) / amountUsd;
-  return lossPct >= BROKEN_LOSS_PCT ? 'broken' : lossPct > CRACKING_LOSS_PCT ? 'cracking' : 'solid';
+  const lost = lostPct(amountUsd, backUsd);
+  return lost <= CRACKING_LOSS_PCT ? 'solid' : lost < BROKEN_LOSS_PCT ? 'cracking' : 'broken';
+}
+const LEVELS: Verdict['level'][] = ['solid', 'cracking', 'broken'];
+/** Исход, где сначала продают другие: пороги очереди, но не мягче собственного выхода `own` — меньшая потеря не хуже большей. */
+export function queueLevel(amountUsd: number, backUsd: number, own: Verdict['level']): Verdict['level'] {
+  const lost = lostPct(amountUsd, backUsd);
+  const queue = lost < CRACKING_QUEUE_LOSS_PCT ? 'solid' : lost < BROKEN_QUEUE_LOSS_PCT ? 'cracking' : 'broken';
+  return LEVELS[Math.max(LEVELS.indexOf(queue), LEVELS.indexOf(own))]!;
 }
 
 export type Ice = 'holds' | 'cracks' | 'through';
 /** Чем зачеркнуть сумму. `blocked` — вердикт не solid: галочки нет, даже если сама потеря мала. */
-export function iceState(amountUsd: number, backUsd: number, blocked = false): Ice {
-  const level = lossLevel(amountUsd, backUsd);
-  return level === 'broken' ? 'through' : level === 'cracking' || blocked ? 'cracks' : 'holds';
-}
+export const iceOf = (level: Verdict['level'], blocked = false): Ice =>
+  level === 'broken' ? 'through' : level === 'cracking' || blocked ? 'cracks' : 'holds';
+export const iceState = (amountUsd: number, backUsd: number, blocked = false) => iceOf(lossLevel(amountUsd, backUsd), blocked);
 
 /** В рукописном шрифте нет минуса, тире и многоточия. */
 export const penText = (text: string) => text.replace(/[−–—]/g, '-').replace(/…/g, '...');
