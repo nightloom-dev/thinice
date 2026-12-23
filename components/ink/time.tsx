@@ -2,6 +2,7 @@
 // Линейка времени и чёрные метки на ней (ADR-0031): метку двигают мышью, пальцем и стрелками. Метки ставит и график «что если».
 import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
 import { printWidth, useFonts, useSize } from './marks.tsx';
+import { useNudge } from './writing.tsx';
 
 export interface TimeTag {
   id: string;
@@ -87,6 +88,7 @@ export function TimeTags({ tags, onMove, onDrop, axis, x, step, max, width, time
   useFonts();
   const [held, setHeld] = useState<{ id: string; px: number } | null>(null);
   const drag = useRef<{ off: number; at: number } | null>(null);
+  const hint = useNudge<HTMLButtonElement>(tags.length > 0);
   const canDrop = (t: TimeTag) => !!onDrop && t.drop !== false;
 
   const spots = spread(tags.map((tag) => (
@@ -145,14 +147,14 @@ export function TimeTags({ tags, onMove, onDrop, axis, x, step, max, width, time
     <>
       {spots.map(({ tag }) => say(`at ${tag.id}`, x(tag.at), time(tag.at), true))}
       {marks.map(([point, text]) => say(text, point, text, false))}
-      {tags.map((t) => {
+      {tags.map((t, i) => {
         const s = spots.find((spot) => spot.tag === t)!;
         // Нижний ряд — поверх ножек верхнего.
         const place = { top: axis - 46 - s.row * rowStep, zIndex: tags.length - s.row };
         const left = s.left + s.before;
         return (
           <Fragment key={t.id}>
-            <button type="button" role="slider" className="ti-tag" aria-label={t.says ?? t.label}
+            <button ref={i === tags.length - 1 ? hint : undefined} type="button" role="slider" className="ti-tag" aria-label={t.says ?? t.label}
               aria-valuemin={0} aria-valuemax={max} aria-valuenow={t.at} aria-valuetext={time(t.at)}
               style={{ ...place, left, width: s.own, '--stem': `${s.row * rowStep}px`, '--point': `${s.point - left}px` } as CSSProperties}
               onPointerDown={(event) => grab(t, event)} onPointerMove={(event) => slide(t, event)}

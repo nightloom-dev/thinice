@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { Pen, penWidth, Struck, Tick, useFonts } from './marks.tsx';
-import { crossAt, cx, type Ice, iceState, inPen, pct, usd } from './pen.ts';
+import { crossAt, cx, type Ice, iceState, inPen, pct, penText, STROKE, usd } from './pen.ts';
 
 /** Мелкое «back» после суммы пером. Пробел внутри: без него скринридер и копирование видят «$707back». */
 export const Back = () => <span className="ti-back"> back</span>;
@@ -53,11 +53,19 @@ export function Sum({ value, onChange, children, label = 'Amount', readOnly }: {
 }
 
 /** Слова пером на месте суммы. `--n` — их ширина в em: по ней CSS ужимает строку на телефоне. */
-function Said({ busy, children }: { busy?: boolean; children: string }) {
+function Said({ busy, done, children }: { busy?: boolean; done?: number; children: string }) {
   // До загрузки шрифтов — оценка по числу букв: первый рендер в браузере должен совпасть с серверным.
   const ems = useFonts() ? penWidth(children, 100) / 100 : children.length * 0.38;
   return (
-    <Pen size="verdict" tilt className={cx('ti-say', busy && 'ti-busy')} style={{ '--n': (ems + 0.1).toFixed(2) } as CSSProperties}>{children}</Pen>
+    <Pen size="verdict" tilt className={cx('ti-say', busy && 'ti-busy')} style={{ '--n': (ems + 0.1).toFixed(2) } as CSSProperties} ink={done === undefined}>
+      {done === undefined ? children : <>
+        {/* Черта — не часть слов: слова сменились, а она растёт дальше с того же места. */}
+        <span data-ink="word">{penText(children)}</span>
+        <svg className="ti-mark ti-progress" style={{ clipPath: `inset(-1em ${100 - done * 100}% -1em -1em)` }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path className="ti-stroke" d={STROKE.holds} />
+        </svg>
+      </>}
+    </Pen>
   );
 }
 
@@ -95,20 +103,22 @@ type VerdictProps = {
     state?: Ice;
     /** Есть — сумму можно править на месте. */
     onAmount?: (amountUsd: number) => void;
+    /** Сумма под линейкой: см. `Struck`. */
+    live?: boolean;
     say?: undefined; busy?: undefined;
   }
-  /** Слова пером вместо суммы: «the pool didn’t answer». `busy` — ещё считаем, это не ответ. */
-  | { title: ReactNode; say: string; busy?: boolean; amount?: undefined }
+  /** Слова пером вместо суммы: «the pool didn’t answer». `busy` — ещё считаем, это не ответ; `done` — какая доля ответов пришла, 0–1. */
+  | { title: ReactNode; say: string; busy?: boolean; done?: number; amount?: undefined }
 );
 
 /** Главная фраза экрана: печатью — что ты делаешь, пером — сколько вернётся. */
 export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: VerdictProps) {
   let answer;
-  if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy}>{p.say}</Said></>;
+  if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} done={p.done}>{p.say}</Said></>;
   else {
-    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back), onAmount } = p;
+    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back), onAmount, live } = p;
     const holds = state === 'holds';
-    const struck = <Struck amountUsd={amount} state={state} />;
+    const struck = <Struck amountUsd={amount} state={state} live={live} />;
     answer = (
       <>
         {title ?? <>{action} {token}<br />for</>}{' '}

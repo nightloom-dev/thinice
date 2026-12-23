@@ -1,4 +1,5 @@
 /* Движется только перо (docs/design/MOTION.md). Очередь раздаёт Writing: --ink-at — когда, --ink-for — сколько.
+   ti-progress — черта под «reading the pool»: растёт, когда пришёл ещё один ответ.
    data-ink-now — один штрих под пальцем: у суммы на линейке сменился вид.
    Заливка backwards: до своей очереди штриха не видно, после конца не остаётся ни clip-path, ни пунктира. */
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -6,6 +7,8 @@
   [data-writing] path[data-ink] { animation-name: ti-draw; }
   [data-writing] circle[data-ink] { animation-name: ti-appear; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
+  [data-nudge] { animation: ti-nudge .5s ease-in-out; }
+  .ti-progress { transition: clip-path .2s linear; }
 }
 /* Запас по краям: буквы Nanum Pen и концы штрихов вылезают за бокс. */
 @keyframes ti-write {
@@ -16,6 +19,11 @@
 @keyframes ti-draw {
   from { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; }
   to { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
+}
+/* Чёрная метка: её можно двигать. */
+@keyframes ti-nudge {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
 }
 /* Кружок не проступает, а появляется сразу: до своей очереди его не видно. */
 @keyframes ti-appear {

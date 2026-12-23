@@ -1,4 +1,4 @@
-// Движение на экранах (docs/design/MOTION.md): пост из X, карта кошельков, заказ, «A tracker says», вкладки.
+// Движение на экранах (docs/design/MOTION.md): экран токена, пост из X, карта кошельков, заказ, «A tracker says», вкладки.
 // Сама обёртка — в ink-writing.test.tsx.
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -11,13 +11,16 @@ import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
 import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
+import { TokenScreen } from '../../components/token-screen';
 import type { ScreenState } from '../../components/token-screen/model';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import type { Cluster } from '../../src/contracts';
+import type { Cluster, ClusterReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+const address = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useSearchParams: () => new URLSearchParams(address.search) }));
 // Заказ настоящий, целиком; чужие в нём только кошелёк и сеть.
 const chain = vi.hoisted(() => ({ signTransaction: vi.fn(), executeTransaction: vi.fn() }));
 vi.mock('@mysten/dapp-kit-react', () => ({
@@ -51,6 +54,234 @@ const press = (box: El, words: string) => {
 const wait = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
 const ms = (el: El, name: '--ink-at' | '--ink-for') => parseInt(el.vars[name]!, 10);
 const ends = (marks: El[]) => Math.max(...marks.map((el) => ms(el, '--ink-at') + ms(el, '--ink-for')));
+
+describe('экран токена', () => {
+  type Path = 'token' | 'curve' | 'clusters' | 'stress';
+  const seller: Cluster = { id: 'linked-1', kind: 'linked', wallets: ['0xd1', '0xd2'], links: [], tokens: '4000000000000000', supplyPct: 0.4, netChange24h: '0', valueUsd: null };
+  const report: ClusterReport = {
+    check: { id: 'clusters', status: 'ok', title: '', detail: '', source: '' }, clusters: [seller], largestHolder: null, analysedWallets: 100, stamp: curve.stamp,
+  };
+  const bodies: Partial<Record<Path, unknown>> = { token: token(), curve, clusters: report };
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((done) => immediate(done)); };
+
+  /** Настоящий экран. Ответы из `late` приходят, когда скажет тест; котировка — всегда так. У каждого теста своя монета. */
+  const open = async (name: string, { amountUsd = 1_000, own = '', late = [] as Path[] } = {}) => {
+    address.search = `?amount=${amountUsd}${own && `&own=${own}`}`;
+    Object.assign(window, { location: { href: `https://thinice.test/t/x${address.search}` }, history: { replaceState: () => {} } });
+    const answers: Partial<Record<Path, (body: unknown) => void>> = {};
+    vi.stubGlobal('fetch', (to: string) => new Promise((done) => {
+      const path = to.match(/^\/api\/(\w+)/)![1] as Path;
+      answers[path] = (body) => done(Response.json(body));
+      if (path in bodies && !late.includes(path)) answers[path](bodies[path]);
+    }));
+    const page = mount(<TokenScreen coinType={`0x1::${name}::${name}`} initialAmountUsd={amountUsd} />);
+    await settle();
+    const { box } = page;
+    const [main, outs, chart] = ['.main', '.outs', '.beside'].map((part) => () => box.querySelector(part)!);
+    const inks = (part: () => El) => part().querySelectorAll('[data-ink]');
+    /** Обёртки, где перо сейчас пишет: фраза, исходы, график. */
+    const writing = () => [main!, outs!, chart!].map((part) => (part().attrs['data-writing'] ?? part().querySelector('[data-writing]')?.attrs['data-writing']) === 'on');
+    return {
+      box, writing, main: main!, outs: outs!, chart: chart!, inks,
+      gives: async (path: Path, body: unknown = bodies[path]) => { answers[path]!(body); await settle(); },
+      sum: () => main!().textContent.match(/\$[\d,]+ back/)?.[0],
+      /** Главная линия графика. */
+      line: () => inks(chart!).find((el) => el.attrs['data-ink'] === 'line')!,
+      now: () => box.querySelectorAll('[data-ink-now]'),
+      drag: (to: number) => {
+        const range = box.querySelector('.ti-range') as unknown as Record<string, { onChange: (event: unknown) => void }>;
+        const { onChange } = range[Object.keys(range).find((key) => key.startsWith('__reactProps'))!]!;
+        flushSync(() => onChange({ target: { value: String(to) } }));
+      },
+      key: (words: string, key: string) => {
+        const tag = box.querySelectorAll('.ti-tag').find((el) => el.attrs['aria-label']!.startsWith(words))!;
+        flushSync(() => box.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key }), 'target', { value: tag })));
+      },
+      pick: (words: string) => press(box, words),
+    };
+  };
+  const all = [true, true, true], none = [false, false, false];
+  /** Экран, на котором проверка уже дописана. */
+  const ready = async (name: string, options?: Parameters<typeof open>[1]) => {
+    const screen = await open(name, options);
+    wait(1_900);
+    expect(screen.writing()).toEqual(none);
+    return screen;
+  };
+
+  test('проверка открылась: сумма зачёркнута, потом «$… back», потом линия — всё за 1,8 с', async () => {
+    const screen = await open('opens');
+    expect(screen.writing()).toEqual(all);
+    const [struck, back] = screen.inks(screen.main);
+    expect([struck!.attrs['data-ink'], back!.textContent]).toEqual(['strike', expect.stringMatching(/^\$\d+ back$/)]);
+    expect(ms(struck!, '--ink-at')).toBe(0);
+    expect(ms(back!, '--ink-at')).toBeGreaterThanOrEqual(ends([struck!]));
+    expect(ms(screen.line(), '--ink-at')).toBeGreaterThanOrEqual(ends([back!]));
+    expect(ends([screen.main, screen.outs, screen.chart].flatMap(screen.inks))).toBeLessThanOrEqual(1_800);
+    wait(1_799);
+    expect(screen.writing()).toEqual([false, false, true]);
+    wait(101);
+    expect([screen.writing(), vi.getTimerCount()]).toEqual([none, 1]);   // остались часы «цены устарели»
+  });
+
+  test('выноски и штриховка пула — когда линия дошла до них, а не после неё', async () => {
+    tab.doc.width = 1_344;
+    const screen = await open('notes', { own: 'linked-1.3_sell.9' });
+    const line = screen.line();
+    const [from, till] = [ms(line, '--ink-at'), ends([line])];
+    const at = (words: string) => ms(screen.chart().querySelectorAll('.ti-chart-note').find((el) => el.textContent.includes(words))!, '--ink-at');
+    expect(at('you buy')).toBeGreaterThanOrEqual(from);
+    expect(at('linked')).toBeGreaterThan(at('you buy'));
+    expect(at('linked')).toBeLessThan(till);
+    expect(at('you sell')).toBeGreaterThan(at('linked'));
+    expect(Math.abs(at('you sell') - till)).toBeLessThanOrEqual(1);
+    // Глубину пула съедает продажа: штриховка — вместе с её подписью. Рисуется она раньше всех остальных штрихов.
+    const [pool] = screen.inks(screen.chart);
+    expect([pool!.attrs.class, ms(pool!, '--ink-at')]).toEqual(['ti-stroke ti-stroke-hatch', at('linked')]);
+  });
+
+  test('новый исход за 0,4 с: кольцо, линия и сумма; остальные суммы и свечи не пишутся', async () => {
+    const screen = await ready('outcome');
+    const [sum, line] = [screen.sum(), screen.line().attrs.d];
+    screen.pick('You sell first');
+    expect(screen.writing()).toEqual(all);
+    expect(screen.sum()).not.toBe(sum);
+    expect(screen.line().attrs.d).not.toBe(line);
+    expect(screen.inks(screen.outs).map((el) => el.attrs['data-ink'])).toEqual(['ring']);
+    expect(ends([screen.main, screen.outs, screen.chart].flatMap(screen.inks))).toBeLessThanOrEqual(400);
+    expect(screen.chart().querySelectorAll('.ti-candle').some((el) => 'data-ink' in el.attrs)).toBe(false);
+    wait(400);
+    expect(screen.writing()).toEqual(none);
+    // Тот же исход ещё раз — не новый ответ.
+    screen.pick('You sell first');
+    expect(screen.writing()).toEqual(none);
+  });
+
+  test('точная котировка: сумма та же — ничего не пишется, другая — только фраза; часы — не ответ', async () => {
+    /** Точную котировку спрашивают, когда линейку отпустили. */
+    const quoted = async (name: string) => {
+      const screen = await ready(name);
+      screen.drag(20);
+      wait(300);
+      await settle();
+      expect(screen.writing()).toEqual(none);
+      return { screen, sum: screen.sum()!, usd: Number(screen.sum()!.replace(/\D/g, '')) };
+    };
+    const same = await quoted('same');
+    await same.screen.gives('stress', { returnedUsd: same.usd + 10, queueUsd: same.usd, stamp: curve.stamp });
+    expect([same.screen.sum(), same.screen.writing()]).toEqual([same.sum, none]);
+    wait(120_000);
+    expect(same.screen.writing()).toEqual(none);
+
+    const other = await quoted('other');
+    await other.screen.gives('stress', { returnedUsd: other.usd, queueUsd: other.usd - 9, stamp: curve.stamp });
+    expect([other.screen.sum(), other.screen.writing()]).toEqual([`$${other.usd - 9} back`, [true, false, false]]);
+  });
+
+  test('возврат на открытую проверку — сразу на месте; другая сумма или монета — новый ответ', async () => {
+    await ready('back');
+    expect((await open('back')).writing()).toEqual(none);
+    expect((await open('back', { amountUsd: 5_000 })).writing()).toEqual([true, false, true]);
+    expect((await open('back2')).writing()).toEqual(all);
+  });
+
+  test('линейка: пока тянут, перо стоит; новый вид штриха — он один и 0,2 с; отпустили — не переписывается', async () => {
+    const screen = await ready('ruler', { amountUsd: 100 });
+    const [sum, ice] = [screen.sum(), screen.main().querySelector('[data-ink-live]')!.attrs['data-ink-live']];
+    screen.drag(3);
+    expect(screen.sum()).not.toBe(sum);
+    expect([screen.writing(), screen.now()]).toEqual([none, []]);
+    screen.drag(60);
+    const [stroke] = screen.now();
+    expect(stroke!.attrs['data-ink-live']).not.toBe(ice);
+    expect([screen.writing(), screen.now().length, stroke!.vars['--ink-at'], stroke!.vars['--ink-for']]).toEqual([none, 1, '0ms', '200ms']);
+    wait(300);
+    expect([screen.writing(), screen.now()]).toEqual([none, []]);
+    wait(1_000);
+    expect(screen.writing()).toEqual(none);
+    // Отпустили — экран снова отвечает на новый исход.
+    screen.pick('You sell first');
+    expect(screen.writing()).toEqual(all);
+  });
+
+  test('чёрную метку двигают — сумма и линия сразу на месте', async () => {
+    const screen = await ready('tags', { own: 'linked-1.6_sell.7' });
+    const [sum, line] = [screen.sum(), screen.line().attrs.d];
+    screen.key('When you sell', 'ArrowLeft');
+    screen.key('When you sell', 'ArrowLeft');            // теперь группа продаёт после тебя
+    expect(screen.sum()).not.toBe(sum);
+    expect(screen.line().attrs.d).not.toBe(line);
+    expect(screen.writing()).toEqual(none);
+    wait(1_000);
+    expect(screen.writing()).toEqual(none);
+  });
+
+  test('черта загрузки растёт только от пришедших ответов, а не от времени', async () => {
+    const screen = await open('loading', { late: ['token', 'clusters', 'curve'] });
+    const line = () => (screen.box.querySelector('.ti-progress') as unknown as { style: { clipPath: string } }).style.clipPath.split(' ')[1];
+    const says = () => screen.box.querySelector('.ti-busy')?.textContent;
+    const seen = [];
+    for (const path of ['token', 'clusters'] as const) {
+      seen.push([says(), line()]);
+      wait(30_000);
+      expect([says(), line()]).toEqual(seen.at(-1));
+      await screen.gives(path);
+    }
+    seen.push([says(), line()]);
+    expect(seen).toEqual([['reading the pool', '100%'], ['reading the holders', '75%'], ['selling it on paper', '50%']]);
+    // Слова пишет перо, каждую фразу один раз; исходы и график ждут ответа.
+    expect(screen.box.querySelectorAll('[data-writing]').map((el) => el.textContent)).toEqual([expect.stringContaining('selling it on paper')]);
+    await screen.gives('curve');
+    expect([says(), screen.writing()]).toEqual([undefined, all]);
+  });
+
+  test('место занято заранее: строки под фразой, исходы и высота графика те же до ответа, пока пишется и после', async () => {
+    const screen = await open('layout', { late: ['curve'] });
+    const shape = () => [
+      screen.main().childNodes.at(-1)!.nodeName, screen.main().querySelectorAll('.level').length, screen.main().querySelectorAll('.fine').length,
+      screen.outs().querySelectorAll('.ti-scenario').length, (screen.chart().querySelector('.ti-chart') as unknown as { style: { height: string } }).style.height,
+    ];
+    const before = shape();
+    await screen.gives('curve');
+    expect([screen.writing(), shape()]).toEqual([all, before]);
+    wait(1_900);
+    expect([screen.writing(), shape()]).toEqual([none, before]);
+  });
+
+  test('программа чтения с экрана получает сразу одну итоговую сумму', async () => {
+    const screen = await open('reader');
+    const heard = (el: El): string => (el.attrs['aria-hidden'] === 'true' ? '' : el.data + el.childNodes.map(heard).join(''));
+    const said = heard(screen.main());
+    expect(said.match(/\$[\d,]+ back/g)).toEqual([screen.sum()]);
+    // Подписи графика — для глаз: вслух их читают aria-label и таблица.
+    expect(screen.chart().querySelectorAll('.ti-chart-note').map(heard).join('')).toBe('');
+    for (const step of [300, 700, 900]) {
+      wait(step);
+      expect(heard(screen.main())).toBe(said);
+    }
+  });
+
+  test('чёрная метка покачивается один раз за сеанс, нажатие её останавливает', async () => {
+    vi.resetModules();                                   // сеанс — это жизнь модуля
+    const { TimeRuler } = await import('../../components/ink/time.tsx');
+    const ruler = (sellAt: number) => <TimeRuler tags={[{ id: 'sui', label: 'SUI', at: 3 }, { id: 'sell', label: 'You sell', at: sellAt }]} onMove={() => {}} />;
+    const nudged = (box: El) => box.querySelectorAll('[data-nudge]').map((el) => el.textContent);
+    const first = mount(ruler(9));
+    expect(nudged(first.box)).toEqual(['You sell']);
+    first.show(ruler(8));
+    flushSync(() => tab.doc.dispatchEvent(new Event('pointerdown')));
+    expect([nudged(first.box), vi.getTimerCount()]).toEqual([[], 0]);
+    expect(nudged(mount(ruler(9)).box)).toEqual([]);
+  });
+
+  test('reduced motion — проверка, новый исход и метки готовы сразу', async () => {
+    tab.reduced = true;
+    const screen = await open('reduced', { own: 'linked-1.3_sell.9' });
+    expect([screen.writing(), screen.box.querySelectorAll('[data-nudge]')]).toEqual([none, []]);
+    screen.pick('You sell first');
+    expect(screen.writing()).toEqual(none);
+  });
+});
 
 describe('пост из X', () => {
   type Status = NonNullable<NonNullable<Checked['explain']>['data']>['claims'][number]['status'];

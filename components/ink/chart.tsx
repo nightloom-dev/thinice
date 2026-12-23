@@ -118,6 +118,11 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const after = path(sellAt, lastStep);             // после твоей продажи — уже не твои деньги, линия тоньше
   const broken = ([...line, ...after].at(-1) ?? now)[1];   // высота, на которой линия обрывается
   const end: Point = notSent ? [X(1.6), y(notSent.price ?? 1)] : sale === null ? [X(sellAt), broken] : spot(sellAt, sale);
+  // Внутри `Writing` линию ведёт перо, а подписи и штрихи появляются, когда она до них дошла.
+  const parts = line.map((p, i) => (i ? Math.hypot(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1]) : 0));
+  const length = parts.reduce((sum, part) => sum + part, 0) || 1;
+  /** Какая доля линии нарисована к этому шагу. */
+  const reach = (i: number) => parts.reduce((sum, part, n) => (line[n]![0] <= X(i) ? sum + part : sum), 0) / length;
   const cross: Point | null = notSent ? end : run?.blocked ? [Math.min(end[0] + 24, W - 18), end[1] + 2] : null;
   const ring = run && !cross && sale !== null;
 
@@ -157,6 +162,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   let notes = placeNotes(full, box, ink, stems);
   if (falls && notes.length < full.length) notes = placeNotes(wanted(false), box, ink, stems);
 
+  const reached = (id: string) => reach(id === 'buy' ? 0 : at[id] ?? sellAt);
+
   // Глубина пула: чем длиннее печатная строка, тем больше денег стоит у этой цены. Кривая знает только цены ниже нынешней.
   const thick = (b: typeof bands[number]) => b.usd / (b.toPct - b.fromPct);
   const most = Math.max(...bands.map(thick));
@@ -168,6 +175,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   // Сколько из этого заберут те, кто продаёт раньше тебя. Неизвестно сколько — не штрихуем.
   const taken = run && curves && run.soldBefore > 0 ? (priceDropPct(curves, run.soldBefore) ?? Infinity) : 0;
   const bitten = rows.filter((r) => r.under < taken);
+  const dumped = Math.max(0, ...drawn.filter((e) => e.kind === 'sell' && at[e.id]! <= sellAt).map((e) => at[e.id]!));
 
   const gap = small ? 10 : 18;
   const pitch = Math.min(44, (nowX - gap) / past.length);
@@ -185,7 +193,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
       `After ${hours(sellAt)}: ${sold}, price ${say(sale)}`,
     ]),
   ].join('. ');
-  const stroke = (d: string, kind = 'pen') => d && <path className={`ti-stroke ti-stroke-${kind}`} d={d} />;
+  const stroke = (d: string, kind = 'pen', on?: number, key?: string) => d
+    && <path key={key} className={`ti-stroke ti-stroke-${kind}`} d={d} pathLength={1} data-ink={on === undefined ? 'line' : 'strike'} data-ink-on={on} />;
 
   return (
     <>
@@ -193,7 +202,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
         <svg viewBox={`0 0 ${W} ${H}`} style={{ height: H }} role="img" aria-label={label}>
           <path className="ti-ink" d={rows.map((r) => `M${(W - r.w).toFixed(1)} ${r.y}H${W}`).join('')} />
           {bitten.length > 1 && stroke(bitten.filter((_, i) => i % 3 === 0).map((r, i) =>
-            `${i ? 'L' : 'M'}${(W - r.w - 7 + (i % 2) * 3).toFixed(0)} ${r.y + 9}L${W + 3 - (i % 4)} ${r.y - 6}`).join(''), 'hatch')}
+            `${i ? 'L' : 'M'}${(W - r.w - 7 + (i % 2) * 3).toFixed(0)} ${r.y + 9}L${W + 3 - (i % 4)} ${r.y - 6}`).join(''), 'hatch', reach(dumped))}
           <path className="ti-candle" d={bodies(false)} />
           <path className="ti-candle ti-candle-down" d={bodies(true)} />
           <path className="ti-ink ti-now" d={`M${nowX} 44V${axis}`} />
@@ -202,11 +211,11 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
             <path key={t.id} className="ti-ink ti-now" d={`M${X(t.at).toFixed(1)} ${axis - 46}V${(spot(t.at, priceAt(t.at)!)[1] + 9).toFixed(1)}`} />
           ))}
           {stroke(curvePath(line))}
-          {stroke(curvePath(after), 'hatch')}
-          {stroke(marks.filter((m) => m.on).map((m) => `M${(m.x - 4).toFixed(1)} ${(m.y + 8).toFixed(1)}l9 -15`).join(''), 'hatch')}
-          {cross && stroke(crossAt(Math.round(cross[0]), Math.round(cross[1]), 15))}
-          {ring && stroke(ringAt(end[0], end[1], 13, 11), 'ring')}
-          {!small && stroke(notes.map((n) => leader(n, notes)).join(''), 'hatch')}
+          {stroke(curvePath(after), 'hatch', 1)}
+          {marks.filter((m) => m.on).map((m) => stroke(`M${(m.x - 4).toFixed(1)} ${(m.y + 8).toFixed(1)}l9 -15`, 'hatch', reach(at[m.e.id]!), m.e.id))}
+          {cross && stroke(crossAt(Math.round(cross[0]), Math.round(cross[1]), 15), 'pen', 1)}
+          {ring && stroke(ringAt(end[0], end[1], 13, 11), 'ring', 1)}
+          {!small && notes.map((n) => stroke(leader(n, notes), 'hatch', reached(n.id), n.id))}
         </svg>
         <p className="ti-chart-price">{past.length ? <><b>{say(1)}</b>{today.slice(say(1).length)}</> : today}</p>
         {tabs && (
@@ -218,7 +227,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
         {own && wide && <p className="ti-chart-hint" style={{ right: W - nowX + 34, top: axis + 7 }}>Slide the black tags to change the time</p>}
         {/* Подписи повторяют aria-label и таблицу: вслух — один раз. */}
         {notes.map((n) => (
-          <p key={n.id} className="ti-pen pen-note ti-chart-note" style={{ left: n.left, top: n.top, fontSize: size }} aria-hidden="true">
+          <p key={n.id} className="ti-pen pen-note ti-chart-note" style={{ left: n.left, top: n.top, fontSize: size }} data-ink="word" data-ink-on={reached(n.id)} aria-hidden="true">
             {n.text.trimEnd()}{n.id === 'sell' && unknown && <>{'\n'}<span className="print-base" style={{ color: 'var(--ink)' }}>{unknown}</span></>}
           </p>
         ))}

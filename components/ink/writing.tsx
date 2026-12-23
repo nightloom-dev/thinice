@@ -1,8 +1,10 @@
 'use client';
 // Анимация пера (docs/design/MOTION.md). Обёртка раздаёт штрихам внутри себя очередь, рисует их motion.css.
 // Штрих — элемент с `data-ink`. У `<path>` нужен `pathLength={1}`, а с классом `ti-stroke` — ещё и масштаб SVG 1:1:
-// из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем.
+// из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем; можно только в ту,
+// что сама ещё ждёт (`answer={null}`).
 // Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
+// `data-ink-on` — штрих у линии (`line`): в очереди не стоит, начинается, когда линия нарисована на эту долю, 0–1.
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
@@ -13,17 +15,18 @@ const pause = 80;
 const strokeMs = { strike: 200, ring: 300, line: 1000, dot: 1000 };
 const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length * 35));
 
-/** Раздаёт задержки и длительности, возвращает общее время. Не влезает в бюджет — сжимает всё, вместе с паузами. */
-function plan(root: HTMLElement, budgetMs: number) {
+/** Раздаёт задержки и длительности, возвращает общее время. Не влезает в бюджет — сжимает всё, вместе с паузами, кроме `afterMs`. */
+function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
   const inks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')];
   const dots = inks.filter((el) => el.dataset.ink === 'dot').length;
-  const marks = inks.map((el) => {
+  const all = inks.map((el) => {
     const ink = el.dataset.ink as Ink;
     const whole = ink === 'dot' ? ink : el.closest('[data-ink-whole]');
     const ms = ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink];
     const parts = whole === 'dot' ? dots : whole?.querySelectorAll('[data-ink]').length ?? 1;
-    return { el, whole, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: ms / parts };
+    return { el, ink, whole, on: el.dataset.inkOn, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: ms / parts };
   });
+  const marks = all.filter(({ on }) => on === undefined);
   marks.sort((a, b) => Number(b.whole === 'dot') - Number(a.whole === 'dot') || a.order - b.order);
   let total = 0;
   marks.forEach((mark, i) => {
@@ -31,12 +34,19 @@ function plan(root: HTMLElement, budgetMs: number) {
     mark.at = total;
     total += mark.ms;
   });
+  const line = marks.find(({ ink }) => ink === 'line') ?? { at: 0, ms: 0 };
+  for (const mark of all) {
+    if (mark.on === undefined) continue;
+    mark.at = line.at + Number(mark.on) * line.ms;
+    mark.ms = strokeMs.strike;
+    total = Math.max(total, mark.at + mark.ms);
+  }
   const scale = Math.min(1, budgetMs / total);
-  for (const { el, at, ms } of marks) {
-    el.style.setProperty('--ink-at', `${Math.round(at * scale)}ms`);
+  for (const { el, at, ms } of all) {
+    el.style.setProperty('--ink-at', `${Math.round(afterMs + at * scale)}ms`);
     el.style.setProperty('--ink-for', `${Math.round(ms * scale)}ms`);
   }
-  return total * scale;
+  return afterMs + total * scale;
 }
 
 const waiting = new Map<Element, () => void>();
@@ -52,32 +62,44 @@ function unwatch(root: HTMLElement) {
   if (waiting.delete(root)) observer?.unobserve(root);
 }
 
-/** Пишет штрихи внутри `root`. Возвращает «дописать мгновенно»: без `data-writing` всё стоит на месте. */
-function write(root: HTMLElement, { budgetMs, whenSeen, onStart, onDone }: {
-  budgetMs: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
-}) {
-  const total = plan(root, budgetMs);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const stop = () => {
-    clearTimeout(timer);
-    unwatch(root);
-    document.removeEventListener('pointerdown', finish, true);
-    document.removeEventListener('keydown', finish, true);
-    root.removeAttribute('data-writing');
+/** Один таймер; любое нажатие — конец раньше. Возвращает «отменить». */
+function until(ms: number, done: () => void) {
+  const end = () => {
+    cancel();
+    done();
   };
-  const finish = () => {
-    stop();
-    onDone();
+  const cancel = () => {
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', end, true);
+    document.removeEventListener('keydown', end, true);
+  };
+  const timer = setTimeout(end, ms);
+  document.addEventListener('pointerdown', end, true);
+  document.addEventListener('keydown', end, true);
+  return cancel;
+}
+
+/** Пишет штрихи внутри `root`. Возвращает «дописать мгновенно»: без `data-writing` всё стоит на месте. */
+function write(root: HTMLElement, { budgetMs, afterMs, whenSeen, onStart, onDone }: {
+  budgetMs: number; afterMs: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
+}) {
+  const total = plan(root, budgetMs, afterMs);
+  let cancel = () => {};
+  const stop = () => {
+    cancel();
+    unwatch(root);
+    root.removeAttribute('data-writing');
   };
   const start = () => {
     unwatch(root);
     onStart();
     root.setAttribute('data-writing', 'on');
     // Один таймер на обёртку, с запасом: анимация начинается с ближайшего кадра, а не сейчас.
-    timer = setTimeout(finish, total + 100);
     // Ряд, до которого не долистали, нажатие не трогает: на телефоне с нажатия начинается сама прокрутка.
-    document.addEventListener('pointerdown', finish, true);
-    document.addEventListener('keydown', finish, true);
+    cancel = until(total + 100, () => {
+      stop();
+      onDone();
+    });
   };
   // Браузер должен увидеть вид без анимации, иначе на тех же элементах она не начнётся заново.
   void root.offsetWidth;
@@ -106,13 +128,29 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
 
-export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, onDone, className, children }: {
+/** Подсказка «это двигают»: первый раз за сеанс элемент сдвигается влево и вправо (motion.css). */
+export function useNudge<T extends HTMLElement>(on: boolean) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el || shown.has('nudge')) return;
+    shown.add('nudge');
+    if (reducedMotion()) return;
+    el.setAttribute('data-nudge', '');
+    until(600, () => el.removeAttribute('data-nudge'));
+  }, [on]);
+  return ref;
+}
+
+export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, afterMs = 0, whenSeen = false, onDone, className, children }: {
   as?: 'div' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
   /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. `null` — ответ ещё в пути. */
   answer: string | null;
   /** Человек тянет: анимаций нет. Кроме одной — у `<Struck live>` сменился вид штриха. */
   still?: boolean;
   budgetMs?: number;
+  /** Очередь ждёт столько: сначала дописывает соседняя обёртка. В бюджет не входит. */
+  afterMs?: number;
   /** Начать, когда обёртка попала на экран. */
   whenSeen?: boolean;
   /** Всё на месте: дописано, дописано нажатием или писать не пришлось. */
@@ -144,8 +182,8 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
       return finish();
     }
     live.current.stop?.();
-    return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
-    // budgetMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
+    return write(root.current!, { budgetMs, afterMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
+    // budgetMs, afterMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
   }, [answer, still, measured]);
   // После каждого рендера и без снятия: следующий шаг пальца с тем же видом штриха начатое не обрывает.
   useLayoutEffect(() => {

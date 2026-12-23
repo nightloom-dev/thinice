@@ -123,6 +123,8 @@ main > .check .print-lead[role] { min-height: 3.1em; }
   main > .check .print-lead[role] { min-height: 7.15em; }
 }
 @media (max-width: 600px) { main > .check > .main:has(.ti-busy) { & > .level { min-height: 3lh; } & > .fine { min-height: 2lh; } } }
+/* The line under the words while we wait: below their half-line box, so it takes no room. */
+.ti-progress { top: .25em; }
 
 /* what a tracker shows */
 .facts { margin-top: var(--space-5); }
