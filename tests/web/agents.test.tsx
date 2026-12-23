@@ -13,7 +13,7 @@ vi.mock('react', async (original) => {
   return { ...react, useState: (initial: unknown) => react.useState(initial === false && busy.on ? true : initial) };
 });
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 afterEach(() => vi.unstubAllGlobals());
 
 const body = checkBody(' 0x2::sui::SUI ', '500');

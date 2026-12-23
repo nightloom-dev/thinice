@@ -8,7 +8,7 @@ import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 
 const at = '2026-12-22T12:00:00Z';
 const coins = (n: number) => `${n}000000000`;                      // decimals = 9

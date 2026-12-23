@@ -8,7 +8,7 @@ import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import type { ExplainResponse } from '../../src/contracts';
 import { text } from './text';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 afterEach(() => vi.unstubAllGlobals());
 
 const claims = [...CLAIMS];
