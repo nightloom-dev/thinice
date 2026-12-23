@@ -12,7 +12,8 @@ export type SwapState =
   | { status: 'error'; reason: string }                  // /api/swap не ответил
   | { status: 'refused'; reason: string }                // buildSwap отказал, причина — в reason
   | { status: 'ready'; quote: Quote; refreshed?: boolean }
-  | { status: 'signing'; quote: Quote }
+  | { status: 'signing'; quote: Quote }                 // кошелёк спрашивает человека: в сеть ещё ничего не ушло
+  | { status: 'sending'; quote: Quote }                 // подписано, ждём сеть
   | { status: 'sent'; digest: string; got?: string }     // got — сколько пришло по данным сети; нет — сеть не сказала
   // точно не прошёл: отказ кошелька или сети; held — сеть отменила по пределу щита
   | { status: 'failed'; reason: string; digest?: string; held?: Held }
@@ -55,7 +56,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  * или кошелёк не должны размонтировать блок — иначе пропадёт digest и появится кнопка повторной покупки.
  */
 export function frozenInput(state: SwapState, input: SwapInput): SwapInput | null {
-  const frozen = ['signing', 'sent', 'failed', 'unknown'].includes(state.status);
+  const frozen = ['signing', 'sending', 'sent', 'failed', 'unknown'].includes(state.status);
   return frozen ? input : null;
 }
 
@@ -65,9 +66,12 @@ export async function build(input: SwapInput, request: typeof fetch = fetch): Pr
   return data!.ok ? { status: 'ready', quote: data! } : { status: 'refused', reason: data!.reason };
 }
 
-/** Котировка старше 15 с не подписывается: пересобираем и показываем новые числа (ещё одно нажатие). */
+/**
+ * Котировка старше 15 с не подписывается: пересобираем и показываем новые числа (ещё одно нажатие).
+ * `onSending` — подпись есть, транзакция уходит в сеть.
+ */
 export async function signAndSend(
-  quote: Quote, input: SwapInput, signer: Signer, request: typeof fetch = fetch,
+  quote: Quote, input: SwapInput, signer: Signer, request: typeof fetch = fetch, onSending?: () => void,
 ): Promise<SwapState> {
   if (Date.now() - Date.parse(quote.quotedAt) > QUOTE_STALE_MS) {
     const next = await build(input, request);
@@ -81,6 +85,7 @@ export async function signAndSend(
   } catch (error) {
     return { status: 'failed', reason: message(error) }; // ничего не отправлено
   }
+  onSending?.();
   try {
     const { error, held, changes = [] } = await signer.execute(signed.bytes, signed.signature);
     if (error === null) return { status: 'sent', digest, got: received(changes, input) };

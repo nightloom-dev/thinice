@@ -68,7 +68,7 @@ export function WalletButton() {
 
 interface SwapBlockProps {
   input: SwapInput; token: Token; pending: boolean;
-  onFreeze: (input: SwapInput | null, done?: boolean) => void;   // done — показан итог
+  onFreeze: (input: SwapInput | null, done?: boolean) => void;   // done — ушло в сеть или показан итог
 }
 
 // Монтируется с key из входа свопа: другой адрес или сумма — новая котировка с нуля.
@@ -82,14 +82,15 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   useEffect(requote, [requote]);
 
   const update = (next: SwapState) => {
-    onFreeze(frozenInput(next, first), ['sent', 'failed', 'unknown'].includes(next.status));
+    onFreeze(frozenInput(next, first), ['sending', 'sent', 'failed', 'unknown'].includes(next.status));
     setState(next);
   };
 
   async function sign() {
     if (state.status !== 'ready') return;
-    update({ status: 'signing', quote: state.quote });
-    update(await signAndSend(state.quote, first, signer));
+    const { quote } = state;
+    update({ status: 'signing', quote });
+    update(await signAndSend(quote, first, signer, undefined, () => update({ status: 'sending', quote })));
   }
 
   // Только по кнопке: снимает заморозку; если вход уже другой, блок смонтируется заново.

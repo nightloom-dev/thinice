@@ -50,7 +50,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
   ];
   return (
     <>
-      <FactList rows={rows} open={open} onOpen={onOpen} />
+      <FactList about={coinType} rows={rows} open={open} onOpen={onOpen} />
       {buying && <Explanation state={state} m={m} onExplain={onExplain} />}
     </>
   );

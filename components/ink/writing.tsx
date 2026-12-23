@@ -99,7 +99,7 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
   return stop;
 }
 
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
 
 export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, onDone, className, children }: {

@@ -152,6 +152,15 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail a { color: inherit; }
 .pools-box { overflow-x: auto; }
 .explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }
+/* The pen opens the answer from left to right, so its box is as wide as its words. */
+.ti-fact-row > .pen-total { justify-self: start; }
+/* A line unfolds in .18s; cut only on the way, so rings and focus lines keep their ends. */
+.ti-fact-more { display: grid; grid-template: 1fr / minmax(0, 1fr); } .ti-fact-more > div { min-height: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ti-fact-more { transition: grid-template-rows .18s ease-out, padding .18s ease-out; }
+  .ti-fact-more > div { transition: overflow .18s step-end allow-discrete; }
+  @starting-style { .ti-fact-more { grid-template-rows: 0fr; padding-block: 0; } .ti-fact-more > div { overflow: hidden; } }
+}
 
 /* the order */
 .slip { min-width: 0; }
@@ -192,6 +201,10 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .slip .alts .ti-pen { display: block; margin-top: 6px; }
 .slip .text:disabled { color: var(--ink-soft); text-decoration: none; cursor: default; }
 .slip > .ti-btn + .examples { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+/* From «sending» to the answer the word stands under four rows, and what follows has its place. The pen opens the word, so its box is as wide as its letters. */
+.slip .outcome { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; min-height: 320px; }
+.slip .outcome .stamp { justify-self: start; margin-bottom: 0; }
+.slip > .await { min-height: 180px; }
 
 /* X post */
 .post-from { margin-bottom: var(--space-3); }

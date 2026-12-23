@@ -1,10 +1,16 @@
-// Перо на экранах (docs/design/MOTION.md): пост из X и карта кошельков. Сама обёртка — в ink-writing.test.tsx.
+// Движение на экранах (docs/design/MOTION.md): пост из X, карта кошельков, заказ, «A tracker says», вкладки.
+// Сама обёртка — в ink-writing.test.tsx.
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Tabs } from '../../components/ink/forms.tsx';
+import { FactList, type FactRow } from '../../components/ink/lists.tsx';
+import { STROKE } from '../../components/ink/pen.ts';
 import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
+import { FixTrade } from '../../components/swap';
+import { DEFAULT_LIMITS } from '../../components/swap/view';
 import type { ScreenState } from '../../components/token-screen/model';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Cluster } from '../../src/contracts';
@@ -12,6 +18,15 @@ import { browser, type El } from './dom.ts';
 
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+// Заказ настоящий, целиком; чужие в нём только кошелёк и сеть.
+const chain = vi.hoisted(() => ({ signTransaction: vi.fn(), executeTransaction: vi.fn() }));
+vi.mock('@mysten/dapp-kit-react', () => ({
+  createDAppKit: () => ({ signTransaction: chain.signTransaction }), useCurrentAccount: () => ({ address: '0xa1' }),
+  useWallets: () => [], useWalletConnection: () => ({}),
+}));
+vi.mock('@mysten/sui/grpc', () => ({ SuiGrpcClient: class { core = { executeTransaction: chain.executeTransaction }; } }));
+// Настоящий, до фейковых таймеров: его же взял планировщик React.
+const immediate = setImmediate;
 const tab = browser();
 
 // Экран живёт до конца теста: шрифты догружаются и перерисовывают его, а окна к тому времени уже нет.
@@ -28,6 +43,11 @@ function mount(first: ReactNode) {
     writing: () => box.querySelector('[data-writing]')?.attrs['data-writing'],
   };
 }
+/** Нажатие идёт через события React: обработчики он держит на корне. */
+const press = (box: El, words: string) => {
+  const target = box.querySelectorAll('[type]').find((el) => el.nodeName === 'BUTTON' && el.textContent.includes(words))!;
+  flushSync(() => box.dispatchEvent(Object.defineProperty(new Event('click', { bubbles: true }), 'target', { value: target })));
+};
 const wait = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
 const ms = (el: El, name: '--ink-at' | '--ink-for') => parseInt(el.vars[name]!, 10);
 const ends = (marks: El[]) => Math.max(...marks.map((el) => ms(el, '--ink-at') + ms(el, '--ink-for')));
@@ -180,5 +200,216 @@ describe('карта кошельков', () => {
     page.show(map('reduced', wallets));
     expect([page.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
     expect(phrase(page.box)).toContain('390 linked wallets sell first');
+  });
+});
+
+describe('заказ', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      ok: true, tx: 'serialized', expectedOut: '495000000000000', minOut: '490000000000000',
+      route: [{ dex: 'cetus', pool: '0xp', feePct: 0.25 }], quotedAt: new Date().toISOString(),
+    })));
+    for (const call of [chain.signTransaction, chain.executeTransaction]) call.mockReset();
+  });
+  /** Ответ кошелька или сети: приходит, когда скажет тест. */
+  const later = (call: typeof chain.signTransaction) => {
+    let answer!: { resolve: (value: unknown) => void; reject: (error: Error) => void };
+    call.mockReturnValueOnce(new Promise((resolve, reject) => { answer = { resolve, reject }; }));
+    const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((done) => immediate(done)); };
+    return {
+      gives: (value: unknown) => { answer.resolve(value); return settle(); },
+      fails: (reason: string) => { answer.reject(new Error(reason)); return settle(); },
+      settle,
+    };
+  };
+  const SIGNED = { bytes: 'AA==', signature: 'sig' };
+  const DONE = { $kind: 'Transaction', Transaction: { digest: 'd', status: { success: true }, balanceChanges: [] } };
+  const HELD = {
+    $kind: 'FailedTransaction',
+    FailedTransaction: { digest: 'd', status: { success: false, error: { message: 'abort', MoveAbort: { abortCode: '3', location: { module: 'guard' } } } } },
+  };
+  const buy = async () => {
+    const page = mount(<FixTrade token={{ symbol: 'LOFI', decimals: 9 }} curve={curve} amountUsd={500} limits={DEFAULT_LIMITS} onLimits={() => {}} />);
+    const [wallet, network] = [later(chain.signTransaction), later(chain.executeTransaction)];
+    await wallet.settle();
+    press(page.box, 'Buy for');
+    const outcome = () => page.box.querySelector('.outcome');
+    return {
+      page, wallet, network, outcome,
+      stamp: () => outcome()?.querySelector('.stamp')?.textContent.trim(),
+      /** Что рисует перо, по времени. */
+      drawn: () => outcome()!.querySelectorAll('[data-ink]').sort((a, b) => ms(a, '--ink-at') - ms(b, '--ink-at')),
+    };
+  };
+  /** Слово, галочка или крест: знак узнаём по самому штриху. */
+  const signs = (marks: El[]) => marks.map((el) => (el.attrs['data-ink'] === 'word' ? 'word'
+    : Object.entries(STROKE).find(([, d]) => el.querySelector('.ti-stroke')?.attrs.d === d)?.[0]));
+
+  test('кошелёк спрашивает — слова нет; подписано — sending; сеть приняла — sent с галочкой за 0,6 с', async () => {
+    const order = await buy();
+    expect(chain.signTransaction).toHaveBeenCalledOnce();
+    expect(order.stamp()).toBeUndefined();
+    expect(chain.executeTransaction).not.toHaveBeenCalled();
+
+    await order.wallet.gives(SIGNED);
+    expect(chain.executeTransaction).toHaveBeenCalledOnce();
+    expect([order.stamp(), order.page.writing()]).toEqual(['sending', 'on']);
+    expect(ends(order.drawn())).toBeLessThanOrEqual(600);
+    // Сеть молчит — слово прежнее, сколько ни ждать.
+    wait(60_000);
+    expect([order.stamp(), order.page.writing()]).toEqual(['sending', undefined]);
+
+    await order.network.gives(DONE);
+    expect([order.stamp(), order.page.writing()]).toEqual(['sent', 'on']);
+    expect(signs(order.drawn())).toEqual(['word', 'tick']);
+    expect(ends(order.drawn())).toBeLessThanOrEqual(600);
+    wait(700);
+    expect(order.page.writing()).toBeUndefined();
+  });
+
+  test('сработал предел — крест, потом «not sent»; ответ не ждёт, пока допишется sending', async () => {
+    const order = await buy();
+    await order.wallet.gives(SIGNED);
+    wait(50);
+    expect([order.stamp(), order.page.writing()]).toEqual(['sending', 'on']);
+    await order.network.gives(HELD);
+    expect([order.stamp(), order.page.writing()]).toEqual(['not sent', 'on']);
+    expect(signs(order.drawn())).toEqual(['cross', 'word']);
+    expect(ends(order.drawn())).toBeLessThanOrEqual(600);
+    expect(order.page.box.textContent).toContain('never left your wallet');
+  });
+
+  test('отказ в кошельке — «not sent» без sending: в сеть ничего не ушло', async () => {
+    const order = await buy();
+    await order.wallet.fails('Rejected in wallet');
+    expect(order.stamp()).toBe('not sent');
+    expect(chain.executeTransaction).not.toHaveBeenCalled();
+  });
+
+  test('вторая покупка пишется заново', async () => {
+    const order = await buy();
+    await order.wallet.gives(SIGNED);
+    await order.network.gives(DONE);
+    wait(700);
+    const [wallet, network] = [later(chain.signTransaction), later(chain.executeTransaction)];
+    press(order.page.box, 'Back to the order');
+    await wallet.settle();
+    expect(order.stamp()).toBeUndefined();
+    press(order.page.box, 'Buy for');
+    await wallet.gives(SIGNED);
+    expect([order.stamp(), order.page.writing()]).toEqual(['sending', 'on']);
+    await network.gives(DONE);
+    expect([order.stamp(), order.page.writing()]).toEqual(['sent', 'on']);
+  });
+
+  test('reduced motion — слово на месте сразу, без таймеров', async () => {
+    tab.reduced = true;
+    const order = await buy();
+    await order.wallet.gives(SIGNED);
+    expect([order.stamp(), order.page.writing(), vi.getTimerCount()]).toEqual(['sending', undefined, 0]);
+  });
+});
+
+describe('«A tracker says»', () => {
+  const rows = (...truths: (string | undefined)[]): FactRow[] => truths.map((truth, i) => (
+    { id: `row-${i}`, name: 'Holders', says: '400 analysed', state: truth ? 'cracks' : undefined, truth, waiting: !truth, detail: <p>detail</p> }));
+  const list = (about: string, all: FactRow[], open?: string) => <FactList about={about} rows={all} open={open} onOpen={() => {}} />;
+  const states = (box: El) => box.querySelectorAll('.ti-fact').map((row) => row.childNodes[0]!.attrs['data-writing']);
+  /** Строка попала на экран. */
+  const observe = () => {
+    const page = { seen: undefined as unknown as (target: El) => void };
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: unknown[]) => void) { page.seen = (target) => callback([{ target, isIntersecting: true }]); }
+      observe() {}
+      unobserve() {}
+    });
+    return page;
+  };
+
+  test('вне экрана поправка ждёт показа, у каждой строки своего; показали — пишется один раз', () => {
+    const screen = observe();
+    const all = rows('12 linked wallets', '$13K moves it 20%', undefined);
+    const page = mount(list('seen', all));
+    expect(states(page.box)).toEqual(['wait', 'wait', undefined]);   // третью ещё проверяем: писать нечего
+    wait(60_000);
+    expect(states(page.box)).toEqual(['wait', 'wait', undefined]);
+    const row = page.box.querySelectorAll('.ti-fact')[1]!.childNodes[0]!;
+    screen.seen(row);
+    expect(states(page.box)).toEqual(['wait', 'on', undefined]);
+    expect(ends(row.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(600);
+    wait(700);
+    expect(states(page.box)).toEqual(['wait', undefined, undefined]);
+    // Человек тянет сумму: сменился жест, а не слова.
+    page.show(list('seen', all.map((fact) => ({ ...fact, state: fact.truth ? 'through' : undefined }))));
+    expect(states(page.box)[1]).toBeUndefined();
+    expect(states(mount(list('seen', all)).box)[1]).toBeUndefined();
+    expect(states(mount(list('other coin', all)).box)[1]).toBe('wait');
+  });
+
+  test('ждущую строку можно раскрыть: её поправку это не пишет', () => {
+    observe();
+    const page = mount(list('unfold', rows('12 linked wallets')));
+    page.show(list('unfold', rows('12 linked wallets'), 'row-0'));
+    expect(page.box.querySelector('.ti-fact-more')!.textContent).toBe('detail');
+    expect(states(page.box)).toEqual(['wait']);
+  });
+
+  test('без IntersectionObserver и с reduced motion всё видно сразу', () => {
+    expect(states(mount(list('no observer', rows('12 linked wallets'))).box)).toEqual([undefined]);
+    observe();
+    tab.reduced = true;
+    expect(states(mount(list('reduced', rows('12 linked wallets'))).box)).toEqual([undefined]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('вкладки', () => {
+  const names = ['In hand now', 'How it trades', 'Watching'];
+  const open = () => {
+    const onChange = vi.fn((id: string) => page.show(tabs(id)));
+    const tabs = (value: string) => <Tabs label="Wallet" value={value} onChange={onChange} items={names.map((label) => ({ id: label, label }))} />;
+    const page = mount(tabs(names[0]!));
+    const buttons = page.box.querySelector('.ti-tabs')!.childNodes;
+    // Раскладки здесь нет: места и ширины вкладок задаём сами.
+    const moves = buttons.map((el, i) => {
+      const animate = vi.fn();
+      Object.assign(el, { offsetLeft: [0, 130, 270][i], offsetWidth: [100, 110, 80][i], animate });
+      return animate;
+    });
+    return { page, buttons, moves, onChange };
+  };
+
+  test('черта едет с прежней вкладки на новую за 0,16 с', () => {
+    const { page, moves } = open();
+    press(page.box, 'Watching');
+    expect(moves.map((move) => move.mock.calls.length)).toEqual([0, 0, 1]);
+    // Та же черта в координатах новой вкладки: от 0 до 100, а вкладка стоит с 270 по 350.
+    expect(moves[2]!.mock.calls[0]).toEqual([
+      { left: ['-270px', '0px'], right: ['250px', '0px'] },
+      { duration: 160, easing: 'ease-out', pseudoElement: '::after' },
+    ]);
+  });
+
+  test('пока черта едет, вкладки доступны с клавиатуры: те же кнопки, следующая нажимается сразу', () => {
+    const { page, buttons, moves, onChange } = open();
+    const before = [...buttons];
+    press(page.box, 'How it trades');
+    // Черта ещё едет: время не шло. Кнопки прежние (фокус на месте), настоящие и не выключены.
+    const now = page.box.querySelector('.ti-tabs')!.childNodes;
+    expect(now.every((el, i) => el === before[i] && el.nodeName === 'BUTTON')).toBe(true);
+    for (const off of ['disabled', 'tabindex', 'aria-hidden', 'inert']) expect(now.filter((el) => off in el.attrs)).toEqual([]);
+    expect(now.map((el) => el.attrs['aria-current'] ?? el.attrs['aria-pressed'])).toEqual(['false', 'true', 'false']);
+    press(page.box, 'Watching');
+    expect(onChange.mock.calls).toEqual([['How it trades'], ['Watching']]);
+    expect(moves.map((move) => move.mock.calls.length)).toEqual([0, 1, 1]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('первый показ, та же вкладка и reduced motion — черта сразу на месте', () => {
+    const { page, moves } = open();
+    press(page.box, 'In hand now');
+    tab.reduced = true;
+    press(page.box, 'Watching');
+    expect(moves.flatMap((move) => move.mock.calls)).toEqual([]);
   });
 });
