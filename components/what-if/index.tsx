@@ -297,27 +297,30 @@ export function draw(data: ChartData, width: number, height: number) {
 function Table({ data }: { data: ChartData }) {
   const { p0, price } = start(data.candles);
   return (
-    <table className="sr">
-      <caption>What if: price after each step and the money you get</caption>
-      <thead>
-        <tr>
-          <th scope="col">Outcome</th>
-          {STEPS.map((step) => <th key={step} scope="col">{step}</th>)}
-          <th scope="col">You get</th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.outcomes.map((o) => (
-          <tr key={o.name}>
-            <th scope="row">{o.name}</th>
-            {steps(data.curves, data.amountUsd, o.tokens, p0).map((p, i) => (
-              <td key={STEPS[i]}>{p === undefined ? 'no sale' : p === null ? 'unknown' : price(p)}</td>
-            ))}
-            <td>{sum(o.usd)}</td>
+    // Прячем обёртку: таблица не сжимается до width: 1px и растягивает страницу на телефоне.
+    <div className="sr">
+      <table>
+        <caption>What if: price after each step and the money you get</caption>
+        <thead>
+          <tr>
+            <th scope="col">Outcome</th>
+            {STEPS.map((step) => <th key={step} scope="col">{step}</th>)}
+            <th scope="col">You get</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {data.outcomes.map((o) => (
+            <tr key={o.name}>
+              <th scope="row">{o.name}</th>
+              {steps(data.curves, data.amountUsd, o.tokens, p0).map((p, i) => (
+                <td key={STEPS[i]}>{p === undefined ? 'no sale' : p === null ? 'unknown' : price(p)}</td>
+              ))}
+              <td>{sum(o.usd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
