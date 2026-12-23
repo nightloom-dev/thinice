@@ -206,7 +206,7 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 
 - `.pocket` (тёмная полоса): `h1.addr`, `.gap` из трёх сумм «Your wallet shows», «You’d get right now», «Out of reach».
 - `.coins`: строка — ссылка на экран токена: `b.tk`, `span.money > i.full(width: paper/max) > i(width: hand/paper)`,
-  `span.nums > b $hand + small of $paper`, `span.risk` иконка и слово. Нет рынка — «no exit market», сумма прочерком.
+  `span.nums > b $hand + small of $paper`, `span.risk` иконка и слово. Нет рынка — «no exit market», сумма $0 (SPEC §11.1).
 - `.habits`: «Mistakes cost $46 in 7 days», `.seg` 7 / 30 дней (`WALLET_PERIODS_DAYS`, по дате сделки), карточки `.hab`
   по видам ошибок — фильтр с `aria-pressed`, `.tape` — сделки со ссылкой на разбор, без мини-свечей.
 - Проверено не всё (`pricesMissing`) — говорим сколько, не «No mistakes». Есть тильт с `costUsd: null` — рядом с суммой
@@ -228,7 +228,7 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 
 ## Карточка `/v/[id]`
 
-Картинка 1200×675, фон `#04252d`: слева слово вердикта, сумма, «comes back from $2,000», причина; справа три цифры —
+Картинка 1200×675, фон `#04252d`: слева тикер, слово вердикта, сумма, «comes back from $2,000», причина; справа три цифры —
 графика нет, в `CardSnapshot` нет кривой. Внизу дата, номер чекпоинта, логотип и адрес сайта. Шрифт картинки — статический
 TTF Geologica в `public/fonts/`. На странице — «Post on X», «Save image» и «Check again» (SPEC §11.3).
 
