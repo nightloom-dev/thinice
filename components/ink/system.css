@@ -41,11 +41,14 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 /* a printed word to choose from */
 .ti-pick { position: relative; display: inline-block; white-space: nowrap; border-bottom: var(--stroke-line) solid var(--line); line-height: 1.15; }
 .ti-pick svg { width: .56em; height: .31em; min-width: 11px; min-height: 6px; margin-left: .3em; vertical-align: .12em; fill: var(--ink); }
-.ti-pick select { position: absolute; left: 0; top: 50%; width: 100%; height: max(100%, var(--control)); transform: translateY(-50%); opacity: 0; cursor: pointer; font-size: 18px; }
+.ti-pick :is(select, button) { position: absolute; left: 0; top: 50%; width: 100%; height: max(100%, var(--control)); transform: translateY(-50%); opacity: 0; cursor: pointer; font-size: 18px; }
+/* a coin's name can be longer than a phone: it breaks, the choices never do */
+.ti-pick-coin { white-space: normal; overflow-wrap: anywhere; }
 .ti-pick:hover { color: var(--ink-soft); }
 .ti-pick:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .print-headline .ti-pick { border: 0; }
 .print-headline .ti-pick svg { width: 20px; height: 11px; margin-left: 10px; vertical-align: .14em; }
+@container (max-width: 560px) { .print-headline .ti-pick svg { width: 14px; height: 8px; margin-left: 6px; } }
 
 /* tabs: the current one is bold and stands on a black bar */
 .ti-tabs { display: flex; gap: 0 28px; }

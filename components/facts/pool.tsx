@@ -81,6 +81,11 @@ export function Pool({ state: { token, curve, holding }, m }: FactProps) {
                     </tr>
                   ))}
                 </tbody>
+                {pools.length > 1 && (
+                  <tfoot>
+                    <tr><th scope="row" colSpan={3}>All pools</th><td>{usd(report!.tvlUsd)}</td><td>{usd(pools.reduce((sum, pool) => sum + pool.volume24hUsd, 0))}</td></tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           ) : <p role="status">{token.error ? `${NOT_CHECKED}. ${token.error.message}` : report ? report.feeCheck.detail : 'Reading the pools…'}</p>}

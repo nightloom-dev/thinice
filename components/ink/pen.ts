@@ -62,18 +62,24 @@ export const ringAt = (x: number, y: number, rx: number, ry: number) => {
 export const crossAt = (x: number, y: number, r: number) =>
   `M${x - r} ${y - r + 1}l${2 * r} ${2 * r}M${x + r - 1} ${y - r - 1}l${2 - 2 * r} ${2 * r + 3}`;
 
-/** Плавная линия через точки. */
-export function curvePath(points: (readonly [number, number])[]): string {
-  if (points.length < 2) return '';
-  const f = (n: number) => n.toFixed(1);
+export type Point = readonly [x: number, y: number];
+/** Плавная линия через точки: у каждого отрезка две точки изгиба и конец. */
+const bends = (points: Point[]) => points.slice(1).map((c, i): [Point, Point, Point] => {
+  const b = points[i]!;
+  const a = points[i - 1] ?? b;
+  const e = points[i + 2] ?? c;
   const bend = 7;
-  let d = `M${f(points[0]![0])} ${f(points[0]![1])}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const b = points[i]!;
-    const c = points[i + 1]!;
-    const a = points[i - 1] ?? b;
-    const e = points[i + 2] ?? c;
-    d += `C${f(b[0] + (c[0] - a[0]) / bend)} ${f(b[1] + (c[1] - a[1]) / bend)} ${f(c[0] - (e[0] - b[0]) / bend)} ${f(c[1] - (e[1] - b[1]) / bend)} ${f(c[0])} ${f(c[1])}`;
-  }
-  return d;
+  return [[b[0] + (c[0] - a[0]) / bend, b[1] + (c[1] - a[1]) / bend], [c[0] - (e[0] - b[0]) / bend, c[1] - (e[1] - b[1]) / bend], c];
+});
+export function curvePath(points: Point[]): string {
+  if (points.length < 2) return '';
+  const f = (p: Point) => p.map((n) => n.toFixed(1)).join(' ');
+  return `M${f(points[0]!)}${bends(points).map((part) => `C${part.map(f).join(' ')}`).join('')}`;
 }
+/** Та же линия точками не реже чем через `gap`: перед обрывом она выгибается, прямая между шагами этого не знает. */
+export const curveDots = (points: Point[], gap: number): Point[] => [...points.slice(0, 1), ...bends(points).flatMap(([p, q, to], i) => {
+  const from = points[i]!;
+  const count = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / gap) + 1;
+  const at = (t: number, k: 0 | 1) => (1 - t) ** 3 * from[k] + 3 * (1 - t) ** 2 * t * p[k] + 3 * (1 - t) * t * t * q[k] + t ** 3 * to[k];
+  return Array.from({ length: count }, (_, n): Point => [at((n + 1) / count, 0), at((n + 1) / count, 1)]);
+})];

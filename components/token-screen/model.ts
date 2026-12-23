@@ -79,7 +79,7 @@ function rows(
 }
 
 export const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
-const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
+export const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
 
 /** Доля выпуска у связанных кошельков; null — проверить не удалось. */
 export const linkedPct = ({ check, clusters }: ClusterReport) => (check.status === 'unknown' ? null
@@ -337,6 +337,9 @@ export function model(s: ScreenState) {
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     ownUsd,
+    /** Сумма по кривой за продавцом `x`: её и сверит симуляция. null — не посчитать или показывать нельзя. */
+    formulaUsd: unsellable || !queueReady || (x.source !== 'preset' && !counted) ? null
+      : afterOthers(ahead(x.source === 'preset' ? x.supplyPct : x.source === 'cluster' ? 'linked' : 'holder')),
     refused, safeUpTo,
   };
 }

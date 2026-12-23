@@ -46,7 +46,7 @@ beforeEach(() => {
   held = undefined;
 });
 
-async function open(own = '', { mint, amountUsd = 1_000 }: { mint?: Status; amountUsd?: number } = {}) {
+async function open(own = '', { mint, amountUsd = 1_000, down = '' }: { mint?: Status; amountUsd?: number; down?: string } = {}) {
   const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
   search = url.search;
   const location = { href: url.href };
@@ -57,7 +57,7 @@ async function open(own = '', { mint, amountUsd = 1_000 }: { mint?: Status; amou
     const path = to.split('?')[0]!;
     asked.push(path);
     if (path === '/api/clusters') await held;
-    const body = answers[path];
+    const body = path === down ? undefined : answers[path];
     return new Response(JSON.stringify(body ?? { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } }), { status: body ? 200 : 502 });
   });
   const box = tab.doc.createElement('div');
@@ -143,7 +143,8 @@ describe('список «Before you sell»', () => {
   test('доля выпуска: 0.2% — та же сумма, что у queueUsd; отмечена одна; уровень льда от долей не зависит', async () => {
     const page = await open('sell.11');
     const supply = Number(token().rights.token.supply) / 1e9;
-    const level = () => page.find('level', 'Verdict').textContent;
+    // Причину строка называет, пока её нет во фразе: сравниваем слово.
+    const level = () => page.find('level', 'Verdict').textContent.split('.')[0];
     const ice = level();
     page.click('own-open', 'Make your own');
     for (const pct of [0.2, 0.5, 1]) {
@@ -251,6 +252,15 @@ describe('панель «Order» считает по сценарию фразы
     expect(page.said()).toContain('reading the holders');
     expect(page.all('slip')[0]!.textContent).not.toMatch(/\$[\d,]+ at risk/);
   });
+
+  test('отчёт о кошельках отказал: продавцов из ссылки не проверить — «Not checked», а не вечное «…»', async () => {
+    const page = await open('linked-1.3_sell.9', { amountUsd: PAID, down: '/api/clusters' });
+    page.click('ti-btn', 'Fix this trade');
+    const slip = page.all('slip')[0]!.textContent;
+    expect(slip).toContain('Your size $3,000 Not checked');
+    expect(slip).not.toContain('…');
+    expect(slip).not.toMatch(/\$[\d,]+ at risk/);
+  });
 });
 
 describe('сценарий в адресе', () => {
@@ -278,6 +288,27 @@ describe('сценарий в адресе', () => {
     await page.settle();
     expect(page.said()).toContain(`${back(GROUP)} back`);
     expect(page.tags()).toEqual(['When: 3 linked wallets sell 8 h', 'When you sell 20 h']);
+  });
+
+  test('отчёт отказал — сценария из ссылки не посчитать: ни суммы, ни отмеченного исхода', async () => {
+    for (const [own, down, why] of [
+      ['linked-1.3_sell.9', '/api/clusters', 'Linked wallets from this link were not checked.'],
+      ['sui.2_linked-1.3_sell.9', '/api/clusters', 'Linked wallets from this link were not checked.'],
+      ['sui.3_sell.9', '/api/token', 'Events from this link were not checked.'],
+    ] as const) {
+      const page = await open(own, { down });
+      expect(page.said()).toContain(`we can’t tell${why}`);
+      expect(page.said()).not.toMatch(/\$[\d,]+ back/);
+      expect(page.marked()).toEqual([]);
+      expect(page.own()).toBe(own);
+      expect(page.find('fine', 'After').textContent).not.toContain('you sell');
+      // Готовый исход считается и без отчёта.
+      page.click('ti-scenario', 'You sell first');
+      expect(page.said()).toContain(`${back(0)} back`);
+    }
+    // Чего отказ не касается, считаем: SUI известна без отчёта о кошельках.
+    const known = await open('sui.3_sell.9', { down: '/api/clusters' });
+    expect(known.said()).toContain(`${inPen(queueUsd(curve, 1_000, 0)! * (1 - SUI_DROP_PCT / 100))} back`);
   });
 
   test('другая сумма остаётся в ссылке, котировка — одна и после остановки', async () => {

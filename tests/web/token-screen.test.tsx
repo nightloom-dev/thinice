@@ -294,7 +294,7 @@ describe('четыре исхода (ADR-0027)', () => {
   });
 
   test('смена исхода меняет сумму и график, но не слово вердикта', () => {
-    const word = level;
+    const word = (markup: string) => level(markup).split('.')[0];
     const line = (markup: string) => text(markup.match(/<table><caption>What if.*?<\/table>/)![0]);
     const at = (outcome?: OutcomeId) => ({ clusters: { data: both }, amountUsd: 2_000, outcome });
     const start = render(at());
@@ -465,7 +465,8 @@ describe('число и время — одного источника', () => {
     const answer = main(render({ ...answered(960, null), outcome: 'you' }));
     expect(answer).toContain('$960 back');
     expect(answer).toContain('The exact quote could not price this sale.');
-    expect(answer).toContain('you lose $40 of');
+    expect(m.verdict!.reason.lossUsd).toBe(40);
+    expect(answer).toContain('Thin ice. The exact quote');   // потеря — та же сумма, что во фразе: второй раз её нет
     expect(answer).toContain('Cetus Aggregator');
     expect(answer).not.toContain('Curve source');
   });
@@ -507,11 +508,62 @@ describe('пока кластеры грузятся, очередь по кла
   });
 });
 
-test('сумма и график подписаны источником и временем кривой', () => {
+test('источник и время названы один раз, под фразой; под графиком — только то, у чего время другое', () => {
   const stamp = { source: 'Curve source', at: '2026-12-22T11:00:00Z' };
-  const markup = render({ curve: { data: { ...curve, stamp } } });
-  expect(main(markup)).toContain('Curve source · 2026-12-22 11:00 UTC');
-  expect(text(markup)).toContain('This is not a forecast. Curve source · 2026-12-22 11:00 UTC');
+  const under = (candlesAt: string, part: Partial<ScreenState> = {}) => {
+    const data = token();
+    const candles = [0, 1, 2].map((h) => ({ at: `2026-12-22T0${h}:00:00Z`, open: 1, high: 1, low: 1, close: 1, volumeUsd: 1 }));
+    data.liquidity = { ...data.liquidity, candles, stamp: { source: 'GeckoTerminal', at: candlesAt } };
+    const markup = render({ token: { data }, curve: { data: { ...curve, stamp } }, ...part });
+    return { main: main(markup), chart: text(markup.match(/<p class="fine">After “now”.*?<\/p>/)![0]) };
+  };
+  const same = under('2026-12-22T11:00:40Z');
+  expect(same.main.match(/Curve source · 2026-12-22 11:00 UTC/g)).toHaveLength(1);
+  expect(same.chart).toMatch(/This is not a forecast\.$/);
+  expect(under('2026-12-22T10:58:00Z').chart).toMatch(/This is not a forecast\. GeckoTerminal · 2026-12-22 10:58 UTC$/);
+  // Суммы во фразе нет — и подписи под ней: источники называет график.
+  const noSum = under('2026-12-22T11:00:40Z', { amountUsd: 1e9 });
+  expect(noSum.main).not.toContain('Curve source');
+  expect(noSum.chart).toMatch(/GeckoTerminal · 2026-12-22 11:00 UTC ?, Curve source · 2026-12-22 11:00 UTC$/);
+});
+
+describe('причина вердикта и фраза', () => {
+  const quoted = (returnedUsd: number, backUsd: number, amountUsd = 1_000): Partial<ScreenState> => ({
+    amountUsd, stress: { amountUsd, x: { source: 'cluster', clusterId: 'g1' }, data: { returnedUsd, queueUsd: backUsd, stamp: curve.stamp } },
+  });
+  test('тот же исход — только слово; другой исход или другая причина — целиком', () => {
+    expect(level(render(quoted(960, 400)))).toBe('Danger.');
+    expect(level(render({ ...quoted(960, 400), outcome: 'you' }))).toBe('Danger. Exit queue: If linked wallets sell first, you lose $600 of your $1,000.');
+    expect(level(render({ ...quoted(960, 955), outcome: 'you' }))).toBe('Thin ice.');
+    expect(level(render(quoted(960, 955)))).toContain('you lose $40 of');
+    expect(level(render({ ...quoted(960, 400), token: { data: token('danger') } }))).toMatch(/^Danger\. Mint rights: ./);
+    // Кошельки ещё проверяют — это не повтор.
+    expect(level(render({ clusters: {} }))).toBe('Thin ice. Preliminary verdict: still checking linked wallets.');
+  });
+});
+
+describe('ссылка на карту и другая монета', () => {
+  test('«Show the N wallets» — про крупнейшую группу, ведёт на карту с той же суммой; группы нет — ссылки нет', () => {
+    const link = (part: Partial<ScreenState> = {}) => render(part).match(/<a class="ti-text[^>]*href="([^"]*)"[^>]*>(Show the [^<]*)<\/a>/)?.slice(1);
+    const { clusters: [group], ...rest } = report(coins(1_000_000));
+    const second = { ...group!, id: 'g2', wallets: ['0xe1', '0xe2'], supplyPct: 0.1 };
+    expect(link({ amountUsd: 500, clusters: { data: { ...rest, clusters: [{ ...group!, id: 'c', kind: 'creator' }, group!, second] } }, wider: { data: curve } }))
+      .toEqual([`/t/${encodeURIComponent(LOFI)}/map?amount=500`, 'Show the 3 wallets']);
+    for (const clusters of [{ data: NONE }, { data: report(coins(1), 'creator') }, {}, down]) expect(link({ clusters })).toBeUndefined();
+  });
+
+  test('треугольник у монеты ставит фокус в поле поиска шапки', () => {
+    const focus = vi.fn();
+    vi.stubGlobal('document', { querySelector: (path: string) => (path === '.ti-topbar input' ? { focus } : null) });
+    try {
+      const phrase = elements(() => TokenView({ ...handlers, state: state() })).find((e) => e.type === Verdict)!;
+      const button = elements(() => phrase.props.title as ReactNode).find((e) => e.props['aria-label'] === 'Check another token')!;
+      button.props.onClick!({} as never);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(focus).toHaveBeenCalledOnce();
+  });
 });
 
 test('load: код контракта и обрыв связи', async () => {
@@ -641,7 +693,7 @@ describe('ответ и причины', () => {
     for (const [part, why] of [
       [{ clusters: {}, amountUsd: 100 }, 'still checking linked wallets'],
       [{ ...clean, curve: down, amountUsd: 100 }, 'Exit price: Could not estimate what your $100 would return'],
-      [{ ...clean, amountUsd: 2_000 }, 'you lose $'],          // своя потеря выше порога
+      [{ ...clean, amountUsd: 2_000 }, ''],                    // своя потеря выше порога: она уже во фразе
     ] as const) {
       expect(model(state(part)).verdict!.level).toBe('cracking');
       expect(level(render(part))).toMatch(/^Thin ice\./);
@@ -819,7 +871,7 @@ describe('режим «Holding»', () => {
     const bought = model(state({ ...part, amountUsd: 300 }));
     expect(bought.amountUsd).toBe(300);
     expect(bought.answer.sumUsd).toBeCloseTo(100);                  // купил 150 монет и продал их же: S(150)
-    expect(level(render({ ...part, holding: 50 }))).toContain('If you sell now, you lose $7 of your $50');
+    expect(held.verdict!.reason.text).toContain('If you sell now, you lose $7 of your $50');
   });
 
   test('на экране нет покупки: ни шага You buy, ни плана, ни ползунка', () => {

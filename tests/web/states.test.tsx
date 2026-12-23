@@ -79,15 +79,18 @@ async function open(part: Partial<typeof routes> = {}) {
 const pass = async (ms: number) => { vi.advanceTimersByTime(ms); await settle(); };
 
 describe('ждём', () => {
-  test.each<[string, Partial<Record<Route, () => Promise<Response>>>]>([
-    ['reading the pool', { token: waits, curve: waits, clusters: waits }],
-    ['reading the pool', { token: waits }],
-    ['reading the holders', { curve: waits, clusters: waits }],
-    ['selling it on paper', { curve: waits }],
-    ['selling it on paper', { curve: waits, clusters: down }],
-  ])('пером — «%s»: то, что ещё не пришло', async (said, part) => {
+  const POOL = 'The printed part comes first, the corrections a moment later.';
+  const PAPER = 'Every way it can go, one after another.';
+  test.each<[string, string, Partial<Record<Route, () => Promise<Response>>>]>([
+    ['reading the pool', POOL, { token: waits, curve: waits, clusters: waits }],
+    ['reading the pool', POOL, { token: waits }],
+    ['reading the holders', 'Looking for wallets with one owner.', { curve: waits, clusters: waits }],
+    ['selling it on paper', PAPER, { curve: waits }],
+    ['selling it on paper', PAPER, { curve: waits, clusters: down }],
+  ])('пером — «%s», под ним — «%s»: то, что ещё не пришло', async (said, meanwhile, part) => {
     const screen = await open(part);
     expect(screen.part('ti-busy')).toBe(said);
+    expect(screen.part('print-lead')).toBe(meanwhile);
     expect(screen.part('main')).toContain('Buying');
     // Время фразу не меняет: её меняет только ответ.
     await pass(60_000);
