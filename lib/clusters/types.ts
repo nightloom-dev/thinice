@@ -3,6 +3,7 @@
 export interface Buyer {
   address: string;       // одна запись на адрес: первая покупка
   checkpoint: number;
+  boughtAt: string;      // время этого чекпоинта
   amount: bigint;        // сколько монет куплено, минимальные единицы, > 0
 }
 

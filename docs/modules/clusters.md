@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/clusters.ts`, `lib/clusters/`, `tests/clusters/`
 - Контракты: `contracts/clusters.md`
-- Связанные ADR: ADR-0004, ADR-0015, ADR-0020, ADR-0024
+- Связанные ADR: ADR-0004, ADR-0015, ADR-0020, ADR-0024, ADR-0032
 - Для карточки: `read: docs/spec/SPEC.md#5.3, docs/spec/SPEC.md#5.4, docs/architecture/contracts/sui.md#Контракт, docs/architecture/contracts/verdict.md#Пороги, docs/spec/ACCEPTANCE.md#AC-14, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`findClusters(sui, input)` → группы, связи для графа, `largestHolder`, статус. `valueUsd` — всегда `null`: стоимость группы считает экран по кривой (ADR-0015).
+`findClusters(sui, input)` → группы, связи для графа, `largestHolder`, статус. `valueUsd` — всегда `null`: стоимость группы считает экран по кривой (ADR-0015). `members` — кошельки группы с остатком и временем первой покупки (ADR-0032); время приходит в том же запросе, что и ранние покупатели.
 
 ## Зависит от
 

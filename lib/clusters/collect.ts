@@ -20,6 +20,8 @@ interface Tx {
 }
 
 const TX = `nodes{sender{address} effects{checkpoint{sequenceNumber} balanceChanges(first:${GRAPHQL_PAGE}){pageInfo{hasNextPage} nodes{owner{address} amount coinType{repr}}}}}`;
+// Время нужно только сделкам пула: в пачках по адресам оно лишь удлиняло бы запрос (GRAPHQL_BODY_MAX_BYTES).
+type PoolTx = Tx & { effects: { timestamp: string } };
 const SUI = normalizeStructTag('0x2::sui::SUI');
 const GAS_NOISE_MIST = BigInt(GAS_NOISE_SUI * 1e9);
 // Модули пулов DEX из GeckoTerminal. Всё остальное на месте пула — кривая лаунчпада.
@@ -91,10 +93,10 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boo
   for (let page = 0; !launchpad && page < EARLY_PAGES_MAX; page++) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
-      transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Tx[] };
+      transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: PoolTx[] };
     } = (await Promise.all([page ? false : opening.then((yes) => { launchpad = yes; }), sui.query<typeof data>(
       `query($pool: SuiAddress!, $after: String) { ${page ? '' : 'object(address: $pool) { asMoveObject { contents { type { repr } } } }'}
-        transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } ${TX} } }`,
+        transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } nodes { effects { timestamp } } ${TX} } }`,
       { pool, after },
     )]))[1];
     const type = data.object?.asMoveObject?.contents.type.repr;
@@ -108,7 +110,7 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boo
       if (isCut(tx) || changes(tx).some((c) => c.coin === coin)) moved++;
       if (!address || buyers.has(address) || buyers.size >= EARLY_BUYERS_MAX) continue;
       const amount = changes(tx).reduce((sum, c) => (c.owner === address && c.coin === coin ? sum + c.amount : sum), 0n);
-      if (amount > 0n) buyers.set(address, { address, checkpoint, amount });
+      if (amount > 0n) buyers.set(address, { address, checkpoint, boughtAt: tx.effects.timestamp, amount });
       else if (isCut(tx)) truncated++;
     }
     const { hasNextPage, endCursor } = data.transactions.pageInfo;

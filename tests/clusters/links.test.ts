@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { linkWallets } from '../../lib/clusters/links.ts';
 import type { RawClusterData, Transfer } from '../../lib/clusters/types.ts';
 
+const boughtAt = '2026-12-22T12:00:00.000Z';   // на связи не влияет
+
 /** Покупатели в разных чекпоинтах с одним размером: слабой пары нет. */
 function data(addresses: string[], extra: Partial<RawClusterData> = {}): RawClusterData {
   return {
-    buyers: addresses.map((address, i) => ({ address, checkpoint: i, amount: 1000n })),
+    buyers: addresses.map((address, i) => ({ address, checkpoint: i, boughtAt, amount: 1000n })),
     funders: new Map(),
     funderRecipients: new Map(),
     transfers: [],
@@ -83,7 +85,7 @@ describe('пересылки', () => {
 
 describe('слабые связи', () => {
   const buyers = (...rows: [number, bigint][]): RawClusterData =>
-    data([], { buyers: rows.map(([checkpoint, amount], i) => ({ address: abc[i]!, checkpoint, amount })) });
+    data([], { buyers: rows.map(([checkpoint, amount], i) => ({ address: abc[i]!, checkpoint, boughtAt, amount })) });
 
   test('по одной не склеивают: только чекпоинт или только размер', () => {
     expect(wallets(buyers([1, 100n], [1, 200n], [1, 400n]))).toEqual([]);

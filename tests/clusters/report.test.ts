@@ -13,11 +13,12 @@ test('записанный LOOM: отчёт целиком', async () => {
   const { input, exchanges } = read('loom');
   const report = read('loom-report');
   const recorded = { ...exchanges, ...report.exchanges };
-  vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
+  const fetch = vi.fn(async (_: unknown, init?: RequestInit) => {
     const body = recorded[String(init?.body)];
     if (!body) throw new Error(`no recorded answer: ${String(init?.body).slice(0, 200)}`);
     return new Response(JSON.stringify(body));
   });
+  vi.stubGlobal('fetch', fetch);
   const sui = createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 });
   const { check, clusters, largestHolder, analysedWallets, stamp } =
     await findClusters(sui, { ...input, supply: BigInt(report.supply) });
@@ -31,6 +32,20 @@ test('записанный LOOM: отчёт целиком', async () => {
     id: 'linked-1', kind: 'linked', tokens: '1119066142916600', supplyPct: 0.1119, netChange24h: '1119066142916600', valueUsd: null,
   });
   expect(clusters[0]!.wallets).toHaveLength(5);
+  expect(clusters[0]!.members).toEqual([
+    { address: '0x954ee476e3a109b825f990360603108dccaeb204d239cdc304d5418da7e7431f', tokens: '30000000000', boughtAt: '2026-12-22T00:26:09.759Z' },
+    { address: '0xe1f6e89f8935a81b74ad57cd24decbe005669603dbe64deb7f44614283e48844', tokens: '60000000000', boughtAt: '2026-12-22T01:07:41.460Z' },
+    { address: '0xe24e218d96d316b57c28cc74d9998d2d3a41ffb8ce6331f14582a263828fc53f', tokens: '1118870142916600', boughtAt: null },
+    { address: '0xe4ef5a76e502dfe746d720d1081f7fa7bc3f101f3e0f0a92ecd8818142f087e7', tokens: '94000000000', boughtAt: null },
+    { address: '0x461f23a27b0cdfc4ba7c3088eb95ed77b5ac5fb0b6abda3577f59ba4e59ab722', tokens: '12000000000', boughtAt: null },
+  ]);
+  for (const { wallets, tokens, members } of clusters) {
+    expect(members!.map((m) => m.address).sort()).toEqual([...wallets].sort());
+    expect(String(members!.reduce((sum, m) => sum + BigInt(m.tokens), 0n))).toBe(tokens);
+    const times = members!.flatMap((m) => m.boughtAt ?? []);
+    expect(times).toEqual([...times].sort());
+  }
+  expect(fetch).toHaveBeenCalledTimes(52);   // столько же, сколько до Cluster.members: время покупки — без новых запросов
   expect(clusters.map((c) => c.supplyPct)).toEqual(clusters.map((c) => c.supplyPct).sort((a, b) => b - a));
   expect(largestHolder).toEqual({
     address: '0xe24e218d96d316b57c28cc74d9998d2d3a41ffb8ce6331f14582a263828fc53f', tokens: '1118870142916600', supplyPct: 0.1118,
@@ -58,7 +73,8 @@ const tx = (sender: string, changes: Change[], o: { at?: string; cut?: boolean; 
 /** Сеть из памяти. Выпуск 10 000: 100 монет — 1%. */
 function network(o: {
   poolType?: string;
-  buyers: string[];
+  buyers: string[];   // в порядке сделок пула
+  boughtAt?: Record<string, string>;
   balances?: Record<string, number>;
   sent?: Record<string, ReturnType<typeof tx>[]>;
   history?: Record<string, ReturnType<typeof tx>[]>;
@@ -71,7 +87,7 @@ function network(o: {
       : {
         object: o.poolType ? { asMoveObject: { contents: { type: { repr: o.poolType } } } } : null,
         // Разные чекпоинт и размер: слабых связей нет.
-        transactions: { pageInfo: { hasNextPage: false }, nodes: o.buyers.map((a, i) => tx(a, [[a, 2 ** i]])) },
+        transactions: { pageInfo: { hasNextPage: false }, nodes: o.buyers.map((a, i) => tx(a, [[a, 2 ** i]], { at: o.boughtAt?.[a] ?? NOW })) },
       }) as T,
     batch: async <I, T>(items: I[], fragment: (item: I) => string) => items.map((item) => {
       const text = fragment(item);
@@ -104,6 +120,38 @@ test('доля — по текущему балансу вместе с насл
   expect(report.clusters).toMatchObject([{ kind: 'linked', tokens: '600', supplyPct: 6, netChange24h: '-70' }]);
   expect(report.check.status).toBe('warn');
   expect(report.largestHolder).toEqual({ address: '0xc', tokens: '300', supplyPct: 3 });
+});
+
+test('участники группы: по времени покупки, за ними получатели пересылок по остатку; группа creator тоже', async () => {
+  const [first, second, third] = ['2026-12-20T09:00:00.000Z', '2026-12-20T10:00:00.000Z', '2026-12-20T11:00:00.000Z'];
+  const { clusters } = await findClusters(network({
+    buyers: ['0xa', '0xfriend', '0xb', '0xc', '0xboss'],
+    boughtAt: { '0xa': first, '0xfriend': first, '0xb': second, '0xc': third, '0xboss': third },
+    sent: {
+      '0xa': [tx('0xa', [['0xa', -3], ['0xc', 1], ['0xpoor', 1], ['0xrich', 1]])],
+      '0xc': [tx('0xc', [['0xc', -1], ['0xb', 1]])],
+      '0xboss': [tx('0xboss', [['0xboss', -2], ['0xheir', 1], ['0xfriend', 1]])],
+    },
+    balances: { '0xa': 1, '0xc': 30, '0xpoor': 5, '0xrich': 70, '0xboss': 900, '0xheir': 40 },
+  }), { ...input, creator: '0xboss' });
+  expect(clusters).toMatchObject([
+    { kind: 'creator', wallets: ['0xboss', '0xheir', '0xfriend'], tokens: '940' },
+    { kind: 'linked', wallets: ['0xa', '0xc', '0xpoor', '0xrich', '0xb'], tokens: '106' },
+  ]);
+  expect(clusters.map((c) => c.members)).toEqual([
+    [
+      { address: '0xfriend', tokens: '0', boughtAt: first },
+      { address: '0xboss', tokens: '900', boughtAt: third },
+      { address: '0xheir', tokens: '40', boughtAt: null },
+    ],
+    [
+      { address: '0xa', tokens: '1', boughtAt: first },
+      { address: '0xb', tokens: '0', boughtAt: second },
+      { address: '0xc', tokens: '30', boughtAt: third },
+      { address: '0xrich', tokens: '70', boughtAt: null },
+      { address: '0xpoor', tokens: '5', boughtAt: null },
+    ],
+  ]);
 });
 
 test.each([[500, 'warn'], [499, 'ok']])('граница доли групп: %d из 10 000 — %s', async (balance, status) => {
