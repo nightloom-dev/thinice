@@ -254,6 +254,12 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .receipt td.ti-pen, .receipt tr:last-child td.ti-pen { font-size: 38px; font-weight: 400; padding-top: 5px; }
 .receipt thead :is(th, td) { border-top: 0; font-weight: 700; } .receipt thead th.ti-pen { font-size: 36px; font-weight: 400; }
 .receipt td .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .4em; }
+/* The footer waits below the fold while the trade is read; the way back keeps its line. */
+.trade { min-height: 80dvh; } .trade:focus { outline: 0; }
+.trade-back { min-height: var(--control); }
+.trade > :is(.two, .btns) { margin-top: var(--space-4); }
+.receipt caption { font-weight: 700; } .trade .receipt td { padding-right: 0; white-space: normal; }
+.seen { display: grid; gap: var(--space-3); } .seen > p b { margin-right: var(--space-2); }
 
 /* for bots */
 .agents .print-lead { max-width: 42em; margin: var(--space-3) 0 var(--space-5); }

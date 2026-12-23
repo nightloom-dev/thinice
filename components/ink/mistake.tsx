@@ -25,8 +25,8 @@ export function Mistake({ kind, detail, costUsd }: Pick<Diagnosis, 'kind' | 'cos
       <p>
         <b>{DIAGNOSES[kind]}</b>
         {detail}
-        {/* Меньше доллара — словами «under $1», минус к ним не ставим. */}
-        {costUsd === null ? <><br />Cost not checked</> : <Pen>{inPen(costUsd < 1 ? costUsd : -costUsd)}</Pen>}
+        {/* Меньше доллара — словами «under $1», минус к ним не ставим; ноль — «cost nothing». */}
+        {costUsd === null ? <><br />Cost not checked</> : <Pen>{costUsd === 0 ? 'cost nothing' : inPen(costUsd < 1 ? costUsd : -costUsd)}</Pen>}
       </p>
     </div>
   );

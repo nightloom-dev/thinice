@@ -188,6 +188,7 @@ test('у каждой ошибки свой рисунок, название и 
 test('ошибка: убыток не посчитан — словами, меньше доллара — не ноль', () => {
   expect(text(html(<Mistake kind="tilt" detail="Bought again." costUsd={null} />))).toBe('Tilt Bought again. Cost not checked');
   expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0.4} />))).toBe('FOMO Bought high. under $1');
+  expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0} />))).toBe('FOMO Bought high. cost nothing');
 });
 
 test('кошельки точками: проданные зачёркнуты и названы, пустой список и нулевые доли не ломают рисунок', () => {

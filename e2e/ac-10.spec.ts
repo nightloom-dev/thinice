@@ -43,11 +43,12 @@ test("AC-10: на 375 px разбор сделки идёт одной коло�
   await mockApi(page);
   await page.goto(`/w/tx/${TRADE_DIGEST}`);
   const receipt = page.getByRole("region", { name: "Trade" });
-  const amount = receipt.locator(".big b");
+  const amount = receipt.getByRole("heading", { level: 1 }).getByText("$10,000");
   await expect(amount).toBeVisible();
   expect((await amount.boundingBox())!.height).toBeLessThan(100);
-  const rows = [amount, receipt.getByText("View transaction").locator(".."), receipt.getByText("Sender:"),
-    receipt.getByRole("heading", { name: "What went wrong" })];
+  await expect(receipt.getByRole("region", { name: "Mistakes" })).toContainText("-$335");
+  const rows = [receipt.getByRole("heading", { level: 1 }), receipt.getByRole("table"), receipt.getByRole("link", { name: "View transaction" }),
+    receipt.getByRole("heading", { name: "what we see" })];
   const left = await Promise.all(rows.map(async (row) => Math.round((await row.boundingBox())!.x)));
   expect(new Set(left).size, String(left)).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
