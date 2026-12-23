@@ -181,9 +181,9 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 
 /* X post */
 .post-from { margin-bottom: var(--space-3); }
-.tw { display: grid; grid-template-columns: fit-content(66%) minmax(0, 1fr); column-gap: 44px; align-items: center; padding: 14px 0 16px; }
+.tw { --tw-pen: clamp(36px, 4.4vw, 64px); display: grid; grid-template-columns: fit-content(66%) minmax(0, 1fr); column-gap: 44px; align-items: center; padding: 14px 0 16px; }
 .tw-line { font-size: clamp(30px, 4.3vw, 62px); font-weight: 800; letter-spacing: -.025em; line-height: 1.15; }
-.tw-pen { font-size: clamp(36px, 4.4vw, 64px); line-height: .8; transform: rotate(-2deg); transform-origin: left; }
+.tw-pen { font-size: var(--tw-pen); line-height: .8; transform: rotate(-2deg); transform-origin: left; }
 .tw-why { grid-column: 1 / -1; margin-top: 6px; }
 .post blockquote { max-width: 24em; margin-bottom: var(--space-4); }
 .claims { width: 100%; border-collapse: collapse; text-align: left; }
@@ -206,6 +206,8 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 @media (max-width: 420px) { .post-end .ti-amount .pen-amount { font-size: 21vw; } }
 /* As wide as its words: the pen opens the box from left to right, and an empty tail would eat its time. */
 .tw-pen { justify-self: start; }
+/* The answer in print is lower than a word in pen: its place is as high as the wait, so the lines below stay. */
+.tw > :nth-child(2) { min-height: calc(.8 * var(--tw-pen)); align-content: center; }
 /* On a phone the answer takes two lines: they are kept from the start, so nothing jumps when it comes. */
 @media (max-width: 620px) { .tw-why { min-height: 2lh; } .post-from { min-height: 60px; } }
 
@@ -428,7 +430,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .fact > button > :not(.down), .fact-blank > * { grid-column: 1; }
   .who li { grid-template-columns: minmax(0, 1fr) auto; } .who .ti-btn { grid-column: 1 / -1; }
   .rights li { grid-template-columns: minmax(0, 1fr) auto; } .rights li > :last-child { grid-column: 1 / -1; }
-  .tw { grid-template-columns: minmax(0, 1fr); row-gap: 16px; } .tw-line { font-size: min(30px, 7.4vw); } .tw-pen { font-size: 42px; }
+  .tw { --tw-pen: 42px; grid-template-columns: minmax(0, 1fr); row-gap: 16px; } .tw-line { font-size: min(30px, 7.4vw); }
   .claims, .claims tbody, .claims tr, .claims th, .claims td, .claims td:last-child { display: block; width: auto; } .claims thead { display: none; } .claims tr { padding: 12px 0; border-top: 1px solid var(--line); } .claims th, .claims td { padding: 4px 0; border: 0; }
   .post-end .pen-amount { font-size: 90px; }
   .coins :is(th, td):nth-child(4) { display: none; } .coins :is(th, td):nth-child(n) { width: auto; padding-right: 10px; font-size: 16px; } .coins td.ti-pen:nth-child(n) { font-size: 34px; }
