@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { shortAddress } from '../ink/pen.ts';
-import { useMove } from '../slider';
+import { useMove } from '../use-move';
 import { build, frozenInput, heldLimit, signAndSend, type Signer, type SwapState } from './send';
 import {
   chosenPlan, dontBuy, quotable, SwapPlan, SwapStep, WalletList, type Limits, type PlanId, type PlanProps, type Token,

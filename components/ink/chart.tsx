@@ -15,12 +15,12 @@ import { crossAt, curvePath, inPen, pct, penText, ringAt } from './pen.ts';
 import { hours, rulerPath, tagsHeight, TimeTags, type TimeTag } from './time.tsx';
 
 export interface WhatIfChartProps {
-  /** Нет свечей — слева пусто, справа проценты от цены «сейчас». */
-  liquidity?: Pick<LiquidityReport, 'candles' | 'entry' | 'stamp'>;
+  /** undefined — ещё в пути: слева пусто. null (отказ) или нет свечей — «Not checked», справа проценты от цены «сейчас». */
+  liquidity?: Pick<LiquidityReport, 'candles' | 'entry' | 'stamp'> | null;
   /** Глубина пула. */
   curves?: Curves;
-  /** Нет — кривая ещё не пришла: место занято, справа пусто. */
-  scenario?: Pick<ReturnType<typeof runScenario>, 'frames' | 'exitUsd' | 'blocked' | 'soldBefore' | 'stamp'>;
+  /** undefined — ещё в пути, null — посчитать не из чего. Место занято, справа пусто. */
+  scenario?: Pick<ReturnType<typeof runScenario>, 'frames' | 'exitUsd' | 'blocked' | 'soldBefore' | 'stamp'> | null;
   /** События и их шаги — те же, что ушли в runScenario(). События без шага на графике нет. */
   events?: ScenarioEvent[];
   at?: Record<string, number>;
@@ -37,7 +37,8 @@ export interface WhatIfChartProps {
 const NOT_CHECKED = 'Not checked';
 /** Рука: дрожание линии постоянное, при перерисовке она не скачет. */
 const WOBBLE = [0, -4, 3, -4, 0, 4, -4, 3, 0, 4, -2, 3];
-const lastStep = WOBBLE.length - 1;
+/** Последний шаг графика; на нём продаёшь ты, если шаг не выбран. */
+export const lastStep = WOBBLE.length - 1;
 
 /** Одно-два слова на чёрную метку: целиком событие названо в списке и для чтения с экрана. */
 const tagWords: Record<string, string> = { sui: 'SUI', mint: 'mint', freeze: 'block', holder: 'holder' };
@@ -172,10 +173,11 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     + `v${Math.max(2, Math.abs(y(c.from) - y(c.to))).toFixed(1)}h${(-pitch * 0.567).toFixed(1)}z`)).join('');
 
   const move4h = liquidity?.entry.change4hPct;
-  const today = past.length ? `${say(1)} now${move4h == null ? '' : `, ${pct(move4h / 100)} in 4 hours`}` : `Price history: ${NOT_CHECKED}`;
+  const today = past.length ? `${say(1)} now${move4h == null ? '' : `, ${pct(move4h / 100)} in 4 hours`}`
+    : liquidity === undefined ? '' : `Price history: ${NOT_CHECKED}`;
   const label = [
-    `What if. ${today}`,
-    ...(notSent ? [`The trade was not sent: ${notSent.pen.replaceAll('\n', ' ')}`] : !run ? [`The next 24 hours: ${NOT_CHECKED}`] : [
+    'What if', ...(today ? [today] : []),
+    ...(notSent ? [`The trade was not sent: ${notSent.pen.replaceAll('\n', ' ')}`] : !run ? (run === null ? [`The next 24 hours: ${NOT_CHECKED}`] : []) : [
       ...drawn.map((e) => `After ${hours(at[e.id]!)}: ${e.title}, price ${say(priceAt(at[e.id]!))}`),
       `After ${hours(sellAt)}: ${sold}, price ${say(sale)}`,
     ]),

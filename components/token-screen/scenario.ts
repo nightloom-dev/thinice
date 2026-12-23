@@ -3,7 +3,10 @@
 import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import type { ClusterReport, Curves, QueueSource, TokenResponse } from '../../src/contracts';
-import { exitUsd, sellers, toTokens, type model } from './model.ts';
+import { exitUsd, type OutcomeId, sellers, toTokens, type model } from './model.ts';
+
+/** Доля выпуска в готовом исходе и в событии «создатель выпустил ещё». */
+export const SUPPLY = QUEUE_PRESETS_PCT[2];
 
 export interface ScenarioEvent {
   id: string;
@@ -50,12 +53,34 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
     // У самой SUI вторая монета пары — не SUI: выручка от него не зависит.
     if (info.symbol !== 'SUI' && pair?.includes('SUI')) add('sui', 'sui', `SUI falls ${SUI_DROP_PCT}%`, `SUI falls ${SUI_DROP_PCT}%`);
     const [mint, freeze] = token.rights.checks;
-    const minted = QUEUE_PRESETS_PCT[2];
-    if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${minted}%`, `creator mints ${minted}%`, (coins(info.supply) * minted) / 100, { source: 'preset', supplyPct: minted });
+    if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${SUPPLY}%`, `creator mints ${SUPPLY}%`, (coins(info.supply) * SUPPLY) / 100, { source: 'preset', supplyPct: SUPPLY });
     if (freeze.status !== 'ok') add('freeze', 'block', 'The creator blocks sales', 'sales blocked');
   }
   return list;
 }
+
+/** Все события экрана: ещё доля выпуска из списка исходов и закрытые продажи монеты, которую продать нельзя. */
+export const screenEvents = (token: TokenResponse | undefined, m: ReturnType<typeof model>): ScenarioEvent[] => [
+  ...events({ token, report: m.counted }),
+  {
+    id: 'supply', kind: 'sell', title: `${SUPPLY}% of the supply sells`, pen: `${SUPPLY}% of supply`,
+    tokens: m.outcome(SUPPLY).tokens, x: { source: 'preset', supplyPct: SUPPLY },
+  },
+  { id: 'blocked', kind: 'block', title: 'Sales are blocked', pen: 'sales blocked', tokens: 0 },
+];
+
+/** Готовый исход как набор событий. `base` — базовый источник из model(): крупнейшая группа. */
+export function eventsOf(outcome: OutcomeId, all: ScenarioEvent[], base: QueueSource): string[] {
+  if (outcome === 'you') return [];
+  if (typeof outcome === 'number') return ['supply'];
+  const found = all.filter((e) => e.x && e.x.source !== 'preset');
+  return found.filter(({ x }) => outcome === 'all' || (outcome === 'holder' ? x!.source === 'holder'
+    : x!.source === 'cluster' && base.source === 'cluster' && x!.clusterId === base.clusterId)).map((e) => e.id);
+}
+
+/** События одно за другим, поровну до твоей продажи. */
+export const inTurn = (ids: string[], sellAt: number) =>
+  Object.fromEntries(ids.map((id, i) => [id, Math.round((sellAt * (i + 1)) / (ids.length + 1))]));
 
 /**
  * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,

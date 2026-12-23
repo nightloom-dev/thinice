@@ -1,6 +1,8 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { TokenRights } from '../../components/rights';
+import { Contract } from '../../components/facts/contract.tsx';
+import type { ScreenState } from '../../components/token-screen/model';
+import { token } from '../../e2e/mocks';
 import type { Check, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
@@ -8,7 +10,8 @@ const NOTE = 'UpgradeCap is held by the creator. It cannot change supply or free
 const check = (id: Check['id'], title: string, detail: string, status: Check['status'] = 'ok'): Check =>
   ({ id, status, title, detail, source: 'Sui GraphQL' });
 
-const sample = (mint = check('mint', 'Minting', 'No one can mint more')): Pick<TokenResponse, 'rights' | 'sellable'> => ({
+const sample = (mint = check('mint', 'Minting', 'No one can mint more')): TokenResponse => ({
+  ...token(),
   rights: {
     token: { coinType: '0x1::lofi::LOFI', name: 'Lofi', symbol: 'LOFI', decimals: 9, iconUrl: null, supply: '1' },
     checks: [mint, check('freeze', 'Freezing', 'No deny list'), check('upgrade', 'Upgrades', 'The package cannot change the token')],
@@ -19,11 +22,14 @@ const sample = (mint = check('mint', 'Minting', 'No one can mint more')): Pick<T
   sellable: check('sellable', 'Sellable', 'A test sale went through'),
 });
 
+const COIN = '0x1::lofi::LOFI';
+const render = (data?: TokenResponse, error?: ScreenState['token']['error']) =>
+  html(<Contract coinType={COIN} state={{ token: { data, error }, curve: {}, clusters: {}, amountUsd: 500 }} />);
 const items = (markup: string) => [...markup.matchAll(/<li.*?<\/li>/g)].map(([item]) => text(item));
 
 describe('права и продаваемость', () => {
   test('AC-1: всё зелёное, UpgradeCap — пояснение, а не предупреждение', () => {
-    const markup = html(<TokenRights data={sample()} />);
+    const markup = render(sample());
     expect(markup).toContain('aria-label="Token rights"');
     expect(items(markup)).toEqual([
       'Minting OK No one can mint more Source: Sui GraphQL',
@@ -38,26 +44,27 @@ describe('права и продаваемость', () => {
 
   test.each([
     ['danger', 'Danger', 'One address can mint more'],
-    ['unknown', 'Unknown', 'The TreasuryCap was not found: it may be wrapped'],
+    ['unknown', 'Not checked', 'The TreasuryCap was not found: it may be wrapped'],
   ] as const)('AC-2: %s — слово и причина', (status, word, reason) => {
-    const markup = html(<TokenRights data={sample(check('mint', 'Minting', reason, status))} />);
+    const markup = render(sample(check('mint', 'Minting', reason, status)));
     expect(items(markup)[0]).toBe(`Minting ${word} ${reason} Source: Sui GraphQL`);
   });
 
   test('загрузка', () => {
-    expect(text(html(<TokenRights />))).toBe('Token rights Loading token rights…');
+    // Проверки названы, места под ответы заняты; слов «OK» и «Not checked» ещё нет.
+    expect(text(render()).replace(/\s+/g, ' ')).toBe(`Minting Freezing Upgrades Sellability Coin address: ${COIN}`);
   });
 
   test('ошибка источника', () => {
-    expect(text(html(<TokenRights error="Sui GraphQL did not answer" />))).toBe(
-      'Token rights Source error Sui GraphQL did not answer',
-    );
+    const failed = render(undefined, { code: 'UPSTREAM_UNAVAILABLE', message: 'Sui GraphQL did not answer' });
+    expect(items(failed).map((item) => item.trim())).toEqual(
+      ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => `${title} Not checked Sui GraphQL did not answer`));
   });
 
   test('чужой текст выводится текстом', () => {
     const evil = '<img src=x onerror=alert(1)>';
     const data = sample(check('mint', evil, evil));
     data.rights.notes = [evil];
-    expect(html(<TokenRights data={data} />)).not.toContain('<img');
+    expect(render(data)).not.toContain('<img');
   });
 });

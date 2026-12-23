@@ -89,6 +89,20 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .ti-tag-drop:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .ti-tag-drop:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .ti-tag-drop svg { display: block; width: 12px; height: 12px; margin: auto; fill: none; stroke: var(--ink); stroke-width: 2; }
+/* The verdict in words. Two lines are kept, so an answer does not push the page. */
+.level { max-width: 62ch; min-height: 2.7em; margin-top: var(--space-3); }
+/* An open plan: the chart moves under the headline, the order stands beside both. */
+@media (min-width: 861px) {
+  .check.is-fixing { grid-template-rows: auto 1fr; }
+  .check.is-fixing > .beside { grid-column: 1; }
+  .check.is-fixing > .slip { grid-column: 2; grid-row: 1 / span 2; }
+  .from-post .rights li { grid-template-columns: minmax(0, 1fr) 190px minmax(0, 1fr); }
+}
+.from-post { margin-top: var(--space-5); overflow-wrap: anywhere; }
+.from-post blockquote { max-width: 62ch; white-space: pre-line; }
+.from-post mark { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+/* A long label takes a second line instead of pushing the page wider than a phone. */
+.detail .strip-go .ti-btn:not(.ti-btn-sm) { height: auto; min-height: var(--control-lg); white-space: normal; }
 
 /* what a tracker shows */
 .facts { margin-top: var(--space-5); }

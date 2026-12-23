@@ -1,13 +1,20 @@
-// Пост из X: цитата над сценой и блок «Claims in the post» под ней (SPEC §8.2, AC-6, DESIGN «Доказательства»).
+// Пост из X: цитата и блок «Claims in the post» (SPEC §8.2, AC-6). Обещания — печатью, жест — наш ответ (ADR-0031).
+import type { ReactNode } from 'react';
 import type { Explanation, ParsedInput } from '../../src/contracts';
+import { NOT_CHECKED } from '../ink/lists.tsx';
+import { Over, Tick } from '../ink/marks.tsx';
+import { STROKE } from '../ink/pen.ts';
 import { type Post, POST_CUT } from '../post-memo';
-import { Badge, Notice, Skeleton } from '../ui';
 
 type Claim = ParsedInput['claims'][number];
 type ClaimStatus = Explanation['claims'][number]['status'];
 
-// Слово статуса — из ТЗ, цвет и иконка — от бейджа.
-const KIND = { supported: 'ok', contradicted: 'danger', 'not checkable': 'unknown' } as const;
+// Слово статуса — из ТЗ. Галочка — только у подтверждённого, кольцо — у того, что расходится с сетью.
+const MARK: Record<ClaimStatus, ReactNode> = {
+  supported: <>supported<Tick /></>,
+  contradicted: <span className="ringed">contradicted<Over d={STROKE.ring} ring /></span>,
+  'not checkable': 'not checkable',
+};
 
 // Что стоит за словом: какие проверки отвечают за тему обещания (ADR-0012).
 const words = (supported: string, contradicted: string, unchecked: string): Record<ClaimStatus, string> =>
@@ -41,12 +48,12 @@ export function Tweet({ post: { text, claims, truncated } }: { post: Post }) {
   const parts = !text ? [] : quotes.length ? text.split(new RegExp(`(${quotes.join('|')})`)) : [text];
   if (!text && !truncated) return null;
   return (
-    <div className="tweet">
-      {text && <p tabIndex={0}>{parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</p>}
-      <footer>
+    <div>
+      {text && <blockquote className="print-row">{parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</blockquote>}
+      <p className="fine">
         {text && 'The post you pasted. '}
         {truncated && <span role="status">{POST_CUT}</span>}
-      </footer>
+      </p>
     </div>
   );
 }
@@ -57,33 +64,28 @@ export const headline = (data: Explanation['claims']) => {
   return `${wrong} of ${data.length} claims ${wrong === 1 ? 'doesn’t' : 'don’t'} match the chain`;
 };
 
-/** Без data и error — загрузка. `claims` из поста дают тему для пояснения. */
-export function Claims({ data, claims, error }: { data?: Explanation['claims']; claims?: Claim[]; error?: string }) {
+/** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста дают тему для пояснения. */
+export function Claims({ data, claims = [], error }: { data?: Explanation['claims']; claims?: Claim[]; error?: string }) {
+  const rows: { quote: string; status?: ClaimStatus }[] = data ?? claims;
   return (
-    <section className="claims" aria-label="Claims in the post">
-      <h2>{data?.length ? headline(data) : 'Claims in the post'}</h2>
-      {error ? (
-        <Notice kind="error" reason={error} />
-      ) : !data ? (
-        <Skeleton label="claims" />
-      ) : (
-        <>
-          <ul>
-            {data.map(({ quote, status }, i) => {
-              const type = claims?.find((claim) => claim.quote === quote)?.type;
-              return (
-                <li key={i}>
-                  <q>{quote}</q>
-                  <Badge kind={KIND[status]} word={status} />
-                  {type && <p>{WHY[type][status]}</p>}
-                </li>
-              );
-            })}
-          </ul>
-          {/* Времени этих проверок в ответе нет (ADR-0029) — не пишем. */}
-          <p className="fine">Statuses come from the checks run for the explanation of this post.</p>
-        </>
-      )}
+    <section className="detail" aria-label="Claims in the post" aria-busy={!data && error === undefined}>
+      <h2 className="print-row">{data?.length ? headline(data) : 'Claims in the post'}</h2>
+      <ul className="rights">
+        {rows.map(({ quote, status }, i) => {
+          const type = claims.find((claim) => claim.quote === quote)?.type;
+          return (
+            <li key={i}>
+              <q>{quote}</q>
+              <span className="ans">{status ? MARK[status] : error === undefined ? '\u00a0' : NOT_CHECKED}</span>
+              <p>{status && type ? WHY[type][status] : '\u00a0'}</p>
+            </li>
+          );
+        })}
+      </ul>
+      {/* Времени этих проверок в ответе нет (ADR-0029) — не пишем. */}
+      <p className="fine" role={data ? undefined : 'status'}>
+        {data ? 'Statuses come from the checks run for the explanation of this post.' : error ?? 'Checking the claims…'}
+      </p>
     </section>
   );
 }

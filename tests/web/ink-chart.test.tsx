@@ -126,6 +126,16 @@ describe('график «что если»', () => {
     for (const { price } of cells(markup)) expect(price).toMatch(/^[+−]?\d+\.\d%$/);
   });
 
+  test('ответ ещё в пути — слева пусто, источник отказал — «Not checked»', () => {
+    const waiting = draw(chart({ 'linked-1': 4 }, 8, { liquidity: undefined }));
+    expect(text(waiting)).not.toContain('Price history');
+    expect(label(waiting)).toMatch(/^What if\. After /);
+    const refused = draw(chart({ 'linked-1': 4 }, 8, { liquidity: null }));
+    expect(text(refused)).toContain('Price history: Not checked');
+    expect(label(draw({}))).toBe('What if');
+    expect(label(draw({ liquidity: null, scenario: null }))).toBe('What if. Price history: Not checked. The next 24 hours: Not checked');
+  });
+
   test('свечи — только настоящие: у молодого пула их меньше, а вкладка называет, сколько дней есть', () => {
     const candles = token.liquidity.candles!;
     const bodies = (count: number) => paths(draw(chart({}, 8, { liquidity: { ...token.liquidity, candles: candles.slice(-count) } })), 'ti-candle(?: ti-candle-down)?').join('').split('M').length - 1;

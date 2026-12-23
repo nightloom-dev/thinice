@@ -1,5 +1,5 @@
 'use client';
-// Линейка суммы (ADR-0031) и общая с components/slider шкала: круглые суммы, шаг, aria-valuetext (AC-4).
+// Линейка суммы (ADR-0031) и её шкала: круглые суммы, шаг, aria-valuetext (AC-4).
 import type { CSSProperties } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { usdFloor } from '../ui';

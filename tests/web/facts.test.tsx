@@ -164,7 +164,7 @@ describe('закрытые строки: хорошо, плохо, не пров
 
   test('Pool', () => {
     const good = fact('Pool');
-    expect(good.says).toMatch(/^Pool \$120K \$[\d.]+K moves it 20%$/);
+    expect(good.says).toMatch(/^Pool \$120K about \$[\d.]+K moves it 20%$/);
     expect(good.tick).toBe(true);
     // $20,000 больше того, что держит падение на 10%.
     expect(fact('Pool', { amountUsd: 20_000 }).tick).toBe(false);
@@ -172,7 +172,7 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Pool', { curve: down })).toEqual({ says: 'Pool $120K Not checked', tick: false });
     expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool $120K', tick: false });
     // Права не ответили, а кривая есть: TVL не ноль, а неизвестен; галочки нет — LP и объём не проверены.
-    expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Not reported \$/), tick: false });
+    expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Not reported about \$/), tick: false });
   });
 
   test('Contract', () => {
@@ -295,7 +295,7 @@ describe('Pool внутри', () => {
     const sold = a.tokens + ((twenty - a.usd) / (b.usd - a.usd)) * (b.tokens - a.tokens);
     expect(priceDropPct(curve, sold)).toBeCloseTo(20, 0);
     const inside = shown({}, 'pool');
-    for (const pct of [10, 20]) expect(inside).toContain(`Price falls ${pct}% ${money(sinksUsd(curve, pct)!)}`);
+    for (const pct of [10, 20]) expect(inside).toContain(`Price falls ${pct}% about ${money(sinksUsd(curve, pct)!)}`);
   });
 
   test('глубже и мельче сетки — «over» и «under», а не число', () => {

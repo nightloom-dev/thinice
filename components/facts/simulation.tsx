@@ -9,7 +9,7 @@ import { BLANK, Explorer, type FactProps, NOT_CHECKED, Source } from './parts.ts
 const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
 /** Симуляция ровно для суммы и продавца на экране; ответ про другие не годится. */
-const proofOf = ({ proof }: ScreenState, { amountUsd, x }: FactProps['m']) =>
+const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
   (proof && sameRequest(proof, amountUsd, x) ? proof : undefined);
 
 export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'waiting'> {
@@ -46,7 +46,7 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
   const gap = done && done.curveUsd !== null && done.leftUsd !== null ? Math.abs(done.curveUsd - done.leftUsd) : null;
   return (
     <section className="detail" aria-label="Live simulation" aria-busy={running}>
-      <p>For {usd(m.amountUsd)}, with {seller} sold first</p>
+      <p>For {usd(state.amountUsd)}, with {seller} sold first</p>
       <ul className="sums">
         <li>Our formula, same pool <b>{sum(done?.curveUsd)}</b></li>
         <li>The network {done?.leftUsd == null ? <b>{sum()}</b> : <Pen size="value">{cents(done.leftUsd)}</Pen>}</li>

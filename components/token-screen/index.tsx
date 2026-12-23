@@ -10,8 +10,18 @@ import { useReports } from './reports';
 import { TokenView } from './view';
 
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
-  const { state, setState } = useReports(coinType, initialAmountUsd);
+  const { state, setState, retry: reload } = useReports(coinType, initialAmountUsd);
   const patch = (part: Partial<ScreenState>) => setState((s) => ({ ...s, ...part }));
+  // Возраст цен — от прихода в браузер. Таймер в фоновой вкладке отстаёт, часы — нет.
+  const [ageMs, setAgeMs] = useState(0);
+  const priced = !!state.curve.data;
+  useEffect(() => {
+    if (!priced) return;
+    const at = Date.now();
+    const timer = setInterval(() => setAgeMs(Date.now() - at), 60_000);
+    return () => clearInterval(timer);
+  }, [priced]);
+
   const { x, base } = model(state);
 
   const baseKey = JSON.stringify(base);
@@ -49,6 +59,13 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
   }, [clustersDone, explainUsd, coinType, postVersion]);
 
+  /** «Try again» и «Check again»: всё, что посчитано, спрашиваем заново; сумма, режим и открытый план остаются. */
+  function retry() {
+    setAgeMs(0);
+    patch({ stress: undefined, base: undefined, proof: undefined, explain: undefined });
+    reload();
+  }
+
   const router = useRouter();
   async function share() {
     patch({ share: {} });
@@ -70,6 +87,8 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     <TokenView
       coinType={coinType}
       state={state}
+      ageMs={ageMs}
+      onRetry={retry}
       onAmount={(amountUsd) => patch({ amountUsd })}
       // Отказавшую котировку новая остановка запрашивает снова.
       onSettled={(settled) => patch({

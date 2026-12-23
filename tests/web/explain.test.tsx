@@ -1,8 +1,11 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Claims, Tweet } from '../../components/claims';
-import { Explain } from '../../components/explain';
-import type { ExplainResponse } from '../../src/contracts';
+import { Explanation } from '../../components/facts/explanation.tsx';
+import { STROKE } from '../../components/ink/pen.ts';
+import { model, type ScreenState } from '../../components/token-screen/model';
+import { curve, token } from '../../e2e/mocks';
+import type { ExplainResponse, Verdict } from '../../src/contracts';
 import { text } from './text';
 
 const sample = (by: ExplainResponse['by'], quote = 'going to 10x'): ExplainResponse => ({
@@ -17,47 +20,55 @@ const sample = (by: ExplainResponse['by'], quote = 'going to 10x'): ExplainRespo
   ],
 });
 
+/** Объяснение на экране; `level` — вердикт экрана, без него кривой ещё нет. */
+const render = (explain: Omit<NonNullable<ScreenState['explain']>, 'amountUsd'> = {}, level?: Verdict['level']) => {
+  const state: ScreenState = { token: { data: token() }, curve: {}, clusters: {}, amountUsd: 500, explain: { amountUsd: 500, ...explain } };
+  const m = model({ ...state, curve: { data: curve } });
+  return html(<Explanation state={state} m={{ ...m, verdict: level && { ...m.verdict!, level } }} onExplain={() => {}} />);
+};
+
 describe('объяснение', () => {
   test.each([
     ['ai', 'written by AI'],
     ['template', 'template'],
   ] as const)('AC-7: автор %s помечен, строки, источник и время', (by, label) => {
-    const markup = html(<Explain data={sample(by)} level="cracking" />);
+    const markup = render({ data: sample(by) }, 'cracking');
     expect(markup).toContain('aria-label="Explanation"');
     expect(text(markup)).toBe(
-      `Explanation Cracking: read the risks. You keep: $954.64. Text: ${label} Prices in this text · 2026-12-22 11:58 UTC`,
+      `Explanation ${label} Cracking: read the risks. You keep: $954.64. Prices in this text · 2026-12-22 11:58 UTC`,
     );
   });
 
   test('вердикт текста разошёлся с экраном — сказано об этом', () => {
     const note = 'The text says “Thin ice”, the screen says “Safe”';
-    expect(text(html(<Explain data={sample('ai')} level="solid" />))).toContain(note);
-    expect(html(<Explain data={sample('ai')} />)).not.toContain('role="note"');
+    expect(text(render({ data: sample('ai') }, 'solid'))).toContain(note);
+    expect(render({ data: sample('ai') })).not.toContain('role="note"');
   });
 
   test('кривой не было — времени цен нет', () => {
-    expect(text(html(<Explain data={{ ...sample('ai'), pricesAt: null }} />))).not.toContain('Prices in this text');
+    expect(text(render({ data: { ...sample('ai'), pricesAt: null } }))).not.toContain('Prices in this text');
   });
 
   test('загрузка и ошибка источника', () => {
-    expect(text(html(<Explain />))).toBe('Explanation Loading explanation…');
-    expect(text(html(<Explain error="The server did not answer" />))).toBe(
-      'Explanation Source error The server did not answer',
+    expect(text(render()).replace(/\s+/g, ' ')).toBe('Explanation Writing…');
+    expect(text(render({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer' } })).replace(/\s+/g, ' ')).toBe(
+      'Explanation No explanation. The server did not answer',
     );
   });
 });
 
 describe('обещания', () => {
-  test('AC-6: каждое — пункт списка с цитатой, словом статуса и иконкой', () => {
+  test('AC-6: каждое — пункт списка с цитатой, словом статуса и жестом', () => {
     const markup = html(<Claims data={sample('ai').claims} />);
     expect(markup).toContain('aria-label="Claims in the post"');
     const items = [...markup.matchAll(/<li.*?<\/li>/g)].map(([item]) => item);
-    expect(items.map(text)).toEqual([
+    expect(items.map((item) => text(item).trim())).toEqual([
       'going to 10x not checkable',
       'no one can mint more supported',
       'liquidity is deep contradicted',
     ]);
-    expect(items.map((item) => item.match(/tone-(\w+).*<svg/)?.[1])).toEqual(['unknown', 'solid', 'broken']);
+    // Галочка — подтверждено, кольцо — расходится с сетью, «not checkable» — без жеста.
+    expect(items.map((item) => (item.includes('ti-tick') ? 'tick' : item.includes(`d="${STROKE.ring}"`) ? 'ring' : null))).toEqual([null, 'tick', 'ring']);
     expect(text(markup)).toContain('1 of 3 claims doesn’t match the chain');
     expect(text(markup)).toContain('Statuses come from the checks run for the explanation of this post.');
     expect(markup).not.toContain('<time');
@@ -89,20 +100,18 @@ describe('обещания', () => {
 
   test('цитата и текст с HTML выводятся текстом', () => {
     const evil = '<img src=x onerror=alert(1)>';
-    const markup = html(
-      <>
-        <Claims data={sample('ai', evil).claims} />
-        <Explain data={{ ...sample('ai'), text: evil }} />
-      </>,
-    );
+    const markup = html(<Claims data={sample('ai', evil).claims} />) + render({ data: { ...sample('ai'), text: evil } });
     expect(markup).not.toContain('<img');
     expect(markup.match(/&lt;img/g)).toHaveLength(2);
   });
 
   test('загрузка и ошибка источника', () => {
-    expect(text(html(<Claims />))).toBe('Claims in the post Loading claims…');
+    expect(text(html(<Claims />))).toBe('Claims in the post Checking the claims…');
     expect(text(html(<Claims error="The server did not answer" />))).toBe(
-      'Claims in the post Source error The server did not answer',
+      'Claims in the post The server did not answer',
     );
+    // Цитаты из поста стоят и без ответа, но статуса им никто не дал.
+    const quoted = [{ quote: 'going to 10x', type: 'price_target' as const }];
+    expect(text(html(<Claims claims={quoted} error="The server did not answer" />))).toContain('going to 10x Not checked');
   });
 });

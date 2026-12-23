@@ -16,14 +16,14 @@
 
 ## Зависит от
 
-`curve` и `verdict` (чистые функции), `readCard`, `lib/thresholds.ts`, `src/contracts/`, `@mysten/dapp-kit-react`, `@mysten/sui` (gRPC-клиент, транзакция, утилиты), `d3-force`. Данные — маршруты `api`.
+`curve` и `verdict` (чистые функции), `readCard`, `lib/thresholds.ts`, `src/contracts/`, `@mysten/dapp-kit-react`, `@mysten/sui` (gRPC-клиент, транзакция, утилиты). Данные — маршруты `api`.
 
 ## Заметки для воркера
 
 - Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`. Новая страница импортирует `components/ink/ink.css` и кладёт панель и `main` в `div.ti-page.frame`; на старой панель стоит прямо в `body`, её вид — `components/top-bar/old.css` (уйдёт с `app/globals.css`).
-- Экран токена сверху вниз: `phrase` (сумма или «Holding»), `answer` (главная сумма и причины), `outcomes` (исходы и сценарий) с графиком `what-if`, `slider`, строки `evidence`, внутри них `clusters` и `cluster-graph`, `pools` (с `liquidity`) и `entry`, `rights`, `proof`, `explain`. Пост и обещания — `claims`. План покупки, пределы и отправка — панель «Order», `swap`.
+- Экран токена (`token-screen/view.tsx`) сверху вниз: фраза с суммой и вердиктом, рядом исходы (`ScenarioList`), график `WhatIfChart`, линейка `AmountRuler` с кнопками, пост и обещания — `claims`, факты — `facts`. Исход и событие мира — одно и то же: набор id событий до продажи, их считает `runScenario`. План покупки, пределы и отправка — панель «Order», `swap`: открыта — исходы и линейка прячутся, график уходит под фразу.
 - Раздел X post — `components/post/`: `index.tsx` спрашивает маршруты, `view.tsx` раскладывает текст по цитатам и показывает статусы. Слово трогаем, только если `claims[].quote` дословно есть в тексте. Сумма — `model()`, та же, с которой откроется экран токена. Пока статусов нет, `Writing` получает `answer={null}` и не пишет.
-- Новый вид доказательств — `components/facts/`: строки Holders, Pool, Contract, Simulation на `FactList` и Explanation под ними, вместо `evidence`, `clusters`, `pools`, `entry`, `rights`, `proof`, `explain`. Данные и открытая строка приходят аргументом, id продавцов — как у `events()`.
+- Доказательства — `components/facts/`: строки Holders, Pool, Contract, Simulation на `FactList` (открыта одна) и Explanation под ними. Данные и открытая строка приходят аргументом, id продавцов — как у `events()`.
 - Карта кошельков — `components/map/`: `model.ts` — продавцы (те же, что у `events()`) и сколько монет продадут нажатые, `index.tsx` — экран. Отчёты грузит общий с экраном токена `token-screen/reports.ts`, сумма — из кривой, без сети. Долей по адресам в `ClusterReport` нет: часть группы — поровну. Фраза считает по уже вычеркнутым (`onDone` у `Writing`): сумма меняется один раз, когда перо дописало.
 - «Безопасной суммы нет» решает одна функция — `noSafeAmount` из `components/safe.ts`: ползунок, план и `/api/explain`. Файл без React: его читает маршрут. Причина есть — «Order» открывается на «Don’t buy», котировка и подпись только после «Buy anyway».
 - Продать нельзя — «No way out»: сумм выхода нет нигде на экране. Не проверено — не «Safe».
@@ -38,4 +38,4 @@
 - Пример на старте — `components/demo/`: считает `model()` по `snapshot.json`. Снимок обновляет `node components/demo/record.mjs <адрес сайта>`, руками числа не правим.
 - Карточка: «Post on X» (`https://x.com/intent/post`), «Save image», дата, номер чекпоинта, ссылка «Check again». Блок — `components/snapshot/`: `index.tsx` — страница, `image.tsx` — картинка для `next/og` (только flex и inline-стили; цвета маршрут читает из `app/globals.css`).
 - Логотип и персонажа Lofi не использовать. Подвал: «Not an official Lofi product. Not financial advice.» и политика приватности (SPEC §8).
-- Граф урезаем третьим: список кластеров должен работать без него.
+- Карту кошельков урезаем третьей: строка Holders должна работать без неё.
