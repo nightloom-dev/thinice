@@ -142,7 +142,7 @@ tools ──> любые lib/*
 | --- | --- |
 | GraphQL, Cetus, GeckoTerminal, Claude API, Redis | формулы кривых, цвет, ползунок |
 | все ключи | подпись и отправка через кошелёк (gRPC) |
-| числа для карточки и вердикта агентам | граф (SVG и `d3-force`) |
+| числа для карточки и вердикта агентам | карта кошельков (SVG) |
 
 `maxDuration` 60 с — у `/api/clusters`, `/api/wallet` (SPEC §3), `/api/trade` (читает историю, как кошелёк) и маршрутов,
 которые ждут кластеры: `explain`, `simulate`, `verdict`, `v1/check`, `mcp` (ADR-0003).
