@@ -1,4 +1,3 @@
-import '../../../components/ink/ink.css';
 import { TokenScreen } from '../../../components/token-screen';
 import { TopBar } from '../../../components/top-bar';
 import { tokenRequest, type TokenProps } from './request';

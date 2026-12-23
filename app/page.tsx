@@ -1,4 +1,3 @@
-import '../components/ink/ink.css';
 import { Demo } from '../components/demo';
 import { SmartInput } from '../components/smart-input';
 import { TopBar } from '../components/top-bar';

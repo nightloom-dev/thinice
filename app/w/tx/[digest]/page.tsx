@@ -1,4 +1,3 @@
-import '../../../../components/ink/ink.css';
 import { TradeScreen } from '../../../../components/trade';
 import { TopBar } from '../../../../components/top-bar';
 

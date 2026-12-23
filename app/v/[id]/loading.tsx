@@ -1,4 +1,3 @@
-import '../../../components/ink/ink.css';
 import { Verdict } from '../../../components/ink/text';
 import { TopBar } from '../../../components/top-bar';
 

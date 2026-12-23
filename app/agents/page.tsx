@@ -1,4 +1,3 @@
-import '../../components/ink/ink.css';
 import type { Metadata } from 'next';
 import { Agents } from '../../components/agents';
 import { TopBar } from '../../components/top-bar';

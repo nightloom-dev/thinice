@@ -1,5 +1,4 @@
 // Раздел X post: вставленный текст поста и что из него подтверждают проверки (DESIGN.md «X post»).
-import '../../components/ink/ink.css';
 import { PostScreen } from '../../components/post';
 import { TopBar } from '../../components/top-bar';
 

@@ -1,3 +1,4 @@
+import '../components/ink/ink.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Footer } from '../components/ui';
