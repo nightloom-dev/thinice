@@ -44,7 +44,7 @@ describe('без AI те же числа (AC-7)', () => {
     const before = structuredClone(input);
     const result = explanation(input, null);
     expect(result.by).toBe('template');
-    expect(result.text).toContain('Broken');
+    expect(result.text).toContain('Danger: ');
     expect(result.text).toContain(verdict.reason.text);
     expect(result.text).toContain('$954.64');
     expect(input).toEqual(before);
