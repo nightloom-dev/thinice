@@ -215,7 +215,9 @@ test("отказал один запрос прав, а свежая прове�
 });
 
 test("отказал поиск выпуска — прежний выпуск сохраняется, но не дольше суток (ADR-0022)", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  // Срок выпуска идёт от времени в записи прав: на настоящих часах тест проходил бы только 12 часов после неё.
+  const recorded = (await handle()()).body.rights.stamp.at;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(recorded) });
   let down = false;
   const live = recordedSui("lofi");
   const holder = { asMoveObject: { contents: { json: { total: { value: "1000" } } } } };
