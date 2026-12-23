@@ -17,7 +17,8 @@ export function TopBar({ search = true }: { search?: boolean }) {
       </Link>
       {search && <SmartInput bar />}
       <nav>
-        <Link href="/agents">For agents</Link>
+        {/* Без prefetch: страницы /agents ещё нет, и запрос за ней не даёт сети затихнуть (e2e AC-4). */}
+        <Link href="/agents" prefetch={false}>For agents</Link>
         <WalletButton />
       </nav>
     </header>
