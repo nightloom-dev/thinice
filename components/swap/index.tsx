@@ -55,10 +55,12 @@ export function WalletButton() {
   return <code title={account.address}>{`${account.address.slice(0, 6)}…${account.address.slice(-4)}`}</code>;
 }
 
-interface SwapBlockProps { input: SwapInput; token: Token; onFreeze: (input: SwapInput | null) => void }
+interface SwapBlockProps {
+  input: SwapInput; token: Token; pending: boolean; onFreeze: (input: SwapInput | null) => void;
+}
 
 // Монтируется с key из входа свопа: другой адрес или сумма — новая котировка с нуля.
-function Swap({ input, token, onFreeze }: SwapBlockProps) {
+function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   const [state, setState] = useState<SwapState>({ status: 'building' });
   const [first] = useState(input);
   const requote = useCallback(() => {
@@ -85,7 +87,7 @@ function Swap({ input, token, onFreeze }: SwapBlockProps) {
   };
 
   return (
-    <SwapStep state={state} token={token} amountUsd={first.amountUsd}
+    <SwapStep state={state} token={token} amountUsd={first.amountUsd} pending={pending}
       limits={{ slippagePct: first.slippagePct!, maxPoolFeePct: first.maxPoolFeePct! }}
       onSign={() => void sign()} onRetry={retry} />
   );
@@ -119,6 +121,8 @@ export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
           key={Object.values(input).join()}
           token={token}
           input={input}
+          // Ползунок ещё не остановился: на экране уже новый предел, а котировка со старым — не подписываем.
+          pending={limits !== settled}
           onFreeze={setFrozen}
         />
       )}

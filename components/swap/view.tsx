@@ -144,10 +144,11 @@ function heldText(
 interface SwapProps {
   state: SwapState; token: Token; amountUsd: number;
   limits: Limits;                          // с которыми собрана котировка: их называет отказ сети
+  pending?: boolean;                       // пределы на ползунках ещё не дошли до котировки
   onSign: () => void; onRetry: () => void;
 }
 
-export function SwapStep({ state, token, amountUsd, limits, onSign, onRetry }: SwapProps) {
+export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onRetry }: SwapProps) {
   const retry = <Button onClick={onRetry}>Get a new quote</Button>;
   switch (state.status) {
     case 'building':
@@ -170,7 +171,7 @@ export function SwapStep({ state, token, amountUsd, limits, onSign, onRetry }: S
             <p role="status">The quote was older than 15 seconds. Check the new numbers and sign again.</p>
           )}
           <QuoteDetails quote={state.quote} token={token} />
-          <button type="button" className="fill" disabled={state.status === 'signing'} onClick={onSign}>
+          <button type="button" className="fill" disabled={pending || state.status === 'signing'} onClick={onSign}>
             Buy for {usd(amountUsd)} with a shield
           </button>
         </div>

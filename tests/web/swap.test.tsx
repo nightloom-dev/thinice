@@ -38,6 +38,13 @@ const fakeSigner = () => ({
 
 afterEach(() => vi.useRealTimers());
 
+test('пределы ещё не дошли до котировки — кнопка Buy disabled', () => {
+  const button = (pending: boolean) => html(<SwapStep state={{ status: 'ready', quote: QUOTE }} token={TOKEN} amountUsd={500}
+    limits={DEFAULT_LIMITS} pending={pending} onSign={() => {}} onRetry={() => {}} />).match(/<button[^>]*>/)![0];
+  expect(button(true)).toContain('disabled');
+  expect(button(false)).not.toContain('disabled');
+});
+
 describe('план без кошелька', () => {
   test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
     expect(plan(100, { ...CURVE, iceHoldsUsd: 149.6 })).toContain('Ice holds up to $149 ');
