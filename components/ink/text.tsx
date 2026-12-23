@@ -57,8 +57,8 @@ function Said({ busy, children }: { busy?: boolean; children: string }) {
   );
 }
 
-/** Безубыток. Целые проценты, меньше одного — с десятой; нуля и бесконечности не пишем. */
-function Even({ by }: { by: number }) {
+/** Безубыток. Целые проценты, меньше одного — с десятой; нуля и бесконечности не пишем: null, и `Verdict` не рисует пустой блок. */
+function evenLine(by: number) {
   const size = Math.abs(by);
   const shown = size < 1 ? Number(size.toFixed(1)) : Math.round(size);
   if (!shown || !Number.isFinite(shown)) return null;
@@ -98,7 +98,7 @@ type VerdictProps = {
 );
 
 /** Главная фраза экрана: печатью — что ты делаешь, пером — сколько вернётся. */
-export function Verdict({ reason, breakEven, long, as: As = 'h1', ...p }: VerdictProps) {
+export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: VerdictProps) {
   let answer;
   if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy}>{p.say}</Said></>;
   else {
@@ -115,14 +115,15 @@ export function Verdict({ reason, breakEven, long, as: As = 'h1', ...p }: Verdic
       </>
     );
   }
+  const even = evenLine(breakEven);
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
-      {(reason || breakEven !== undefined) && (
+      {(reason || even) && (
         <div className="print-lead" role={p.busy ? 'status' : undefined}>
           {reason && p.amount !== undefined && <><b>{pct(p.back / p.amount - 1)}</b>{' '}</>}
           {reason}
-          {breakEven !== undefined && <Even by={breakEven} />}
+          {even}
         </div>
       )}
     </div>

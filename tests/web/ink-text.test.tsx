@@ -126,8 +126,11 @@ describe('Verdict', () => {
     expect(text(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />))).toMatch(new RegExp(`${words}$`));
   });
 
-  test.each([0, 0.01, NaN, Infinity])('безубыток %d не пишем', (by) => {
-    expect(text(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />))).toBe('Buying LOFI for $1,000 $900 back');
+  test.each([0, 0.01, NaN, Infinity])('безубыток %d не пишем, и пустого блока под заголовком нет', (by) => {
+    const markup = html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />);
+    expect(text(markup)).toBe('Buying LOFI for $1,000 $900 back');
+    expect(markup).not.toContain('print-lead');
+    expect(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} reason="if you sell first." />)).toContain('print-lead');
   });
 
   test('галочка только когда держит, и жест снаружи сильнее потери', () => {
