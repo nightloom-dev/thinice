@@ -4,7 +4,7 @@ import { mockApi, tokenUrl, WALLET } from "./mocks";
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockApi(page);
-  for (const url of ["/", tokenUrl(), `/w/${WALLET}`]) {
+  for (const url of ["/", tokenUrl(), `/w/${WALLET}`, "/agents"]) {
     await page.goto(url);
     await expect(page.getByText("Not an official Lofi product. Not financial advice.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(375);
@@ -16,4 +16,17 @@ test("AC-10: на 375 px без кошелька доступно всё, кро
   await expect(page.getByText("if price recovers between steps")).toBeVisible();
   await expect(page.getByRole("main").getByRole("button", { name: "Connect wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign/ })).toHaveCount(0);
+});
+
+test("AC-10: /agents шлёт POST /api/v1/check только по кнопке и один раз", async ({ page }) => {
+  const requests = await mockApi(page);
+  const checks = () => requests.filter((r) => new URL(r.url()).pathname === "/api/v1/check").map((r) => r.method());
+  await page.goto("/agents");
+  // Адрес сайта в примере появляется только после гидрации: эффекты открытия уже выполнены.
+  await expect(page.getByText(/^POST http\S+\/api\/v1\/check/).first()).toBeVisible();
+  expect(checks()).toEqual([]);
+  await page.getByRole("button", { name: "Check token" }).click();
+  // Мока ответа нет: экрану достаточно показать, что запрос вернулся.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Error: no mock");
+  expect(checks()).toEqual(["POST"]);
 });
