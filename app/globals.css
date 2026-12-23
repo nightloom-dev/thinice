@@ -922,7 +922,7 @@ dialog p, dialog form { margin-top: 12px; }
   padding: clamp(24px, 3.4vw, 48px) 0 40px;
 }
 
-.say {
+.habits .say {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
