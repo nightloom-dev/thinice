@@ -62,10 +62,11 @@ describe('«Fix this trade»', () => {
 });
 
 test('пост с суммой открытия возвращает на неё ползунок, план и объяснение', () => {
-  const moved = state({ amountUsd: 900, settled: 900, fixUsd: 900, explainUsd: 900, explain: { amountUsd: 500 } });
+  const moved = state({ amountUsd: 900, settled: 900, fixUsd: 900, explainUsd: 900, explain: { amountUsd: 500, post: { claims: [], text: 'old post' } } });
   const back = reopened(moved, 500);
   expect(back).toMatchObject({ amountUsd: 500, fixUsd: 500 });
   expect(back.explainUsd).toBeUndefined();
+  expect(back.explain).toBeUndefined();
   expect(back.settled).toBeUndefined();
   expect(text(render(back))).not.toContain('Explain this amount');
   // Ползунок не двигали: ждущая котировка остаётся; закрытый план не открывается.

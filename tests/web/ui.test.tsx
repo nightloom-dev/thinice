@@ -143,6 +143,7 @@ describe('globals.css', () => {
     ['edge', 'water'],
     ['them', 'water'],
     ['on-seller', 'seller'],
+    ['ink', 'mark'],
   ] as const;
   // Линии, заливки, свечи и значки: текста этим цветом нет.
   const GRAPHICS = ['line', 'up', 'down', 'firm', 'crack', 'break', 'next-up', 'next-rim', 'next-down'];

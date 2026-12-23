@@ -132,6 +132,8 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
     ...s,
     amountUsd,
     explainUsd: undefined,
+    // Прежний пост и его статусы убираем сразу, не дожидаясь кластеров.
+    explain: undefined,
     // Остановка на другой сумме забыта; на той же — котировка, ждущая кластеров, не теряется.
     ...(s.amountUsd !== amountUsd && { settled: undefined }),
     ...(s.fixUsd !== undefined && { fixUsd: amountUsd }),

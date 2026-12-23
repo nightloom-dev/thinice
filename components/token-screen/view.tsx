@@ -1,8 +1,7 @@
 // Экран токена сверху вниз по макету (ADR-0027, docs/design/DESIGN.md). Всё приходит аргументом.
-import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { QueueSource } from '../../src/contracts';
 import { Answer, Risks } from '../answer';
-import { Claims } from '../claims';
+import { Claims, Tweet } from '../claims';
 import { ClusterGraph } from '../cluster-graph';
 import { ClusterList } from '../clusters';
 import { Entry } from '../entry';
@@ -39,7 +38,6 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
   // Объяснение другой суммы не показываем: в тексте её цифры. Статусы обещаний от суммы не зависят (ADR-0012).
   const stale = !!state.explain && state.explain.amountUsd !== amountUsd;
   const post = state.explain?.post;
-  const checkedAt = token.data?.rights.stamp.at;
   const sharing = !!state.share && !state.share.error;
   const curveError = m.noMarket ? undefined : curve.error?.message;
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
@@ -59,6 +57,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
           <Notice kind={UNKNOWN.includes(state.share.error.code) ? 'unknown' : 'error'} reason={state.share.error.message} />
         )}
       </Phrase>
+      {post && <Tweet post={post} />}
       <div className="canvas">
         <div className="then">
           <Answer verdict={m.verdict} dead={m.dead} answer={m.answer} amountUsd={amountUsd} checking={!clusters.error}
@@ -86,6 +85,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
         <div className="act">{fixButton}</div>
       </div>
+      {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
       <div className="proof page">
         {/* Открытый блок не убираем: подпись и digest живут внутри него. */}
         {state.fixUsd !== undefined && (
@@ -120,15 +120,6 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
           </Card>
         ) : (
           <Explain data={state.explain?.data} error={state.explain?.error?.message} level={m.verdict?.level} />
-        )}
-        {post && (
-          <>
-            {post.truncated && (
-              <p role="status">The post is longer than {AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.</p>
-            )}
-            <Claims data={state.explain?.data?.claims} error={state.explain?.error?.message}
-              stamp={checkedAt ? { source: 'Checks on this screen', at: checkedAt } : undefined} />
-          </>
         )}
       </div>
     </div>

@@ -36,6 +36,14 @@ describe('AC-6: пост ведёт на экран с обещаниями', ()
     expect(readPost(LOFI)).toBeUndefined();
   });
 
+  test('текст поста идёт вместе с обещаниями, и при выборе монеты из списка тоже', () => {
+    storage();
+    remember({ kind: 'post', coinType: LOFI, amountUsd: 500, claims, truncated: false }, 'ape $LOFI');
+    expect(readPost(LOFI)?.text).toBe('ape $LOFI');
+    rememberChoice({ kind: 'choose', options: [], amountUsd: 500, stamp: { source: 'GeckoTerminal', at: '' }, claims, truncated: false }, LOFI, 'ape it');
+    expect(readPost(LOFI)?.text).toBe('ape it');
+  });
+
   test('тот же экран узнаёт о новой записи: пост после тикера и тикер после поста', () => {
     storage();
     const seen: unknown[] = [];
@@ -66,7 +74,7 @@ describe('объяснение и обещания на экране токен�
   test('из поста: статусы, источник и время, пометка об обрезке', () => {
     const seen = text(render({ explain: { amountUsd: 500, post: { claims, truncated: true }, data } }));
     expect(seen).toContain('Prices in this text · 2026-12-22 11:58 UTC');
-    expect(seen).toContain('Claims in the post Checks on this screen · 2026-12-22 12:00 UTC');
+    expect(seen).not.toContain('Checks on this screen');
     expect(seen).toContain('no one can mint more supported');
     expect(seen).toContain('longer than 4,000 characters');
   });
@@ -77,6 +85,12 @@ describe('объяснение и обещания на экране токен�
     const note = (said: ExplainResponse['level']) => render({ explain: { amountUsd: 500, data: { ...data, level: said } } });
     expect(note(other)).toContain('they were calculated separately');
     expect(note(level)).not.toContain('they were calculated separately');
+  });
+
+  test('пост без обещаний: цитата есть, блока обещаний нет', () => {
+    const markup = render({ explain: { amountUsd: 500, post: { claims: [], text: 'just ape' } } });
+    expect(text(markup)).toContain('just ape');
+    expect(markup).not.toContain('Claims in the post');
   });
 
   test('без поста обещаний нет; текст про другую сумму не показываем, предлагаем запросить', () => {
