@@ -591,6 +591,7 @@ textarea {
 
 .options a {
   display: block;
+  min-height: 44px;
   padding: 9px 10px;
   border-radius: 6px;
   text-decoration: none;
