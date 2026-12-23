@@ -432,6 +432,12 @@ textarea {
   cursor: pointer;
 }
 
+/* Пример под строкой ввода: картинка-ссылка на живой экран */
+.demo { border-block: 1px solid var(--line); color: inherit; text-decoration: none; }
+.demo .then { display: block; grid-area: then; padding: 0; }
+.demo .verdict { padding: 16px var(--pad) 14px; }
+.demo > [inert] { grid-area: plot; }
+
 .connect {
   position: relative;
 }
@@ -1296,6 +1302,8 @@ dialog p, dialog form { margin-top: 12px; }
 .plot .me .letter { fill: var(--bg); }
 .plot .shield line { stroke: var(--firm); stroke-width: 2.5; }
 .plot .shield text { fill: var(--good); font-weight: 650; paint-order: stroke; stroke: var(--ahead); stroke-width: 4px; }
+.demo .plot { height: clamp(340px, 56dvh, 500px); }
+@media (max-width: 640px) { .demo .plot { height: 340px; } }
 
 /* Линии исходов и суммы на их концах */
 .plot .fan { fill: none; stroke: var(--mute); stroke-width: 1.5; stroke-opacity: 0.75; stroke-linejoin: round; }
