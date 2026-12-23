@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UpstreamError } from '../../lib/market/retry.ts';
 import { readPortfolio } from '../../lib/wallet/portfolio.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
@@ -14,7 +14,12 @@ const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7
 type Node = (typeof nodes)[number];
 type Meta = { symbol: string; decimals: number } | null;
 
-function reader(pages: Node[][] = [nodes], meta: Meta[] = Object.values(recorded.metadata.data)): SuiReader {
+/** supply — выпуск по типу монеты; Error — нода не ответила. */
+function reader(
+  pages: Node[][] = [nodes],
+  meta: Meta[] = Object.values(recorded.metadata.data),
+  supply: Record<string, string | null> | Error = {},
+): SuiReader {
   return {
     query: async <T>(_: string, variables?: Record<string, unknown>) => {
       const i = Number(variables?.after ?? 0);
@@ -22,7 +27,13 @@ function reader(pages: Node[][] = [nodes], meta: Meta[] = Object.values(recorded
       return { checkpoint: recorded.response.data.checkpoint, address: { balances } } as T;
     },
     // Как нода: до 3 чтений хранилища на монету, запрос дороже 21 отклоняется (thinice-720).
-    batch: async <I, T>(items: I[], _fragment: (item: I) => string, size: number) => {
+    batch: async <I, T>(items: I[], fragment: (item: I) => string, size: number) => {
+      // supply — 2 чтения на монету.
+      if (items.length && fragment(items[0]!).endsWith('{ supply }')) {
+        if (size * 2 > 21) throw new Error('Exceeded the maximum number (21) of queries');
+        if (supply instanceof Error) throw supply;
+        return items.map((item) => ({ supply: supply[/"(.+)"/.exec(fragment(item))![1]!] ?? null }) as T);
+      }
       if (size * 3 > 21) throw new Error('Exceeded the maximum number (21) of queries');
       return items.map((_, i) => (meta[i] ?? null) as T | null);
     },
@@ -30,10 +41,10 @@ function reader(pages: Node[][] = [nodes], meta: Meta[] = Object.values(recorded
   };
 }
 
-const market = (prices: Record<string, number | null>) =>
+const market = (prices: Record<string, number | null>, volumes: Record<string, number> = {}) =>
   ({
     priceUsd: async () =>
-      Object.fromEntries(Object.entries(prices).map(([c, usd]) => [c, usd === null ? null : { usd, volume24hUsd: null }])),
+      Object.fromEntries(Object.entries(prices).map(([c, usd]) => [c, usd === null ? null : { usd, volume24hUsd: volumes[c] ?? null }])),
   }) as unknown as MarketData;
 
 /** usd — выручка от продажи всего баланса; null — нет маршрута; Error — сбой API. */
@@ -63,6 +74,22 @@ describe('readPortfolio', () => {
     expect(report.handUsd).toBe(7000);
     expect(report.unpriced).toEqual([{ coinType: AST, symbol: 'AST', amount: nodes[3]!.totalBalance }]);
     expect(report.stamp).toMatchObject({ at: recorded.response.data.checkpoint.timestamp, checkpoint: recorded.response.data.checkpoint.sequenceNumber });
+  });
+
+  it('fills supply share and daily volume, null when unknown, with one price request', async () => {
+    const [sui, npcs] = nodes.map((n) => BigInt(n.totalBalance)) as [bigint, bigint];
+    const source = market({ [SUI]: 1, [NPCS]: 1 }, { [SUI]: 5_000_000 });
+    const priceUsd = vi.spyOn(source, 'priceUsd');
+    const read = (supply: Record<string, string> | Error) =>
+      readPortfolio({ sui: reader(undefined, undefined, supply), market: source, quoter: quoter({ [SUI]: 1, [NPCS]: 1 }) }, OWNER);
+    const fields = async (supply: Record<string, string> | Error) =>
+      Object.fromEntries((await read(supply)).positions.map((p) => [p.symbol, [p.supplyPct, p.volume24hUsd]]));
+
+    // SUI — четверть процента выпуска; у NPCS нет ни выпуска, ни оборота.
+    expect(await fields({ [SUI]: String(sui * 400n) })).toEqual({ SUI: [0.25, 5_000_000], NPCS: [null, null] });
+    expect(await fields({ [NPCS]: String(npcs * 2n) })).toEqual({ SUI: [null, 5_000_000], NPCS: [50, null] });
+    expect(await fields(new Error('429'))).toEqual({ SUI: [null, 5_000_000], NPCS: [null, null] });
+    expect(priceUsd).toHaveBeenCalledTimes(3); // по одному на отчёт
   });
 
   it('keeps the report when one quote fails: that coin is left out of both sums', async () => {

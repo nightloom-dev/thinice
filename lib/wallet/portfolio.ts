@@ -62,12 +62,23 @@ export async function readPortfolio(
       unpriced.push({ ...coin, symbol });
       return [];
     }
-    return [{ ...coin, symbol, paperUsd: (Number(coin.amount) / 10 ** decimals) * price }];
+    const volume24hUsd = prices[coin.coinType]!.volume24hUsd;
+    return [{ ...coin, symbol, volume24hUsd, paperUsd: (Number(coin.amount) / 10 ** decimals) * price }];
   });
   const top = priced
     .filter((c) => c.paperUsd > WALLET_MIN_POSITION_USD)
     .sort((a, b) => b.paperUsd - a.paperUsd)
     .slice(0, WALLET_MAX_POSITIONS);
+
+  // Выпуск — только для позиций отчёта: supply стоит ноде двух чтений на монету, спаму он не нужен.
+  // Не прочитали — supplyPct: null, отчёт без него остаётся верным.
+  const supplies = sui
+    .batch<(typeof top)[number], { supply: string | null }>(
+      top,
+      (c) => `coinMetadata(coinType: ${JSON.stringify(c.coinType)}) { supply }`,
+      METADATA_BATCH,
+    )
+    .catch(() => []);
 
   // Одна котировка на монету; сколько их идёт разом, ограничивает Quoter.
   let answered = 0;
@@ -98,7 +109,12 @@ export async function readPortfolio(
   // Не ответила ни одна котировка — это отказ Cetus, а не отчёт: api отдаст старый кэш (SPEC §13).
   // USDC идёт без котировки и ответом не считается.
   if (failures.length > 0 && answered === 0) throw failures[0];
-  const positions = sold.filter((p) => p !== null);
+  const issued = await supplies;
+  const positions = sold.flatMap((position, i) => {
+    if (!position) return [];
+    const supply = Number(issued[i]?.supply ?? 0);
+    return [{ ...position, supplyPct: supply > 0 ? (Number(position.amount) / supply) * 100 : null }];
+  });
 
   return {
     address,
