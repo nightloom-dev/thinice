@@ -10,7 +10,7 @@ import { DEFAULT_AMOUNT_USD, METADATA_BATCH, TICKER_LIQUIDITY_LEAD, TICKER_MAX_O
 export interface ResolveDeps {
   sui: SuiReader;
   market: MarketData;
-  /** AI-разбор свободного текста (SPEC §8.1); null или нет функции — unclear. */
+  /** AI-разбор свободного текста (SPEC §8.1); null или нет функции — разбор без AI. */
   parse?: (text: string) => Promise<(ParsedInput & { truncated: boolean }) | null>;
 }
 
@@ -22,6 +22,9 @@ const COIN_TYPE = new RegExp(String.raw`^(0x[0-9a-f]{1,64}::\w+::\w+)(?:\s+(${AM
 const ADDRESS = /^0x[0-9a-f]{64}$/i;
 export const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
 const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:\w+\/)+status\/\d+(?:[/?#]\S*)?$/i;
+// Для разбора без AI: сумма только со знаком `$` и целиком (`$10x` и `$1.5m` — не суммы), и любое `$слово`.
+const DOLLARS = new RegExp(String.raw`(?=\$)${AMOUNT}(?![\p{L}\p{N}_]|[.,]\d)`, "giu");
+const CASHTAG = /\$[\p{L}\p{N}_]+/gu;
 
 function parseAmount(text: string | undefined): number {
   if (!text) return DEFAULT_AMOUNT_USD;
@@ -91,13 +94,32 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
 }
 
 /**
+ * AI недоступен: монета — по единственному `$тикеру` в тексте, сумма — по единственной сумме в долларах.
+ * Обещания никто не разбирал, поэтому поста и claims в ответе нет.
+ */
+export async function resolveWithoutAi(text: string, market: MarketData): Promise<ResolveResult> {
+  // `$2k` — сумма, а не тикер, хотя буква в нём есть.
+  const amounts: string[] = text.match(DOLLARS) ?? [];
+  const tickers = new Map((text.match(CASHTAG) ?? []).flatMap((tag) => {
+    const ticker = amounts.includes(tag) ? undefined : TICKER.exec(tag)?.[1];
+    return ticker ? [[ticker.toLowerCase(), ticker] as const] : [];
+  }));
+  const [ticker, another] = tickers.values();
+  if (!ticker || another) return { kind: "unclear" };
+  // `$0 fees` — не сумма покупки.
+  const [amount, second] = amounts.filter((found) => /[1-9]/.test(found));
+  return pick(await market.search(ticker), parseAmount(second ? undefined : amount));
+}
+
+/**
  * Свободный текст: AI только достаёт поля, монету выбирает то же правило, что для тикера.
  * Поля модели недоверенные: тип монеты берём, только если он есть в тексте.
  */
 async function resolveText(text: string, { parse, market }: ResolveDeps): Promise<ResolveResult> {
   const parsed = await parse?.(text);
   // Адрес кошелька в разборе не возвращается (SPEC §8.1) — "wallet" из свободного текста вести некуда.
-  if (!parsed || parsed.kind === "unclear" || parsed.kind === "wallet") return { kind: "unclear" };
+  if (!parsed) return resolveWithoutAi(text, market);
+  if (parsed.kind === "unclear" || parsed.kind === "wallet") return { kind: "unclear" };
 
   const amountUsd = parsed.amountUsd !== null && parsed.amountUsd > 0 ? parsed.amountUsd : DEFAULT_AMOUNT_USD;
   const tag = parsed.coinType && text.includes(parsed.coinType) && isValidStructTag(parsed.coinType)

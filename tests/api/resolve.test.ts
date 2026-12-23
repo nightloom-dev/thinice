@@ -117,15 +117,44 @@ test("digest — разбор сделки, без поиска и AI", async ()
   expect(searched).toEqual([]);
 });
 
-test("похожая на digest строка и свободный текст без AI — unclear", async () => {
+test("похожая на digest строка — unclear", async () => {
   // Короче, длиннее и с буквой не из base58.
   for (const text of ["a".repeat(42), "a".repeat(45), `0${"a".repeat(43)}`]) {
     expect(await resolve(text)).toEqual({ kind: "unclear" });
   }
-  expect(await resolve(POST_TEXT)).toEqual({ kind: "unclear" });
-  expect(await resolveParsed(null)).toEqual({ kind: "unclear" });
   expect(searched).toEqual([]);
 });
+
+test("свободный текст без AI: один $тикер — token с суммой из текста", async () => {
+  const expected = { kind: "token", coinType: hit("LOFI", 0).coinType, amountUsd: 500 };
+  expect(await resolve(POST_TEXT)).toEqual(expected);
+  expect(await resolveParsed(null)).toEqual(expected);
+  expect(searched).toEqual(["LOFI", "LOFI"]);
+});
+
+test.each([
+  ["$lofi and $LOFI again, $1,500.", 1_500],
+  ["$2k into $LOFI", 2_000],
+  ["$LOFI: $0 fees, aping $500", 500],
+  ["$LOFI up 20% or 10x, 500 holders", 1_000],
+  ["$LOFI mcap $1.5m", 1_000],
+  ["$LOFI: aping $500, then $900", 1_000],
+])("без AI сумма — единственная сумма с $: %s", async (text, amountUsd) => {
+  expect(await resolve(text)).toMatchObject({ kind: "token", amountUsd });
+});
+
+test("без AI несколько похожих монет — choose без обещаний", async () => {
+  const similar = [hit("LOFI", 2, 1), hit("LOFI", 1, 2)];
+  const result = await resolve(POST_TEXT, similar);
+  expect(result).toMatchObject({ kind: "choose", options: similar, amountUsd: 500 });
+  expect(result).not.toHaveProperty("claims");
+});
+
+test.each(["LOFI going to 10x, aping $500", "$LOFI or $MOON with $500"])(
+  "без AI нет тикера или их два — unclear: %s", async (text) => {
+    expect(await resolve(text)).toEqual({ kind: "unclear" });
+    expect(searched).toEqual([]);
+  });
 
 test("пост: тикер, сумма и обещания", async () => {
   expect(await resolveParsed({})).toEqual(
@@ -298,6 +327,16 @@ test("маршрут: AI отказал — unclear, и это не кэширу
   const claude = stubClaude(500);
   for (let i = 0; i < 2; i++) {
     expect(await from("ai-down", "what about that dog coin")).toEqual({ status: 200, body: { kind: "unclear" } });
+  }
+  expect(claude).toHaveBeenCalledTimes(2);
+});
+
+test("маршрут: AI отказал, в тексте есть тикер — ответ без AI, не кэшируется", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const claude = stubClaude(500);
+  for (let i = 0; i < 2; i++) {
+    expect(await from("ai-down-ticker", POST_TEXT))
+      .toEqual({ status: 200, body: { kind: "token", coinType: LOFI, amountUsd: 500 } });
   }
   expect(claude).toHaveBeenCalledTimes(2);
 });
