@@ -9,6 +9,7 @@ import { depthText, NO_QUEUE_QUOTE, NO_SELL_ROUTE, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
+import { safetyOf } from '../safe';
 
 /** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
 export interface Asked<T> extends Remote<T> { amountUsd: number; x: QueueSource }
@@ -335,10 +336,7 @@ export function model(s: ScreenState) {
   const dead = noMarket || sellable === 'danger';
   // Продать нельзя — главная сумма $0, как на карточке; сумм выхода нет нигде на экране.
   const unsellable = sellable === 'danger';
-  // Права, продаваемость и кластеры: пока не все ok, безопасной суммы нет («не проверено — не Safe»).
-  const required = (['mint', 'freeze', 'upgrade', 'sellable', 'clusters'] as const).map((id) => checks.find((c) => c.id === id)?.status);
-  const safety = required.includes('danger') ? 'danger' as const
-    : required.some((status) => status !== 'ok' && status !== 'warn') ? 'unknown' as const : undefined;
+  const safety = safetyOf(checks);
 
   const answer = {
     shown: unsellable ? undefined : shown,
