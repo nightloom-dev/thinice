@@ -333,7 +333,7 @@ describe('ползунок и план покупки отвечают один�
     const market = { ...curves, iceHoldsUsd: 475 };
     return text(html(
       <TokenView coinType={market.coinType} state={{ ...state, curve: { data: market }, wider: { data: market }, fixUsd: 1_000 }}
-        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onExplain={() => {}}
+        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onExplain={() => {}}
         onFix={() => {}} onClose={() => {}} onShare={() => {}} />,
     ));
   };
