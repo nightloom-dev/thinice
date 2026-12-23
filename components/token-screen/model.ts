@@ -19,6 +19,7 @@ export interface ScreenState {
   clusters: Remote<ClusterReport>;
   wider?: Remote<CurveResponse>;            // повторный /api/curve (ADR-0015)
   amountUsd: number;
+  holding?: number;                         // режим «Holding»: монет на руках; суммы — из кривой, без покупки и котировок
   outcome?: OutcomeId;                      // выбранный исход или сценарий; нет — linked, без группы — you
   settled?: number;                         // сумма, на которой ползунок остановили
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
@@ -47,7 +48,7 @@ const fromCheck = (row: Risk['row'], c: Check): Risk => ({ tone: TONES[c.status]
 
 /** Причины из настоящих проверок, сначала худшие (DESIGN.md «Ответ и причины»). */
 function risks(
-  { token, curve, amountUsd }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined, failed: Check | undefined,
+  { token, curve, amountUsd, holding }: ScreenState, curves: Curves | undefined, counted: ClusterReport | undefined, failed: Check | undefined,
   queueLossPct: number | null,
 ): Risk[] {
   const found: Risk[] = [];
@@ -80,7 +81,7 @@ function risks(
     found.push({ tone: thin ? 'bad' : 'ok', row: 'money', title: `${thin ? 'Only ' : ''}${shown} holds a 10% drop`, detail: 'in the pools', depth: true });
   }
   if (data) {
-    for (const c of [data.lp, data.volume, data.liquidity.entry.check, data.liquidity.feeCheck]) {
+    for (const c of [data.lp, data.volume, holding === undefined ? data.liquidity.entry.check : null, data.liquidity.feeCheck]) {
       if (c) found.push(fromCheck('money', c));
     }
   }
@@ -197,7 +198,7 @@ function sourceOf(id: OutcomeId, report?: ClusterReport): QueueSource {
  */
 export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } | undefined {
   const { x, base, queueReady } = model(s);
-  if (!queueReady || s.settled !== s.amountUsd) return undefined;
+  if (s.holding !== undefined || !queueReady || s.settled !== s.amountUsd) return undefined;
   // Сначала выбранный источник, затем базовый — для вердикта.
   const due = [x, ...(s.clusters.data || s.clusters.error ? [base] : [])].find((q) => !answerFor(s, s.amountUsd, q));
   return due && { amountUsd: s.amountUsd, x: due };
@@ -208,6 +209,7 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
   return {
     ...s,
     amountUsd,
+    holding: undefined,
     explainUsd: undefined,
     // Прежний пост и его статусы убираем сразу, не дожидаясь кластеров.
     explain: undefined,
@@ -218,8 +220,11 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
 }
 
 export function model(s: ScreenState) {
-  const { token, clusters, amountUsd } = s;
+  const { token, clusters, holding } = s;
   const curve = s.wider?.data ? s.wider : s.curve;
+  // От чего считается потеря: сумма покупки, а в «Holding» — монеты по цене первой точки кривой.
+  const spot = curve.data?.sell[0];
+  const amountUsd = holding === undefined ? s.amountUsd : spot ? (holding * spot.usd) / spot.tokens : 0;
   const recurve = needsWiderCurve(s);
   const info = token.data?.rights.token;
   const decimals = info?.decimals ?? null;
@@ -247,15 +252,26 @@ export function model(s: ScreenState) {
   const queueReady = typeof shown === 'number' || !!clusters.data || !!clusters.error;
 
   const checks: Check[] = token.data
-    ? [...token.data.rights.checks, token.data.sellable, token.data.liquidity.feeCheck, token.data.liquidity.entry.check] : [];
+    ? [...token.data.rights.checks, token.data.sellable, token.data.liquidity.feeCheck,
+      ...(holding === undefined ? [token.data.liquidity.entry.check] : [])] : [];
   if (counted) checks.push(counted.check);
   // Отказ маршрута — не «ещё считаем»: проверка unknown.
   else if (clusters.error) checks.push({ id: 'clusters', status: 'unknown', title: 'Linked wallets', detail: clusters.error.message, source: '/api/clusters' });
 
   const curves = curve.data;
-  const fromCurve = curves ? returnedUsd(curves, amountUsd) : null;
+  // Точная котировка — про покупку на сумму: держателю она не годится.
+  const quoteFor = (source: QueueSource) => (holding === undefined ? answerFor(s, amountUsd, source)?.data : undefined);
+  const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
+  /** Сколько вернётся, если `tokens` проданы раньше: в «Holding» — S(X + Q) − S(X). */
+  const afterOthers = (tokens: number) => {
+    if (!curves) return null;
+    if (holding === undefined) return queueUsd(curves, amountUsd, tokens);
+    const before = sell(curves, tokens);
+    const after = sell(curves, tokens + holding);
+    return before === null || after === null ? null : after - before;
+  };
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
-  const judged = answerFor(s, amountUsd, base)?.data;
+  const judged = quoteFor(base);
   const noMarket = s.curve.error?.code === 'NO_MARKET';
   let verdict: Verdict | undefined;
   let sellFirst: Verdict | undefined;       // без потерь на выходе и очереди: остаётся то, что от суммы не зависит
@@ -264,9 +280,9 @@ export function model(s: ScreenState) {
   if (tokenSettled && (curves || s.curve.error)) {
     // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный.
     const clusterQueueUsd = clusterTokens === null ? null
-      : (judged ? judged.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN;
+      : (judged ? judged.queueUsd : afterOthers(clusterTokens)) ?? NaN;
     // Без decimals причина другая, её называет answer.reason.
-    if (Number.isNaN(clusterQueueUsd) && decimals !== null) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
+    if (holding === undefined && Number.isNaN(clusterQueueUsd) && decimals !== null) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
     const input = {
       checks,
       entryUsd: amountUsd,
@@ -275,6 +291,10 @@ export function model(s: ScreenState) {
       clustersSupplyPct,
     };
     verdict = decide(input);
+    // Тексты decide() про выход говорят о покупке, которой здесь нет.
+    if (holding !== undefined && verdict.reason.checkId === 'exit' && verdict.reason.lossUsd !== null) {
+      verdict = { ...verdict, reason: { ...verdict.reason, text: `If you sell now, you lose ${usd(verdict.reason.lossUsd)} of your ${usd(amountUsd)}` } };
+    }
     sellFirst = decide({ ...input, returnedUsd: amountUsd, clusterQueueUsd: null });
   }
 
@@ -289,9 +309,9 @@ export function model(s: ScreenState) {
   const outcome = (id: OutcomeId) => {
     const tokens = ahead(id);
     // У «All of them» своей котировки нет: всегда кривая.
-    const quote = id === 'all' ? undefined : answerFor(s, amountUsd, sourceOf(id, clusters.data))?.data;
+    const quote = id === 'all' ? undefined : quoteFor(sourceOf(id, clusters.data));
     const sum = quote ? (id === 'you' ? quote.returnedUsd : quote.queueUsd)
-      : !curves ? null : id === 'you' ? fromCurve : queueUsd(curves, amountUsd, tokens);
+      : id === 'you' ? fromCurve : afterOthers(tokens);
     return { id, name: outcomeName(id), tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
@@ -308,9 +328,9 @@ export function model(s: ScreenState) {
   const linkedQueueUsd = outcomes.find((o) => o.id === 'linked')?.usd ?? null;
   // Сколько вернётся пользователю, если продавец выйдет первым. Есть точная котировка за ним — из неё.
   const first = (tokens: string, source: QueueSource): IfFirst => {
-    const quote = answerFor(s, amountUsd, source)?.data;
+    const quote = quoteFor(source);
     return quote ? { usd: quote.queueUsd, stamp: quote.stamp }
-      : { usd: curves ? queueUsd(curves, amountUsd, coins(tokens)) : null, stamp: curves?.stamp };
+      : { usd: afterOthers(coins(tokens)), stamp: curves?.stamp };
   };
   const holder = clusters.data?.largestHolder;
   const sellersFirst: Sellers = {
@@ -328,7 +348,8 @@ export function model(s: ScreenState) {
   const reason = chosen.usd !== null ? undefined
     : shown !== 'you' && tokenSettled && decimals === null ? 'Token decimals are unknown, so coin amounts cannot be converted.'
       : chosen.quoted ? (shown === 'you' ? NO_SELL_ROUTE : NO_QUEUE_QUOTE)
-        : 'This amount is outside the measured range. It needs an exact quote.';
+        : holding !== undefined ? 'This amount is outside the measured range.'
+          : 'This amount is outside the measured range. It needs an exact quote.';
 
   const sellable = token.data?.sellable.status;
   // Продать нельзя или рынка нет — «No way out»; уровень в API тот же.
@@ -352,13 +373,15 @@ export function model(s: ScreenState) {
   };
   const failedClusters = !clusters.data && clusters.error ? checks.find((c) => c.id === 'clusters') : undefined;
 
-  const all = risks(s, curves, counted, failedClusters,
+  const basis = { ...s, amountUsd };
+  const all = risks(basis, curves, counted, failedClusters,
     linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100);
 
   return {
     answer, dead, unsellable, safety,
     risks: all.slice(0, 5),
-    rows: rows(s, curves, counted, all, linkedQueueUsd),
+    rows: rows(basis, curves, counted, all, linkedQueueUsd),
+    amountUsd,
     info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, verdict, counted, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.

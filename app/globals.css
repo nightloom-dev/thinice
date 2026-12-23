@@ -625,6 +625,7 @@ textarea {
 .pick { position: relative; display: inline-flex; box-shadow: inset 0 -3px var(--firm); text-decoration: none; }
 .pick b { font-weight: 700; white-space: pre; padding-right: 3px; }
 .pick input { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: transparent; caret-color: var(--ink); outline: 0; }
+button.mode { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .pick:focus-within { outline: 3px solid var(--firm); outline-offset: 3px; border-radius: 3px; }
 
 .canvas { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }

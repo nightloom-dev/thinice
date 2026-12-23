@@ -163,7 +163,7 @@ function sumInput(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: 
     visit(element.props.children);
   };
   function Probe() {
-    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled) });
+    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled), onTokens: () => {} });
     visit(tree);
     return tree;
   }
