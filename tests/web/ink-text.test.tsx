@@ -51,6 +51,14 @@ describe('Sum: сумма правится на месте', () => {
     expect(select).toHaveBeenCalledOnce();
   });
 
+  test('readOnly: нажатие поле не открывает, фокус остаётся на кнопке', () => {
+    const locked = () => { live.next = 0; return Sum({ value: 2_000, onChange, readOnly: true }) as ReactElement<Record<string, unknown>>; };
+    expect(locked().props).toMatchObject({ 'aria-disabled': true });
+    expect(locked().props.disabled).toBeUndefined();
+    (locked().props.onClick as () => void)();
+    expect(locked().type).toBe('button');
+  });
+
   test.each([
     ['2k', 2_000], ['1.5K', 1_500], ['$3,000', 3_000], ['$ 700', 700], ['1234.6', 1_235],
     ['5', 100], ['99', 100], ['20001', 20_000], ['500k', 20_000], ['9'.repeat(400), 20_000],

@@ -1,28 +1,44 @@
 import { readFileSync } from 'node:fs';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import AgentsPage from '../../app/agents/page';
 import { schema } from '../../app/api/v1/check/handler';
-import { Agents, askCheck, checkBody, ERRORS } from '../../components/agents';
+import { Agents, askCheck, checkBody, coinName, ERRORS } from '../../components/agents';
 import { Answer, Code, Copy, example, noted } from '../../components/agents/answer';
+import { Button, Field } from '../../components/ink/forms';
+import { Sum } from '../../components/ink/text';
+import { TOKENS } from '../../components/smart-input';
 import { ApiFailure, failure } from '../../lib/http';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
 import { elements } from './elements';
 import { gluedText, text } from './text';
 
-// Загрузку держит состояние компонента, а DOM в тестах нет: первое булево useState подменяем.
+// Загрузку держит состояние компонента, а DOM в тестах нет: булевы useState подменяем. Поле монеты тогда тоже раскрыто.
 const busy = vi.hoisted(() => ({ on: false }));
+// Пока `live.on`, состояние лежит в массиве и переживает перерисовку: первыми идут хуки самой страницы.
+const live = vi.hoisted(() => ({ on: false, cells: [] as { current: unknown }[], next: 0 }));
 vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>();
-  return { ...react, useState: (initial: unknown) => react.useState(initial === false && busy.on ? true : initial) };
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      const first = initial === false && busy.on ? true : initial;
+      if (!live.on) return react.useState(first);
+      const cell = (live.cells[live.next++] ??= { current: first });
+      return [cell.current, (value: unknown) => { cell.current = value; }];
+    },
+  };
 });
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  live.on = false;
+  vi.unstubAllGlobals();
+});
 
-const body = checkBody(' 0x2::sui::SUI ', '500');
+const body = checkBody(' 0x2::sui::SUI ', 500);
 const css = readFileSync('components/ink/screens.css', 'utf8');
 const reply = (status: number, value: unknown) => vi.fn<typeof fetch>(async () => Response.json(value, { status }));
 
@@ -42,6 +58,7 @@ const contract = z.strictObject({
 /** Пометка у первой строки с этим полем. */
 const note = (answer: CheckResult, field: string) => noted(answer).find((line) => line.text.includes(`"${field}":`))!.note;
 const requestLines = () => {
+  live.next = 0;
   const block = elements(Agents).find((element) => (element.type as unknown) === Code)!;
   return (block.props as unknown as ComponentProps<typeof Code>).lines.map((line) => line.text);
 };
@@ -57,20 +74,36 @@ describe('страница /agents', () => {
     for (const part of ['/api/v1/check', '/api/mcp', 'check_token']) expect(page).toContain(part);
   });
 
+  test('порядок блоков: Request, How to connect, Open this check, Answer, Errors and limits', () => {
+    const page = html(<AgentsPage />);
+    expect([...page.matchAll(/<h2[^>]*>([^<]*)</g)].map(([, title]) => title)).toEqual(['Request', 'How to connect', 'Answer', 'Errors and limits']);
+    expect(page.indexOf('Open this check')).toBeGreaterThan(page.indexOf('How to connect'));
+    expect(page.indexOf('Open this check')).toBeLessThan(page.indexOf('>Answer<'));
+  });
+
+  test.each([
+    ['0x2::sui::SUI', 'SUI'], [' 0x5::my_coin::MY_COIN ', 'MY_COIN'], ['0x5::lp::LP<0x2::sui::SUI, 0x6::wal::WAL>', 'LP'],
+    ['0x5::my_coin', undefined], ['$LOFI', undefined], ['', undefined],
+  ])('короткое имя монеты «%s» — %s', (coinType, name) => expect(coinName(coinType)).toBe(name));
+
   test('на время запроса поля readonly и кнопка aria-disabled, а не disabled: фокус остаётся', () => {
     busy.on = true;
     const page = html(<AgentsPage />);
     busy.on = false;
     const form = page.match(/<form class="try-it".*?<\/form>/s)![0];
     const inputs = form.match(/<input[^>]*>/g)!;
-    expect(inputs).toHaveLength(2);
+    expect(inputs).toHaveLength(1);
     for (const input of inputs) {
       expect(input).toMatch(/readonly=""/i);
       expect(input).not.toContain('disabled');
     }
-    const button = form.match(/<button[^>]*>/)![0];
-    expect(button).toContain('aria-disabled="true"');
-    expect(button).not.toContain(' disabled');
+    // Сумма, готовые примеры и «Check token»; открыть и закрыть поле монеты можно и сейчас.
+    const buttons = form.match(/<button[^>]*>/g)!.filter((button) => !button.includes('aria-expanded'));
+    expect(buttons).toHaveLength(2 + Object.keys(TOKENS).length);
+    for (const button of buttons) {
+      expect(button).toContain('aria-disabled="true"');
+      expect(button).not.toContain(' disabled');
+    }
     expect(css).toContain('.try-it .ti-btn[aria-disabled="true"] {');
     // Прежний ответ скрыт, но место держит: страница не прыгает.
     expect(page).toContain('<div class="reply is-busy">');
@@ -90,6 +123,84 @@ describe('страница /agents', () => {
     expect(request).not.toHaveBeenCalled();
     await send(false);
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  describe('фраза «Check LOFI for $2,000»', () => {
+    beforeEach(() => { live.on = true; live.cells.length = 0; });
+
+    const tree = () => { live.next = 0; return elements(Agents); };
+    // Без панели сайта: её хуки заняли бы ячейки раньше страницы.
+    const page = () => { live.next = 0; return html(<Agents />); };
+    const phrase = () => text(page().match(/<p class="print-field ask-line">.*?<\/p>/s)![0]);
+    const all = <P,>(type: unknown) => tree().filter((element) => (element.type as unknown) === type) as unknown as ReactElement<P>[];
+    const coin = () => tree().find((element) => element.props['aria-expanded'] !== undefined)!;
+    const press = () => coin().props.onClick!({} as never);
+    const field = () => all<ComponentProps<typeof Field>>(Field)[0];
+    const type = (value: string) => field()!.props.onChange!({ target: { value } } as never);
+    const sum = () => all<ComponentProps<typeof Sum>>(Sum)[0]!;
+    const sample = (name: string) => all<ComponentProps<'button'>>(Button).find((button) => button.props.children === name)!;
+    const send = () => (tree().find((element) => (element.type as unknown) === 'form')!
+      .props.onSubmit as unknown as (event: { preventDefault: () => void }) => Promise<void>)({ preventDefault: () => {} });
+    const OWN = '0x5::my_coin::MY_COIN';
+
+    test('сумма и своя монета из фразы попадают в запрос на экране, в тело POST и в ссылку', async () => {
+      const request = reply(200, example);
+      vi.stubGlobal('fetch', request);
+      expect(phrase()).toBe('Check LOFI for $2,000');
+      press();
+      type(OWN);
+      sum().props.onChange(700);
+      expect(phrase()).toBe('Check MY_COIN for $700');
+      const shown = text(page()).replaceAll('&quot;', '"');
+      expect(shown).toContain(`"coinType": "${OWN}"`);
+      expect(shown).toContain('"amountUsd": 700');
+      expect(page()).toContain(`href="/t/${encodeURIComponent(OWN)}?amount=700"`);
+      await send();
+      expect(request).toHaveBeenCalledOnce();
+      expect(JSON.parse(request.mock.calls[0]![1]!.body as string)).toEqual({ coinType: OWN, amountUsd: 700 });
+    });
+
+    test('длинное имя своей монеты переносится, а не растягивает страницу', () => {
+      expect(css).toMatch(/\.ask-line \.pick \{ max-width: 100%;.*white-space: normal; overflow-wrap: anywhere;/);
+    });
+
+    test('монета — настоящая кнопка: Enter и пробел раскрывают поле, фокус в нём, Escape закрывает', () => {
+      expect(coin().type).toBe('button');
+      expect(coin().props).toMatchObject({ type: 'button', 'aria-expanded': false, 'aria-label': 'Token, LOFI. Change' });
+      expect(coin().props.tabIndex).toBeUndefined();
+      expect(field()).toBeUndefined();
+      press();
+      expect(coin().props['aria-expanded']).toBe(true);
+      expect(field()!.props).toMatchObject({ label: 'Token (coin type)', autoFocus: true, value: example.coinType });
+      const panel = tree().find((element) => element.props.id === coin().props['aria-controls'])!;
+      panel.props.onKeyDown!({ key: 'a' } as never);
+      expect(field()).toBeDefined();
+      panel.props.onKeyDown!({ key: 'Escape' } as never);
+      expect(field()).toBeUndefined();
+      expect(coin().props['aria-expanded']).toBe(false);
+    });
+
+    test('готовый пример ставит монету и закрывает поле', () => {
+      press();
+      sample('WAL').props.onClick!({} as never);
+      expect(field()).toBeUndefined();
+      expect(phrase()).toBe('Check WAL for $2,000');
+      expect(requestLines().join('')).toContain(TOKENS.WAL);
+    });
+
+    test('пустая монета: запрос не уходит, поле раскрыто; ссылки на проверку нет', async () => {
+      const request = reply(200, example);
+      vi.stubGlobal('fetch', request);
+      press();
+      type('');
+      press();
+      expect(field()).toBeUndefined();
+      expect(phrase()).toBe('Check token for $2,000');
+      expect(page()).not.toContain('Open this check');
+      await send();
+      expect(request).not.toHaveBeenCalled();
+      expect(field()).toBeDefined();
+    });
   });
 
   test('code в «How to connect» — шрифт страницы, длинный адрес переносится', () => {
