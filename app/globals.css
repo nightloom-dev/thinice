@@ -1567,12 +1567,14 @@ select.button {
 @media (max-width: 640px) {
   /* Те же классы, что у экрана токена, но областей сетки здесь нет: иначе браузер добавит пустые колонки. */
   .receipt .verdict,
-  .receipt .risks {
+  .receipt .risks,
+  .page > .verdict {
     grid-area: auto;
   }
 
-  /* Отступ уже даёт .answer. */
-  .receipt .verdict {
+  /* Отступ уже даёт .answer, на странице карточки — .page. */
+  .receipt .verdict,
+  .page > .verdict {
     padding: 0;
   }
 

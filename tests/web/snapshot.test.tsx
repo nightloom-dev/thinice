@@ -35,7 +35,9 @@ describe('страница', () => {
     const seen = text(markup);
     expect(seen).toContain('LOFI, $1,000 in');
     expect(seen).toContain(CARD.coinType);
-    expect(seen).toContain('Thin ice Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
+    expect(seen).toContain('Thin ice $812 comes back −19% If price returns to where it was before you bought and linked wallets sell first');
+    expect(seen).toContain('Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
+    expect(markup).not.toContain('class="card');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
     expect(seen).toContain(`Ice holds up to $928 ${stamp}`);
     expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
@@ -60,7 +62,7 @@ describe('страница', () => {
     const post = new URL(hrefOf(markup, 'Post on X'));
     expect(post.origin + post.pathname).toBe('https://x.com/intent/post');
     expect(post.searchParams.get('url')).toBe(url);
-    expect(post.searchParams.get('text')).toBe('LOFI, $1,000 in: Thin ice. You keep $968 if price returns.');
+    expect(post.searchParams.get('text')).toBe('LOFI, $1,000 in: Thin ice. $812 comes back if linked wallets sell first.');
     expect(hrefOf(markup, 'Save image')).toBe(`/v/${CARD.id}/opengraph-image`);
     expect(markup).toContain(`download="thinice-${CARD.id}.png"`);
     expect(hrefOf(markup, 'Check again')).toBe(`/t/${encodeURIComponent(CARD.coinType)}?amount=1000`);
@@ -157,8 +159,26 @@ describe('картинка', () => {
   test('продать нельзя — «No way out» на картинке, странице и в посте', () => {
     const card: CardSnapshot = { ...CARD, verdict: { level: 'broken', preliminary: false, reason: { checkId: 'sellable', text: 'Selling this token failed', lossUsd: 1000 } } };
     expect(text(html(<SnapshotImage card={card} colors={{}} />))).toContain('No way out');
-    expect(text(page(card))).toContain('No way out Selling: Selling this token failed');
-    expect(summary(card)).toContain('No way out');
+    expect(text(page(card))).toContain('No way out $0 comes back −100%');
+    expect(text(page(card))).toContain('Selling: Selling this token failed');
+    expect(text(html(<SnapshotImage card={card} colors={{}} />))).toContain('$0 comes back from $1,000');
+    expect(summary(card)).toBe('LOFI, $1,000 in: No way out. $0 comes back.');
+  });
+
+  test('без группы кошельков — «если цена вернётся» на странице, картинке и в посте', () => {
+    const card = { ...CARD, queueUsd: null };
+    expect(text(page(card))).toContain('$968 comes back −3% If price returns to where it was before you bought and you sell first');
+    expect(text(html(<SnapshotImage card={card} colors={{}} />))).toContain('$968 comes back from $1,000');
+    expect(summary(card)).toBe('LOFI, $1,000 in: Thin ice. $968 comes back if price returns.');
+  });
+
+  test.each([
+    ['solid', 'Safe'],
+    ['cracking', 'Thin ice'],
+    ['broken', 'Danger'],
+  ] as const)('уровень %s: слово и иконка', (level, word) => {
+    const markup = page({ ...CARD, verdict: { ...CARD.verdict, level } });
+    expect(markup).toMatch(new RegExp(`<p class="state"><svg.*?</svg>${word}</p>`));
   });
 
   test('карточки нет — 404; отказ хранилища — ошибка, а не «не найдена»', async () => {

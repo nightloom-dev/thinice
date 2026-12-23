@@ -63,6 +63,22 @@ export const depthText = (depth: number | null, gridTopUsd: number) =>
 export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';
 export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
 
+const SELLS_FIRST = {
+  you: 'you sell first',
+  linked: 'linked wallets sell first',
+  holder: 'the largest holder sells first',
+  all: 'all of them sell first',
+};
+/** Подпись главной суммы: кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
+export const outcomeText = (id: keyof typeof SELLS_FIRST | number) =>
+  `If price returns to where it was before you bought and ${typeof id === 'number' ? `${id}% of supply is sold first` : SELLS_FIRST[id]}`;
+
+/** Потеря в «comes back −99%»: ненулевую меньше процента не показываем как 0. */
+export const lossText = (sumUsd: number, amountUsd: number) => {
+  const pct = Math.max(0, (1 - sumUsd / amountUsd) * 100);
+  return pct > 0 && pct < 1 ? '<1' : String(Math.round(pct));
+};
+
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */

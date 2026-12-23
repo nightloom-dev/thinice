@@ -4,16 +4,8 @@ import type { Verdict } from '../../src/contracts';
 import { RISK_TONE } from '../evidence';
 import { REASON_NAMES } from '../figures';
 import type { model, OutcomeId, Risk } from '../token-screen/model';
-import { BADGES, IceIcon, NO_QUEUE_QUOTE, Notice, Skeleton, StampLabel, usd } from '../ui';
+import { BADGES, IceIcon, lossText, NO_QUEUE_QUOTE, Notice, outcomeText, Skeleton, StampLabel, usd } from '../ui';
 
-const SELLS = {
-  you: 'you sell first',
-  linked: 'linked wallets sell first',
-  holder: 'the largest holder sells first',
-  all: 'all of them sell first',
-};
-const caption = (id: OutcomeId) =>
-  `If price returns to where it was before you bought and ${typeof id === 'number' ? `${id}% of supply is sold first` : SELLS[id]}`;
 const LEVEL_CLASS = { solid: 'solid', cracking: 'crack', broken: 'broken' } as const;
 
 interface Props {
@@ -31,7 +23,6 @@ interface Props {
 export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMarket, onOutcome, children }: Props) {
   const how = useRef<HTMLDialogElement>(null);
   const { shown, sumUsd, reason, estimate, worst, stamp, queueGap } = answer;
-  const lossPct = sumUsd === null ? 0 : Math.max(0, (1 - sumUsd / amountUsd) * 100);
   const level = verdict && (dead ? 'broken' : verdict.level);
 
   let sum: ReactNode;
@@ -44,7 +35,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
       <p className="big">
         <b>{usd(sumUsd)}</b>
         <span className="beside">
-          <span>comes back <strong>−{lossPct > 0 && lossPct < 1 ? '<1' : Math.round(lossPct)}%</strong></span>
+          <span>comes back <strong>−{lossText(sumUsd, amountUsd)}%</strong></span>
           {worst && (worst.outcome === shown
             ? <small className="worst">this is the worst case</small>
             : <button type="button" className="worst" onClick={() => onOutcome(worst.outcome)}>worst case <b>{usd(worst.usd)}</b></button>)}
@@ -66,7 +57,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
         )}
         {/* Время — у любого числа: и у суммы, и у потери в причине. */}
         {verdict && error === undefined && (sumUsd !== null || verdict.reason.lossUsd !== null) && (
-          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{caption(shown)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
+          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{outcomeText(shown)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
         )}
         {verdict && <p className="why"><strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}</p>}
         {verdict?.preliminary && (
