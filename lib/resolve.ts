@@ -25,6 +25,8 @@ const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:\w+\/
 // Для разбора без AI: сумма только со знаком `$` и целиком (`$10x` и `$1.5m` — не суммы), и любое `$слово`.
 const DOLLARS = new RegExp(String.raw`(?=\$)${AMOUNT}(?![\p{L}\p{N}_]|[.,]\d)`, "giu");
 const CASHTAG = /\$[\p{L}\p{N}_]+/gu;
+// `$2k`, `$10M`, `$2b` — деньги, а не тикер, хотя буква в них есть.
+const MONEY_TAG = /^\$\d+[kmb]$/i;
 
 function parseAmount(text: string | undefined): number {
   if (!text) return DEFAULT_AMOUNT_USD;
@@ -98,10 +100,9 @@ async function resolveAddress(address: string, { sui, market }: ResolveDeps): Pr
  * Обещания никто не разбирал, поэтому поста и claims в ответе нет.
  */
 export async function resolveWithoutAi(text: string, market: MarketData): Promise<ResolveResult> {
-  // `$2k` — сумма, а не тикер, хотя буква в нём есть.
   const amounts: string[] = text.match(DOLLARS) ?? [];
   const tickers = new Map((text.match(CASHTAG) ?? []).flatMap((tag) => {
-    const ticker = amounts.includes(tag) ? undefined : TICKER.exec(tag)?.[1];
+    const ticker = MONEY_TAG.test(tag) ? undefined : TICKER.exec(tag)?.[1];
     return ticker ? [[ticker.toLowerCase(), ticker] as const] : [];
   }));
   const [ticker, another] = tickers.values();

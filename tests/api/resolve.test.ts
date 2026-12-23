@@ -138,6 +138,10 @@ test.each([
   ["$LOFI: $0 fees, aping $500", 500],
   ["$LOFI up 20% or 10x, 500 holders", 1_000],
   ["$LOFI mcap $1.5m", 1_000],
+  ["$LOFI to $10M mcap, aping $500", 500],
+  ["$LOFI did $5m volume", 1_000],
+  ["$LOFI mcap $2B", 1_000],
+  ["$LOFI mcap $1,500M, $2.5b FDV, aping $500", 500],
   ["$LOFI: aping $500, then $900", 1_000],
 ])("без AI сумма — единственная сумма с $: %s", async (text, amountUsd) => {
   expect(await resolve(text)).toMatchObject({ kind: "token", amountUsd });
@@ -150,7 +154,7 @@ test("без AI несколько похожих монет — choose без �
   expect(result).not.toHaveProperty("claims");
 });
 
-test.each(["LOFI going to 10x, aping $500", "$LOFI or $MOON with $500"])(
+test.each(["LOFI going to 10x, aping $500", "$LOFI or $MOON with $500", "LOFI will hit $10M, aping $500"])(
   "без AI нет тикера или их два — unclear: %s", async (text) => {
     expect(await resolve(text)).toEqual({ kind: "unclear" });
     expect(searched).toEqual([]);
