@@ -1,6 +1,7 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { draw, steps, WhatIf, type ChartData } from '../../components/what-if';
+import { steps } from '../../components/token-screen/scenario';
+import { draw, WhatIf, type ChartData } from '../../components/what-if';
 import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import type { Candle, Curves } from '../../src/contracts';
 import { text } from './text';

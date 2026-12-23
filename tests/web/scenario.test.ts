@@ -1,0 +1,153 @@
+import { describe, expect, test } from 'vitest';
+import recorded from '../../components/demo/snapshot.json';
+import type { Snapshot } from '../../components/demo';
+import { model, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
+import { events, runScenario, type ScenarioInput } from '../../components/token-screen/scenario';
+import { buy, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
+import type { ClusterReport, Status, TokenResponse } from '../../src/contracts';
+
+// Живой ответ маршрутов по LOFI (components/demo/record.mjs): кривая и права настоящие. Снимок перезаписывают —
+// ожидания считаем из него же, чисел не пишем.
+const { token, curve, clusters, amountUsd } = recorded as unknown as Snapshot;
+const decimals = token.rights.token.decimals!;
+const raw = (coins: number) => String(BigInt(coins) * 10n ** BigInt(decimals));
+
+const linked = clusters.clusters.find((c) => c.kind === 'linked')!;
+/** Три продавца, которые вместе с покупкой влезают в сетку этой кривой. */
+const report: ClusterReport = {
+  ...clusters,
+  clusters: [{ ...linked, id: 'linked-1', tokens: raw(3_000_000) }, { ...linked, id: 'creator-2', kind: 'creator', tokens: raw(500_000) }],
+  largestHolder: { address: '0xa11', tokens: raw(1_200_000), supplyPct: 0.12 },
+};
+const withRights = (mint: Status, freeze: Status): TokenResponse => {
+  const [m, f, upgrade] = token.rights.checks;
+  return { ...token, rights: { ...token.rights, checks: [{ ...m, status: mint }, { ...f, status: freeze }, upgrade] } };
+};
+const risky = withRights('danger', 'warn');
+const list = events({ token: risky, report });
+const run = (at: ScenarioInput['at'], sellAt = 6, part: Partial<ScenarioInput> = {}) =>
+  runScenario({ curves: curve, amountUsd, events: list, at, sellAt, ...part });
+const outcomes = (part: Partial<ScreenState> = {}) => {
+  const m = model({ token: { data: risky }, curve: { data: curve }, wider: { data: curve }, clusters: { data: report }, amountUsd, ...part });
+  return (id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd!;
+};
+
+describe('список событий', () => {
+  const ids = (input: Parameters<typeof events>[0]) => events(input).map((e) => e.id);
+
+  test('продавцы, SUI, выпуск и блокировка — когда для них есть основания', () => {
+    expect(ids({ token: risky, report })).toEqual(['linked-1', 'creator-2', 'holder', 'sui', 'mint', 'freeze']);
+    expect(list.map((e) => e.title)).toEqual([
+      `${linked.wallets.length} linked wallets sell`, 'The creator and linked wallets sell', 'The largest among analysed wallets sells',
+      'SUI falls 10%', 'The creator mints 1%', 'The creator blocks sales',
+    ]);
+    for (const e of list) expect(e.pen.split(' ').length).toBeLessThanOrEqual(5);
+  });
+
+  test('права чистые — ни выпуска, ни блокировки; не проверено — не «чисто»', () => {
+    expect(ids({ token: withRights('ok', 'ok') })).toEqual(['sui']);
+    expect(ids({ token: withRights('unknown', 'ok') })).toEqual(['sui', 'mint']);
+    expect(ids({ token: withRights('ok', 'unknown') })).toEqual(['sui', 'freeze']);
+  });
+
+  test('SUI — только если с ней в паре главный пул', () => {
+    const { pools, mainPool } = token.liquidity;
+    const clean = withRights('ok', 'ok');
+    const paired = (pair: string, symbol = 'LOFI') => ids({ token: {
+      ...clean,
+      rights: { ...clean.rights, token: { ...clean.rights.token, symbol } },
+      liquidity: { ...token.liquidity, pools: pools.map((p) => (p.address === mainPool ? { ...p, pair } : p)) },
+    } });
+    expect(paired('SUI / LOFI')).toEqual(['sui']);
+    expect(paired('LOFI / USDC')).toEqual([]);                  // другие пулы LOFI по-прежнему в паре с SUI
+    expect(paired('SUI / USDC', 'SUI')).toEqual([]);
+    expect(ids({ token: { ...clean, liquidity: { ...token.liquidity, mainPool: null } } })).toEqual([]);
+  });
+
+  test('нет данных — нет событий; группа без монет не продаёт; держатель из группы не повторяется', () => {
+    expect(ids({})).toEqual([]);
+    const [first, second] = report.clusters;
+    const inside = { ...report, clusters: [{ ...first!, wallets: ['0xa11'] }, { ...second!, tokens: '0' }] };
+    expect(ids({ report: inside })).toEqual(['linked-1']);
+  });
+});
+
+describe('готовые исходы — частный случай', () => {
+  const presets: [OutcomeId, string[]][] = [
+    ['you', []], ['linked', ['linked-1']], ['holder', ['holder']], ['all', ['linked-1', 'creator-2', 'holder']], [1, ['mint']],
+  ];
+  test.each(presets)('%s: сумма та же, что в model()', (id, who) => {
+    const at = Object.fromEntries(who.map((e) => [e, 2]));
+    const holding = buy(curve, amountUsd)!;
+    expect(run(at).exitUsd).toBeCloseTo(outcomes({ outcome: id })(id), 6);
+    expect(run(at, 6, { holding }).exitUsd).toBeCloseTo(outcomes({ outcome: id, holding })(id), 6);
+  });
+});
+
+describe('сумма', () => {
+  test('порядок продаж до тебя её не меняет, набор — меняет', () => {
+    const orders = [[1, 2, 3], [3, 2, 1], [2, 5, 0], [4, 4, 4]].map(([a, b, c]) => run({ 'linked-1': a!, 'creator-2': b!, holder: c! }));
+    expect(new Set(orders.map((r) => r.exitUsd)).size).toBe(1);
+    expect(orders[0]!.soldBefore).toBe(4_700_000);
+    expect(orders[0]!.exitUsd).toBeLessThan(run({ 'linked-1': 1 }).exitUsd!);
+  });
+
+  test('событие после твоей продажи её не меняет, на том же шаге — уже до тебя', () => {
+    const alone = run({ 'linked-1': 1 });
+    const later = run({ 'linked-1': 1, holder: 7, sui: 8, mint: 9, freeze: 10 });
+    expect(later).toMatchObject({ exitUsd: alone.exitUsd, blocked: false, soldBefore: alone.soldBefore });
+    expect(run({ 'linked-1': 6 }).exitUsd).toBe(alone.exitUsd);
+  });
+
+  test('SUI −10% — ровно на 10% меньше, в любом порядке с продажами', () => {
+    const without = run({ 'linked-1': 3 }).exitUsd!;
+    expect(run({ 'linked-1': 3, sui: 1 }).exitUsd).toBeCloseTo(without * 0.9, 9);
+    expect(run({ 'linked-1': 3, sui: 5 }).exitUsd).toBeCloseTo(without * 0.9, 9);
+  });
+
+  test('блокировка до продажи — 0, даже когда сумма за сеткой', () => {
+    expect(run({ freeze: 2 })).toMatchObject({ exitUsd: 0, blocked: true });
+    expect(run({ freeze: 2 }, 6, { holding: 1e12 })).toMatchObject({ exitUsd: 0, blocked: true });
+  });
+
+  test('«Holding»: S(X + Q) − S(X)', () => {
+    const [x, q] = [3_000_000, 250_000];
+    expect(run({ 'linked-1': 2 }, 6, { holding: q }).exitUsd).toBeCloseTo(sell(curve, x + q)! - sell(curve, x)!, 9);
+  });
+
+  test('за сеткой и без decimals — null, а не число', () => {
+    const huge = { ...report, clusters: [{ ...linked, id: 'linked-1', tokens: raw(1_000_000_000) }] };
+    const far = run({ 'linked-1': 2, sui: 1 }, 6, { events: events({ token: risky, report: huge }) });
+    expect(far.exitUsd).toBeNull();
+    expect(far.frames.map((f) => f.price === null)).toEqual([...Array(2).fill(false), ...Array(10).fill(true)]);
+
+    const blind = run({ 'linked-1': 2 }, 6, { events: events({ report }) });
+    expect(blind.exitUsd).toBeNull();
+    expect(blind.frames[2]!.price).toBeNull();
+  });
+});
+
+describe('цена по шагам', () => {
+  const prices = (...args: Parameters<typeof run>) => run(...args).frames.map((f) => f.price);
+  const after = (tokens: number) => 1 - priceDropPct(curve, tokens)! / 100;
+  const q = buy(curve, amountUsd)!;
+  const near = (got: (number | null)[], wanted: number[]) => {
+    expect(got).toHaveLength(12);
+    got.forEach((p, i) => expect(p, `шаг ${i}`).toBeCloseTo(wanted[i]!, 9));
+  };
+  const line = (...parts: [price: number, steps: number][]) => parts.flatMap(([p, n]) => Array<number>(n).fill(p));
+
+  test('покупка подняла, цена вернулась, продали они, продал ты, продали после', () => {
+    near(prices({ 'linked-1': 3, holder: 9 }), line(
+      [1 + priceRisePct(curve, amountUsd)! / 100, 1], [1, 2], [after(3_000_000), 3], [after(3_000_000 + q), 3], [after(4_200_000 + q), 3],
+    ));
+  });
+
+  test('«Holding»: покупки нет; SUI опускает цену с шага, на котором упала', () => {
+    near(prices({ sui: 2 }, 6, { holding: q }), line([1, 2], [0.9, 4], [0.9 * after(q), 6]));
+  });
+
+  test('продажи заблокированы: твоей продажи на графике нет', () => {
+    near(prices({ 'linked-1': 1, freeze: 4 }, 6, { holding: q }), line([1, 1], [after(3_000_000), 11]));
+  });
+});
