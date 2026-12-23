@@ -7,13 +7,7 @@ import type { ApiError, Diagnosis, Position, Stamp, WalletReport } from '../../s
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd, usdSmall } from '../ui';
-
-export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
-  thin_ice: 'Thin ice',
-  fomo: 'FOMO',
-  tilt: 'Tilt',
-  overpaid_pool: 'Overpaid pool',
-};
+import { DIAGNOSES } from './diagnoses';
 
 const NOTES: Record<NonNullable<Position['note']>, 'broken' | 'cracking'> = {
   'no exit market': 'broken',
