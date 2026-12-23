@@ -106,6 +106,10 @@ test('факты: место под ответ и «we checked» занято д
   expect(waiting.match(/<span class="ti-fact-none print-row">\u00a0<\/span>/g)).toHaveLength(asked.length);
   expect(failed.match(/<span class="ti-fact-none print-row">Not checked<\/span>/g)).toHaveLength(asked.length);
   for (const shown of [waiting, failed]) expect(shown).toContain('A tracker says<span class="ti-pen pen-note">\u00a0</span></h2>');
+  // Источники отвечают порознь: ждёт одна строка — пустая только она.
+  const one = html(<FactList rows={[{ ...asked[0]!, waiting: true }, ...asked.slice(1)]} onOpen={() => {}} />);
+  expect(one).toContain('aria-busy="true"');
+  expect(one.match(/>Not checked</g) ?? []).toHaveLength(asked.length - 1);
   expect(html(<FactList rows={FACTS} onOpen={() => {}} />)).toContain('A tracker says<span class="ti-pen pen-note">we checked</span></h2>');
   // На телефоне ячейки стоят столбиком: строка без ответа той же высоты, что ответ пером.
   const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');

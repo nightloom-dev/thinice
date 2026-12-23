@@ -1,14 +1,10 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
 import type { Cluster, ClusterReport, Stamp } from '../../src/contracts';
+import { change24h, LINK_WORDS } from '../facts/links.ts';
 import { sharePct } from '../ink/pen.ts';
 import { Card, CheckNotice, Notice, Skeleton, StampLabel, usd, usdSmall } from '../ui';
 
-export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
-  funding: 'shared funding source',
-  transfer: 'direct token transfer',
-  checkpoint: 'bought in the same checkpoint',
-  size: 'similar buy size',
-};
+export { LINK_WORDS };
 
 function value(n: number | null) {
   return n === null ? 'unknown' : usdSmall(n);
@@ -28,15 +24,6 @@ function FirstOut({ who, first, amountUsd, loading }: { who: string; first: IfFi
       {!loading && first.usd !== null && first.stamp && <StampLabel stamp={first.stamp} />}
     </p>
   );
-}
-
-function change24h(raw: string, decimals: number | null) {
-  const delta = BigInt(raw);
-  if (delta === 0n) return 'no change';
-  const word = delta < 0n ? 'down' : 'up';
-  if (decimals === null) return `${word}, amount unknown`;
-  const tokens = Number(delta < 0n ? -delta : delta) / 10 ** decimals;
-  return `${word} ${tokens.toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: 3 })} tokens`;
 }
 
 function Address({ address }: { address: string }) {

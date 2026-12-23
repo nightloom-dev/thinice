@@ -129,6 +129,15 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .rights .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .5em; }
 /* Without an answer the line is as tall as the pen's on a phone (40px at .9), and struck words wrap as they did before: nothing jumps. The gap keeps their stroke off the answer. */
 .ti-fact-none { line-height: 36px; } .ti-fact .ti-struck { white-space: normal; } .ti-fact .print-says { padding-right: var(--space-3); }
+/* Inside a row: a line keeps its height before the number comes, long addresses break. */
+.deep li { min-height: 81px; } .deep li > :not(u) { white-space: nowrap; }
+.sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
+.detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
+.detail > p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
+.detail summary { padding: 11px 0; cursor: pointer; } .detail details li { line-height: 32px; }
+.detail :is(p, code) { overflow-wrap: anywhere; } .detail a { color: inherit; }
+.pools-box { overflow-x: auto; }
+.explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }
 
 /* the order */
 .slip { min-width: 0; }

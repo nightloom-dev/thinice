@@ -1,0 +1,441 @@
+import { type ComponentProps, isValidElement, type ReactNode } from 'react';
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Facts, type FactId } from '../../components/facts';
+import { Holders } from '../../components/facts/holders.tsx';
+import { sinksUsd } from '../../components/facts/pool.tsx';
+import { Simulation } from '../../components/facts/simulation.tsx';
+import { Button } from '../../components/ink/forms.tsx';
+import { STROKE } from '../../components/ink/pen.ts';
+import { model, type ScreenState } from '../../components/token-screen/model';
+import { events } from '../../components/token-screen/scenario.ts';
+import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
+import { CHECKPOINT, curve, LOFI, simulation, token } from '../../e2e/mocks';
+import type { Check, Cluster, ClusterReport, ExplainResponse, Status, TokenResponse } from '../../src/contracts';
+import { text } from './text.ts';
+
+// React пишет о ключах и неверной разметке в console.error: в этих частях такого быть не должно.
+beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => {
+  expect(console.error).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+});
+
+const at = '2026-12-22T12:00:00Z';
+const wallet = (n: number) => `0x${String(n).padStart(2, '0').repeat(32)}`;
+const coins = (n: number) => `${n}000000000`;                      // decimals = 9
+const check = (id: Check['id'], status: Status, title: string, detail: string): Check => ({ id, status, title, detail, source: 'Sui GraphQL' });
+const LINKED: Cluster = {
+  id: 'g1', kind: 'linked', wallets: [wallet(1), wallet(2), wallet(3)],
+  links: [{ from: wallet(1), to: wallet(2), type: 'funding' }, { from: wallet(1), to: wallet(3), type: 'transfer' }],
+  tokens: coins(4_000_000), supplyPct: 6.7, netChange24h: `-${coins(1_500)}`, valueUsd: null,
+};
+const report = (part: Partial<ClusterReport> = {}): ClusterReport => ({
+  check: check('clusters', 'warn', 'Linked wallets', 'One group holds 6.7% of supply'),
+  clusters: [LINKED], largestHolder: null, analysedWallets: 100, stamp: { source: 'Sui GraphQL', at }, ...part,
+});
+const NONE = report({ check: check('clusters', 'ok', 'Linked wallets', 'No groups'), clusters: [] });
+const HOLDER = { address: wallet(9), tokens: coins(2_000_000), supplyPct: 2 };
+const explained: ExplainResponse = { text: 'Selling moves this pool a lot.\nStart small.', by: 'template', level: 'solid', pricesAt: at, claims: [] };
+const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
+
+const state = (part: Partial<ScreenState> = {}): ScreenState => ({
+  token: { data: token() }, curve: { data: curve }, clusters: { data: report() }, amountUsd: 1_000, ...part,
+});
+/** Права из фикстуры с другими исходами проверок. */
+const rights = (statuses: Partial<Record<Check['id'], Status>>): TokenResponse => {
+  const t = token();
+  const set = <T extends Check>(c: T): T => ({ ...c, status: statuses[c.id] ?? c.status });
+  const [mint, freeze, upgrade] = t.rights.checks;
+  return { ...t, rights: { ...t.rights, checks: [set(mint), set(freeze), set(upgrade)] }, sellable: set(t.sellable) };
+};
+const nothing = () => {};
+const markup = (part: Partial<ScreenState> = {}, open?: FactId, props: Partial<ComponentProps<typeof Facts>> = {}) => {
+  const s = state(part);
+  return html(<Facts coinType={LOFI} state={s} m={model(s)} open={open} onOpen={nothing} shown={[]} onToggle={nothing}
+    onCheck={nothing} onExplain={nothing} {...props} />);
+};
+const shown = (...args: Parameters<typeof markup>) => text(markup(...args).replaceAll('\u00a0', ' '));
+const cells = (name: string, part: Partial<ScreenState> = {}) => {
+  const row = markup(part).split('<div class="ti-fact">').find((piece) => piece.includes(`<span class="print-row">${name}</span>`));
+  return row!.slice(0, row!.indexOf('</button>'));
+};
+/** Закрытая строка: слова и есть ли галочка. */
+function fact(name: string, part: Partial<ScreenState> = {}) {
+  const row = cells(name, part);
+  return { says: text(row.replaceAll('\u00a0', ' ')), tick: row.includes('ti-tick') };
+}
+/** Каким жестом зачеркнуты чужие слова. */
+const gesture = (name: string, part: Partial<ScreenState>) =>
+  (['holds', 'cracks', 'through'] as const).filter((how) => cells(name, part).includes(`d="${STROKE[how]}"`));
+const region = (whole: string, name: string) => {
+  const from = whole.indexOf(`aria-label="${name}"`);
+  expect(from).toBeGreaterThan(-1);
+  return text(whole.slice(from, whole.indexOf('</section>', from)).replace(/^[^>]*>/, ''));
+};
+/** Кнопки части. Без DOM: части без хуков, их разметка — просто дерево. */
+function buttons(node: ReactNode): ComponentProps<'button'>[] {
+  if (Array.isArray(node)) return node.flatMap(buttons);
+  if (!isValidElement<{ children?: ReactNode; href?: string }>(node)) return [];
+  return [...(node.type === Button && !node.props.href ? [node.props as ComponentProps<'button'>] : []), ...buttons(node.props.children)];
+}
+const links = (whole: string) => [...whole.matchAll(/href="([^"]+)"/g)].map(([, href]) => href!);
+const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+
+const BASE = { source: 'cluster', clusterId: 'g1' } as const;
+const proof = (data = simulation) => ({ proof: { amountUsd: 1_000, x: BASE, data: { ...data, at } } });
+
+describe('закрытые строки: хорошо, плохо, не проверено', () => {
+  test('Holders', () => {
+    expect(fact('Holders', { clusters: { data: NONE } })).toEqual({ says: 'Holders 100 analysed no links found', tick: true });
+    expect(fact('Holders')).toEqual({ says: 'Holders 100 analysed one owner, 6.7%', tick: false });
+    expect(fact('Holders', { clusters: down })).toEqual({ says: 'Holders Not reported Not checked', tick: false });
+    // Лаунчпад: проверка не прошла, «links not found» и «0 analysed» были бы неправдой.
+    const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
+    expect(fact('Holders', { clusters: { data: launchpad } })).toEqual({ says: 'Holders Not reported Not checked', tick: false });
+    expect(fact('Holders', { clusters: {} })).toEqual({ says: 'Holders', tick: false });
+  });
+
+  test('«one owner» — только когда каждый кошелёк связан деньгами, и группа одна', () => {
+    const weak = (['checkpoint', 'size'] as const).map((type) => ({ from: wallet(1), to: wallet(3), type }));
+    const partly = { ...LINKED, links: [LINKED.links[0]!, ...weak] };
+    expect(fact('Holders', { clusters: { data: report({ clusters: [partly] }) } }).says).toContain('3 linked wallets, 6.7%');
+    const two = report({ clusters: [LINKED, { ...LINKED, id: 'g2', supplyPct: 1.3 }] });
+    expect(fact('Holders', { clusters: { data: two }, wider: { data: curve } }).says).toContain('6 linked wallets, 8%');
+    // Монет больше, чем в сетке: пока едет широкая кривая, исход ещё считаем.
+    expect(fact('Holders', { clusters: { data: two } })).toEqual({ says: 'Holders', tick: false });
+  });
+
+  test('две пары, которые сошлись по чекпоинту и размеру, — не один владелец', () => {
+    const pairs: Cluster = {
+      ...LINKED, wallets: [1, 2, 3, 4].map(wallet),
+      links: [
+        { from: wallet(1), to: wallet(2), type: 'funding' }, { from: wallet(3), to: wallet(4), type: 'funding' },
+        { from: wallet(2), to: wallet(3), type: 'checkpoint' }, { from: wallet(2), to: wallet(3), type: 'size' },
+      ],
+    };
+    const part = (group: Cluster) => ({ clusters: { data: report({ clusters: [group] }) } });
+    expect(fact('Holders', part(pairs)).says).toContain('4 linked wallets, 6.7%');
+    const inside = shown(part(pairs), 'holders');
+    expect(inside).toContain('4 linked wallets: what links them');
+    expect(inside).not.toContain('one owner');
+    // Цепочка, где до последнего кошелька доходят через остальных и против направления перевода, — один.
+    const chain: Cluster = { ...pairs, links: [[3, 4], [3, 2], [1, 2]].map(([from, to]) => ({ from: wallet(from!), to: wallet(to!), type: 'transfer' })) };
+    expect(fact('Holders', part(chain)).says).toContain('one owner, 6.7%');
+    expect(shown(part(chain), 'holders')).toContain('4 linked wallets: why one owner');
+  });
+
+  test('группа всё продала: в ответ не идёт, создателя не прячет, галочку снимает', () => {
+    const sold: Cluster = { ...LINKED, id: 'sold', wallets: [4, 5, 6].map(wallet), tokens: '0', supplyPct: 0 };
+    const creator = (supplyPct: number): Cluster => ({ ...LINKED, id: 'c', kind: 'creator', supplyPct });
+    const part = (...clusters: Cluster[]) => ({ clusters: { data: report({ clusters }) } });
+    expect(fact('Holders', part(creator(30), sold))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
+    expect(gesture('Holders', part(creator(0.002), sold))).toEqual(['cracks']);
+    expect(fact('Holders', part(LINKED, sold))).toEqual({ says: 'Holders 100 analysed one owner, 6.7%', tick: false });
+    // Одни проданные: продавать некому, значит и не «through», даже когда свой выход дорогой.
+    for (const amountUsd of [1_000, 20_000]) {
+      const only = { ...part(sold), amountUsd };
+      expect(fact('Holders', only)).toEqual({ says: 'Holders 100 analysed linked wallets hold nothing now', tick: false });
+      expect(gesture('Holders', only)).toEqual(['cracks']);
+    }
+    expect(model(state({ ...part(sold), amountUsd: 20_000 })).rows.holders.tone).toBe('bad');
+    const inside = shown(part(sold), 'holders');
+    expect(inside).toContain('1 group holds nothing now');
+    expect(inside).not.toMatch(/comes back|Out of your/);
+  });
+
+  test('только группа создателя: доля названа, галочка — пока она мала', () => {
+    const creator = (supplyPct: number) => ({ clusters: { data: report({ clusters: [{ ...LINKED, kind: 'creator' as const, supplyPct }] }) } });
+    expect(fact('Holders', creator(0.002))).toEqual({ says: 'Holders 100 analysed creator holds 0.002%', tick: true });
+    expect(fact('Holders', creator(30))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
+  });
+
+  test('Pool', () => {
+    const good = fact('Pool');
+    expect(good.says).toMatch(/^Pool \$120K \$[\d.]+K moves it 20%$/);
+    expect(good.tick).toBe(true);
+    // $20,000 больше того, что держит падение на 10%.
+    expect(fact('Pool', { amountUsd: 20_000 }).tick).toBe(false);
+    expect(fact('Pool', { curve: { error: { code: 'NO_MARKET', message: 'No market' } } })).toEqual({ says: 'Pool $120K no exit market', tick: false });
+    expect(fact('Pool', { curve: down })).toEqual({ says: 'Pool $120K Not checked', tick: false });
+    expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool $120K', tick: false });
+    // Права не ответили, а кривая есть: TVL не ноль, а неизвестен; галочки нет — LP и объём не проверены.
+    expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Not reported \$/), tick: false });
+  });
+
+  test('Contract', () => {
+    expect(fact('Contract')).toEqual({ says: 'Contract $80K a day nothing dangerous', tick: true });
+    expect(fact('Contract', { token: { data: rights({ mint: 'danger' }) } })).toEqual({ says: 'Contract $80K a day can mint more', tick: false });
+    expect(fact('Contract', { token: { data: rights({ upgrade: 'warn', freeze: 'danger' }) } }).says).toContain('can freeze balances');
+    expect(fact('Contract', { token: { data: rights({ mint: 'danger', sellable: 'danger' }) } }).says).toContain('cannot be sold');
+    // Одно не проверено — «nothing dangerous» сказать нельзя; найденное плохое это не прячет.
+    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract $80K a day Not checked', tick: false });
+    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('can mint more');
+    expect(fact('Contract', { token: down })).toEqual({ says: 'Contract Not reported Not checked', tick: false });
+  });
+
+  test('Simulation', () => {
+    expect(fact('Simulation', proof())).toEqual({ says: 'Simulation Our formula says $967.74 the network says $967.70', tick: true });
+    expect(fact('Simulation', proof({ ...simulation, leftUsd: 600 } as typeof simulation))).toEqual({ says: 'Simulation Our formula says $967.74 the network says $600.00', tick: false });
+    // Сеть дала больше: формула ошиблась в девять раз, это не «сошлось».
+    const paid = (curveUsd: number, leftUsd: number) => proof({ ...simulation, curveUsd, leftUsd } as typeof simulation);
+    expect(fact('Simulation', paid(100, 900))).toEqual({ says: 'Simulation Our formula says $100.00 the network says $900.00', tick: false });
+    for (const [leftUsd, how] of [[900, 'through'], [110, 'cracks'], [90, 'cracks'], [102, 'holds'], [98, 'holds']] as const) {
+      expect([leftUsd, gesture('Simulation', paid(100, leftUsd))]).toEqual([leftUsd, [how]]);
+    }
+    const asked = (answer: object) => fact('Simulation', { proof: { amountUsd: 1_000, x: BASE, ...answer } });
+    const none = { says: 'Simulation Our formula against the network Not checked', tick: false };
+    expect(fact('Simulation')).toEqual(none);
+    expect(asked(down)).toEqual(none);
+    expect(asked({ data: { ok: false, reason: 'No pool', curveUsd: null, leftUsd: null, at } })).toEqual(none);
+    expect(asked({}).says).toBe('Simulation Our formula against the network');
+    // Ответ про другую сумму к этой не относится.
+    expect(fact('Simulation', { ...proof(), amountUsd: 900 })).toEqual(none);
+  });
+});
+
+describe('Holders внутри', () => {
+  test('у каждого продавца своя сумма, доля и изменение за сутки', () => {
+    const data = report({ clusters: [LINKED, { ...LINKED, id: 'g2', tokens: '0' }], largestHolder: HOLDER });
+    const inside = shown({ clusters: { data }, wider: { data: curve } }, 'holders');
+    expect(inside).toContain('What comes back if they sell first');
+    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply In 24 h: down 1\\.5K tokens Worth: \\$[\\d,]+ \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
+    expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
+    expect(inside).toContain('Out of your $1,000');
+    expect(inside).toContain('1 more group holds nothing now');
+    expect(inside).toContain('3 linked wallets: why one owner Shared funding source Direct token transfer Addresses (3)');
+    expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
+    expect(inside).toContain('Wallets analysed: 100');
+    // Полный обход: держатель действительно крупнейший, время обхода названо.
+    const scanned = shown({ clusters: { data: { ...data, largestHolder: { ...HOLDER, scannedAt: at } } }, wider: { data: curve } }, 'holders');
+    expect(scanned).toContain('Largest holder: 0x0909…0909 holds 2% of supply. Full holder scan · 2026-12-22 12:00 UTC');
+  });
+
+  test('«Put on the chart» отдаёт id того же события, что на графике', () => {
+    const s = state({ clusters: { data: report({ largestHolder: HOLDER }) }, wider: { data: curve } });
+    const onToggle = vi.fn();
+    const found = buttons(Holders({ coinType: LOFI, state: s, m: model(s), shown: ['holder'], onToggle }).props.children);
+    // Кнопки лежат внутри строк списка: их части — тоже дерево.
+    expect(found.map((button) => button.children)).toEqual(['Put on the chart', 'Take off the chart']);
+    for (const button of found) button.onClick!({} as never);
+    const sellers = events({ token: s.token.data, report: s.clusters.data }).filter((e) => e.kind === 'sell').map((e) => e.id);
+    expect(onToggle.mock.calls.flat()).toEqual(sellers);
+    expect(sellers).toEqual(['g1', 'holder']);
+  });
+
+  test('сумму посчитать нельзя — «Not checked», на график ставить нечего', () => {
+    const t = token();
+    const data = { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
+    const inside = markup({ token: { data } }, 'holders');
+    expect(text(inside)).toContain('down, amount unknown Worth: not checked Not checked Put on the chart');
+    expect(inside).toMatch(/<button[^>]* disabled=""[^>]*>Put on the chart/);
+  });
+
+  test('продать нельзя — сумм выхода нет, продавцы названы', () => {
+    const inside = shown({ token: { data: rights({ sellable: 'danger' }) } }, 'holders');
+    expect(inside).toContain('Who can sell before you 3 linked wallets 6.7% of supply');
+    expect(inside).not.toMatch(/comes back|Worth|on the chart|Out of your/);
+  });
+
+  test('слабые связи и группа создателя одним владельцем не названы', () => {
+    const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'checkpoint' as const }, { from: wallet(1), to: wallet(2), type: 'size' as const }] };
+    const inside = shown({ clusters: { data: report({ clusters: [weak, { ...LINKED, id: 'c', kind: 'creator' }] }) }, wider: { data: curve } }, 'holders');
+    expect(inside).toContain('3 linked wallets: what links them Bought in the same checkpoint Similar buy size');
+    expect(inside).toContain('Creator and linked wallets Shared funding source');
+    expect(inside).not.toContain('one owner');
+  });
+
+  test('карта этой монеты; обозреватель — только для настоящих адресов', () => {
+    const fake = 'javascript:alert(1)';
+    const data = report({ clusters: [{ ...LINKED, wallets: [wallet(1), wallet(2), fake] }], largestHolder: { ...HOLDER, address: '0xbig' } });
+    expect(links(markup({ clusters: { data }, wider: { data: curve } }, 'holders'))).toEqual([
+      `https://suiscan.xyz/mainnet/account/${wallet(1)}`, `https://suiscan.xyz/mainnet/account/${wallet(2)}`, `/t/${encodeURIComponent(LOFI)}/map`,
+    ]);
+  });
+
+  test('групп нет, ждём, источник отказал', () => {
+    const none = shown({ clusters: { data: NONE } }, 'holders');
+    expect(none).toContain('No linked wallet groups found');
+    expect(none).toContain('Wallets analysed: 100');
+    // Продавать некому: заголовка, сумм и времени кривой над пустым списком нет.
+    const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
+    for (const data of [launchpad, NONE]) {
+      const priced = { data: { ...curve, stamp: { source: 'Curve source', at } } };
+      const inside = markup({ clusters: { data }, curve: priced }, 'holders');
+      expect(inside).not.toMatch(/comes back|sell before you|class="who"|Curve source/);
+      expect(markup({ curve: priced }, 'holders')).toContain('Curve source');
+      expect(text(inside)).toContain('Open the map');
+    }
+    expect(shown({ clusters: { data: launchpad } }, 'holders')).toContain('Not checked. Started on a launchpad');
+    expect(shown({ clusters: {} }, 'holders')).toContain('Checking linked wallets…');
+    expect(shown({ clusters: down }, 'holders')).toContain('Not checked. Data source is unavailable');
+  });
+});
+
+describe('Pool внутри', () => {
+  test('лесенка: 10% — как depthUsd, дальше цена падает ровно на столько', () => {
+    expect(sinksUsd(curve, 10)).toBeCloseTo(depthUsd(curve, 10)!, 6);
+    const twenty = sinksUsd(curve, 20)!;
+    expect(twenty).toBeGreaterThan(sinksUsd(curve, 10)!);
+    // Обратный счёт по той же кривой: столько монет стоят twenty долларов.
+    const right = curve.sell.findIndex((p) => p.usd >= twenty);
+    const [a, b] = [curve.sell[right - 1]!, curve.sell[right]!];
+    const sold = a.tokens + ((twenty - a.usd) / (b.usd - a.usd)) * (b.tokens - a.tokens);
+    expect(priceDropPct(curve, sold)).toBeCloseTo(20, 0);
+    const inside = shown({}, 'pool');
+    for (const pct of [10, 20]) expect(inside).toContain(`Price falls ${pct}% ${money(sinksUsd(curve, pct)!)}`);
+  });
+
+  test('глубже и мельче сетки — «over» и «under», а не число', () => {
+    const calm = { ...curve, sell: curve.sell.slice(0, 5) };
+    const top = calm.sell.at(-1)!.usd;
+    expect(sinksUsd(calm, 50)).toBeNull();
+    expect(shown({ curve: { data: calm } }, 'pool')).toContain(`Price falls 50% over ${money(top)}`);
+    // Цена падает вчетверо раньше первой точки сетки.
+    const steep = { ...curve, sell: [{ tokens: 1e6, usd: 1_000 }, { tokens: 2e6, usd: 1_100 }, { tokens: 3e6, usd: 1_110 }] };
+    expect(sinksUsd(steep, 10)).toBe(depthUsd(steep, 10));
+    expect(sinksUsd(steep, 10)).toBe(0);
+    expect(shown({ curve: { data: steep } }, 'pool')).toContain('Price falls 10% under $50');
+  });
+
+  test('пулы, проверки и момент входа — из ответа', () => {
+    const lp = check('lp', 'warn', 'Liquidity concentration', 'Largest known owner holds 71.0% of active liquidity');
+    const volume = check('volume', 'unknown', 'Volume quality', 'No trade data for the last 24 hours');
+    const part = { token: { data: { ...token(), lp, volume } } };
+    const inside = shown(part, 'pool');
+    expect(inside).toContain('Shown by trackers $120,000');
+    expect(inside).toContain('DEX Pair Fee TVL 24h volume cetus (main) LOFI / SUI 0.25% $120,000 $80,000');
+    expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity Source: Sui GraphQL');
+    expect(inside).toContain('Volume quality Not checked No trade data for the last 24 hours');
+    expect(inside).toContain('Entry timing OK Mid-range');
+    expect(inside).toContain('24h range: price at 50% · 7d range: price at 50% · 4h change: +1%');
+    expect(links(markup(part, 'pool'))).toEqual([`https://suiscan.xyz/mainnet/object/${token().liquidity.mainPool}`]);
+    // Монеты уже на руках: момент входа ни к чему.
+    expect(shown({ ...part, holding: 1_000_000 }, 'pool')).not.toContain('Entry timing');
+  });
+
+  test('комиссия не сообщена, пулов нет, источники отказали', () => {
+    const t = token();
+    const pools = [{ ...t.liquidity.pools[0]!, feePct: null }];
+    expect(shown({ token: { data: { ...t, liquidity: { ...t.liquidity, pools } } } }, 'pool')).toContain('LOFI / SUI Not reported');
+    const empty = { ...t.liquidity, pools: [], mainPool: null, firstPool: null, tvlUsd: 0, feeCheck: check('pool_fee', 'unknown', 'Pool fee', 'No pools found') };
+    const without = shown({ token: { data: { ...t, liquidity: empty } } }, 'pool');
+    expect(without).toContain('Shown by trackers Not checked');
+    expect(without).toContain('Pools No pools found');
+    expect(without).not.toContain('$0');
+    const failed = shown({ token: down, curve: down }, 'pool');
+    for (const pct of [10, 20, 50]) expect(failed).toContain(`Price falls ${pct}% Not checked`);
+    expect(failed).toContain('Liquidity concentration Not checked Data source is unavailable');
+    expect(shown({ token: {}, curve: {} }, 'pool')).not.toContain('Not checked Price');
+  });
+});
+
+describe('Token rights', () => {
+  test('AC-1: всё «OK», UpgradeCap — пояснение, ссылки на монету и создателя', () => {
+    const whole = markup({}, 'contract');
+    const inside = region(whole, 'Token rights');
+    expect(inside).toContain('Minting OK No one can mint more Source: Sui GraphQL');
+    expect(inside).toContain('Freezing OK No deny list');
+    expect(inside).toContain('Upgrades OK The package cannot change the token');
+    expect(inside).toContain('Sellable OK A test sale went through');
+    expect(inside).toContain('UpgradeCap is held by the creator');
+    expect(inside).not.toMatch(/Warning|Danger/);
+    expect(links(whole)).toEqual([
+      `https://suiscan.xyz/mainnet/coin/${encodeURIComponent(LOFI)}`, `https://suiscan.xyz/mainnet/account/${token().rights.creator}`,
+    ]);
+  });
+
+  test('AC-2: опасное — словом «Danger» и причиной; источник отказал — «Not checked»', () => {
+    const inside = region(markup({ token: { data: token('danger') } }, 'contract'), 'Token rights');
+    expect(inside).toContain('Minting Danger One address can mint more');
+    const failed = region(markup({ token: down }, 'contract'), 'Token rights');
+    for (const title of ['Minting', 'Freezing', 'Upgrades', 'Sellability']) expect(failed).toContain(`${title} Not checked Data source is unavailable`);
+    expect(region(markup({ token: {} }, 'contract'), 'Token rights')).not.toContain('Not checked');
+  });
+
+  test('чужой текст остаётся текстом', () => {
+    const data = rights({});
+    data.rights.notes = ['<img src=x onerror=alert(1)>'];
+    expect(markup({ token: { data } }, 'contract')).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(links(markup({}, 'contract', { coinType: 'javascript:alert(1)' }))).toHaveLength(1);
+  });
+});
+
+describe('Live simulation', () => {
+  test('AC-5: формула, сеть, разница, чекпоинт и пул из ответа', () => {
+    const inside = region(markup(proof(), 'simulation'), 'Live simulation');
+    expect(inside).toContain('For $1,000, with the linked wallets sold first');
+    expect(inside).toContain('Our formula, same pool $967.74 The network $967.70 Difference $0.04');
+    expect(inside).toContain(`Checkpoint ${CHECKPOINT.toLocaleString('en-US')}`);
+    expect(inside).toContain('Sui GraphQL simulation · 2026-12-22 12:00 UTC');
+    expect(inside).toContain('Check against live network state');
+  });
+
+  test('строки стоят до ответа; кнопка ждёт продавца и уже идущую симуляцию', () => {
+    const idle = region(markup({}, 'simulation'), 'Live simulation');
+    for (const name of ['Our formula, same pool', 'The network', 'Difference', 'Checkpoint', 'Pool']) expect(idle).toContain(name);
+    expect(idle).not.toContain('Not checked');
+    const press = (part: Partial<ScreenState>) => {
+      const s = state(part);
+      const onCheck = vi.fn();
+      const [button] = buttons(Simulation({ state: s, m: model(s), onCheck }));
+      button!.onClick!({} as never);
+      expect(onCheck).toHaveBeenCalledOnce();
+      return button!.disabled;
+    };
+    expect(press({})).toBe(false);
+    expect(press({ clusters: {} })).toBe(true);
+    expect(press({ proof: { amountUsd: 1_000, x: BASE } })).toBe(true);
+    expect(press({ proof: { amountUsd: 1_000, x: BASE, ...down } })).toBe(false);
+    expect(shown({ proof: { amountUsd: 1_000, x: BASE } }, 'simulation')).toContain('Running the simulation…');
+  });
+
+  test('отказ и «посчитать нельзя» — «Not checked» с причиной', () => {
+    const refused = { ok: false, reason: 'No such linked group', curveUsd: null, leftUsd: null, at } as const;
+    for (const [answer, why] of [[{ data: refused }, 'No such linked group'], [down, 'Data source is unavailable']] as const) {
+      const inside = shown({ proof: { amountUsd: 1_000, x: BASE, ...answer } }, 'simulation');
+      expect(inside).toContain('The network Not checked Difference Not checked');
+      expect(inside).toContain(`Not checked. ${why}`);
+    }
+  });
+});
+
+describe('Explanation', () => {
+  const explain = (part: object = {}, amountUsd = 1_000) => ({ explain: { amountUsd, data: { ...explained, ...part } } });
+
+  test('текст по строкам, кто написал, время цен', () => {
+    const inside = region(markup(explain()), 'Explanation');
+    expect(inside).toContain('Explanation template');
+    expect(inside).toContain('Selling moves this pool a lot. Start small.');
+    expect(inside).toContain('Prices in this text · 2026-12-22 12:00 UTC');
+    expect(region(markup(explain({ by: 'ai', pricesAt: null })), 'Explanation')).toMatch(/^Explanation written by AI .*(?<!UTC)$/);
+  });
+
+  test('вердикт текста разошёлся с экраном — сказано об этом', () => {
+    const level = model(state()).verdict!.level;
+    const other = level === 'broken' ? 'solid' : 'broken';
+    expect(region(markup(explain({ level })), 'Explanation')).not.toContain('calculated separately');
+    expect(region(markup(explain({ level: other })), 'Explanation')).toContain('they were calculated separately');
+  });
+
+  test('другая сумма, загрузка, отказ', () => {
+    const stale = region(markup(explain({}, 500)), 'Explanation');
+    expect(stale).toContain('Explain this amount');
+    expect(stale).not.toContain('Selling moves');
+    expect(region(markup(), 'Explanation')).toContain('Writing…');
+    expect(region(markup({ explain: { amountUsd: 1_000, ...down } }), 'Explanation')).toContain('No explanation. Data source is unavailable');
+  });
+});
+
+test('«Holding»: симуляции и объяснения нет, остальные строки на месте', () => {
+  const s = shown({ holding: 1_000_000 });
+  for (const name of ['Holders', 'Pool', 'Contract']) expect(s).toContain(name);
+  expect(s).not.toMatch(/Simulation|Explanation/);
+});
+
+test('запрещённых слов нет ни в одной раскрытой строке', () => {
+  const part = { ...proof(), clusters: { data: report({ largestHolder: HOLDER }) }, wider: { data: curve }, explain: { amountUsd: 1_000, data: explained } };
+  for (const open of ['holders', 'pool', 'contract', 'simulation'] as const) {
+    expect(shown(part, open)).not.toMatch(/scam|insider|sniper|risky|right away|immediately/i);
+  }
+});
