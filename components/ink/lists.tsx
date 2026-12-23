@@ -194,29 +194,30 @@ export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'
   );
 }
 
-/** `id` — адрес монеты: символы повторяются. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
-export interface Holding { id: string; token: string; paperUsd?: number; handUsd?: number; why?: string; href?: string }
-/** `total` — строка итога, если суммы не названы в заголовке. Непроверенные монеты в неё не входят. */
-export function HoldingsTable({ rows, total = false }: { rows: Holding[]; total?: boolean }) {
+/** `id` — адрес монеты: символы повторяются; `address` пишет его под именем. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
+export interface Holding { id: string; token: string; address?: string; paperUsd?: number; handUsd?: number; why?: string; href?: string }
+/** `total` — строка итога, если суммы не названы в заголовке. Непроверенные монеты в неё не входят. `waiting` — ответ в пути: суммы пустые. */
+export function HoldingsTable({ rows, total = false, waiting = false }: { rows: Holding[]; total?: boolean; waiting?: boolean }) {
+  const none = waiting ? '\u00a0' : NOT_CHECKED;
   const why = rows.some((row) => row.why);
   const checked = rows.flatMap(({ paperUsd, handUsd }) => (paperUsd === undefined || handUsd === undefined ? [] : [{ paperUsd, handUsd }]));
   const sum = (key: 'paperUsd' | 'handUsd') => checked.reduce((all, row) => all + row[key], 0);
   return (
-    <div className="ti-holdings-box">
+    <div className="ti-holdings-box" aria-busy={waiting || undefined}>
       <table className={cx('ti-holdings print-text', why && 'ti-holdings-why')}>
         <thead>
           <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
         </thead>
         <tbody>
-          {rows.map(({ id, token, paperUsd, handUsd, why: reason, href }) => {
+          {rows.map(({ id, token, address, paperUsd, handUsd, why: reason, href }) => {
             const ice = paperUsd === undefined || handUsd === undefined ? undefined : iceState(paperUsd, handUsd);
             return (
               <tr key={id}>
-                <th scope="row">{href ? <Link href={href} prefetch={false}>{token}</Link> : token}</th>
+                <th scope="row">{href ? <Link href={href} prefetch={false}>{token}</Link> : token}{address && <> <code>{address}</code></>}</th>
                 <td>
-                  {paperUsd === undefined ? NOT_CHECKED : ice === undefined || ice === 'holds' ? usd(paperUsd) : <Struck state={ice} amountUsd={paperUsd} small />}
+                  {paperUsd === undefined ? none : ice === undefined || ice === 'holds' ? usd(paperUsd) : <Struck state={ice} amountUsd={paperUsd} small />}
                 </td>
-                {handUsd === undefined ? <td>{NOT_CHECKED}</td> : <Pen as="td" size="value">{inPen(handUsd)}{ice === 'holds' && <Tick />}</Pen>}
+                {handUsd === undefined ? <td>{none}</td> : <Pen as="td" size="value">{inPen(handUsd)}{ice === 'holds' && <Tick />}</Pen>}
                 {why && <td>{reason}</td>}
               </tr>
             );

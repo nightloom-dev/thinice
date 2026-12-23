@@ -1,15 +1,15 @@
-import '../../globals.css'; // старый вид: уйдёт вместе с переносом экрана (ADR-0031)
-import { WalletScreen } from '../../../components/wallet';
+import '../../../components/ink/ink.css';
 import { TopBar } from '../../../components/top-bar';
+import { WalletScreen } from '../../../components/wallet';
 
-export default async function WalletPage({ params }: { params: Promise<{ address: string }> }) {
-  const { address } = await params;
+export default async function WalletPage({ params, searchParams }: {
+  params: Promise<{ address: string }>; searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const [{ address }, { tab }] = await Promise.all([params, searchParams]);
   return (
-    <>
+    <div className="ti-page frame">
       <TopBar />
-      <main>
-        <WalletScreen key={address} address={address} />
-      </main>
-    </>
+      <main><WalletScreen key={address} address={address} tab={tab} /></main>
+    </div>
   );
 }
