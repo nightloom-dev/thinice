@@ -354,12 +354,14 @@ describe('ползунок и план покупки отвечают один�
 
   test.each([['Thin ice', 100], ['Danger', 90_000]])('группа 6.7%%, %s: сумму никто не называет безопасной, план не спорит с вердиктом', (word, clusterTokens) => {
     const shown = screen(6.7, clusterTokens);
-    const plan = shown.slice(shown.indexOf('Buy plan'));
-    expect(shown.slice(0, shown.indexOf('Buy plan'))).toContain(word);
+    const plan = shown.slice(shown.indexOf('Order Close'));
+    expect(shown.slice(0, shown.indexOf('Order Close'))).toContain(word);
     expect(plan).toContain('No amount is safe here');
     expect(plan).not.toMatch(/Danger|Thin ice|No way out/);
     expect(shown).toContain('No amount is safe here. Linked wallets hold 6.7% of supply');
-    expect(shown).toContain('Smaller size $475');
+    // Меньший размер появится только после «Buy anyway» (swap.test.tsx).
+    expect(plan).toContain('don’t buy it');
+    expect(plan).toContain('Buy anyway, with limits');
     expect(shown).not.toMatch(/Safe size|Ice holds up to \$|Safe up to|the ice holds/);
   });
 

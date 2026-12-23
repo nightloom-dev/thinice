@@ -1,10 +1,11 @@
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
-import { isValidElement, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
+import { isValidElement, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
-import { build, frozenInput, heldLimit, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { chosenPlan, DEFAULT_LIMITS, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
+import { build, frozenInput, heldLimit, received, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
+import { chosenPlan, DEFAULT_LIMITS, dontBuy, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList, type Limits } from '../../components/swap/view';
+import { STROKE } from '../../components/ink/pen.ts';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -47,15 +48,15 @@ test('пределы ещё не дошли до котировки — кноп
 
 describe('план без кошелька', () => {
   test('«Ice holds up to» округляется вниз: 149.6 — «$149»', () => {
-    expect(plan(100, { ...CURVE, iceHoldsUsd: 149.6 })).toContain('Ice holds up to $149 ');
+    expect(plan(100, { ...CURVE, iceHoldsUsd: 149.6 })).toContain('Ice holds up to $149.');
   });
 
   test('A > N: сумма, разбиение, проскальзывание, источник и кнопка кошелька без подписи', () => {
     const shown = plan(3_000);
-    expect(shown).toContain('Thin ice Ice holds up to $928');
+    expect(shown).toContain('Ice holds up to $928. Your $3,000 is more than that.');
     expect(shown).toContain('Four buys of $750');
     expect(shown).toContain('if price recovers between steps');
-    expect(shown).toContain('Price can move at most 1% Pool fee can be at most 1%');
+    expect(shown).toMatch(/Price can move − 1% \+ Fee at most − 1% \+/);
     expect(shown).toContain('Cetus aggregator · 2026-12-22 12:00 UTC');
     expect(shown).toContain('Connect wallet');
     expect(shown).not.toContain('Buy for');
@@ -64,8 +65,7 @@ describe('план без кошелька', () => {
 
   test('A ≤ N: разбиения нет, подписываем A', () => {
     const shown = plan(500);
-    expect(shown).toContain('Safe Ice holds up to $928');
-    expect(shown).toContain('Your $500 fits: no split needed.');
+    expect(shown).toContain('Ice holds up to $928. Your $500 fits: no split needed.');
     expect(shown).not.toContain('buys of');
     expect(swapAmountUsd(CURVE, 500)).toBe(500);
   });
@@ -79,9 +79,10 @@ describe('план без кошелька', () => {
   test('лёд не держит, нет котировок, загрузка, ошибка', () => {
     expect(plan(500, { ...CURVE, iceHoldsUsd: null })).toContain('We recommend no amount.');
     expect(swapAmountUsd({ ...CURVE, iceHoldsUsd: null }, 500)).toBeNull();
-    expect(plan(500, { ...CURVE, buy: [], sell: [] })).toContain('Unknown No quotes for this token');
+    expect(plan(500, { ...CURVE, buy: [], sell: [] })).toContain('No quotes for this token');
+    expect(plan(500, { ...CURVE, buy: [], sell: [] })).not.toContain('Source error');
     expect(text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} amountUsd={500} token={TOKEN} />))).toContain('Loading trade plan…');
-    expect(text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} amountUsd={500} token={TOKEN} error="Router timed out" />))).toContain('Source error Router timed out');
+    expect(text(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} amountUsd={500} token={TOKEN} error="Router timed out" />))).toContain('Source error: Router timed out');
   });
 });
 
@@ -99,11 +100,45 @@ describe('панель', () => {
     expect(shown).toContain('Safe size $928');
     // Кривые теста — x*y=k без комиссии; интерполяция расходится с формулой на доллары.
     const back = (usd: number) => { const q = tokensFor(usd); return (60_000 * q) / (60_000_000 + q); };
-    const risks = [...shown.matchAll(/−\$([\d,]+) at risk/g)].map((m) => Number(m[1]!.replace(',', '')));
+    const risks = [...shown.matchAll(/\$([\d,]+) at risk/g)].map((m) => Number(m[1]!.replace(',', '')));
     const want = [3_000 - back(3_000), 928 - back(928), 4 * (750 - back(750))];
     expect(risks).toHaveLength(want.length);
     want.forEach((usd, i) => expect(Math.abs(risks[i]! - usd)).toBeLessThan(10));
     expect(shown).toContain('It won’t protect you from people who sell later.');
+    // Своя сумма и её риск зачёркнуты, рядом — выбранный план.
+    expect(shown).toContain('Pay $3,000 4 x $750 At risk');
+    expect(shown).toMatch(/At risk \$2\d\d \$\d\d Price/);
+  });
+
+  test('безопасной суммы нет: «Don’t buy» с причиной и крестом, без кошелька и подписи; план — только по «Buy anyway»', () => {
+    const props = { limits: DEFAULT_LIMITS, amountUsd: 3_000, token: TOKEN, onLimits: () => {} };
+    const reason = 'Linked wallets hold 12.0% of supply, ahead of your $3,000';
+    const markup = html(<FixTrade {...props} curve={CURVE} blocked={{ reason }} />);
+    const shown = text(markup);
+    expect(shown).toContain('don’t buy it');
+    expect(shown).toContain(`No amount is safe here. ${reason}`);
+    expect(shown).toContain('Keep $3,000');
+    expect(shown).toContain('Buy anyway, with limits');
+    expect(shown).not.toMatch(/Connect wallet|Buy for|Price can move|Ice holds up to/);
+    expect(markup).toContain(STROKE.cross);
+
+    // Малый вход тоже не держит — покупку не предлагаем совсем.
+    const none = text(html(<FixTrade {...props} curve={{ ...CURVE, iceHoldsUsd: null }} />));
+    expect(none).toContain('don’t buy it');
+    expect(none).not.toMatch(/Buy anyway|Connect wallet/);
+
+    // Настоял: план и пределы на месте, но безопасным меньший размер не назван.
+    const anyway = text(html(<SwapPlan {...props} curve={CURVE} blocked={{ reason }} anyway />));
+    expect(anyway).toContain('Smaller size $928');
+    expect(anyway).toContain('Don’t buy');
+    expect(anyway).not.toMatch(/Safe size|don’t buy it|Ice holds up to/);
+
+    // Не проверено — это ещё не «не покупай».
+    const unknown = text(html(<FixTrade {...props} curve={CURVE} blocked={{ unknown: true }} />));
+    expect(unknown).toContain('Not everything is verified, so no amount is called safe.');
+    expect(unknown).toContain('Connect wallet');
+    expect([dontBuy(CURVE), dontBuy(CURVE, {}), dontBuy(CURVE, {}, true), dontBuy({ ...CURVE, iceHoldsUsd: null }, undefined, true)])
+      .toEqual([false, true, false, true]);
   });
 
   test('фокус на заголовок, Escape закрывает, после закрытия фокус на кнопке', () => {
@@ -138,6 +173,7 @@ describe('подпись', () => {
   test('отказ симуляции: причина показана, кнопки подписи нет', async () => {
     const state = await build(INPUT, answer({ ok: false, reason: 'Pool fee above the cap' }));
     expect(text(step(state))).toContain('We do not ask you to sign: Pool fee above the cap');
+    expect(text(step(state))).toContain('Nothing was sent, so nothing is lost.');
     expect(text(step(state))).not.toMatch(/simulation/i);
     expect(text(step(state))).not.toContain('Buy for');
   });
@@ -145,8 +181,9 @@ describe('подпись', () => {
   test('готовая котировка: суммы и кнопка подписи; после отправки digest ссылкой', async () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) + 5_000 });
     const ready = step({ status: 'ready', quote: QUOTE });
-    expect(text(ready)).toContain('You get about 495,000 LOFI, at least 490,000 LOFI.');
-    expect(text(ready)).toContain('Buy for $500 with a shield');
+    expect(text(ready)).toContain('You get about 495,000 LOFI At least 490,000 LOFI Through cetus, fee 0.25%');
+    expect(text(ready)).toContain('Swap simulation · 2026-12-22 12:00 UTC');
+    expect(text(ready)).toContain('Buy for $500');
 
     const signer = fakeSigner();
     const sent = await signAndSend(QUOTE, INPUT, signer);
@@ -154,6 +191,21 @@ describe('подпись', () => {
     expect(signer.sign).toHaveBeenCalledWith('serialized');
     expect(signer.execute).toHaveBeenCalledWith('AA==', 'sig');
     expect(step(sent)).toContain(`href="https://suiscan.xyz/mainnet/tx/${DIGEST}"`);
+  });
+
+  test('успех показывает, сколько пришло на кошелёк; сеть не сказала — «Not checked», а не ноль', async () => {
+    vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) });
+    const input = { ...INPUT, sender: '0xa1' };
+    const long = (hex: string) => `0x${hex.padStart(64, '0')}`;
+    const got = { coinType: `${long('a')}::lofi::LOFI`, address: long('a1'), amount: '494000000000000' };
+    const usdc = { ...got, coinType: `${long('b')}::usdc::USDC`, amount: '-500000000' };
+    const signer = fakeSigner();
+    signer.execute.mockResolvedValue({ digest: DIGEST, error: null, changes: [usdc, { ...got, address: long('fee'), amount: '7' }, got] });
+    const sent = await signAndSend(QUOTE, input, signer);
+    expect(sent).toEqual({ status: 'sent', digest: DIGEST, got: got.amount });
+    expect(text(step(sent))).toContain('Buy LOFI Pay $500 You got 494,000 LOFI sent');
+    expect(text(step({ status: 'sent', digest: DIGEST }))).toContain('You got Not checked');
+    expect(received([usdc, { ...got, amount: '-1' }], input)).toBeUndefined();
   });
 
   test('котировка старше 15 с не подписывается, а пересобирается', async () => {
@@ -170,26 +222,33 @@ describe('подпись', () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) });
     const signer = fakeSigner();
     signer.sign.mockRejectedValue(new Error('Rejected in wallet'));
-    expect(text(step(await signAndSend(QUOTE, INPUT, signer)))).toContain('did not go through: Rejected in wallet');
+    expect(text(step(await signAndSend(QUOTE, INPUT, signer)))).toMatch(/not sent.*did not go through: Rejected in wallet Nothing was sent, so nothing is lost\./);
     expect(signer.execute).not.toHaveBeenCalled();
 
     const limited = vi.fn(async () => Response.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429 }));
     expect(await build(INPUT, limited)).toEqual({ status: 'error', reason: 'Too many requests' });
   });
 
-  test('сеть отменила по пределу щита: «The shield held» с пределом и digest', async () => {
+  test('сеть отменила по пределу щита: «not sent», сработавший предел, обе суммы и digest', async () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) });
     const signer = fakeSigner();
     signer.execute.mockResolvedValue({ digest: DIGEST, error: 'MoveAbort', held: 'price' });
     const state = await signAndSend(QUOTE, INPUT, signer);
-    expect(text(step(state))).toContain('The shield held');
-    expect(text(step(state))).toContain('more than 1%: you would have got less than 490,000 LOFI');
+    const shown = text(step(state));
+    expect(shown).toContain('not sent');
+    expect(shown).toContain('You expected 495,000 LOFI You’d have got under 490,000 LOFI');
+    expect(shown).toContain('The price moved more than 1%.');
+    // Газ списан: «ничего не потеряно» здесь неправда.
+    expect(shown).toContain('Your $500 never left your wallet. Only the network fee was charged.');
+    expect(shown).not.toContain('nothing is lost');
+    expect(step(state)).toContain(STROKE.cross);
     expect(step(state)).toContain(DIGEST);
     const wide = { slippagePct: 2.5, maxPoolFeePct: 0.7 };
     expect(text(step(state, wide))).toContain('more than 2.5%');
-    expect(text(step({ status: 'failed', reason: 'MoveAbort', held: { limit: 'fee', minOut: '1' } }, wide)))
-      .toContain('above your limit of 0.7%');
-    expect(text(step({ status: 'failed', reason: 'no gas', digest: DIGEST }))).not.toContain('shield held');
+    const fee = text(step({ status: 'failed', reason: 'MoveAbort', held: { limit: 'fee', minOut: QUOTE.minOut, expectedOut: QUOTE.expectedOut } }, wide));
+    expect(fee).toContain('above your limit of 0.7%');
+    expect(fee).toContain('You expected 495,000 LOFI Your minimum 490,000 LOFI');
+    expect(text(step({ status: 'failed', reason: 'no gas', digest: DIGEST }))).not.toMatch(/limit|You expected/);
 
     const abort = (abortCode: string, module: string) => heldLimit({ message: 'MoveAbort', MoveAbort: { abortCode, location: { module } } });
     expect([abort('1', 'guard'), abort('3', 'guard'), abort('4', 'guard'), abort('2', 'guard'), abort('3', 'pool')])
@@ -222,35 +281,49 @@ describe('подпись', () => {
   });
 
   test('блок свопа остаётся на месте, когда кривая грузится или источник упал', () => {
-    for (const props of [{}, { error: 'down' }, { curve: { ...CURVE, buy: [] } }]) {
-      expect(html(<SwapPlan limits={DEFAULT_LIMITS} amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
+    for (const props of [{}, { error: 'down' }, { curve: { ...CURVE, buy: [] } }, { curve: CURVE, done: true }]) {
+      expect(html(<SwapPlan token={TOKEN} limits={DEFAULT_LIMITS} amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
     }
   });
 });
 
-test('ползунки щита: диапазоны из thresholds, подпись с aria-valuetext, движение меняет только свой предел', () => {
+test('пределы щита: кнопки − и + меняют только свой предел и не выходят за границы из thresholds', () => {
   const onLimits = vi.fn();
-  const inputs: ComponentProps<'input'>[] = [];
   // Без DOM: разворачиваем тело панели, компоненты в нём без хуков.
-  const visit = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!isValidElement<{ children?: ReactNode }>(node)) return;
-    if (typeof node.type === 'function') return visit((node.type as (props: object) => ReactNode)(node.props));
-    if (node.type === 'input' && (node.props as ComponentProps<'input'>).type === 'range') inputs.push(node.props as ComponentProps<'input'>);
-    visit(node.props.children);
+  const buttons = (limits: Limits, locked = false) => {
+    const found = new Map<string, ComponentProps<'button'>>();
+    const visit = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!isValidElement<{ children?: ReactNode }>(node)) return;
+      if (typeof node.type === 'function') return visit((node.type as (props: object) => ReactNode)(node.props));
+      const props = node.props as ComponentProps<'button'>;
+      if (node.type === 'button' && props['aria-label']) found.set(props['aria-label'], props);
+      visit(node.props.children);
+    };
+    function Probe() {
+      const tree = SwapPlan({ curve: CURVE, amountUsd: 500, token: TOKEN, limits, locked, onLimits });
+      visit(tree);
+      return tree;
+    }
+    html(<Probe />);
+    return found;
   };
-  function Probe() {
-    const tree = SwapPlan({ curve: CURVE, amountUsd: 500, limits: DEFAULT_LIMITS, onLimits });
-    visit(tree);
-    return tree;
-  }
-  const shown = html(<Probe />);
-  expect(inputs.map((i) => [i.min, i.max, i.step, i.value, i['aria-valuetext']]))
-    .toEqual([[0.5, 10, 0.5, 1, '1%'], [0.3, 3, 0.1, 1, '1%']]);
-  expect(shown).toMatch(/<label>Price can move at most <b>1%<\/b><input type="range"/);
-  inputs.forEach((i, n) => i.onChange!({ target: { value: ['2.5', '0.7'][n] } } as ChangeEvent<HTMLInputElement>));
-  expect(onLimits.mock.calls).toEqual([[{ slippagePct: 2.5, maxPoolFeePct: 1 }], [{ slippagePct: 1, maxPoolFeePct: 0.7 }]]);
-  expect(html(<SwapPlan curve={CURVE} amountUsd={500} limits={DEFAULT_LIMITS} locked />)).toMatch(/<fieldset class="guards" disabled="">/);
+  const names = ['Price can move: less', 'Price can move: more', 'Fee at most: less', 'Fee at most: more'];
+  const disabled = (limits: Limits, locked?: boolean) => names.map((name) => buttons(limits, locked).get(name)!.disabled);
+  const press = (limits: Limits, name: string) => {
+    onLimits.mockClear();
+    buttons(limits).get(name)!.onClick!({} as never);
+    return onLimits.mock.calls[0]![0];
+  };
+  expect(names.map((name) => press(DEFAULT_LIMITS, name))).toEqual([
+    { slippagePct: 0.5, maxPoolFeePct: 1 }, { slippagePct: 1.5, maxPoolFeePct: 1 },
+    { slippagePct: 1, maxPoolFeePct: 0.9 }, { slippagePct: 1, maxPoolFeePct: 1.1 },
+  ]);
+  expect(press({ slippagePct: 1, maxPoolFeePct: 0.7 }, 'Fee at most: more').maxPoolFeePct).toBe(0.8);   // не 0.7999999999999999
+  expect(disabled(DEFAULT_LIMITS)).toEqual([false, false, false, false]);
+  expect(disabled({ slippagePct: 0.5, maxPoolFeePct: 0.3 })).toEqual([true, false, true, false]);
+  expect(disabled({ slippagePct: 10, maxPoolFeePct: 3 })).toEqual([false, true, false, true]);
+  expect(disabled(DEFAULT_LIMITS, true)).toEqual([true, true, true, true]);
 });
 
 test('ошибка подключения кошелька — внутри выпадающего списка, а не под ним', () => {

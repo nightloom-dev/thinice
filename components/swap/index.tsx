@@ -1,15 +1,16 @@
 'use client';
-// «Buy plan»: план, кошелёк, подпись. Отправка — gRPC, адрес mainnet константой (A-14).
+// Панель «Order»: план, кошелёк, подпись. Отправка — gRPC, адрес mainnet константой (A-14).
 import { createDAppKit, useCurrentAccount, useWallets } from '@mysten/dapp-kit-react';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
+import { Button } from '../ink/forms.tsx';
 import { shortAddress } from '../ink/pen.ts';
 import { useMove } from '../slider';
 import { build, frozenInput, heldLimit, signAndSend, type Signer, type SwapState } from './send';
 import {
-  chosenPlan, SwapPlan, SwapStep, WalletList, type Limits, type PlanId, type PlanProps, type Token,
+  chosenPlan, dontBuy, quotable, SwapPlan, SwapStep, WalletList, type Limits, type PlanId, type PlanProps, type Token,
 } from './view';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
@@ -18,46 +19,47 @@ const dAppKit = createDAppKit({ networks: ['mainnet'], createClient: () => clien
 const signer: Signer = {
   sign: (transaction) => dAppKit.signTransaction({ transaction }),
   async execute(bytes, signature) {
-    const result = await client.core.executeTransaction({ transaction: fromBase64(bytes), signatures: [signature] });
+    const result = await client.core.executeTransaction({
+      transaction: fromBase64(bytes), signatures: [signature], include: { balanceChanges: true },
+    });
     const done = result.$kind === 'Transaction' ? result.Transaction : result.FailedTransaction;
     return done.status.success
-      ? { digest: done.digest, error: null }
+      ? { digest: done.digest, error: null, changes: done.balanceChanges }
       : { digest: done.digest, error: done.status.error.message, held: heldLimit(done.status.error) };
   },
 };
 
-function Connect({ primary = true, className = 'notice' }: { primary?: boolean; className?: string }) {
+/** `top` — в верхней панели страницы; без него — главная кнопка «Order». */
+function Connect({ top }: { top?: boolean }) {
   const wallets = useWallets({ dAppKit });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
-  return (
-    <div className={className}>
-      <button type="button" className={primary ? 'fill' : 'ghost'} aria-expanded={open} onClick={() => setOpen(!open)}>
-        Connect wallet
-      </button>
-      {open && (
-        <WalletList
-          names={wallets.map((wallet) => wallet.name)}
-          error={error}
-          onPick={(index) => {
-            setError(undefined);
-            dAppKit.connectWallet({ wallet: wallets[index]! }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-          }}
-        />
-      )}
-    </div>
+  const button = { 'aria-expanded': open, onClick: () => setOpen(!open), children: 'Connect wallet' };
+  const list = open && (
+    <WalletList
+      names={wallets.map((wallet) => wallet.name)}
+      error={error}
+      onPick={(index) => {
+        setError(undefined);
+        dAppKit.connectWallet({ wallet: wallets[index]! }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      }}
+    />
   );
+  return top
+    ? <div className="connect"><button type="button" className="ghost" {...button} />{list}</div>
+    : <><Button variant="primary" {...button} />{list}</>;
 }
 
 /** Кошелёк в верхней панели: тот же dAppKit, что у свопа. */
 export function WalletButton() {
   const account = useCurrentAccount({ dAppKit });
-  if (!account) return <Connect primary={false} className="connect" />;
+  if (!account) return <Connect top />;
   return <code title={account.address}>{shortAddress(account.address)}</code>;
 }
 
 interface SwapBlockProps {
-  input: SwapInput; token: Token; pending: boolean; onFreeze: (input: SwapInput | null) => void;
+  input: SwapInput; token: Token; pending: boolean;
+  onFreeze: (input: SwapInput | null, done?: boolean) => void;   // done — показан итог
 }
 
 // Монтируется с key из входа свопа: другой адрес или сумма — новая котировка с нуля.
@@ -71,7 +73,7 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   useEffect(requote, [requote]);
 
   const update = (next: SwapState) => {
-    onFreeze(frozenInput(next, first));
+    onFreeze(frozenInput(next, first), ['sent', 'failed', 'unknown'].includes(next.status));
     setState(next);
   };
 
@@ -97,14 +99,17 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
 export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
   token: Token; limits: Limits; onLimits: (limits: Limits) => void;
 }) {
-  const { curve, error, amountUsd } = plan;
+  const { amountUsd, blocked } = plan;
   const account = useCurrentAccount({ dAppKit });
   const [frozen, setFrozen] = useState<SwapInput | null>(null);
+  const [done, setDone] = useState(false);
   const [choice, setChoice] = useState<PlanId>();
-  // В котировку пределы уходят после остановки ползунка, как сумма (AC-4).
+  const [anyway, setAnyway] = useState(false);
+  // В котировку пределы уходят после паузы в нажатиях, как сумма (AC-4).
   const [settled, setSettled] = useState(limits);
   const move = useMove(onLimits, setSettled);
-  const quoted = error === undefined && curve && curve.buy.length > 0 && curve.sell.length > 0 ? curve : null;
+  const curve = quotable(plan);
+  const quoted = curve && !dontBuy(curve, blocked, anyway) ? curve : null;
   const swapUsd = quoted ? chosenPlan(quoted, amountUsd, choice)?.usd : undefined;
   const next: SwapInput | null = account && quoted && swapUsd !== undefined
     ? {
@@ -114,17 +119,20 @@ export function FixTrade({ token, limits, onLimits, ...plan }: PlanProps & {
     : null;
   const input = frozen ?? next;
   return (
-    <SwapPlan {...plan} choice={choice} onChoose={setChoice} locked={frozen !== null}
-      limits={limits} onLimits={move}>
-      {!account && quoted && <Connect />}
+    <SwapPlan {...plan} token={token} choice={choice} onChoose={setChoice} anyway={anyway} onAnyway={setAnyway}
+      locked={frozen !== null} done={done} limits={limits} onLimits={move}>
+      {!account && quoted && !frozen && <Connect />}
       {input && (
         <Swap
           key={Object.values(input).join()}
           token={token}
           input={input}
-          // Ползунок ещё не остановился: на экране уже новый предел, а котировка со старым — не подписываем.
+          // Пределы ещё меняют: на экране уже новый предел, а котировка со старым — не подписываем.
           pending={limits !== settled}
-          onFreeze={setFrozen}
+          onFreeze={(held, shown = false) => {
+            setFrozen(held);
+            setDone(shown);
+          }}
         />
       )}
     </SwapPlan>
