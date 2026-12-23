@@ -15,3 +15,11 @@ export const WHY: Record<Diagnosis['kind'], (who: 'you' | 'it') => string> = {
   tilt: (who) => `Soon after selling at a loss ${who} bought again, with at least as much money.`,
   overpaid_pool: () => 'A pool of the same pair charges a lower fee (compared with today’s fees).',
 };
+
+/** Совет к найденной ошибке, после объяснения. */
+export const NEXT_TIME: typeof WHY = {
+  thin_ice: () => 'Next time, buy less or split the buy.',
+  fomo: (who) => `Next time, look at the day’s range before ${who === 'you' ? 'you buy' : 'buying'}.`,
+  tilt: (who) => `Next time, wait before ${who === 'you' ? 'you buy' : 'buying'} again.`,
+  overpaid_pool: () => 'Next time, set a lower pool fee limit in the order.',
+};
