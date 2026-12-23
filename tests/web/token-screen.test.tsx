@@ -23,7 +23,7 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} onExplain={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
@@ -93,10 +93,25 @@ describe('суммы в строках', () => {
     expect(rows.money.tone).toBe('bad');
     expect(rows.money.answer).toMatch(/holds a 10% drop\. Volume: One wallet makes most trades$/);
   });
+
+  test('/api/token отказал, кривая есть: значок unknown и названо, что не проверено', () => {
+    const { rows } = model(state({ token: down }));
+    expect(rows.money.tone).toBe('unknown');
+    expect(rows.money.answer).toMatch(/holds a 10% drop\. LP and volume were not checked$/);
+  });
+
+  test('причина после «…» или точки приклеивается без лишней точки', () => {
+    const volume = { id: 'volume', status: 'danger', title: 'Volume', detail: 'One wallet makes most trades', source: 'Sui GraphQL' } as const;
+    const data = { ...token(), volume };
+    const loading = model(state({ token: { data }, curve: {} }));
+    expect(loading.rows.money.answer).toBe('Measuring the pools… Volume: One wallet makes most trades');
+    const failed = model(state({ token: { data }, curve: { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'No answer.' } } }));
+    expect(failed.rows.money.answer).toBe('Source error: No answer. Volume: One wallet makes most trades');
+  });
 });
 
 describe('«Fix this trade»', () => {
-  const block = (markup: string) => text(markup.match(/<section[^>]*aria-label="Fix this trade">.*?<\/section>/)?.[0] ?? '');
+  const block = (markup: string) => text(markup.match(/<aside[^>]*aria-label="Buy plan".*?<\/aside>/)?.[0] ?? '');
 
   test('кнопка открывает блок; сумма — та, на которой открыли или остановили', () => {
     expect(block(render())).toBe('');
@@ -104,6 +119,16 @@ describe('«Fix this trade»', () => {
     const seen = block(render({ fixUsd: 500, amountUsd: 3_000 }));
     expect(seen).toContain('Your $500 fits');
     expect(seen).toContain('Connect wallet');
+  });
+
+  test('закрытая панель скрыта, но не размонтирована, и за суммой не идёт', () => {
+    const closed = { fixUsd: 500, fixClosed: true, amountUsd: 500 };
+    expect(render(closed)).toMatch(/<aside[^>]*aria-label="Buy plan"[^>]*hidden=""/);
+    expect(render(closed)).toMatch(/aria-expanded="false"[^>]*>Fix this trade</);
+    expect(reopened(state(closed), 1_000).fixUsd).toBe(500);
+    // Линия плана на графике живёт вместе с панелью.
+    expect(text(render({ ...closed, fixClosed: false }))).toContain('shield −');
+    expect(text(render(closed))).not.toContain('shield −');
   });
 
   test('отказ маршрута показан причиной; нет рынка — unknown; пока грузится — скелет', () => {

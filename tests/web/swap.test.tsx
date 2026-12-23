@@ -2,8 +2,8 @@ import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
-import { build, frozenInput, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
+import { build, frozenInput, heldLimit, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
+import { chosenPlan, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -45,12 +45,12 @@ describe('план без кошелька', () => {
   test('A > N: сумма, разбиение, проскальзывание, источник и кнопка кошелька без подписи', () => {
     const shown = plan(3_000);
     expect(shown).toContain('Thin ice Ice holds up to $928');
-    expect(shown).toContain('Split $3,000 into 4 steps of $750');
+    expect(shown).toContain('Four buys of $750');
     expect(shown).toContain('if price recovers between steps');
-    expect(shown).toContain('Slippage: 1% · Pool fee cap: 1%');
+    expect(shown).toContain('Price can move at most 1% Pool fee can be at most 1%');
     expect(shown).toContain('Cetus aggregator · 2026-12-22 12:00 UTC');
     expect(shown).toContain('Connect wallet');
-    expect(shown).not.toContain('Sign');
+    expect(shown).not.toContain('Buy for');
     expect(swapAmountUsd(CURVE, 3_000)).toBe(750);
   });
 
@@ -58,12 +58,12 @@ describe('план без кошелька', () => {
     const shown = plan(500);
     expect(shown).toContain('Safe Ice holds up to $928');
     expect(shown).toContain('Your $500 fits: no split needed.');
-    expect(shown).not.toContain('steps');
+    expect(shown).not.toContain('buys of');
     expect(swapAmountUsd(CURVE, 500)).toBe(500);
   });
 
   test('пяти шагов мало: сказано об этом, за раз не больше N', () => {
-    expect(plan(20_000)).toContain('into 5 steps of $4,000');
+    expect(plan(20_000)).toContain('Five buys of $4,000');
     expect(plan(20_000)).toContain('Each step is still above what the ice holds.');
     expect(swapAmountUsd(CURVE, 20_000)).toBe(928);
   });
@@ -77,19 +77,68 @@ describe('план без кошелька', () => {
   });
 });
 
+describe('панель', () => {
+  test('три варианта: сумма подписи и сколько не вернётся', () => {
+    expect(planOptions(CURVE, 3_000)).toEqual([
+      { id: 'yours', usd: 3_000, steps: 1 }, { id: 'safe', usd: 928, steps: 1 }, { id: 'split', usd: 750, steps: 4 },
+    ]);
+    expect(chosenPlan(CURVE, 3_000)?.id).toBe('split');
+    expect(chosenPlan(CURVE, 3_000, 'safe')?.usd).toBe(928);
+    expect(chosenPlan(CURVE, 500, 'split')?.id).toBe('yours'); // варианта больше нет
+    expect(chosenPlan(CURVE, 20_000)?.id).toBe('safe');
+    const shown = plan(3_000);
+    expect(shown).toContain('Your size $3,000');
+    expect(shown).toContain('Safe size $928');
+    // Кривые теста — x*y=k без комиссии; интерполяция расходится с формулой на доллары.
+    const back = (usd: number) => { const q = tokensFor(usd); return (60_000 * q) / (60_000_000 + q); };
+    const risks = [...shown.matchAll(/−\$([\d,]+) at risk/g)].map((m) => Number(m[1]!.replace(',', '')));
+    const want = [3_000 - back(3_000), 928 - back(928), 4 * (750 - back(750))];
+    expect(risks).toHaveLength(want.length);
+    want.forEach((usd, i) => expect(Math.abs(risks[i]! - usd)).toBeLessThan(10));
+    expect(shown).toContain('It won’t protect you from people who sell later.');
+  });
+
+  test('фокус на заголовок, Escape закрывает, после закрытия фокус на кнопке', () => {
+    let onKey: (event: { key: string }) => void = () => {};
+    let dialog: object | null = null;
+    const opener = { focus: vi.fn() };
+    const heading = { focus: vi.fn() };
+    const doc = {
+      activeElement: opener,
+      querySelector: () => dialog,
+      addEventListener: (_: string, listener: typeof onKey) => { onKey = listener; },
+      removeEventListener: vi.fn(),
+    };
+    const close = vi.fn();
+    const cleanup = openSheet(doc as unknown as Document, heading as unknown as HTMLElement, close);
+    expect(heading.focus).toHaveBeenCalled();
+    onKey({ key: 'Enter' });
+    dialog = {};
+    onKey({ key: 'Escape' }); // Escape закрывает открытый dialog, а не панель
+    expect(close).not.toHaveBeenCalled();
+    dialog = null;
+    onKey({ key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+    expect(opener.focus).not.toHaveBeenCalled();
+    cleanup();
+    expect(opener.focus).toHaveBeenCalled();
+    expect(doc.removeEventListener).toHaveBeenCalledWith('keydown', onKey);
+  });
+});
+
 describe('подпись', () => {
   test('отказ симуляции: причина показана, кнопки подписи нет', async () => {
     const state = await build(INPUT, answer({ ok: false, reason: 'Pool fee above the cap' }));
     expect(text(step(state))).toContain('We do not ask you to sign: Pool fee above the cap');
     expect(text(step(state))).not.toMatch(/simulation/i);
-    expect(text(step(state))).not.toContain('Sign swap');
+    expect(text(step(state))).not.toContain('Buy for');
   });
 
   test('готовая котировка: суммы и кнопка подписи; после отправки digest ссылкой', async () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) + 5_000 });
     const ready = step({ status: 'ready', quote: QUOTE });
     expect(text(ready)).toContain('You get about 495,000 LOFI, at least 490,000 LOFI.');
-    expect(text(ready)).toContain('Sign swap of $500');
+    expect(text(ready)).toContain('Buy for $500 with a shield');
 
     const signer = fakeSigner();
     const sent = await signAndSend(QUOTE, INPUT, signer);
@@ -118,6 +167,22 @@ describe('подпись', () => {
 
     const limited = vi.fn(async () => Response.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429 }));
     expect(await build(INPUT, limited)).toEqual({ status: 'error', reason: 'Too many requests' });
+  });
+
+  test('сеть отменила по пределу щита: «The shield held» с пределом и digest', async () => {
+    vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) });
+    const signer = fakeSigner();
+    signer.execute.mockResolvedValue({ digest: DIGEST, error: 'MoveAbort', held: 'price' });
+    const state = await signAndSend(QUOTE, INPUT, signer);
+    expect(text(step(state))).toContain('The shield held');
+    expect(text(step(state))).toContain('more than 1%: you would have got less than 490,000 LOFI');
+    expect(step(state)).toContain(DIGEST);
+    expect(text(step({ status: 'failed', reason: 'no gas', digest: DIGEST }))).not.toContain('shield held');
+
+    const abort = (abortCode: string, module: string) => heldLimit({ message: 'MoveAbort', MoveAbort: { abortCode, location: { module } } });
+    expect([abort('1', 'guard'), abort('3', 'guard'), abort('4', 'guard'), abort('2', 'guard'), abort('3', 'pool')])
+      .toEqual(['fee', 'price', 'deadline', undefined, undefined]);
+    expect(heldLimit({ message: 'err_amount_out_slippage_check_failed' })).toBe('price');
   });
 
   test('отправка оборвалась: исход неизвестен, digest виден, «did not go through» нет', async () => {
