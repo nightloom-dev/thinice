@@ -341,6 +341,9 @@ main { padding-top: var(--space-4); }
 .facts-2 li { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--space-2); }
 .own-open + .map-open { display: block; width: max-content; margin-top: 16px; }
 .map-more { margin-top: var(--space-2); }
+.map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.map-group { max-width: 100%; }
+.map-group > .pen-note { margin: 10px 0 0; white-space: pre-line; }
 
 /* after the purchase */
 .row-dots { display: block; max-width: 100%; height: auto; overflow: visible; margin-top: var(--space-4); }

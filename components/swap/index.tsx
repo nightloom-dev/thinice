@@ -5,6 +5,7 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
+import { shortAddress } from '../ink/pen.ts';
 import { useMove } from '../slider';
 import { build, frozenInput, heldLimit, signAndSend, type Signer, type SwapState } from './send';
 import {
@@ -52,7 +53,7 @@ function Connect({ primary = true, className = 'notice' }: { primary?: boolean; 
 export function WalletButton() {
   const account = useCurrentAccount({ dAppKit });
   if (!account) return <Connect primary={false} className="connect" />;
-  return <code title={account.address}>{`${account.address.slice(0, 6)}…${account.address.slice(-4)}`}</code>;
+  return <code title={account.address}>{shortAddress(account.address)}</code>;
 }
 
 interface SwapBlockProps {
