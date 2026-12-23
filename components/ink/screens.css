@@ -318,6 +318,9 @@ main > .check .print-lead[role] { min-height: 3.1em; }
 .seen { display: grid; gap: var(--space-3); } .seen > p b { margin-right: var(--space-2); }
 /* The same tabs as over the wallet. Whose they are comes with the answer: until then only their place is kept. */
 .trade-tabs { margin-bottom: var(--space-4); } .trade-tabs.is-empty { visibility: hidden; }
+/* With the chart the receipt takes the whole width, and the mistakes stand under it. */
+.trade > .seen { margin-top: var(--space-4); }
+.log.is-receipt th small { display: block; margin-top: 4px; letter-spacing: 0; }
 
 /* for bots */
 .agents .print-lead { max-width: 42em; margin: var(--space-3) 0 var(--space-5); }

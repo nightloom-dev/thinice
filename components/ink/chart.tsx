@@ -1,6 +1,7 @@
 'use client';
 // График «что если» (ADR-0031): слева от «сейчас» настоящие свечи печатью, справа пером цена по 12 шагам сценария.
 // Только рисует: цены по шагам и сумма — готовые из runScenario(). Перо — только посчитанное, нет данных — «Not checked».
+// Здесь же `TradeChart` — свечи вокруг прошлой сделки (ADR-0032).
 import { Fragment, useState } from 'react';
 import { priceBands, priceDropPct } from '../../lib/curve.ts';
 import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT, WEEK_HOURS } from '../../lib/thresholds.ts';
@@ -61,6 +62,15 @@ const daysOf = (candles: Candle[]) =>
 export function WhatIfChart(props: WhatIfChartProps) {
   const [box, width] = useSize<HTMLDivElement>(1344);
   return <div className="c-day" ref={box}><Chart {...props} width={width} /></div>;
+}
+
+/** Тела свечей: растущие белые, падающие чёрные. `x` — левый край, `pitch` — место под одну свечу. */
+function Candles({ list, pitch, y }: { list: { x: number; from: number; to: number }[]; pitch: number; y: (price: number) => number }) {
+  const width = pitch * 0.567;
+  const bodies = (down: boolean) => list.map((c) => (c.to < c.from !== down ? '' :
+    `M${c.x.toFixed(1)} ${y(Math.max(c.from, c.to)).toFixed(1)}h${width.toFixed(1)}`
+    + `v${Math.max(2, Math.abs(y(c.from) - y(c.to))).toFixed(1)}h${(-width).toFixed(1)}z`)).join('');
+  return <><path className="ti-candle" d={bodies(false)} /><path className="ti-candle ti-candle-down" d={bodies(true)} /></>;
 }
 
 /** График в известной ширине: всё считается в настоящих пикселях. */
@@ -181,9 +191,6 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
 
   const gap = small ? 10 : 18;
   const pitch = Math.min(44, (nowX - gap) / past.length);
-  const bodies = (down: boolean) => past.map((c, i) => (c.to < c.from !== down ? '' :
-    `M${(nowX - gap + 1 - (past.length - i) * pitch).toFixed(1)} ${y(Math.max(c.from, c.to)).toFixed(1)}h${(pitch * 0.567).toFixed(1)}`
-    + `v${Math.max(2, Math.abs(y(c.from) - y(c.to))).toFixed(1)}h${(-pitch * 0.567).toFixed(1)}z`)).join('');
 
   const move4h = liquidity?.entry.change4hPct;
   const today = past.length ? `${say(1)} now${move4h == null ? '' : `, ${pct(move4h / 100)} in 4 hours`}`
@@ -210,8 +217,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
           <path className="ti-ink" d={rows.map((r) => `M${(W - r.w).toFixed(1)} ${r.y}H${W}`).join('')} />
           {bitten.length > 1 && stroke(bitten.filter((_, i) => i % 3 === 0).map((r, i) =>
             `${i ? 'L' : 'M'}${(W - r.w - 7 + (i % 2) * 3).toFixed(0)} ${r.y + 9}L${W + 3 - (i % 4)} ${r.y - 6}`).join(''), 'hatch', reach(dumped))}
-          <path className="ti-candle" d={bodies(false)} />
-          <path className="ti-candle ti-candle-down" d={bodies(true)} />
+          <Candles list={past.map((c, i) => ({ ...c, x: nowX - gap + 1 - (past.length - i) * pitch }))} pitch={pitch} y={y} />
           <path className="ti-ink ti-now" d={`M${nowX} 44V${axis}`} />
           {own && <path className="ti-candle" d={rulerPath(nowX, X, lastStep + 1, axis)} />}
           {tags.map((t) => priceAt(t.at) !== null && (
@@ -268,5 +274,78 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
         </div>
       )}
     </>
+  );
+}
+
+interface TradeChartProps {
+  /** Часовые свечи вокруг сделки, старые впереди, хотя бы одна. */
+  candles: Candle[];
+  /** Время сделки. */
+  at: string;
+  symbol: string;
+  /** Что случилось, пером: «you bought, $500». */
+  pen: string;
+}
+
+/** Прошлая сделка: часы вокруг неё, час сделки в кольце. */
+export function TradeChart(props: TradeChartProps) {
+  const [box, width] = useSize<HTMLDivElement>(1344);
+  return <div className="c-day" ref={box}><TradeDay {...props} width={width} /></div>;
+}
+
+/** То же в известной ширине. */
+export function TradeDay({ candles, at, symbol, pen, width: W }: TradeChartProps & { width: number }) {
+  useFonts();
+  const small = W < 620;
+  const H = small ? 330 : 400;
+  const axis = H - 45;
+
+  // Место свечи — по времени: часы без сделок источник пропускает, на графике они пустые.
+  const hourOf = (time: string) => Math.floor(Date.parse(time) / HOUR_MS);
+  const [first, last, hour] = [candles[0]!, candles.at(-1)!, hourOf(at)];
+  const from = Math.min(hourOf(first.at), hour);
+  const pitch = Math.min(44, W / (Math.max(hourOf(last.at), hour) - from + 1));
+  const X = (time: string) => (hourOf(time) - from) * pitch + 1;
+  const half = (pitch * 0.567) / 2;
+
+  const seen = candles.flatMap((c) => [c.open, c.close]);
+  const [hi, low] = [Math.max(...seen), Math.min(...seen)];
+  const range = hi - low || hi * 0.05 || 1;
+  const [lo, top] = [low - range * 0.15, hi + range * 0.28];
+  const y = (price: number) => 20 + ((top - price) / (top - lo)) * (axis - 30);
+
+  // В час сделки свечи нет — кольцо на цене, которая держалась до него.
+  const near = candles.findLast((c) => hourOf(c.at) <= hour);
+  const held = near?.close ?? first.open;
+  const [a, b] = [y(near && hourOf(near.at) === hour ? near.open : held), y(held)];
+  const [x, mid, rx, ry] = [X(at) + half, (a + b) / 2, Math.max(13, half + 9), Math.abs(a - b) / 2 + 16];
+
+  const size = small ? 27 : 36;
+  const text = penText(pen);
+  const ink = [[[x - rx, mid], [x + rx, mid]] satisfies Point[], ...candles.map((c): Point[] => [[X(c.at) + half, y(c.open)], [X(c.at) + half, y(c.close)]])]
+    .flatMap((body) => curveDots(body, 12));
+  const notes = placeNotes([{ id: 'trade', text, x, y: mid - ry, w: penWidth(text, size), h: size * 0.8 + 4, side: 'over' }],
+    { x0: 0, x1: W, y0: 4, y1: axis - 4 }, ink, []);
+
+  const { price } = start(candles);
+  const day = (time: string) => time.slice(0, 10);
+  const marks = [[x, `${at.slice(11, 16)} UTC`], [0, day(first.at)], [X(last.at) + half, day(last.at)]] as const;
+  return (
+    <div className="ti-chart print-base" style={{ height: H }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ height: H }} role="img"
+        aria-label={`${symbol} by the hour, ${utc(first.at)} to ${utc(last.at)}: price ${price(first.open)}, then ${price(last.close)}. ${pen}, ${utc(at)}`}>
+        <Candles list={candles.map((c) => ({ x: X(c.at), from: c.open, to: c.close }))} pitch={pitch} y={y} />
+        <path className="ti-stroke ti-stroke-ring" d={ringAt(x, mid, rx, ry)} />
+        {/* Свечи штриху не мешают: без него далёкую подпись не связать с кольцом. */}
+        <path className="ti-stroke ti-stroke-hatch" d={notes.map((n) => leader(n, notes, [])).join('')} />
+      </svg>
+      {/* Подпись повторяет aria-label: вслух — один раз. */}
+      {notes.map((n) => (
+        <p key={n.id} className="ti-pen pen-note ti-chart-note" style={{ left: n.left, top: n.top, fontSize: size }} aria-hidden="true">{n.text}</p>
+      ))}
+      {/* Меток нет, только подписи под осью. Весь график в одном дне — дата одна. */}
+      <TimeTags tags={[]} onMove={() => {}} axis={axis} x={() => 0} step={pitch} max={0} width={W}
+        marks={day(first.at) === day(last.at) ? marks.slice(0, 2) : marks} />
+    </div>
   );
 }
