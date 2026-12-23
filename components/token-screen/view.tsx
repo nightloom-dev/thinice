@@ -20,7 +20,7 @@ import { BADGES, NO_QUEUE_QUOTE, outcomeText, StampLabel } from '../ui';
 import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
-import { useCoins } from '../watch/store';
+import { forget, useCoins } from '../watch/store';
 import { answerFor, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
@@ -55,6 +55,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const [choosing, setChoosing] = useState(false);    // вместо исходов открыт список «Before you sell»
   const outs = useRef<HTMLDivElement>(null);
   const chart = useRef<HTMLDivElement>(null);
+  const after = useRef<HTMLDivElement>(null);
   // Список сам по себе высокий: на широком экране подвигаем страницу, чтобы метки под графиком были видны вместе с ним.
   useEffect(() => {
     if (choosing && window.matchMedia('(min-width: 1101px)').matches) chart.current?.querySelector('.ti-tag')?.scrollIntoView({ block: 'nearest' });
@@ -241,7 +242,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             open={planOpen} onClose={onClose} old={old} onRecheck={onRetry} after={watch(state.amountUsd)}
             onBought={(paidUsd, got) => addPurchase({
               coinType, symbol, amountUsd: paidUsd, tokens: got !== undefined && m.decimals !== null ? toTokens(got, m.decimals) : undefined,
-            }, state)} />
+            })} />
         )}
         <div className="wide beside" ref={chart}>
           <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
@@ -269,9 +270,13 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           </div>
         )}
         {!buying && (
-          <div className="wide after">
+          <div className="wide after" ref={after} tabIndex={-1}>
             {kept && <Since coin={kept} />}
-            <div className="btns">{watch(amountUsd ?? state.amountUsd, holding)}</div>
+            <div className="btns">
+              {watch(amountUsd ?? state.amountUsd, holding)}
+              {/* Кнопка исчезнет вместе с покупкой: фокус остаётся на этом месте. */}
+              {kept?.boughtAt && <Button variant="text" onClick={() => { after.current?.focus(); forget(coinType); }}>Forget this purchase</Button>}
+            </div>
           </div>
         )}
         {post && (post.text || post.truncated || post.claims.length > 0) && (

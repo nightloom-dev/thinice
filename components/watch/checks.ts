@@ -70,7 +70,8 @@ export const inWords = ({ changes, gaps }: Difference, why?: string) => [
 
 /** Новость: монета из списка изменилась с тех пор, как прошлую новость закрыли. */
 export function newsOf({ on, was, now, seen }: Coin): Difference | undefined {
-  const found = on && now ? compare(seen ?? was, now) : undefined;
+  const known = seen ?? was;
+  const found = on && now && known ? compare(known, now) : undefined;
   return found?.changes.length ? found : undefined;
 }
 
@@ -80,17 +81,18 @@ export function remember(coinType: string, reports: Reports) {
   if (coin) addCheck(coinType, snapshot(reports, coin));
 }
 
-/** Покупка в этом браузере. Докупили — суммы складываются, а сравниваем с последней покупкой. */
-export function addPurchase(paid: Pick<Coin, 'coinType' | 'symbol' | 'amountUsd' | 'tokens'>, reports: Reports) {
+/** Покупка в этом браузере. Докупили — суммы складываются, а точка отсчёта — первая проверка после последней покупки. */
+export function addPurchase(paid: Pick<Coin, 'coinType' | 'symbol' | 'amountUsd' | 'tokens'>) {
   const known = findCoin(paid.coinType);
   const before = known?.boughtAt ? known : { amountUsd: 0, tokens: 0 };
-  const coin = {
+  return put({
     ...paid,
     amountUsd: before.amountUsd + paid.amountUsd,
     tokens: before.tokens === undefined || paid.tokens === undefined ? undefined : before.tokens + paid.tokens,
     boughtAt: new Date().toISOString(),
-  };
-  return put({ ...coin, on: known?.on ?? false, was: snapshot(reports, coin) });
+    on: known?.on ?? false,
+    was: null,
+  });
 }
 
 /** Проверка списка: монеты по одной, и только когда в минутном пределе сервера есть место на все её запросы. */

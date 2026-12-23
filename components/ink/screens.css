@@ -586,7 +586,8 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .log-more { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 /* Two lines under the name: what we found, then the address, which has no place to break. */
 .watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { font: inherit; } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
-.watching:focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
+.watching .ti-log-do .ti-text { display: block; margin: 16px 0 0 auto; white-space: nowrap; }
+:is(.watching, .after):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
 
 /* a past trade, told the way the log tells it */
 .log.is-receipt tbody .went { width: 380px; font-size: 26px; } .log.is-receipt .pair { display: inline-flex; align-items: center; gap: 22px; } .log.is-receipt .went .ti-pen { width: auto; font-size: 46px; line-height: .8; }

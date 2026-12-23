@@ -9,7 +9,7 @@ import { TokenView } from '../../components/token-screen/view';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
 import { BADGES } from '../../components/ui';
-import { addCheck, closeNews, type Coin, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
+import { addCheck, closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
 import { returnedUsd, sell } from '../../lib/curve';
 import { RATE_CHECKS_PER_MIN, SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token } from '../../e2e/mocks';
@@ -62,6 +62,12 @@ const reports = (part: Partial<Reports> = {}): Reports => ({ token: { data: toke
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 /** Та же монета, но пул вдвое мельче: за те же монеты дают вдвое меньше. */
 const thinner: CurveResponse = { ...curve, sell: curve.sell.map((point) => ({ ...point, usd: point.usd / 2 })) };
+/** Пул с постоянным произведением: в нём столько долларов и монет. */
+const pool = (usd: number, tokens: number, at: string): CurveResponse =>
+  ({ ...curve, sell: curve.sell.map((point) => ({ ...point, usd: (usd * point.tokens) / (tokens + point.tokens) })), stamp: { ...curve.stamp, at } });
+const [LATER, LATEST] = ['2026-12-22T12:30:00.000Z', '2026-12-22T13:00:00.000Z'];
+const at = (time: string, data = curve) => reports({ curve: { data: { ...data, stamp: { ...data.stamp, at: time } } } });
+const COUNTED = 'Counts every buy made here, not what you hold now.';
 /** Сервер без сети: отвечает на маршруты готовыми отчётами. */
 const server = (answers = reports()) => vi.fn(async (url: RequestInfo | URL) => {
   const { data, error } = answers[/api\/(token|curve|clusters)/.exec(String(url))![1] as keyof Reports];
@@ -159,7 +165,7 @@ describe('было — стало', () => {
   test('чего не знали в первый раз, сравниваем со следующей проверкой', () => {
     watch({ ...COIN, was: { ...SNAPSHOT, linkedPct: null } });
     addCheck(LOFI, SNAPSHOT);
-    expect(readCoins()[0]!.was.linkedPct).toBeNull();
+    expect(readCoins()[0]!.was!.linkedPct).toBeNull();
     addCheck(LOFI, { ...SNAPSHOT, linkedPct: 10 });
     expect(newsOf(readCoins()[0]!)?.changes).toEqual(['Linked wallets now hold 10% of supply, not 30%.']);
   });
@@ -311,17 +317,81 @@ describe('новость под шапкой', () => {
 describe('после покупки', () => {
   test('докупили — суммы складываются; в список сама не встаёт, а «Stop watching» покупку не забывает', () => {
     const paid = { coinType: LOFI, symbol: 'LOFI', amountUsd: 500, tokens: 1_000 };
-    addPurchase(paid, reports());
+    addPurchase(paid);
+    remember(LOFI, at('2026-12-22T12:00:30.000Z'));
     vi.setSystemTime(Date.parse(START) + 60_000);
-    addPurchase({ ...paid, amountUsd: 200, tokens: 300 }, reports());
-    expect(readCoins()).toMatchObject([{ amountUsd: 700, tokens: 1_300, on: false, boughtAt: '2026-12-22T12:01:00.000Z', was: { backUsd: sell(curve, 1_300) } }]);
+    addPurchase({ ...paid, amountUsd: 200, tokens: 300 });
+    expect(readCoins()).toMatchObject([{ amountUsd: 700, tokens: 1_300, on: false, boughtAt: '2026-12-22T12:01:00.000Z', was: null }]);
     watch(COIN);
     expect(readCoins()).toMatchObject([{ amountUsd: 700, on: true }]);
     unwatch(LOFI);
     expect(readCoins()).toMatchObject([{ amountUsd: 700, on: false }]);
     // Сеть не сказала, сколько пришло: всего монет не знаем.
-    addPurchase({ ...paid, tokens: undefined }, reports());
+    addPurchase({ ...paid, tokens: undefined });
     expect(readCoins()[0]!.tokens).toBeUndefined();
+  });
+
+  test('рынок стоит, а покупка сама сдвинула цену на 5 % — новостей нет; рынок просел — новость', () => {
+    const move = Math.sqrt(1.05);
+    const paid = { coinType: LOFI, symbol: 'LOFI', amountUsd: 60_000 * (move - 1), tokens: 60e6 * (1 - 1 / move) };
+    const check = (data: CurveResponse) => remember(LOFI, reports({ curve: { data } }));
+    const was = snapshot(reports({ curve: { data: pool(60_000, 60e6, START) } }), paid);
+    // Та самая ложная новость: по кривой до покупки монеты стоят меньше, чем по пулу после неё.
+    expect(compare(was, snapshot(reports({ curve: { data: pool(60_000 * move, 60e6 / move, LATER) } }), paid)).changes).toEqual(['More comes back.']);
+    watch({ ...paid, was });
+    addPurchase(paid);
+    check(pool(60_000, 60e6, START));                             // из кэша сервера: пул ещё до покупки
+    expect(readCoins()).toMatchObject([{ on: true, was: null }]);
+    check(pool(60_000 * move, 60e6 / move, LATER));
+    expect(readCoins()[0]!.was!.backUsd).toBeCloseTo(paid.amountUsd, -1);
+    expect(newsOf(readCoins()[0]!)).toBeUndefined();
+    check(pool(60_000 * move, 60e6 / move, LATEST));
+    expect(newsOf(readCoins()[0]!)).toBeUndefined();
+    expect(text(html(<Since coin={readCoins()[0]!} />))).toContain('2026-12-22 13:00 UTC Nothing changed.');
+    check(pool(30_000, 120e6, LATEST));
+    expect(newsOf(readCoins()[0]!)?.changes).toEqual(['Less comes back.']);
+  });
+
+  test('купили, а проверки ещё не было — «Not checked since you bought», и открытая вкладка её делает', async () => {
+    watch(COIN);
+    addPurchase({ ...COIN, tokens: 100_000 });
+    const markup = text(html(<Since coin={readCoins()[0]!} />));
+    expect(markup).toContain(`2026-12-22 12:00 UTC You paid $500 ${COUNTED} Not checked since you bought`);
+    expect(markup).not.toContain('No new check yet');
+    const list = text(html(<WatchingList coins={readCoins()} />));
+    expect(list).toContain('Watching 1 coin, no new check yet');
+    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${LOFI} Not checked Stop`);
+    vi.setSystemTime(LATER);
+    vi.stubGlobal('fetch', server(at(LATER)));
+    const box = mount(<Watching />);
+    await flushSync(() => vi.advanceTimersByTimeAsync(1));
+    expect(readCoins()).toMatchObject([{ was: { backUsd: sell(curve, 100_000), stamp: { at: LATER } } }]);
+    expect(box.textContent).toContain('You paid $500. No new check yet.');
+  });
+
+  test('«Forget this purchase»: монета из списка остаётся с новой точкой отсчёта, не из списка — уходит, следующая покупка — с нуля', () => {
+    const paid = { coinType: LOFI, symbol: 'LOFI', amountUsd: 500, tokens: 1_000 };
+    vi.stubGlobal('fetch', server(at(START)));
+    watch(COIN);
+    watch({ ...COIN, coinType: '0x2::b::B', symbol: 'B' });
+    addPurchase(paid);
+    remember(LOFI, at(LATER));
+    remember(LOFI, at(LATEST, thinner));
+    const box = mount(<Watching />);
+    expect(all(box).filter((el) => el.tagName === 'BUTTON' && el.textContent === 'Forget this purchase')).toHaveLength(1);
+    press(box, 'Forget this purchase');
+    expect(readCoins()[0]).toEqual({ coinType: LOFI, symbol: 'LOFI', amountUsd: 500, on: true, was: null });
+    expect(page.doc.activeElement?.attrs['aria-label']).toBe('Watching');
+    expect(box.textContent).toContain('If you buy for $500. Not checked yet.');
+    expect(box.textContent).not.toMatch(/You paid|Forget/);
+    expect(text(html(<Since coin={readCoins()[0]!} />))).toMatch(/Since you started watching .*You looked at \$500 Not checked yet/);
+    remember(LOFI, at(LATEST));
+    expect(readCoins()[0]).toMatchObject({ was: { backUsd: returnedUsd(curve, 500) } });
+    addPurchase({ ...paid, amountUsd: 200, tokens: 300 });
+    expect(readCoins()[0]).toMatchObject({ amountUsd: 200, tokens: 300, on: true });
+    unwatch(LOFI);
+    forget(LOFI);
+    expect(readCoins().map(({ symbol }) => symbol)).toEqual(['B']);
   });
 
   test('покупка прошла — «Watch» рядом с итогом; в сеть не ушла или не подтверждена — нет', () => {
@@ -333,17 +403,26 @@ describe('после покупки', () => {
   });
 
   test('на экране токена в Holding — «You paid» и что изменилось', () => {
-    const view = (holding?: number) => {
+    const open = (holding?: number) => {
       const noop = () => {};
       return mount(<TokenView coinType={LOFI} state={{ ...reports(), amountUsd: 500, holding }} onOwn={noop} onAmount={noop} onSettled={noop} onOutcome={noop}
-        onHolding={noop} onCheck={noop} onFix={noop} onClose={noop} onExplain={noop} onRetry={noop} />).textContent;
+        onHolding={noop} onCheck={noop} onFix={noop} onClose={noop} onExplain={noop} onRetry={noop} />);
     };
+    const view = (holding?: number) => open(holding).textContent;
     const tokens = curve.buy[5]!.tokens;
     expect(view(tokens)).not.toContain('You paid');
-    addPurchase({ coinType: LOFI, symbol: 'LOFI', amountUsd: 500, tokens }, reports());
-    remember(LOFI, reports({ curve: { data: thinner } }));
+    expect(view(tokens)).not.toContain('Forget this purchase');
+    addPurchase({ coinType: LOFI, symbol: 'LOFI', amountUsd: 500, tokens });
+    expect(view(tokens)).toMatch(/You paid \$500.*Not checked since you bought/);
+    remember(LOFI, at(LATER));
+    remember(LOFI, at(LATEST, thinner));
     expect(view(tokens)).toMatch(/Since you bought.*2026-12-22 12:00 UTCYou paid \$500.*Less comes back\./);
     expect(view()).not.toContain('You paid');
+    const box = open(tokens);
+    press(box, 'Forget this purchase');
+    expect(readCoins()).toEqual([]);
+    expect(box.textContent).not.toMatch(/You paid|Forget this purchase/);
+    expect(page.doc.activeElement?.attrs.class).toBe('wide after');
   });
 
   test('сумму узнали позже первого снимка — рядом с ней её время, а не время снимка', () => {
@@ -356,13 +435,13 @@ describe('после покупки', () => {
       return text(html(<Since coin={readCoins()[0]!} />));
     };
     expect(shown({})).toMatch(/2026-12-22 15:30 UTC You looked at \$500 \$400/);
-    expect(shown({ boughtAt: START })).toMatch(/2026-12-22 12:00 UTC You paid \$500 What comes back was first checked 2026-12-22 15:30 UTC\. \$400/);
+    expect(shown({ boughtAt: START })).toMatch(/2026-12-22 12:00 UTC You paid \$500 Counts every buy made here, not what you hold now\. What comes back was first checked 2026-12-22 15:30 UTC\. \$400/);
     expect(text(html(<Since coin={coin({}, { boughtAt: START })} />))).not.toContain('first checked');
   });
 
   test('новой проверки ещё не было, проверка сорвалась, следим без покупки', () => {
     const since = (one: Coin) => text(html(<Since coin={one} />));
-    expect(since(coin(undefined, { boughtAt: START }))).toContain('You paid $500 $400 No new check yet');
+    expect(since(coin(undefined, { boughtAt: START }))).toContain(`You paid $500 ${COUNTED} $400 No new check yet`);
     expect(since(coin({ backUsd: null, why: 'Data source is unavailable' }, { boughtAt: START })))
       .toContain('Could not compare: what comes back. Data source is unavailable Not checked');
     expect(since(coin({}))).toMatch(/Since you started watching .*You looked at \$500 \$400 .*Nothing changed\. \$400/);

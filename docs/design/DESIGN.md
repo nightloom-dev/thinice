@@ -133,6 +133,8 @@ doing now» (`netChange24h`). Оси «почём» нет: цены покуп�
   «No mistakes found» — если ничего нет; «not measured» — если тонкий лёд не посчитан.
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
   «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы.
+  Купили здесь — сравниваем с первой проверкой после покупки: сама покупка сдвигает цену. До неё — «Not checked since you
+  bought». Под суммой — «Counts every buy made here, not what you hold now», рядом ссылка «Forget this purchase».
 
 ### Past trade `/w/tx/[digest]`
 
