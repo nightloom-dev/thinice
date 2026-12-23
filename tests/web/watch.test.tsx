@@ -27,7 +27,6 @@ beforeEach(() => {
   vi.setSystemTime(START);
   kept = new Map();
   vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
-  Object.assign(window, { addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('self', globalThis);                             // ссылка Next ждёт простоя браузера через self
 });
 afterEach(() => { for (const close of opened.splice(0)) close(); });
@@ -336,7 +335,7 @@ describe('после покупки', () => {
   test('на экране токена в Holding — «You paid» и что изменилось', () => {
     const view = (holding?: number) => {
       const noop = () => {};
-      return mount(<TokenView coinType={LOFI} state={{ ...reports(), amountUsd: 500, holding }} onAmount={noop} onSettled={noop} onOutcome={noop}
+      return mount(<TokenView coinType={LOFI} state={{ ...reports(), amountUsd: 500, holding }} onOwn={noop} onAmount={noop} onSettled={noop} onOutcome={noop}
         onHolding={noop} onCheck={noop} onFix={noop} onClose={noop} onExplain={noop} onRetry={noop} />).textContent;
     };
     const tokens = curve.buy[5]!.tokens;
