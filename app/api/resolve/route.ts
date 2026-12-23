@@ -24,9 +24,21 @@ export const POST = route(schema, async ({ text }, { store, ip }) => {
     if (!parsed) throw new AiUnavailable();
     return parsed;
   };
+  // Поиск по тикеру — свой кэш: разные посты про одну монету не тратят лимит GeckoTerminal (A-5),
+  // а при отказе источника cached() отдаёт прежний список.
+  let searchedAt: string | undefined;
+  const search = async (ticker: string) => {
+    const found = await cached(store, "search", ticker.toLowerCase(), RESOLVE_CACHE_TTL_SEC, () => market.search(ticker));
+    searchedAt = found.at;
+    return found.value;
+  };
   try {
-    return (await cached(store, "resolve", text, RESOLVE_CACHE_TTL_SEC,
-      () => resolveInput(text, { sui, market, parse }))).value;
+    return (await cached(store, "resolve", text, RESOLVE_CACHE_TTL_SEC, async () => {
+      const result = await resolveInput(text, { sui, market: { ...market, search }, parse });
+      // Отметка списка — когда спросили источник, а не когда собрали ответ (ADR-0016).
+      return result.kind === "choose" && searchedAt
+        ? { ...result, stamp: { ...result.stamp, at: searchedAt } } : result;
+    })).value;
   } catch (error) {
     if (error instanceof AiUnavailable) return { kind: "unclear" };
     throw error;
