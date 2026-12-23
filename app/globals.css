@@ -1,49 +1,80 @@
-/* Цвета — только здесь и только hex: tests/web/ui.test.tsx считает контраст каждой пары по этим переменным. */
+/* Вид — из docs/design/styles.css (ADR-0027). Цвета — только в :root, числами:
+   tests/web/ui.test.tsx считает контраст обеих тем по этим переменным. */
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
-  /* Фоны */
-  --bg: #07111c;
-  --surface: #0e1d2c;
-  --surface-raised: #162a3d;
-  --line: #28435c;
+  --bg: light-dark(#ffffff, #0d1517);
+  --ink: light-dark(#07191e, #e9f4f5);
+  --mute: light-dark(#4c6167, #9db2b7);
+  --line: light-dark(#dde5e7, #233338);
+  --wash: light-dark(#eef4f5, #152327);
 
-  /* Текст и действия */
-  --text: #e8f3fb;
-  --muted: #9db4c8;
-  --accent: #8fd3ff;
+  /* Тёмная вода и текст на ней */
+  --water: light-dark(#04252d, #04303b);
+  --edge: #a9f1f8;
+  --foam: #f4fcfd;
+  --haze: #a9c8ce;
+  --rim: rgba(255, 255, 255, 0.16);
+  --shade: rgba(3, 30, 38, 0.2);
 
-  /* Лёд: solid — ok, cracking — warn, broken — danger. unknown — не лёд, а его отсутствие в данных. */
-  --solid: #5fe3c0;
-  --solid-bg: #0a2f2b;
-  --cracking: #ffc15c;
-  --cracking-bg: #35260b;
-  --broken: #ff9289;
-  --broken-bg: #3d1518;
-  --unknown: #bcc3cc;
-  --unknown-bg: #232a33;
+  /* Свечи */
+  --up: light-dark(#008f97, #2fb0b4);
+  --down: light-dark(#dd5a42, #e6705a);
+  --them: #ff7259;
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Лёд — значки и заливки; текст статусов — good, warn, bad. unknown — не лёд, а его отсутствие в данных. */
+  --firm: light-dark(#008f97, #3fc3cb);
+  --crack: light-dark(#eda321, #ffbe4d);
+  --break: light-dark(#dd5a42, #ff7259);
+  --good: light-dark(#08686d, #63d3d9);
+  --warn: light-dark(#8a5a00, #ffbe4d);
+  --bad: light-dark(#b93a24, #ff947f);
+  --unknown: light-dark(#59606b, #bcc3cc);
+
+  /* «Что если» и продавец */
+  --ahead: light-dark(#edf3fd, #132531);
+  --next-up: #ffffff;
+  --next-rim: light-dark(#2468d8, #ffffff);
+  --next-down: light-dark(#2468d8, #5590ff);
+  --seller: light-dark(#2468d8, #5590ff);
+  --on-seller: light-dark(#ffffff, #07191e);
+
+  --split: 50%;
+  --pad: clamp(16px, 2.6vw, 40px);
+  --font: Geologica, system-ui, sans-serif;
 
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 16px;
   --space-4: 24px;
   --space-5: 40px;
-  --radius: 12px;
+  --radius: 6px;
+}
+
+@font-face {
+  font-family: Geologica;
+  src: url('/fonts/geologica.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  min-width: 0;
+}
+
+html {
+  scroll-padding-top: 72px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   background: var(--bg);
-  color: var(--text);
-  font: 16px/1.5 var(--font);
+  color: var(--ink);
+  font: 400 16px/1.45 var(--font);
   font-variant-numeric: tabular-nums;
   /* Адреса монет и символы бывают длиной в сотни знаков без пробелов: на 375 px они переносятся. */
   overflow-wrap: anywhere;
@@ -55,13 +86,305 @@ p {
   margin: 0;
 }
 
+h1,
+h2 {
+  font-variation-settings: 'SHRP' 100;
+}
+
+h1 {
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 a {
-  color: var(--accent);
+  color: inherit;
+}
+
+small,
+.fine {
+  font-size: 14px;
+  color: var(--mute);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--firm);
   outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Кнопки: fill главная, ghost с рамкой, quiet текстом, sm мелкая. .button и .button-primary — старая разметка. */
+.fill,
+.ghost,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fill,
+.ghost {
+  white-space: nowrap;
+}
+
+.ghost,
+.button {
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.ghost:hover,
+.button:hover {
+  background: var(--wash);
+}
+
+.fill,
+.fill:hover,
+.button-primary,
+.button-primary:hover {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.fill:hover,
+.button-primary:hover {
+  opacity: 0.88;
+}
+
+.fill.sm,
+.ghost.sm {
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fill:disabled,
+.ghost:disabled,
+.button:disabled {
+  background: var(--wash);
+  color: var(--mute);
+  box-shadow: none;
+  border: 1px dashed var(--mute);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--mute);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--ink);
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--wash);
+}
+
+.seg button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mute);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.seg [aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Значки льда: целый шестиугольник, с трещиной, расколотый. */
+.ic {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.ic.solid {
+  color: var(--firm);
+}
+
+.ic.crack {
+  color: var(--crack);
+}
+
+.ic.broken {
+  color: var(--break);
+}
+
+/* Верхняя панель */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(12px, 3vw, 40px);
+  align-items: center;
+  padding: 8px var(--pad);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.logo b {
+  font-weight: 800;
+  font-size: 18px;
+  font-variation-settings: 'SHRP' 100;
+}
+
+.top nav {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.top nav > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.top nav > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.find {
+  position: relative;
+  max-width: 620px;
+  width: 100%;
+  justify-self: center;
+}
+
+.find input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wash);
+}
+
+.find ::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+.hint,
+.connect .examples {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 34px var(--shade);
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+
+.hint {
+  left: 0;
+  right: 0;
+}
+
+.hint .card {
+  border: 0;
+}
+
+.connect {
+  position: relative;
+}
+
+.connect .examples {
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--pad));
+}
+
+/* Подвал */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 48px;
+  justify-content: space-between;
+  padding: 26px var(--pad) 34px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.foot p {
+  max-width: 58ch;
+}
+
+.foot a {
+  text-underline-offset: 4px;
 }
 
 .page,
@@ -78,7 +401,7 @@ a {
 }
 
 .footer {
-  color: var(--muted);
+  color: var(--mute);
   font-size: 14px;
 }
 
@@ -87,7 +410,7 @@ a {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-3);
-  background: var(--surface);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -106,7 +429,7 @@ a {
 }
 
 .stamp {
-  color: var(--muted);
+  color: var(--mute);
   font-size: 13px;
 }
 
@@ -127,23 +450,23 @@ a {
 }
 
 .tone-solid {
-  color: var(--solid);
-  background: var(--solid-bg);
+  color: var(--good);
+  background: var(--wash);
 }
 
 .tone-cracking {
-  color: var(--cracking);
-  background: var(--cracking-bg);
+  color: var(--warn);
+  background: var(--wash);
 }
 
 .tone-broken {
-  color: var(--broken);
-  background: var(--broken-bg);
+  color: var(--bad);
+  background: var(--wash);
 }
 
 .tone-unknown {
   color: var(--unknown);
-  background: var(--unknown-bg);
+  background: var(--wash);
   border-style: dashed;
 }
 
@@ -179,37 +502,6 @@ a {
   gap: var(--space-2);
 }
 
-.button {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-raised);
-  color: var(--text);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-a.button {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-
-.button-primary {
-  background: var(--accent);
-  color: var(--bg);
-  border-color: var(--accent);
-}
-
-.button:disabled {
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px dashed var(--muted);
-  cursor: not-allowed;
-}
-
 .smart-input,
 .examples {
   display: flex;
@@ -223,15 +515,15 @@ a.button {
   min-width: 0;
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--mute);
   border-radius: var(--radius);
   font: inherit;
 }
 
 .input::placeholder {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .options {
@@ -261,7 +553,7 @@ a.button {
   width: 100%;
   height: 44px;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--firm);
   cursor: pointer;
 }
 
@@ -272,7 +564,7 @@ a.button {
 }
 
 .ice-slab {
-  fill: var(--surface-raised);
+  fill: var(--bg);
 }
 
 .ice g,
@@ -283,12 +575,12 @@ a.button {
 .skeleton {
   display: grid;
   gap: var(--space-2);
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .skeleton-line {
   height: 14px;
-  background: var(--surface-raised);
+  background: var(--wash);
   border-radius: var(--radius);
   animation: skeleton 1.4s ease-in-out infinite alternate;
 }
@@ -328,17 +620,17 @@ a.button {
 }
 
 .range-track {
-  fill: var(--surface-raised);
+  fill: var(--wash);
 }
 
 .range-mark {
-  fill: var(--accent);
+  fill: var(--firm);
 }
 
 .range-ends {
   display: flex;
   justify-content: space-between;
-  color: var(--muted);
+  color: var(--mute);
   font-size: 13px;
 }
 
@@ -360,21 +652,57 @@ a.button {
 }
 
 .graph-wallet {
-  fill: var(--accent);
+  fill: var(--firm);
 }
 
 .graph-creator {
-  fill: var(--text);
+  fill: var(--ink);
 }
 
 .graph-link {
-  stroke: var(--muted);
+  stroke: var(--mute);
   stroke-width: 1.5;
 }
 
 .graph-checkpoint,
 .graph-size {
   stroke-dasharray: 4 3;
+}
+
+/* Точки перелома макета: 1200, 1079, 820, 640 px. */
+@media (max-width: 820px) {
+  .top nav > a {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .top {
+    gap: 12px;
+  }
+
+  .top:has(.find) .logo b {
+    display: none;
+  }
+
+  /* Список вариантов и кошельков — на всю ширину панели, а не строки: иначе уезжает за край. */
+  .top .find,
+  .top .connect {
+    position: static;
+    max-width: none;
+  }
+
+  .top .hint,
+  .top .connect .examples {
+    left: var(--pad);
+    right: var(--pad);
+    width: auto;
+  }
+
+  .top .button {
+    padding: 0 12px;
+    font-size: 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

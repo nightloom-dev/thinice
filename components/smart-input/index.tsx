@@ -2,7 +2,7 @@
 // Умная строка главной (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
@@ -93,7 +93,8 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
   return <p role="status">{UNCLEAR}</p>;
 }
 
-export function SmartInput() {
+/** `bar` — строка верхней панели: без примеров и кнопки, ответ выпадает под полем. */
+export function SmartInput({ bar = false }: { bar?: boolean }) {
   const router = useRouter();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -107,22 +108,49 @@ export function SmartInput() {
     setAnswer(next);
     if (next.status === 'done') remember(next.result);
     const href = next.status === 'done' ? hrefFor(next.result) : null;
-    if (href) router.push(href);
+    if (!href) return;
+    router.push(href);
+    // Панель переживает переход между экранами одного вида: прошлый ответ убираем.
+    if (bar) {
+      setText('');
+      setAnswer(null);
+    }
+  }
+
+  const field = (
+    <input
+      className={bar ? undefined : 'input'}
+      type="text"
+      aria-label="Token, wallet or post"
+      placeholder="$LOFI 500, a wallet address or a post"
+      autoComplete="off"
+      spellCheck={false}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+    />
+  );
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    void submit(text);
+  };
+
+  if (bar) {
+    return (
+      <form className="find" role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') setAnswer(null); }}>
+        {field}
+        {answer && (
+          <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) setAnswer(null); }}>
+            <ResolveAnswer answer={answer} />
+          </div>
+        )}
+      </form>
+    );
   }
 
   return (
     <>
-      <form className="smart-input" onSubmit={(event) => { event.preventDefault(); void submit(text); }}>
-        <input
-          className="input"
-          type="text"
-          aria-label="Token, wallet or post"
-          placeholder="$LOFI 500, a wallet address or a post"
-          autoComplete="off"
-          spellCheck={false}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
+      <form className="smart-input" onSubmit={send}>
+        {field}
         <Button type="submit" primary disabled={loading}>Check</Button>
       </form>
       <div className="examples">
