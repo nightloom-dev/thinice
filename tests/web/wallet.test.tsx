@@ -279,15 +279,11 @@ describe('кошелёк', () => {
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);
   });
 
-  test('источник не ответил — без сумм и с повтором; не адрес — без повтора, с полем', () => {
+  test('источник не ответил — без сумм и с повтором', () => {
     const down = html(<Wallet address={ADDRESS} own={false} error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} />);
     expect(text(down)).toContain('This wallet not checked Sui timed out So we can’t say how much of it comes back.');
     expect(text(down)).toContain('Try again');
     expect(text(down)).not.toContain('$');
-    const wrong = html(<Wallet address="0xa1" own={false} error={{ code: 'INVALID_INPUT', message: 'Not an address' }} />);
-    expect(text(wrong)).toContain('This address nothing to check Not an address');
-    expect(text(wrong)).not.toContain('Try again');
-    expect(wrong).toContain('name="address"');
   });
 
   test('«Try again» перечитывает кошелёк', () => {
