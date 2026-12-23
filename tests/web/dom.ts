@@ -15,7 +15,7 @@ export class El extends EventTarget {
   get clientWidth() { return (this.ownerDocument as Doc).width; }
   get tagName() { return this.nodeName; }
   get parentElement() { return this.parentNode; }
-  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
+  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkOn: this.attrs['data-ink-on'], inkLive: this.attrs['data-ink-live'] }; }
   get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
   set textContent(text: string) { this.childNodes = []; this.data = text; }
   get firstChild(): El | null { return this.childNodes[0] ?? null; }

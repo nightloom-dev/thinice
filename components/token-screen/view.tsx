@@ -13,6 +13,7 @@ import { cx, iceOf, inPen, usd } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
+import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
@@ -22,7 +23,7 @@ import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
 import { answerFor, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
-import { eventsOf, inTurn, inWords, type Plan, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
+import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
   coinType: string;
@@ -41,6 +42,9 @@ export interface ViewProps {
   onRetry: () => void;
 }
 
+// Перо на экране (docs/design/MOTION.md), мс. Открытие — 1,8 с: фраза, за ней линия; новый исход — 0,4 с, всё сразу. Ещё 0,1 с — запас Writing.
+const penMs = { phrase: 640, chartAfter: 700, chart: 1_000, change: 300 };
+
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 const list = new Intl.ListFormat('en');
 /** Готовый исход как сценарий: ты продаёшь последним. */
@@ -48,7 +52,10 @@ const ready = (ids: string[]): Plan => ({ at: inTurn(ids, lastStep), sellAt: las
 
 export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onExplain, onRetry }: ViewProps) {
   const m = model(state);
-  const move = useMove(onAmount, onSettled);
+  const [still, setStill] = useState(false);          // линейку или метку тянут: перо стоит
+  const [opened, setOpened] = useState(false);        // ответ этой проверки уже дописан
+  const move = useMove(onAmount, (value) => { setStill(false); onSettled(value); });
+  const slide = useMove<Plan>(onOwn, () => setStill(false));
   const [open, setOpen] = useState<string | null>(null);
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [picked, setPicked] = useState<string>();     // событие мира, выбранное среди исходов
@@ -152,10 +159,12 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Монеты на руках без цены: ждём её или рынка нет — суммы в фразе нет, спросили и не узнали — «Not checked».
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
     : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usd(amountUsd)}</Sum> : usd(amountUsd)}</>;
-  const said = (say: string, reason: string | undefined, busy?: boolean) => <Verdict title={asked} say={say} reason={reason} busy={busy} long={busy ? long : undefined} />;
+  const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
   // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
   const loading = !m.tokenSettled ? 'reading the pool' : clusters.data || clusters.error ? 'selling it on paper' : 'reading the holders';
-  let phrase;
+  // Черта под фразой: сколько ответов пришло, а не сколько прошло времени.
+  const got = [token, clusters, curve, state.base].filter((answer) => answer?.data || answer?.error).length;
+  let phrase, busy = false;
   if (!unsellable && failed) phrase = said('the pool didn’t answer', 'So we can’t say how much comes back. No number is better than a wrong one.');
   else if (!unsellable && m.noMarket) phrase = said('no exit market', curve.error!.message);
   else if (unsellable && verdict && amountUsd === null) phrase = said(`${inPen(0)} back`, 'Sales are blocked.');
@@ -163,15 +172,22 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     // Свой сценарий без суммы: молчит котировка, кривая или неизвестно, сколько это монет.
     const why = !custom ? (answer.shown === 'linked' && gap) || answer.reason
       : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined;
-    phrase = verdict && !waiting ? said('we can’t tell', why || OUT_OF_RANGE)
-      : said(loading, 'The printed part comes first, the corrections a moment later.', true);
+    busy = !verdict || waiting;
+    phrase = !busy ? said('we can’t tell', why || OUT_OF_RANGE) : (
+      <Writing answer={`loading ${coinType} ${loading}`}>
+        <Verdict title={asked} say={loading} reason="The printed part comes first, the corrections a moment later." busy done={got / 4} long={long} />
+      </Writing>
+    );
   } else {
     phrase = (
-      <Verdict title={title} amount={amountUsd} back={sum!} state={gesture} onAmount={edit} long={long}
+      <Verdict title={title} amount={amountUsd} back={sum!} state={gesture} onAmount={edit} live long={long}
         breakEven={buying && !planOpen && sum! > 0 ? (amountUsd / sum! - 1) * 100 : 0}
         reason={<>{story}.{sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
     );
   }
+
+  // Ответ — это монета, сумма и исход. Во фразе ещё и сколько вернётся: точная котировка с той же суммой ничего не переписывает.
+  const key = busy ? null : [coinType, buying ? 'buying' : 'holding', amountUsd === null ? '' : usd(amountUsd), planText(plan)].join(' ');
 
   const word = verdict && (dead ? 'No way out' : BADGES[verdict.level].word);
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
@@ -190,7 +206,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         </Notice>
       )}
       <div className={cx('check', planOpen && 'is-fixing', old && 'old')}>
-        <div className="main">
+        <Writing className="main" answer={key && `phrase ${key} ${gesture ? inPen(sum!) : ''}`} still={still} budgetMs={opened ? penMs.change : penMs.phrase}>
           {phrase}
           <p className="level print-text" role="status" aria-label="Verdict">
             {verdict ? <>
@@ -213,7 +229,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           )}
           {/* Место под источник цифр: ответ не сдвинет то, что ниже. */}
           {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
-        </div>
+        </Writing>
         {dead ? (
           <section className="outs" aria-label="What to do">
             <h2 className="print-row outs-head">What to do</h2>
@@ -229,7 +245,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 onChange={(on) => toggle(on.find((id) => !ids.includes(id)) ?? ids.find((id) => !on.includes(id))!)} />
               <p className="own-hint fine">Slide the black tags to change the time</p>
             </> : <>
-              <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
+              <Writing answer={key && `outcome ${coinType} ${value}`} still={still} budgetMs={penMs.change}>
+                <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
+              </Writing>
               <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>
             </>}
           </div>
@@ -245,16 +263,22 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             })} />
         )}
         <div className="wide beside" ref={chart}>
-          <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
-            events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
-            // Метки — только у своего сценария: готовый исход не двигают.
-            onMove={mine && ((id, step) => onOwn(id === 'sell' ? { ...plan, sellAt: step } : { ...plan, at: { ...plan.at, [id]: step } }))} />
+          <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setOpened(true)}
+            budgetMs={opened ? penMs.change : penMs.chart} afterMs={opened ? 0 : penMs.chartAfter}>
+            <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
+              events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
+              // Метки — только у своего сценария: готовый исход не двигают.
+              onMove={mine && ((id, step) => {
+                setStill(true);
+                slide(id === 'sell' ? { ...plan, sellAt: step } : { ...plan, at: { ...plan.at, [id]: step } });
+              })} />
+          </Writing>
         </div>
         {/* Прячем, а не убираем: после плана фокус возвращается на кнопку, которая его открыла. */}
         {buying && !(failed && !unsellable) && (
           <div className="wide" hidden={planOpen}>
             <div className="tools">
-              <AmountRuler label="How much you buy" value={state.amountUsd} onChange={move} safeUpTo={m.safeUpTo} word={word} />
+              <AmountRuler label="How much you buy" value={state.amountUsd} onChange={(value) => { setStill(true); move(value); }} safeUpTo={m.safeUpTo} word={word} />
               <div>
                 <TokenCard coinType={coinType} amountUsd={state.amountUsd} label="Share">
                   {old ? <Button variant="primary" onClick={onRetry}>Check again</Button>

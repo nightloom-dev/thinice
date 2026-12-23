@@ -11,6 +11,7 @@ export const NOT_CHECKED = 'Not checked';
 
 /** `back`: число — деньги; нет — ещё считаем, строка пустая; `null` — посчитать не удалось. Без суммы строка не нажимается. */
 export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null }
+/** Внутри `Writing` перо рисует только кольцо на выбранной строке: суммы в списке от выбора не меняются. */
 export function ScenarioList<Id extends string | number>({ items, value, onChange, label = 'What if' }: {
   items: Scenario<Id>[]; value?: Id | null; onChange: (id: Id) => void; label?: string;
 }) {
@@ -19,12 +20,12 @@ export function ScenarioList<Id extends string | number>({ items, value, onChang
       {items.map(({ id, label: name, back }) => (back == null ? (
         <div key={id} className="ti-scenario print-row">
           <span>{name}</span>
-          {back === null ? <span className="ti-scenario-none print-base">{NOT_CHECKED}</span> : <Pen size="value">{'\u00a0'}</Pen>}
+          {back === null ? <span className="ti-scenario-none print-base">{NOT_CHECKED}</span> : <Pen size="value" ink={false}>{'\u00a0'}</Pen>}
         </div>
       ) : (
         <button key={id} type="button" className="ti-scenario print-row" aria-pressed={id === value} onClick={() => onChange(id)}>
           <span>{name}</span>
-          <Pen size="value">{inPen(back)}</Pen>
+          <Pen size="value" ink={false}>{inPen(back)}</Pen>
           {id === value && <Over d={STROKE.ring} ring />}
         </button>
       )))}

@@ -171,6 +171,28 @@ test('budgetMs сжимает штрихи и паузы в одной проп�
   expect(mount({ answer: 'loose', budgetMs: 5000 }).times()).toEqual([['0ms', '200ms'], ['280ms', '315ms']]);
 });
 
+test('data-ink-on — штрих ждёт свою долю линии, очередь не удлиняет и не двигает', () => {
+  const chart = <><path data-ink="strike" data-ink-on={0.5} /><path data-ink="line" /><Pen>ok</Pen><path data-ink="strike" data-ink-on={1} /><path data-ink="strike" data-ink-on={0} /></>;
+  const w = mount({ answer: 'on line', children: <><Pen>ok</Pen>{chart}</> });
+  expect(w.times()).toEqual([['0ms', '200ms'], ['780ms', '200ms'], ['280ms', '1000ms'], ['1360ms', '200ms'], ['1280ms', '200ms'], ['280ms', '200ms']]);
+  vi.advanceTimersByTime(1_659);
+  expect(w.state()).toBe('on');
+  vi.advanceTimersByTime(1);
+  expect(w.state()).toBeUndefined();
+  // Штрих у конца линии выходит за неё: в бюджет входит и он.
+  expect(mount({ answer: 'on line tight', budgetMs: 600, children: chart.props.children.slice(0, 2).concat(<path key="end" data-ink="strike" data-ink-on={1} />) }).times())
+    .toEqual([['250ms', '100ms'], ['0ms', '500ms'], ['500ms', '100ms']]);
+});
+
+test('afterMs — очередь начинается позже, бюджет её не сжимает', () => {
+  const w = mount({ answer: 'after', budgetMs: 297.5, afterMs: 700 });
+  expect(w.times()).toEqual([['700ms', '100ms'], ['840ms', '158ms']]);
+  vi.advanceTimersByTime(1_090);
+  expect(w.state()).toBe('on');
+  vi.advanceTimersByTime(10);
+  expect(w.state()).toBeUndefined();
+});
+
 test('data-ink-whole — один жест по частям: время одного штриха на всех, паузы только вокруг', () => {
   const quote = <span data-ink-whole="">{['no', 'one', 'can', 'mint'].map((word) => <Struck key={word} state="cracks">{word}</Struck>)}</span>;
   const w = mount({ answer: 'whole', children: <><Pen>ok</Pen>{quote}<Tick /></> });
