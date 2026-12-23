@@ -61,8 +61,11 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     setState((s) => reopened(s, next.amountUsd));
   }
   // Ссылка на ту же монету и сумму и «Назад» после неё меняют адрес, а экран не пересоздают.
+  // Наши записи доходят до useSearchParams позже: адрес, который отстал от window.location, — не переход.
   useEffect(() => {
-    if (address !== shown.current) reopen(JSON.parse(address) as Address);
+    if (address === shown.current) return;
+    const now = JSON.stringify(read(new URL(window.location.href).searchParams));
+    if (address === now) reopen(JSON.parse(address) as Address);
   }, [address]);
 
   const { x, base } = model(state);

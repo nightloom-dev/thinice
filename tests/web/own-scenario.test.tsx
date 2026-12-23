@@ -17,6 +17,7 @@ import { browser, type El } from './dom.ts';
 
 /** Настоящий: в тестах таймеры фейковые, а разбор ответа и планировщик React — нет. */
 const turn = setImmediate;
+/** Адрес, который знает роутер: на шаг-другой позади window.location. */
 let search = '';
 vi.mock('next/navigation', () => ({
   usePathname: () => '/', useSearchParams: () => new URLSearchParams(search),
@@ -55,8 +56,8 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
   search = url.search;
   const location = { href: url.href };
-  // Как в Next: новый адрес сразу знает и useSearchParams, а страницу сервер не пересобирает.
-  const history = { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; search = to.search; } };
+  // Как в Next: window.location меняется сразу, useSearchParams — позже (transition), а страницу сервер не пересобирает.
+  const history = { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; } };
   Object.assign(window, { location, history });
   vi.stubGlobal('sessionStorage', { getItem: () => null });
   const answers: Record<string, unknown> = { '/api/token': token(mint), '/api/curve': curve, '/api/clusters': report };
@@ -80,6 +81,12 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   await settle();
 
   const all = (cls: string) => box.querySelectorAll(`.${cls}`);
+  /** Роутер дошёл до этого адреса. */
+  const routed = async (href: string) => {
+    search = new URL(href).search;
+    render();
+    await settle();
+  };
   const named = (el: El) => el.attrs['aria-label'] ?? el.textContent;
   const find = (cls: string, words: string) => {
     const el = all(cls).find((e) => named(e).startsWith(words));
@@ -90,12 +97,11 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   const fire = (type: string, el: El, part: object = {}) =>
     flushSync(() => { box.dispatchEvent(Object.defineProperty(Object.assign(new Event(type), part), 'target', { value: el })); });
   return {
-    settle, all, find, location, history,
+    settle, all, find, location, history, routed,
     /** Переход, после которого страница та же (key не сменился): ссылка на сумму открытия, «Назад» после неё. */
     go: async (to: string) => {
       history.replaceState(null, '', new URL(to, location.href));
-      render();
-      await settle();
+      await routed(location.href);
     },
     click: (cls: string, words: string) => fire('click', find(cls, words)),
     key: (words: string, key: string, times = 1) => { for (let i = 0; i < times; i++) fire('keydown', find('ti-tag', words), { key }); },
@@ -386,6 +392,21 @@ describe('переходы внутри приложения', () => {
     expect(page.said()).toBe(said);
     expect(page.tags()).toEqual(tags);
     expect(explained).toEqual([1_000]);
+  });
+
+  test('роутер отстал от своих записей на шаг — метка не отскакивает, объяснение одно', async () => {
+    const page = await open(OWN);
+    page.key('When: SUI', 'ArrowRight');
+    const late = page.location.href;
+    page.key('When: SUI', 'ArrowRight');
+    const [said, tags] = [page.said(), page.tags()];
+    expect(page.own()).toBe('linked-1.4_sui.8_sell.9');
+    for (const href of [late, page.location.href]) {
+      await page.routed(href);
+      expect(page.said()).toBe(said);
+      expect(page.tags()).toEqual(tags);
+      expect(explained).toEqual([1_000]);
+    }
   });
 
   test('браузер отказал в смене адреса — исход всё равно выбран', async () => {
