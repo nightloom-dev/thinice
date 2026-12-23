@@ -24,7 +24,9 @@ vi.mock('react', async (original) => {
 });
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: hooks.push }), usePathname: () => hooks.path }));
 
-type Props = { children: ReactElement<Props>[]; value: string; onChange(e: unknown): void; onSubmit(e: unknown): void; onKeyDown(e: unknown): void };
+// Список под полем: пусто — примеры, со словом — одна строка. Элементы читаем как текст, сами компоненты пропускаем.
+const shows = (node: unknown) => JSON.stringify(node, (key, value: unknown) => (key === 'type' && typeof value !== 'string' ? undefined : value));
+type Props = { children: ReactElement<Props>[]; value: string; onChange(e: unknown): void; onSubmit(e: unknown): void; onKeyDown(e: unknown): void; onFocus(): void; onBlur(e: unknown): void };
 const panel = () => {
   hooks.next = 0;
   const form = SmartInput({ bar: true }) as ReactElement<Props>;
@@ -77,7 +79,8 @@ test('Escape во время загрузки отменяет запрос: п�
   await reply(0);
   expect(hooks.push).not.toHaveBeenCalled();
   expect(panel().input.value).toBe('0xb2');
-  expect(panel().hint).toBeFalsy();
+  expect(shows(panel().hint)).toContain('0xb2'); // строка для нового текста, а не поздний ответ
+  expect(shows(panel().hint)).not.toContain('"answer"');
 
   submit();
   await reply(1);
@@ -102,4 +105,37 @@ test('смена пути под той же панелью отменяет з�
   expect(panel().hint).toBeFalsy();
   await reply(0);
   expect(hooks.push).not.toHaveBeenCalled();
+});
+
+test('поле панели: пустое — примеры и токены, со словом — одна строка, уход фокуса закрывает список', () => {
+  expect(panel().hint).toBeFalsy();
+  panel().input.onFocus();
+  expect(shows(panel().hint)).toContain('Sample tokens');
+  type('$LOFI 500');
+  expect(shows(panel().hint)).not.toContain('Sample tokens');
+  expect(shows(panel().hint)).toContain('"type":"submit"');
+  expect(shows(panel().hint)).toContain('"Token"');
+  const leave = (inside: boolean) => panel().form.onBlur({ currentTarget: { contains: () => inside }, relatedTarget: null });
+  leave(true);
+  expect(panel().hint).toBeTruthy();
+  leave(false);
+  expect(panel().hint).toBeFalsy();
+  expect(replies).toHaveLength(0); // до Enter ничего не спрашиваем
+});
+
+test('пока ждём ответ, уход фокуса список не прячет: ответ должен быть виден', () => {
+  type('0xa1');
+  submit();
+  panel().form.onBlur({ currentTarget: { contains: () => false }, relatedTarget: null });
+  expect(panel().hint).toBeTruthy();
+});
+
+test('новый текст отменяет прежний запрос', async () => {
+  type('0xa1');
+  submit();
+  type('0xa1b');
+  expect(signals[0]!.aborted).toBe(true);
+  await reply(0);
+  expect(hooks.push).not.toHaveBeenCalled();
+  expect(panel().input.value).toBe('0xa1b');
 });

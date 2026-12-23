@@ -236,19 +236,50 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .ti-topbar .tabs a { display: flex; }
 .ti-topbar .tabs a { min-height: 44px; padding-bottom: 14px; }
 @container (max-width: 1000px) { .ti-topbar .tabs { order: 4; flex-basis: 100%; } .ti-topbar .tabs a { padding-bottom: 4px; } }
+.ti-topbar :is(.connect, code) { margin-left: auto; }
+.ti-topbar .ti-wordmark { position: relative; }
+.ti-topbar .ti-wordmark::after { content: ""; position: absolute; inset: -7px 0; }
+.ti-topbar code { font: inherit; line-height: var(--control); }
+.connect { position: relative; }
+.connect .examples { position: absolute; z-index: 5; right: 0; top: calc(100% - 1px); width: max-content; max-width: calc(100vw - 2 * var(--space-3)); padding: 4px 14px 12px; background: var(--paper); border: 1px solid var(--line); }
+.connect .examples p { padding-top: 8px; }
+.connect .examples button { border-radius: 0; }
+.connect .examples button:hover { box-shadow: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+/* On a phone, and in a low window, only the sections stay pinned: the rows above them (44 px and their gaps) scroll away. */
+@media (max-width: 1071px) { :root { --bar: 120px; } }
+@media (max-width: 600px), (max-width: 1071px) and (max-height: 599px) { :root { --bar: 52px; } .ti-topbar { --bar-top: calc(-24px - var(--control)); } }
+@media (max-width: 600px) { .ti-topbar:has(.find) { --bar-top: calc(-38px - 2 * var(--control)); } }
+
+:where(.print-title) + .print-lead { margin-top: var(--space-2); }
 
 /* search */
 .ti-topbar .find { position: relative; flex: 1 1 260px; max-width: 620px; margin-inline: auto; }
 .ti-topbar .find .ti-field { max-width: none; }
 .hint { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% - 1px); padding: 4px 14px 12px; background: var(--paper); border: 1px solid var(--line); }
-.hint button { display: block; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
-.hint button:last-child { border: 0; }
-.hint button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
-.hint button:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+:is(.hint, .tries, .connect .examples) button { display: block; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+:is(.hint, .tries, .connect .examples) button:last-child { border: 0; }
+:is(.hint, .tries, .connect .examples) button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+:is(.hint, .tries, .connect .examples) button:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .hint p { padding: 10px 0 0; }
 .toks { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); align-items: center; padding-top: 8px; }
 .toks b { flex-basis: 100%; }
 .ti-topbar .toks a:not(.ti-wordmark) { display: inline-block; line-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+.hint { max-height: 70dvh; overflow-y: auto; }
+.hint li { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
+.hint li a { display: block; min-height: 44px; text-decoration: none; }
+.hint li a:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.hint code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
+
+/* start */
+.big.find { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); max-width: 920px; margin-top: var(--space-4); }
+.big .ti-input { margin: 0; padding-block: 9px; resize: none; overflow: hidden; white-space: pre-wrap; }
+.tries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); max-width: 920px; margin-top: var(--space-2); }
+.demo { display: block; margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--line); text-decoration: none; }
+.demo-sums { display: flex; flex-wrap: wrap; gap: var(--space-3) calc(var(--space-5) * 2); margin-top: var(--space-3); }
+@media (max-width: 600px) {
+  .big.find, .tries { grid-template-columns: minmax(0, 1fr); }
+  .big .ti-input { font-size: 18px; line-height: 38px; }
+}
 
 /* foot */
 .foot { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-4); margin-top: calc(var(--space-5) * 1.6); padding: var(--space-3) 0 var(--space-5); border-top: 1px solid var(--line); color: var(--ink-soft); }
@@ -256,6 +287,9 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-content: start; }
 .foot nav a { line-height: 40px; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .foot nav [aria-current] { font-weight: 700; text-decoration: none; }
+/* The layout puts the footer after the page, not inside it: the same width and the same edges as the page. */
+body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33vw, var(--space-5)))); margin-inline: auto; }
+.foot a { color: inherit; text-underline-offset: 4px; }
 
 /* card for X */
 .card { width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }

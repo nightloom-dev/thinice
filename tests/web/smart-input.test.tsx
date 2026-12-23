@@ -17,15 +17,15 @@ const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: fal
 test('главная: одно поле ввода, под ним примеры', () => {
   const page = html(<HomePage />);
   expect(page.match(/<(input|textarea)\b/g)).toEqual(['<textarea']);
-  expect(page).toContain('<h1>How much comes back if you buy now?</h1>');
+  expect(page).toMatch(/<h1[^>]*>How much comes back if you buy now\?<\/h1>/);
   expect(page).toContain('class="find big"');
-  expect(page.indexOf('lofi 2k')).toBeGreaterThan(page.indexOf('<textarea'));
+  expect(page.indexOf('$LOFI 500')).toBeGreaterThan(page.indexOf('<textarea'));
 });
 
-test('digest транзакции назван в placeholder, aria-label и ответе «не поняли»', () => {
+test('сделка названа в placeholder, aria-label и ответе «не поняли»', () => {
   const page = html(<HomePage />);
-  expect(page).toMatch(/aria-label="[^"]*transaction digest/);
-  expect(page).toMatch(/placeholder="[^"]*transaction digest/);
+  expect(page).toMatch(/aria-label="[^"]*trade/);
+  expect(page).toMatch(/placeholder="[^"]*trade/);
   expect(text(done({ kind: 'unclear' }))).toContain('a transaction digest');
 });
 
@@ -53,7 +53,7 @@ describe('виды ответа', () => {
   });
 
   test('choose без вариантов — unknown с причиной', () => {
-    expect(text(done({ kind: 'choose', amountUsd: 1, stamp, options: [] }))).toBe('UnknownNo token with a market matches this ticker.');
+    expect(text(done({ kind: 'choose', amountUsd: 1, stamp, options: [] }))).toBe('Nothing to check No token with a market matches this ticker.');
   });
 
   test.each([
@@ -75,14 +75,20 @@ describe('виды ответа', () => {
   });
 
   test.each([
-    ['TOKEN_NOT_FOUND', 'Unknown'],
-    ['NO_MARKET', 'Unknown'],
-    ['INVALID_INPUT', 'Unknown'],
-    ['UPSTREAM_UNAVAILABLE', 'Source error'],
-    ['RATE_LIMITED', 'Source error'],
+    ['TOKEN_NOT_FOUND', 'Nothing to check'],
+    ['NO_MARKET', 'Nothing to check'],
+    ['INVALID_INPUT', 'Nothing to check'],
+    ['UPSTREAM_UNAVAILABLE', 'Not checked'],
+    ['RATE_LIMITED', 'Not checked'],
   ] as [ErrorCode, string][])('%s — «%s» и причина', (code, word) => {
     const markup = html(<ResolveAnswer answer={{ status: 'failed', error: { code, message: 'why' } }} />);
-    expect(text(markup)).toBe(`${word}why`);
+    expect(text(markup)).toBe(`${word} why`);
+  });
+
+  test('повторить предлагаем, только если источник не ответил', () => {
+    const failed = (code: ErrorCode) => text(html(<ResolveAnswer answer={{ status: 'failed', error: { code, message: 'why' } }} onRetry={() => {}} />));
+    expect(failed('UPSTREAM_UNAVAILABLE')).toContain('Try again');
+    expect(failed('TOKEN_NOT_FOUND')).not.toContain('Try again');
   });
 
   test('имя токена с HTML выводится текстом', () => {
