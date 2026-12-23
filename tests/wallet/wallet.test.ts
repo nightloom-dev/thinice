@@ -172,6 +172,22 @@ function bought(spent: [string, number], received: number, pool?: [number, numbe
   } as unknown as SuiReader;
 }
 
+/** Добавляет ответ на запрос `transaction(digest)`: первый обмен из списка, отправитель — ME. */
+function withTransaction(sui: SuiReader): SuiReader {
+  return {
+    ...sui,
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      if (!document.includes('transaction(digest')) return sui.query<T>(document, variables);
+      const list = await sui.query<{ transactions: { nodes: { effects: object }[] } }>('list');
+      const node = list.transactions.nodes[0]!;
+      return {
+        checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
+        transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
+      } as T;
+    },
+  };
+}
+
 /** Покупка на пике: до сделки на 30% дешевле цены входа `before`, после — вдвое дешевле исполнения `exec`. */
 const peak = (before: number, exec: number) => market((hour) => (hour < TRADE_HOUR ? before / 1.3 : exec / 2));
 
@@ -279,19 +295,7 @@ test('отказ pools — переплата не проверена: сдел�
 
 test('не Cetus: detail разбора — movedPct null, свечи главного пула, комиссия неизвестна', async () => {
   const report = await readTrade({
-    sui: {
-      ...bought([SUI, 10], 40),
-      query: async <T>(document: string, variables?: Record<string, unknown>) => {
-        const data = await bought([SUI, 10], 40).query<{ transactions: { nodes: object[] } }>(document, variables);
-        if (!document.includes('transaction(digest')) return data as T;
-        const list = await bought([SUI, 10], 40).query<{ transactions: { nodes: { effects: object }[] } }>('list');
-        const node = list.transactions.nodes[0]!;
-        return {
-          checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
-          transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
-        } as T;
-      },
-    },
+    sui: withTransaction(bought([SUI, 10], 40)),
     quoter,
     market: { ...market(() => SUI_USD), pools: async () => [{ address: 'main', tvlUsd: 1 }] as Pool[] },
     entryTiming,
@@ -331,22 +335,10 @@ test('сделке диагнозы цену не спрашивали — usd �
 
 test('detail свежей покупки за USDC через пул с SUI: свечи только монеты сделки, отказ свечей SUI не мешает', async () => {
   vi.setSystemTime(TRADE_HOUR + HOUR);
-  const sui = bought([USDC.type, 220], 100, [1, 1.21]);
   const source = market(() => SUI_USD);
   const asked: string[] = [];
   const report = await readTrade({
-    sui: {
-      ...sui,
-      query: async <T>(document: string) => {
-        const list = await sui.query<{ transactions: { nodes: { effects: object }[] } }>('list');
-        if (!document.includes('transaction(digest')) return list as T;
-        const node = list.transactions.nodes[0]!;
-        return {
-          checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
-          transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
-        } as T;
-      },
-    },
+    sui: withTransaction(bought([USDC.type, 220], 100, [1, 1.21])),
     quoter,
     market: {
       ...source,
