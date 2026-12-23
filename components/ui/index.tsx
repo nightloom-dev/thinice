@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Check, Explanation, Stamp, Status, Verdict } from '../../src/contracts';
+import { usd } from '../ink/pen.ts';
 
 type Tone = Verdict['level'] | 'unknown';
 type BadgeKind = Status | Verdict['level'] | 'error';
@@ -44,7 +45,7 @@ export function IceIcon({ tone }: { tone: Tone }) {
 }
 
 /** Доллары без центов: «$20,000». */
-export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+export { usd };
 
 /** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
 export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));

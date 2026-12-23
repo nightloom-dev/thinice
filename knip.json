@@ -4,7 +4,7 @@
     "src/contracts/index.ts",
     "lib/*.ts",
     "components/*/index.tsx",
-    "components/ink/*.tsx",
+    "components/ink/*.{ts,tsx}",
     "tools/*.ts"
   ],
   "project": [

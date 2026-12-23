@@ -1,14 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { iceState, penText, Struck } from '../../components/ink/marks.tsx';
-import { BROKEN_LOSS_PCT, CRACKING_LOSS_PCT } from '../../lib/thresholds.ts';
+import { Struck } from '../../components/ink/marks.tsx';
+import { iceState, penText } from '../../components/ink/pen.ts';
+import { decide } from '../../lib/verdict.ts';
+import { input } from '../verdict/helpers.ts';
 
 test('жест меняется на тех же границах, что и вердикт', () => {
-  const back = (lossPct: number) => 100 - lossPct;
-  expect(iceState(100, back(CRACKING_LOSS_PCT - 0.1))).toBe('holds');
-  expect(iceState(100, back(CRACKING_LOSS_PCT))).toBe('cracks');
-  expect(iceState(100, back(BROKEN_LOSS_PCT - 0.1))).toBe('cracks');
-  expect(iceState(100, back(BROKEN_LOSS_PCT))).toBe('through');
+  const gesture = { solid: 'holds', cracking: 'cracks', broken: 'through' } as const;
+  for (const back of [1000, 970, 969.99, 850.01, 850]) {
+    expect([back, iceState(1000, back)]).toEqual([back, gesture[decide(input({ returnedUsd: back })).level]]);
+  }
+  // Ровно 3%: формула (1 - back / amount) * 100 давала здесь 3.0000000000000027.
+  for (const usd of [100, 2000, 5000]) expect(iceState(usd, usd - (usd * 3) / 100)).toBe('holds');
+});
+
+test('вердикт не solid — галочки нет, даже если потеря мала', () => {
+  expect(iceState(1000, 995, true)).toBe('cracks');
+  expect(iceState(1000, 500, true)).toBe('through');
 });
 
 test('перо не знает минуса, тире и многоточия', () => {

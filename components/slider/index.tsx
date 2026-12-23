@@ -3,9 +3,10 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { returnedUsd } from '../../lib/curve.ts';
 import {
-  BROKEN_LOSS_PCT, CRACKING_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD,
+  EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD,
 } from '../../lib/thresholds';
 import type { CurveResponse, Verdict } from '../../src/contracts';
+import { lossLevel } from '../ink/pen.ts';
 import { noSafeAmount } from '../safe';
 import { BADGES, StampLabel, usd, usdFloor } from '../ui';
 
@@ -26,12 +27,6 @@ function place(amountUsd: number): number {
   if (i < 0) return 100;
   if (i === 0) return 0;
   return ((i - 1 + (amountUsd - STOPS[i - 1]!) / (STOPS[i]! - STOPS[i - 1]!)) * 100) / last;
-}
-
-/** Уровень по доле потери, без чужих продаж и проверок. */
-export function lossLevel(amountUsd: number, back: number): Verdict['level'] {
-  const lossPct = (1 - back / amountUsd) * 100;
-  return lossPct >= BROKEN_LOSS_PCT ? 'broken' : lossPct > CRACKING_LOSS_PCT ? 'cracking' : 'solid';
 }
 
 const TRACK = { solid: 'var(--firm)', cracking: 'var(--crack)', broken: 'var(--break)' } as const;
