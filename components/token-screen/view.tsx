@@ -59,7 +59,8 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
   const quoteError = failed?.code !== 'INVALID_INPUT' ? failed?.message : undefined;
   const share = <button type="button" className="ghost" disabled={sharing} onClick={onShare}>Share</button>;
   const planOpen = state.fixUsd !== undefined && !state.fixClosed;
-  const fixButton = (
+  // Продать нельзя — покупку не предлагаем: ни кнопки, ни плана с суммами.
+  const fixButton = !m.unsellable && (
     <button type="button" className="fill" aria-expanded={planOpen}
       // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
       onClick={(event) => { event.currentTarget.focus(); onFix(); }}>Fix this trade</button>
@@ -85,15 +86,22 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
           <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level}
             onOpen={(id) => setOpen((o) => ({ ...o, [id]: true }))} />
         </div>
-        <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
-        <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
-          amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown}
-          shieldPct={planOpen ? limits.slippagePct : undefined} onOutcome={onOutcome} />
+        {/* Продать нельзя — исходов, графика и сценария нет: все их суммы — суммы выхода. */}
+        {!m.unsellable && (
+          <>
+            <Ways outcomes={m.outcomes} shown={m.answer.shown!} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
+            <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
+              amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown!}
+              shieldPct={planOpen ? limits.slippagePct : undefined} onOutcome={onOutcome} />
+          </>
+        )}
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
-        <Scenario outcomes={m.outcomes} shown={m.answer.shown} report={m.counted} onOutcome={onOutcome}>
-          {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
-        </Scenario>
-        <div className="act">{fixButton}</div>
+        {!m.unsellable && (
+          <Scenario outcomes={m.outcomes} shown={m.answer.shown!} report={m.counted} onOutcome={onOutcome}>
+            {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
+          </Scenario>
+        )}
+        {fixButton && <div className="act">{fixButton}</div>}
       </div>
       {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
       <div className="proof">
@@ -139,7 +147,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
       </div>
     </div>
     {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
-    {state.fixUsd !== undefined && (
+    {state.fixUsd !== undefined && !m.unsellable && (
       <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
         blocked={noSafeAmount(m.slider.safety, m.slider.sellFirst)}
         amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}

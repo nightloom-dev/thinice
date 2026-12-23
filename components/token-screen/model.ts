@@ -112,7 +112,7 @@ function rows(
     const one = linkedQueueUsd !== null && linked.length > 1;
     const supplyPct = one ? linked[0]!.supplyPct : linked.reduce((n, c) => n + c.supplyPct, 0);
     holders = `${one ? 'The largest linked group holds' : 'Linked wallets hold'} ${supplyPct.toFixed(1)}%.`;
-    if (linkedQueueUsd !== null) {
+    if (linkedQueueUsd !== null && token.data?.sellable.status !== 'danger') {
       holders += ` If ${one ? 'it sells' : 'they sell'} first, ${usd(linkedQueueUsd)} of your ${usd(amountUsd)} comes back`;
     }
   }
@@ -333,19 +333,21 @@ export function model(s: ScreenState) {
   const sellable = token.data?.sellable.status;
   // Продать нельзя или рынка нет — «No way out»; уровень в API тот же.
   const dead = noMarket || sellable === 'danger';
+  // Продать нельзя — главная сумма $0, как на карточке; сумм выхода нет нигде на экране.
+  const unsellable = sellable === 'danger';
   // Права, продаваемость и кластеры: пока не все ok, безопасной суммы нет («не проверено — не Safe»).
   const required = (['mint', 'freeze', 'upgrade', 'sellable', 'clusters'] as const).map((id) => checks.find((c) => c.id === id)?.status);
   const safety = required.includes('danger') ? 'danger' as const
     : required.some((status) => status !== 'ok' && status !== 'warn') ? 'unknown' as const : undefined;
 
   const answer = {
-    shown,
-    sumUsd: chosen.usd,
-    reason,
-    estimate: shown === 'all',
-    worst: worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd! },
+    shown: unsellable ? undefined : shown,
+    sumUsd: unsellable ? 0 : chosen.usd,
+    reason: unsellable ? undefined : reason,
+    estimate: !unsellable && shown === 'all',
+    worst: unsellable || worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd! },
     stamp: chosen.stamp,
-    queueGap,
+    queueGap: unsellable ? undefined : queueGap,
     analysedOnly: !holder?.scannedAt, // без полного обхода держатель — только среди разобранных (ADR-0024)
   };
   const failedClusters = !clusters.data && clusters.error ? checks.find((c) => c.id === 'clusters') : undefined;
@@ -354,10 +356,11 @@ export function model(s: ScreenState) {
     linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100);
 
   return {
-    answer, dead, safety,
+    answer, dead, unsellable, safety,
     risks: all.slice(0, 5),
     rows: rows(s, curves, counted, all, linkedQueueUsd),
-    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, verdict, counted, report, sellers: sellersFirst, noMarket,
+    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, verdict, counted, report, noMarket,
+    sellers: unsellable ? undefined : sellersFirst,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     // Всё, что ползунок показывает о сумме: те же уровень и проверки, что наверху.

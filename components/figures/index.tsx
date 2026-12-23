@@ -1,7 +1,7 @@
 // Цифры карточки и названия причин вердикта (SPEC §11.3, §12). Только показывает: считают lib/verdict и lib/curve.
 import type { ReactNode } from 'react';
 import type { CurveResponse, Verdict } from '../../src/contracts';
-import { StampLabel, usdFloor } from '../ui';
+import { Badge, StampLabel, usdFloor } from '../ui';
 
 export const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
@@ -27,10 +27,13 @@ export function Figure({ label, stamp, children }: { label: string; stamp: Curve
   );
 }
 
-export function IceHolds({ iceHoldsUsd, stamp }: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>) {
+/** Продать нельзя — суммы выхода и предела входа не показываем. */
+export const CantSell = () => <Badge kind="danger" word="Can’t be sold" />;
+
+export function IceHolds({ iceHoldsUsd, stamp, unsellable }: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'> & { unsellable?: boolean }) {
   return (
     <Figure label="Ice holds up to" stamp={stamp}>
-      {iceHoldsUsd === null ? (
+      {unsellable ? <CantSell /> : iceHoldsUsd === null ? (
         <>
           <strong>Ice doesn&apos;t hold</strong>
           <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>

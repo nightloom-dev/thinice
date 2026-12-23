@@ -57,7 +57,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
         )}
         {/* Время — у любого числа: и у суммы, и у потери в причине. */}
         {verdict && error === undefined && (sumUsd !== null || verdict.reason.lossUsd !== null) && (
-          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{outcomeText(shown, analysedOnly)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
+          <p className="fine">{sumUsd !== null && shown && <>{estimate && 'estimate · '}{outcomeText(shown, analysedOnly)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
         )}
         {verdict && <p className="why"><strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}</p>}
         {verdict?.preliminary && (

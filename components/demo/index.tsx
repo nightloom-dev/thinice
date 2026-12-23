@@ -27,7 +27,8 @@ export function Demo({ snapshot = recorded as unknown as Snapshot }: { snapshot?
   const { verdict, dead, answer, outcomes, curves } = model({
     token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd,
   });
-  if (!verdict || !curves || answer.sumUsd === null) return null;
+  // Без исхода (продать нельзя) графика нет — и примера тоже.
+  if (!verdict || !curves || answer.sumUsd === null || answer.shown === undefined) return null;
   const level = dead ? 'broken' : verdict.level;
   const symbol = token.rights.token.symbol;
   return (

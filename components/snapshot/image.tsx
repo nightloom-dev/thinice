@@ -1,6 +1,7 @@
 // Картинка карточки 1200×675 (SPEC §11.3, DESIGN.md «Карточка») для next/og: только flex и inline-стили, цвета — из globals.css.
 import type { CSSProperties, ReactNode } from 'react';
 import type { CardSnapshot } from '../../src/contracts';
+import { CantSell } from '../figures';
 import { Badge, usd, usdFloor, utc } from '../ui';
 import { mainSum, queueReason, symbolOf, wordOf } from './index';
 
@@ -18,11 +19,11 @@ const TONE = { solid: 'good', cracking: 'warn', broken: 'bad' } as const;
 export const cardColors = (css: string): Record<string, string> =>
   Object.fromEntries([...css.matchAll(/(--[\w-]+): (?:light-dark\(#[\da-f]{6}, )?(#[\da-f]{6})\)?;/g)].map(([, name, hex]) => [name, hex]));
 
-function Tile({ label, children }: { label: string; children: ReactNode }) {
+function Tile({ label, dead, children }: { label: string; dead: boolean; children: ReactNode }) {
   return (
     <div style={{ ...column, flex: 1, justifyContent: 'center', gap: 8, padding: '0 28px', background: 'var(--water)', borderRadius: 16 }}>
       <div style={{ color: 'var(--haze)', fontSize: 22 }}>{label}</div>
-      {children}
+      {dead ? <div style={{ display: 'flex', color: 'var(--bad)', fontSize: 40, fontWeight: 800 }}><CantSell /></div> : children}
     </div>
   );
 }
@@ -31,6 +32,7 @@ const Value = ({ children }: { children: string }) => <div style={{ fontSize: 56
 
 export function SnapshotImage({ card, colors, site }: { card: CardSnapshot; colors: Record<string, string>; site?: string }) {
   const { level, reason, preliminary } = card.verdict;
+  const dead = !!wordOf(card);
   return (
     <div style={{ ...colors, ...column, width: '100%', height: '100%', gap: 24, padding: 48, background: 'var(--snap)', color: 'var(--foam)', fontFamily: 'Geologica', fontWeight: 500, fontSize: 28 }}>
       <div style={{ display: 'flex', flex: 1, gap: 40 }}>
@@ -51,13 +53,13 @@ export function SnapshotImage({ card, colors, site }: { card: CardSnapshot; colo
           <div style={{ display: 'block', lineClamp: 3, fontSize: 24 }}>{preliminary ? `Preliminary: ${reason.text}` : reason.text}</div>
         </div>
         <div style={{ ...column, flex: 1, gap: 16 }}>
-          <Tile label="Ice holds up to">
+          <Tile label="Ice holds up to" dead={dead}>
             <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usdFloor(card.iceHoldsUsd)}</Value>
           </Tile>
-          <Tile label="You keep if price returns">
+          <Tile label="You keep if price returns" dead={dead}>
             <Value>{usd(card.returnedUsd)}</Value>
           </Tile>
-          <Tile label="You keep if linked wallets exit first">
+          <Tile label="You keep if linked wallets exit first" dead={dead}>
             {card.queueUsd === null ? (
               <div style={{ ...column, gap: 4, color: 'var(--unknown)', fontSize: 28 }}>
                 <Badge kind="unknown" />

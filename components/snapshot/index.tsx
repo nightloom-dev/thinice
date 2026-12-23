@@ -1,7 +1,7 @@
 // Карточка `/v/[id]` (SPEC §11.3): снимок из readCard, цифры не пересчитываются. Всё приходит аргументом.
 import Link from 'next/link';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
-import { Figure, IceHolds, REASON_NAMES } from '../figures';
+import { CantSell, Figure, IceHolds, REASON_NAMES } from '../figures';
 import { BADGES, ButtonLink, IceIcon, lossText, Notice, outcomeText, StampLabel, tokenHref, usd, utc } from '../ui';
 
 /** Символ — недоверенный ввод и бывает пустым. */
@@ -68,13 +68,13 @@ export function Snapshot({ card, error, url }: Props) {
         <p className="why"><strong>{REASON_NAMES[reason.checkId]}:</strong> {reason.text}</p>
         {preliminary && <p className="stamp">Preliminary verdict: linked wallets were not checked.</p>}
       </div>
-      <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} />
+      <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} unsellable={!!word} />
       <Figure label="You keep if price returns" stamp={stamp}>
-        <strong>{usd(card.returnedUsd)}</strong>
+        {word ? <CantSell /> : <strong>{usd(card.returnedUsd)}</strong>}
         <p>If price returns to where it was before you bought</p>
       </Figure>
       <Figure label="You keep if linked wallets exit first" stamp={stamp}>
-        {card.queueUsd === null ? <Notice kind="unknown" reason={queueReason(card)} /> : <strong>{usd(card.queueUsd)}</strong>}
+        {word ? <CantSell /> : card.queueUsd === null ? <Notice kind="unknown" reason={queueReason(card)} /> : <strong>{usd(card.queueUsd)}</strong>}
       </Figure>
       <p className="stamp">
         Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time> · Sui checkpoint {card.checkpoint} · prices
