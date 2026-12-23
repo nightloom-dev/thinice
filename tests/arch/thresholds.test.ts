@@ -7,7 +7,7 @@ const THRESHOLD = /\bconst [A-Z][A-Z0-9_]*(: number)? = -?[\d._]+|[<>]=?\s*0?\.\
 const LIB_CONST = /\bconst \w+(: number)? = -?\d[\d._]*( \* \d[\d._]*)*;/;
 
 // Процент или доллары против числа прямо в условии. 0, 1 и 100 — не пороги: знак, «меньше доллара», «всё целиком».
-const COMPARED = /(pct|usd)\)?\s*[<>]=?\s*-?(?!(1|100)\b)[1-9]/i;
+const COMPARED = /(pct|usd)( \?\? \d+)?\)?\s*[<>]=?\s*-?(?!(1|100)(?![\d._]))[1-9]/i;
 // В tools/ и app/api/ свои числа бывают (параметры запуска, maxDuration), проценты — нет: это пороги проверок.
 const PCT_CONST = /\bconst \w*pct\w*(: number)? = -?\d/i;
 
@@ -30,6 +30,8 @@ test.each([
   ['lib/x.ts', 'if (loss > 0.15) return'],
   ['lib/verdict.ts', "if (pct >= 15) return 'broken';"],
   ['components/x.tsx', 'lossPct > 3 ? a : b'],
+  ['components/x.tsx', 'lossPct > 1.5 ? a : b'],
+  ['components/x.tsx', '(lossPct ?? 0) >= 15 ? a : b'],
   ['app/api/full.ts', 'const brokenPct = 15;'],
   ['tools/check.ts', 'const LIMIT_PCT = 15;'],
 ])('правило видит порог: %s %s', (file, line) => expect(broken(file, line)).toBe(true));

@@ -131,7 +131,9 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
   | They sell, X токенов | `P0 × (1 − priceDropPct(c, X)/100)` |
   | You sell, Q = B(a) | `P0 × (1 − priceDropPct(c, X + Q)/100)` |
 
-  У «You sell first» шага `They sell` нет. `null` из кривой — линия обрывается, сумма `unknown`.
+  У «You sell first» шага `They sell` нет. `priceDropPct` = `null` (за сеткой) — линия обрывается.
+  `priceRisePct` = `null` (плоский хвост `B`) — нет только свечи `You buy`, линия идёт дальше от `Price returns`.
+  Сумма `unknown` — только если `null` у самой `returnedUsd` или `queueUsd`.
 - Четыре линии исходов `path.fan`, выбранная `.on` толстая и цвета своего уровня; от конца — пунктир к сумме
   (`.end > .pill + .cash + .name`). Сумма — кнопка: выбирает исход. Метки B и S — `.mark.me`, продавцы — `.mark.them`.
 - У правого края «Orders in the pool, money at each price»: полосы `priceBands(c, PRICE_BAND_PCT)`, растут справа
