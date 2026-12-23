@@ -15,6 +15,8 @@ export const pct = (share: number) => {
 };
 /** Доля выпуска, уже в процентах. Три значащие цифры: ранние группы держат и 0.002%, это не ноль. */
 export const sharePct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
+/** Число со словом: «1 trade», «3 trades». */
+export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 const lostPct = (amountUsd: number, backUsd: number) => ((amountUsd - backUsd) * 100) / amountUsd;

@@ -3,7 +3,7 @@
 // Место круга ничего не значит: времени и цены покупки у нас нет (docs/design/LATER.md, L-1).
 import { useMemo, useState } from 'react';
 import { Pen, useSize } from './marks.tsx';
-import { crossAt, penText, ringAt, sharePct, shortAddress } from './pen.ts';
+import { count, crossAt, penText, ringAt, sharePct, shortAddress } from './pen.ts';
 
 export interface WalletGroup {
   id: string;
@@ -63,8 +63,6 @@ export function pack(sizes: number[], width: number) {
     if (rx * 2 <= width) return { rx, ry: rx * tall, circles: circles.map(({ x, y, r }) => ({ x: x - mx + rx, y: y - my + rx * tall, r })) };
   }
 }
-
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Крупнейшие кошельки в одном масштабе, от каждой группы хотя бы один; `reach` — наименьшее место под круг. */
 function lay(groups: WalletGroup[], width: number, reach: number) {
