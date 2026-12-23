@@ -111,3 +111,56 @@ test('у заметного пула пары комиссия неизвест�
   const report = (await read(BUY, { ...market, pools } as unknown as MarketData))!;
   expect(report.unchecked).toContain('overpaid_pool');
 });
+
+/** Источник, считающий запросы свечей монеты сделки (не курса SUI). */
+function counting(candles = market.candles) {
+  const asked: string[] = [];
+  const source = { ...market, candles: (pool: string, o: Parameters<MarketData['candles']>[1]) => {
+    if (!o.coinType.endsWith('::sui::SUI')) asked.push(pool);
+    return candles(pool, o);
+  } };
+  return { asked, source };
+}
+const T = Date.parse('2026-10-21T21:14:08.466Z');
+
+test('detail покупки в Cetus: цена, сдвиг вверх и свечи по обе стороны сделки', async () => {
+  const { asked, source } = counting();
+  const { detail, swap } = (await read(BUY, source))!;
+  expect(detail!.movedPct).toBeGreaterThan(5);
+  expect(detail!.tokens * detail!.priceUsd).toBeCloseTo(swap!.usd!, -1);
+  expect(detail!.poolFeePct).toBeNull(); // пулов источник не знает
+  const times = detail!.candles.map((c) => Date.parse(c.at));
+  expect(times).toEqual([...times].sort((a, b) => a - b));
+  expect(times[0]).toBeLessThan(T - 23 * 3_600_000);
+  expect(times[0]).toBeGreaterThanOrEqual(T - 24 * 3_600_000);
+  expect(times.at(-1)).toBeGreaterThan(T + 23 * 3_600_000);
+  expect(times.at(-1)).toBeLessThanOrEqual(T + 24 * 3_600_000);
+  expect(asked).toHaveLength(1); // те же свечи, что для FOMO
+});
+
+test('detail продажи и свежей покупки: свечи монеты одним запросом', async () => {
+  const sale = counting();
+  const sold = (await read(recorded.quiet, sale.source))!;
+  expect(sold.detail!.movedPct).toBeLessThan(0);
+  expect(sold.detail!.candles.length).toBeGreaterThan(0);
+  expect(sale.asked).toHaveLength(1);
+
+  vi.setSystemTime(Date.parse('2026-10-22T01:00:00Z'));
+  const fresh = counting();
+  expect((await read(BUY, fresh.source))!.detail!.candles.length).toBeGreaterThan(0);
+  expect(fresh.asked).toHaveLength(1);
+});
+
+test('свечи монеты не отдали: candles пуст, разбор есть', async () => {
+  const { source } = counting(async () => { throw new UpstreamError('429'); });
+  const sui = { ...source, candles: (pool: string, o: Parameters<MarketData['candles']>[1]) =>
+    o.coinType.endsWith('::sui::SUI') ? market.candles(pool, o) : source.candles(pool, o) };
+  const report = (await read(recorded.quiet, sui))!;
+  expect(report.detail).toMatchObject({ candles: [] });
+  expect(report.swap!.usd).toBeGreaterThan(0);
+});
+
+test('не обмен и цена неизвестна: detail нет', async () => {
+  expect(await read(NOT_SWAP, {} as MarketData)).not.toHaveProperty('detail');
+  expect(await read(BUY, { ...market, candles: async () => [] } as MarketData)).not.toHaveProperty('detail');
+});

@@ -75,6 +75,15 @@ function prices(market: MarketData, now: number) {
     return from ? (lastClosed(await candles(from, coinType, at), at)?.close ?? null) : null;
   }
 
+  /** Курс из уже прочитанных свечей, без запросов (ADR-0032). USDC — 1. null — нужного окна нет. */
+  function knownRate(coinType: string, at: number): number | null {
+    if (coinType === USDC.type) return 1;
+    for (const [key, { from, to, candles: list }] of windows) {
+      if (key.endsWith(` ${coinType}`) && from <= at - 24 * HOUR_MS && to >= at) return lastClosed(list, at)?.close ?? null;
+    }
+    return null;
+  }
+
   /**
    * Не ответил ни один запрос — это отказ источника, а не «ошибок нет» (SPEC §13).
    * `silent` — показать вместо отказа нечего: хватает любого.
@@ -83,13 +92,28 @@ function prices(market: MarketData, now: number) {
     if (failures.length > 0 && (silent || answered === 0)) throw failures[0];
   }
 
-  return { candles, pools, mainPool, rate, assertAnswered };
+  return { candles, pools, mainPool, rate, knownRate, assertAnswered };
 }
 
-/** `only` — разбираем одну сделку (digest), остальные нужны лишь тильту; usd — её сумма. */
+/** В какой монете оцениваем сделку и сколько это долларов при её курсе. */
+function terms({ price, token, quote }: Trade) {
+  // Cetus: цены в монете пула, в доллары — по свечам (курс SUI — из главного пула SUI). Иначе — только суммы сделки.
+  const average = price && Math.sqrt(price.before * price.after);
+  const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;
+  // Маршрут через третью монету: потраченное оцениваем по полученному и цене пула.
+  const amountUsd = (rate: number) => (direct ? units(quote) : units(token) * average!) * rate;
+  return { average, rateCoin: direct ? quote.coinType : price.quoteType, amountUsd };
+}
+
+/**
+ * `only` — разбираем одну сделку (digest), остальные нужны лишь тильту; usd и detail — её.
+ * usdOf — сумма любой сделки из уже прочитанного, без запросов.
+ */
 async function diagnoseTrades(
   market: MarketData, entryTiming: EntryTimingFn, trades: Trade[], only?: string,
-): Promise<Pick<WalletReport, 'diagnoses' | 'pricesMissing'> & { usd: number | null; unchecked: Set<Diagnosis['kind']> }> {
+): Promise<Pick<WalletReport, 'diagnoses' | 'pricesMissing'> & {
+  usd: number | null; unchecked: Set<Diagnosis['kind']>; detail: TradeReport['detail']; usdOf: (trade: Trade) => number | null;
+}> {
   const now = Date.now();
   const source = prices(market, now);
   const diagnoses: Diagnosis[] = [];
@@ -110,18 +134,50 @@ async function diagnoseTrades(
     return known;
   }
 
-  async function evaluate({ digest, price, token, quote, at }: Trade) {
-    // Cetus: цены в монете пула, в доллары — по свечам (курс SUI — из главного пула SUI). Иначе — только суммы сделки.
-    const average = price && Math.sqrt(price.before * price.after);
-    const direct = !price || quote.coinType === USDC.type || quote.coinType === price.quoteType;
-    const rateCoin = direct ? quote.coinType : price.quoteType;
+  async function evaluate(trade: Trade) {
+    const { digest, price, at } = trade;
+    const { average, rateCoin, amountUsd } = terms(trade);
     const rate = await source.rate(rateCoin, Date.parse(at), price && rateCoin === price.quoteType ? price.pool : null);
     if (rate === null) {
       unpriced.add(digest);
       return null;
     }
-    // Маршрут через третью монету: потраченное оцениваем по полученному и цене пула.
-    return { average, rateCoin, rate, amountUsd: (direct ? units(quote) : units(token) * average!) * rate };
+    return { average, rateCoin, rate, amountUsd: amountUsd(rate) };
+  }
+
+  type Valued = NonNullable<Awaited<ReturnType<typeof evaluate>>>;
+
+  /** Курс второй монеты пула: та же, что у оценки, или взятый отдельно. null — пул не Cetus или свечей нет. */
+  async function poolRate({ price, at }: Trade, { rateCoin, rate }: Valued) {
+    if (!price) return null;
+    return price.quoteType === rateCoin ? rate : source.rate(price.quoteType, Date.parse(at), price.pool);
+  }
+
+  /** Средняя цена исполнения целого токена в USD. */
+  const execUsd = ({ price, token }: Trade, { average, amountUsd }: Valued, rate: number | null) =>
+    price ? average! * rate! : amountUsd / units(token);
+
+  /** Цена, сдвиг и свечи разбираемой сделки (ADR-0032); undefined — цена неизвестна. */
+  async function detail(trade: Trade): Promise<TradeReport['detail']> {
+    const valued = await value(trade);
+    if (!valued) return undefined;
+    const { price, token } = trade;
+    const rate = await poolRate(trade, valued);
+    if (price && rate === null) return undefined;
+    const at = Date.parse(trade.at);
+    const fee = price ? (await source.pools(token.coinType))?.find((p) => p.address === price.pool)?.feePct : null;
+    const pool = price?.pool ?? (await source.mainPool(token.coinType));
+    // Покупка старше суток уже читала эти свечи для FOMO — тогда они из кэша, без запроса.
+    const candles = pool ? await source.candles(pool, token.coinType, at) : [];
+    return {
+      tokens: units(token),
+      priceUsd: execUsd(trade, valued, rate),
+      movedPct: price ? ((price.after - price.before) / price.before) * 100 : null,
+      poolFeePct: fee ?? null,
+      candles: candles
+        .filter((c) => Math.abs(Date.parse(c.at) - at) <= 24 * HOUR_MS)
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+    };
   }
 
   // Новые впереди: окно свечей, взятое для поздней сделки, накрывает и более ранние.
@@ -144,23 +200,22 @@ async function diagnoseTrades(
       if (movedThePrice(trade)) unchecked.add('thin_ice');
       continue;
     }
-    const { average, rateCoin, rate, amountUsd } = valued;
+    const { amountUsd } = valued;
 
     const ice = thinIce(trade, amountUsd);
     if (ice) diagnoses.push(ice);
 
     if (tooFresh) continue;
     const pool = price?.pool ?? (await source.mainPool(token.coinType));
-    // Курс второй монеты пула: та же, что у quote, или взятый выше.
-    const poolRate = !price ? null : price.quoteType === rateCoin ? rate : await source.rate(price.quoteType, at, price.pool);
-    const candles = pool && (!price || poolRate !== null) ? await source.candles(pool, token.coinType, at) : [];
+    const quoteRate = await poolRate(trade, valued);
+    const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, at) : [];
     if (candles.length === 0) {
       unchecked.add('fomo');
       unpriced.add(trade.digest);
       continue;
     }
-    const priceUsd = price ? average! * poolRate! : amountUsd / units(token);
-    const priceBeforeUsd = price ? price.before * poolRate! : priceUsd;
+    const priceUsd = execUsd(trade, valued, quoteRate);
+    const priceBeforeUsd = price ? price.before * quoteRate! : priceUsd;
     const peak = fomo(trade, { amountUsd, priceUsd, priceBeforeUsd, candles }, entryTiming, now);
     if (peak) diagnoses.push(peak);
     // Не на пике — проверено. Пик без свечи после сделки или мало истории — нет.
@@ -199,8 +254,18 @@ async function diagnoseTrades(
   }
   const usd = only && targets[0] ? ((await value(targets[0]))?.amountUsd ?? null) : null;
   source.assertAnswered(!!only && diagnoses.length === 0 && unpriced.size > 0);
+  const pricesMissing = unpriced.size;
+  // После проверки отказа: свечи для графика разбор не роняют.
+  const shown = only && targets[0] ? await detail(targets[0]) : undefined;
+  const usdOf = (trade: Trade) => {
+    const known = values.get(trade);
+    if (known) return known.amountUsd;
+    const { rateCoin, amountUsd } = terms(trade);
+    const rate = source.knownRate(rateCoin, Date.parse(trade.at));
+    return rate === null ? null : amountUsd(rate);
+  };
   // Старые впереди; у одной сделки порядок диагнозов сохраняется.
-  return { diagnoses: diagnoses.sort((a, b) => a.at.localeCompare(b.at)), pricesMissing: unpriced.size, usd, unchecked };
+  return { diagnoses: diagnoses.sort((a, b) => a.at.localeCompare(b.at)), pricesMissing, usd, unchecked, detail: shown, usdOf };
 }
 
 export async function readWallet(
@@ -208,13 +273,15 @@ export async function readWallet(
   address: string,
 ): Promise<WalletReport> {
   const [portfolio, trades] = await Promise.all([readPortfolio(d, address), readTrades(d.sui, address)]);
-  const { diagnoses, pricesMissing } = await diagnoseTrades(d.market, d.entryTiming, trades);
+  const { diagnoses, pricesMissing, usdOf } = await diagnoseTrades(d.market, d.entryTiming, trades);
   return {
     ...portfolio,
     diagnoses,
     mistakesUsd: mistakesUsd(diagnoses),
     thinIceNotMeasured: trades.filter((t) => !t.price).length,
     pricesMissing,
+    trades: [...trades].reverse().map((t) =>
+      ({ digest: t.digest, at: t.at, symbol: t.token.symbol, side: t.side, usd: usdOf(t) })),
   };
 }
 
@@ -227,9 +294,9 @@ export async function readTrade(d: Parameters<typeof readWallet>[0], digest: str
   if (!tx) return null;
   const trades = tx.isSwap ? await readTrades(d.sui, tx.sender, tx.until) : [];
   const trade = trades.find((t) => t.digest === digest);
-  const { diagnoses, usd, unchecked } = trade
+  const { diagnoses, usd, unchecked, detail } = trade
     ? await diagnoseTrades(d.market, d.entryTiming, trades, digest)
-    : { diagnoses: [], usd: null, unchecked: [] };
+    : { diagnoses: [], usd: null, unchecked: [], detail: undefined };
   return {
     digest,
     sender: tx.sender,
@@ -238,6 +305,7 @@ export async function readTrade(d: Parameters<typeof readWallet>[0], digest: str
     // История кончается самой сделкой: продаж после неё нет, реализованный убыток тильта неизвестен (ADR-0028).
     diagnoses: diagnoses.map((found) => (found.kind === 'tilt' ? { ...found, costUsd: null } : found)),
     unchecked: [...unchecked].filter((kind) => !diagnoses.some((found) => found.kind === kind)),
+    ...(detail && { detail }),
     stamp: { source: 'Sui GraphQL, GeckoTerminal', at: tx.read.timestamp, checkpoint: tx.read.sequenceNumber },
   };
 }
