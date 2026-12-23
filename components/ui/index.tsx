@@ -12,9 +12,9 @@ export const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
   warn: { tone: 'cracking', word: 'Warning' },
   danger: { tone: 'broken', word: 'Danger' },
   unknown: { tone: 'unknown', word: 'Unknown' },
-  solid: { tone: 'solid', word: 'Solid ice' },
-  cracking: { tone: 'cracking', word: 'Cracking ice' },
-  broken: { tone: 'broken', word: 'Broken ice' },
+  solid: { tone: 'solid', word: 'Safe' },
+  cracking: { tone: 'cracking', word: 'Thin ice' },
+  broken: { tone: 'broken', word: 'Danger' },
   error: { tone: 'unknown', word: 'Source error' },
 };
 

@@ -4,7 +4,7 @@ import { QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { ClusterReport, CurveResponse, QueueSource, StressResponse, Verdict } from '../../src/contracts';
 import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, StampLabel, usd, usdFloor, utc } from '../ui';
 
-const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
+export const REASON_NAMES: Record<Verdict['reason']['checkId'], string> = {
   mint: 'Mint rights',
   freeze: 'Freeze rights',
   upgrade: 'Upgrade rights',
@@ -26,7 +26,6 @@ export function toQueueSource(value: string): QueueSource {
 }
 
 interface Props {
-  verdict?: Verdict;                                        // нет — загрузка
   curve?: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'>;     // нет — загрузка
   exit?: StressResponse;                                    // расчёт по кривой или /api/stress; нет — загрузка
   quoted?: boolean;                                         // exit — из /api/stress
@@ -98,7 +97,7 @@ function queueReason({ source, clusters, clustersError, queueUnknown, quoted }: 
 }
 
 export function VerdictFigures(props: Props) {
-  const { verdict, curve, exit, quoted, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
+  const { curve, exit, quoted, error, errorKind = 'error', clusters, clustersError, source, onSourceChange } = props;
   const linked = !clusters || hasLinked(clusters);
   const holder = !clusters || clusters.largestHolder !== null;
   const scannedAt = clusters?.largestHolder?.scannedAt; // есть — держатель из полного обхода (ADR-0024)
@@ -107,11 +106,6 @@ export function VerdictFigures(props: Props) {
   const noneFound = clusters !== undefined && clusters.check.status !== 'unknown' && !hasLinked(clusters);
   return (
     <>
-      {verdict ? (
-        <VerdictPhrase verdict={verdict} checking={clustersError === undefined} />
-      ) : (
-        error === undefined && <Skeleton label="verdict" />
-      )}
       <Card title="Your exit">
         {error !== undefined ? (
           <Notice kind={errorKind} reason={error} />

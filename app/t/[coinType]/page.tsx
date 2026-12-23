@@ -15,7 +15,7 @@ export default async function TokenPage({ params, searchParams }: Props) {
   return (
     <>
       <TopBar />
-      <main className="page">
+      <main className="desk">
         <TokenScreen key={`${coinType} ${amountUsd}`} coinType={coinType} initialAmountUsd={amountUsd} />
       </main>
     </>

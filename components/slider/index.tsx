@@ -1,9 +1,12 @@
 'use client';
-// Ползунок суммы и лёд (SPEC §12, AC-4). В сеть не ходит: пока сумма меняется, model() экрана считает по кривым.
-import { useEffect, useRef } from 'react';
-import { BROKEN_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
-import type { Curves, Stamp, Verdict } from '../../src/contracts';
-import { Badge, Card, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, Skeleton, usd } from '../ui';
+// Ползунок $100–$20,000, логарифмический (SPEC §12, DESIGN.md «Ползунок», AC-4). Считают lib/curve и lib/verdict.
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { returnedUsd } from '../../lib/curve.ts';
+import {
+  BROKEN_LOSS_PCT, CRACKING_LOSS_PCT, EXACT_QUOTE_DELAY_MS, SLIDER_MAX_USD, SLIDER_MIN_USD,
+} from '../../lib/thresholds';
+import type { CurveResponse, Verdict } from '../../src/contracts';
+import { BADGES, StampLabel, usd, usdFloor } from '../ui';
 
 // Логарифмическая шкала из круглых сумм: 100, 110 … 200, 220 … 500, 550 … 1,000 — и так в каждой декаде.
 // Шаг — 4–10% суммы, от точного логарифма положение отходит меньше чем на 2% шкалы.
@@ -12,49 +15,35 @@ for (let at = SLIDER_MIN_USD; at < SLIDER_MAX_USD; STOPS.push(at)) {
   const decade = 10 ** Math.floor(Math.log10(at));
   at += decade / (at < 2 * decade ? 10 : at < 5 * decade ? 5 : 2);
 }
+const last = STOPS.length - 1;
 
-// Стык половин: пока лёд цел, не нарисован; расколотому даёт край с обеих сторон.
-const SEAM = 'M156 24l10 14-14 12 12 14-10 14';
+const MARKS = [[100, '$100'], [500, '$500'], [2_000, '$2K'], [5_000, '$5K'], [20_000, '$20K']] as const;
 
-function Ice({ level, lossPct }: { level: Verdict['level']; lossPct: number }) {
-  // Трещина растёт с потерей; если причина не в потере, видна хотя бы её треть. У расколотого льда расходятся половины.
-  const crack = { solid: 0, cracking: Math.max(1 / 3, lossPct / BROKEN_LOSS_PCT), broken: 1 }[level];
-  const gap = level === 'broken' ? 4 + lossPct / 5 : 0;
-  const line = { pathLength: 1, strokeDasharray: '1 2', strokeDashoffset: 1 - crack };
-  return (
-    <svg className={`ice tone-${level}`} viewBox="0 0 320 96" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-      <g style={{ transform: `translate(${gap}px, ${gap}px)` }}>
-        <path className="ice-slab" stroke="none" d="M155 24h131l-6 40-16 14H153l10-14-12-14 14-12z" />
-        <path d="M156 24h130l-6 40-16 14H154" />
-        <path {...line} d={SEAM} />
-        <path {...line} d="M166 38l30 10 26-10 32 12" />
-        <path {...line} d="M196 48l10 18" />
-      </g>
-      <g style={{ transform: `translate(${-gap}px, ${gap / 2}px)` }}>
-        <path className="ice-slab" stroke="none" d="M34 24h122l10 14-14 12 12 14-10 14H52L38 64z" />
-        <path d="M156 24H34l4 40 14 14h102" />
-        <path {...line} d={SEAM} />
-        <path {...line} d="M152 50l-34-8-22 14-30-6" />
-      </g>
-    </svg>
-  );
+/** Место суммы на дорожке в процентах: по тем же позициям, что и бегунок. */
+function place(amountUsd: number): number {
+  const i = STOPS.findIndex((sum) => sum >= amountUsd);
+  if (i < 0) return 100;
+  if (i === 0) return 0;
+  return ((i - 1 + (amountUsd - STOPS[i - 1]!) / (STOPS[i]! - STOPS[i - 1]!)) * 100) / last;
 }
 
-interface Props {
-  curves?: Curves | null;               // нет ни кривых, ни ошибки — загрузка; null — рынка нет
-  error?: string;                       // источник не ответил
-  // Всё о сумме считает model() экрана: второй раз вердикт здесь не считаем.
-  verdict?: Verdict;
-  returnedUsd: number | null;           // S(Q) выбранного источника
-  stamp?: Stamp;                        // время этих цифр
-  quoted: boolean;                      // есть точный ответ на эту сумму
-  queueGap?: 'refused' | 'uncovered';   // почему не посчитана очередь за linked
-  amountUsd: number;                    // состояние экрана: из него же считаются вердикт и три цифры
-  onAmount: (amountUsd: number) => void;    // каждое движение
-  onSettled: (amountUsd: number) => void;   // один раз, когда ползунок простоял EXACT_QUOTE_DELAY_MS
+/** Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. */
+function track(curves: CurveResponse): string {
+  const colors = STOPS.map((amountUsd) => {
+    const back = returnedUsd(curves, amountUsd);
+    if (back === null) return 'var(--line)';
+    const lossPct = (1 - back / amountUsd) * 100;
+    return lossPct >= BROKEN_LOSS_PCT ? 'var(--break)' : lossPct > CRACKING_LOSS_PCT ? 'var(--crack)' : 'var(--firm)';
+  });
+  const parts = colors.map((color, i) => `${color} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`);
+  return `linear-gradient(to right,${parts.join(',')})`;
 }
 
-export function AmountSlider({ curves, error, verdict: screenVerdict, returnedUsd, stamp, quoted, queueGap, amountUsd, onAmount, onSettled }: Props) {
+/**
+ * Движение суммы: `onAmount` сразу, `onSettled` — один раз, когда сумма простояла EXACT_QUOTE_DELAY_MS.
+ * Таймер один на ползунок и поле суммы во фразе.
+ */
+export function useMove(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: number) => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // За время паузы экран мог перерисоваться (пришли кластеры) — зовём свежий обработчик.
   const settled = useRef(onSettled);
@@ -62,50 +51,57 @@ export function AmountSlider({ curves, error, verdict: screenVerdict, returnedUs
     settled.current = onSettled;
   });
   useEffect(() => () => clearTimeout(timer.current), []);
-
-  function move(stop: number) {
-    const amount = STOPS[stop] ?? SLIDER_MAX_USD;
-    onAmount(amount);
+  return (amountUsd: number) => {
+    onAmount(amountUsd);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => settled.current(amount), EXACT_QUOTE_DELAY_MS);
-  }
+    timer.current = setTimeout(() => settled.current(amountUsd), EXACT_QUOTE_DELAY_MS);
+  };
+}
 
-  const verdict = returnedUsd === null ? undefined : screenVerdict;
-  const lossUsd = Math.max(0, amountUsd - (returnedUsd ?? 0));
-  const lossPct = (lossUsd * 100) / amountUsd;
+interface Props {
+  curves?: CurveResponse | null;              // undefined — загрузка или ошибка, null — рынка нет
+  verdict?: Verdict;                          // вердикт экрана на эту сумму
+  returnedUsd: number | null;                 // S(Q) выбранного источника
+  dead?: boolean;                             // продать нельзя или рынка нет
+  safety?: 'danger' | 'unknown';              // проверки не позволяют назвать сумму безопасной
+  amountUsd: number;
+  onMove: (amountUsd: number) => void;
+}
+
+export function AmountSlider({ curves, verdict, returnedUsd: back, dead, safety, amountUsd, onMove }: Props) {
+  const word = dead ? 'No way out' : verdict && back !== null ? BADGES[verdict.level].word : undefined;
   const stop = STOPS.findIndex((sum) => sum >= amountUsd);   // сумма из ссылки может быть и не круглой
+  const ice = curves?.iceHoldsUsd;
 
-  let ice;
-  if (error !== undefined) ice = <Notice kind="error" reason={error} />;
-  else if (curves === undefined) ice = <Skeleton label="exit prices" />;
-  else if (curves === null) ice = <Notice kind="unknown" reason="No market found, so there is no exit price for this token." />;
-  else if (!verdict) ice = <Notice kind="unknown" reason={quoted && returnedUsd === null ? NO_SELL_ROUTE : 'This amount is outside the measured range. It needs an exact quote.'} />;
-  else ice = (
-    <>
-      <Ice level={verdict.level} lossPct={lossPct} />
-      <div className="notice">
-        <Badge kind={verdict.level} />
-        {verdict.preliminary && <p className="stamp">Preliminary: still checking linked wallets</p>}
-        <p>If price returns to where it was before you bought, you lose {lossUsd < 1 ? 'less than $1' : `about ${usd(lossUsd)}`} ({lossPct.toFixed(1)}%).</p>
-      </div>
-      {queueGap && <Notice kind="unknown" reason={queueGap === 'refused' ? NO_QUEUE_QUOTE : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.'} />}
-    </>
+  let safe;
+  if (!curves) safe = null;
+  else if (safety === 'unknown') safe = <p>Not everything is verified, so no amount is called safe.</p>;
+  else if (safety === 'danger' || ice == null) safe = <p><b>No amount is safe here.</b> <StampLabel stamp={curves.stamp} /></p>;
+  else safe = (
+    <p>
+      Safe up to <b>{usdFloor(ice)}</b>
+      {amountUsd > ice ? `, and yours is ${(amountUsd / ice).toFixed(1)}× that.` : ', and yours is within it.'}{' '}
+      <StampLabel stamp={curves.stamp} />
+    </p>
   );
 
   return (
-    <Card title="Your amount" stamp={error === undefined && curves ? stamp : undefined}>
-      <div className="slider">
-        <strong>{usd(amountUsd)}</strong>
-        <input type="range" min={0} max={STOPS.length - 1} step={1} value={stop < 0 ? STOPS.length - 1 : stop}
-          aria-label="Amount in US dollars"
-          aria-valuetext={error === undefined && verdict ? `${usd(amountUsd)}, ${verdict.level} ice` : usd(amountUsd)}
-          onChange={(event) => move(Number(event.target.value))} />
-        <div className="card-head stamp" aria-hidden="true">
-          <span>{usd(SLIDER_MIN_USD)}</span>
-          <span>{usd(SLIDER_MAX_USD)}</span>
+    <div className="weight">
+      <div className="kg">
+        <label htmlFor="slide">Amount</label>
+        <input id="slide" type="range" min={0} max={last} step={1} value={stop < 0 ? last : stop}
+          style={curves ? { '--track': track(curves) } as CSSProperties : undefined}
+          aria-valuetext={word ? `${usd(amountUsd)}, ${word}` : usd(amountUsd)}
+          onChange={(event) => onMove(STOPS[Number(event.target.value)] ?? SLIDER_MAX_USD)} />
+        <div className="marks">
+          {MARKS.map(([sum, label]) => (
+            <button key={sum} type="button" style={{ left: `${place(sum)}%` }} aria-current={sum === amountUsd || undefined}
+              onClick={() => onMove(sum)}>{label}</button>
+          ))}
+          {ice != null && !safety && <i className="notch" style={{ left: `${place(ice)}%` }} aria-hidden="true" />}
         </div>
       </div>
-      {ice}
-    </Card>
+      {safe}
+    </div>
   );
 }

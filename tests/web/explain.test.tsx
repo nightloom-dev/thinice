@@ -31,7 +31,7 @@ describe('объяснение', () => {
   });
 
   test('вердикт текста разошёлся с экраном — сказано об этом', () => {
-    const note = 'The text says “Cracking ice”, the screen says “Solid ice”';
+    const note = 'The text says “Thin ice”, the screen says “Safe”';
     expect(text(html(<Explain data={sample('ai')} level="solid" />))).toContain(note);
     expect(html(<Explain data={sample('ai')} />)).not.toContain('role="note"');
   });

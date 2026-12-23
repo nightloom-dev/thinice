@@ -1,7 +1,8 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AmountSlider, STOPS } from '../../components/slider';
+import { Answer } from '../../components/answer';
+import { AmountSlider, STOPS, useMove } from '../../components/slider';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { returnedUsd } from '../../lib/curve.ts';
 import { token } from '../../e2e/mocks';
@@ -16,7 +17,7 @@ const CHECKS: Check[] = clean().checks;
 
 interface Given {
   curves?: Curves | null;
-  error?: string;
+  error?: string;                     // отказ /api/curve
   checks?: Check[];
   clusterTokens?: number;             // крупнейший linked, целые монеты
   clustersSupplyPct?: number;
@@ -27,7 +28,7 @@ interface Given {
 }
 
 // Пропы — из того же model(), что и на экране: NaN и unknown проверяются на настоящей сборке входов decide().
-function props(given: Given = {}): ComponentProps<typeof AmountSlider> {
+function props(given: Given = {}) {
   const { error, checks = CHECKS, clusterTokens, clustersSupplyPct = 0, exact, amountUsd = 1_000, onAmount = () => {}, onSettled = () => {} } = given;
   const market = 'curves' in given ? given.curves : curves;
   const t = token();
@@ -56,9 +57,22 @@ function props(given: Given = {}): ComponentProps<typeof AmountSlider> {
         : { returnedUsd: returnedUsd(market!, exact.amountUsd), queueUsd: exact.queueUsd, stamp: market!.stamp },
     } }),
   };
-  return { ...model(state).slider, error, amountUsd, onAmount, onSettled };
+  const failed: ScreenState['curve'] = error === undefined ? state.curve
+    : { ...state.curve, error: { code: 'UPSTREAM_UNAVAILABLE', message: error } };
+  const m = model({ ...state, curve: failed });
+  return { m, error, amountUsd, onAmount, onSettled };
 }
-const render = (over?: Given) => html(<AmountSlider {...props(over)} />);
+// Ответ и ползунок — как на экране: слово, цвет и причины «unknown» — сверху, дорожка и aria-valuetext — внизу.
+function render(over?: Given) {
+  const { m, error, amountUsd } = props(over);
+  return html(
+    <>
+      <Answer verdict={m.verdict} dead={m.dead} answer={m.answer} amountUsd={amountUsd} checking error={error ?? (m.noMarket ? 'No market' : undefined)}
+        noMarket={m.noMarket} quoted={m.quoted} onOutcome={() => {}} />
+      <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={() => {}} />
+    </>,
+  );
+}
 const valueText = (markup: string) => markup.match(/aria-valuetext="([^"]*)"/)?.[1];
 
 // Настоящий компонент без DOM: серверный рендер выполняет хуки, а мы берём из дерева живой <input>.
@@ -72,7 +86,9 @@ function rangeInput(over: Given) {
     visit(element.props.children);
   };
   function Probe() {
-    const tree = AmountSlider(props(over));
+    const { m, amountUsd, onAmount, onSettled } = props(over);
+    const move = useMove(onAmount, onSettled);
+    const tree = AmountSlider({ ...m.slider, amountUsd, onMove: move });
     visit(tree);
     return tree;
   }
@@ -125,7 +141,7 @@ describe('AC-4: движение и остановка', () => {
 
   test('шаг с клавиатуры: стрелка меняет сумму на соседнюю', () => {
     // Стрелки двигает сам браузер на step, поэтому проверяем нативный range с шагом 1.
-    expect(render()).toMatch(/<input type="range" min="0" max="80" step="1"/);
+    expect(render()).toMatch(new RegExp(`<input id="slide" type="range" min="0" max="${STOPS.length - 1}" step="1"`));
     const onAmount = vi.fn();
     const slider = rangeInput({ amountUsd: 1_000, onAmount });
     slider.moveTo(slider.value + 1);
@@ -157,29 +173,28 @@ describe('шкала', () => {
 
 describe('лёд', () => {
   test.each([
-    [100, 'solid', 'Solid ice'],
-    [1_000, 'cracking', 'Cracking ice'],
-    [20_000, 'broken', 'Broken ice'],
+    [100, 'solid', 'Safe'],
+    [1_000, 'crack', 'Thin ice'],
+    [20_000, 'broken', 'Danger'],
   ] as const)('$%d — %s: слово, цвет, потеря и aria-valuetext', (amountUsd, level, word) => {
     const markup = render({ amountUsd });
     const lost = amountUsd - returnedUsd(curves, amountUsd)!;
-    expect(text(markup)).toContain(` ${word} `);
-    expect(markup).toContain(`class="ice tone-${level}"`);
-    expect(text(markup)).toContain(`you lose about $${Math.round(lost).toLocaleString('en-US')} (${((lost * 100) / amountUsd).toFixed(1)}%)`);
-    expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${level} ice`);
+    expect(markup).toContain(`</svg>${word}</p>`);
+    expect(markup).toContain(`class="verdict ${level}"`);
+    expect(text(markup)).toContain(`you lose $${Math.round(lost).toLocaleString('en-US')} of`);
+    expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${word}`);
     expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
   });
 
-  test('трещина растёт с потерей, у solid её нет', () => {
-    const left = (amountUsd: number) => Number(render({ amountUsd }).match(/stroke-dashoffset="([^"]+)"/)?.[1]);
-    expect(left(100)).toBe(1);
-    expect(left(1_400)).toBeLessThan(1);
-    expect(left(2_000)).toBeLessThan(left(1_400));
-    expect(left(20_000)).toBe(0);
+  test('дорожка окрашена уровнем своей потери: от Safe к Danger, без чужих продаж', () => {
+    const track = (over: Given) => render(over).match(/--track:([^"]+)"/)![1]!;
+    const colors = [...track({}).matchAll(/var\(--(\w+)\)/g)].map((m) => m[1]);
+    expect([...new Set(colors)]).toEqual(['firm', 'crack', 'break']);
+    expect(track({ clusterTokens: 100_000, clustersSupplyPct: 40 })).toBe(track({}));
   });
 
   test('очередь за кластером ломает лёд и при малой потере', () => {
-    expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, cracking ice');
+    expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, Thin ice');
   });
 
   // В пуле 50M монет и $1M, выпуск 1B: кривая построена до 1% выпуска, крупнейший кластер держит 4%.
@@ -190,22 +205,22 @@ describe('лёд', () => {
     const UNCOVERED = 'Unknown What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.';
 
     test.each([100, 1_000, 5_000])('$%d — не solid, причина видна', (amountUsd) => {
-      expect(valueText(render({ curves: short, amountUsd }))).toContain('solid ice');
+      expect(valueText(render({ curves: short, amountUsd }))).toContain('Safe');
       const markup = render({ curves: short, amountUsd, ...linked });
-      expect(valueText(markup)).toContain('cracking ice');
+      expect(valueText(markup)).toContain('Thin ice');
       expect(text(markup)).toContain(UNCOVERED);
     });
 
     test('broken по другой причине остаётся broken', () => {
       const markup = render({ curves: short, amountUsd: 100, ...linked, checks: clean({}, { mint: 'danger' }).checks });
-      expect(valueText(markup)).toBe('$100, broken ice');
+      expect(valueText(markup)).toBe('$100, Danger');
       expect(text(markup)).toContain(UNCOVERED);
     });
 
     test('кривая дошла до кластера — очередь посчитана: broken без пометки', () => {
       const full = pool({ ...POOL, xMax: linked.clusterTokens }).curves;
       const markup = render({ curves: full, amountUsd: 100, ...linked });
-      expect(valueText(markup)).toBe('$100, broken ice');
+      expect(valueText(markup)).toBe('$100, Danger');
       expect(text(markup)).not.toContain('exact quote');
     });
   });
@@ -214,44 +229,44 @@ describe('лёд', () => {
     const { curves } = pool({ tokens: 50_000_000, usd: 1_000_000, feePct: 0.25, xMax: 10_000_000 });
     const small = { curves, amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001 };
     const without = render(small);
-    expect(valueText(without)).toBe('$100, cracking ice');
+    expect(valueText(without)).toBe('$100, Thin ice');
     expect(text(without)).toContain('exact quote');
 
     const quoted = render({ ...small, exact: { amountUsd: 100, queueUsd: 99 } });
-    expect(valueText(quoted)).toBe('$100, solid ice');
+    expect(valueText(quoted)).toBe('$100, Safe');
     expect(text(quoted)).not.toContain('exact quote');
-    expect(valueText(render({ ...small, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, broken ice');
+    expect(valueText(render({ ...small, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, Danger');
 
     for (const exact of [{ amountUsd: 110, queueUsd: 99 }, { amountUsd: 100 }]) {
       expect(render({ ...small, exact })).toBe(without);
     }
     // Точный ответ «посчитать нельзя» кривой не подменяется, даже если она очередь знает.
     const refused = render({ amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001, exact: { amountUsd: 100, queueUsd: null } });
-    expect(valueText(refused)).toBe('$100, cracking ice');
+    expect(valueText(refused)).toBe('$100, Thin ice');
     expect(text(refused)).toContain('The exact quote could not price this sale.');
   });
 
   test('опасные права — broken при любой сумме', () => {
-    expect(valueText(render({ amountUsd: 100, checks: clean({}, { mint: 'danger' }).checks }))).toBe('$100, broken ice');
+    expect(valueText(render({ amountUsd: 100, checks: clean({}, { mint: 'danger' }).checks }))).toBe('$100, Danger');
   });
 
   test('кластеры ещё считаются — пометка и не solid', () => {
     const markup = render({ amountUsd: 100, checks: clean({}, { clusters: null }).checks });
-    expect(text(markup)).toContain('Preliminary: still checking linked wallets');
-    expect(valueText(markup)).toBe('$100, cracking ice');
+    expect(text(markup)).toContain('Preliminary verdict: still checking linked wallets.');
+    expect(valueText(markup)).toBe('$100, Thin ice');
     expect(text(render())).not.toContain('Preliminary');
   });
 });
 
-test('потеря меньше доллара — не «$0»', () => {
+test('потеря меньше процента — не «−0%»', () => {
   const deep = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 0.25, xMax: 100_000 }).curves;
-  expect(text(render({ curves: deep, amountUsd: 100 }))).toContain('you lose less than $1 (0.5%)');
+  expect(text(render({ curves: deep, amountUsd: 100 }))).toContain('comes back −<1%'.replace('<', '&lt;'));
 });
 
 describe('без кривых сумму всё равно можно выбрать', () => {
   test.each([
-    ['загрузка', { curves: undefined }, 'Loading exit prices…'],
-    ['рынка нет', { curves: null }, 'Unknown No market found'],
+    ['загрузка', { curves: undefined }, 'Loading verdict…'],
+    ['рынка нет', { curves: null }, 'Unknown No market'],
     ['сумма вне сетки', { amountUsd: 90_000 }, 'Unknown This amount is outside the measured range'],
     ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, 'Source error &lt;b&gt;Router timed out'],
     ['ошибка при старых кривых', { error: 'Router timed out' }, 'Source error Router timed out'],
@@ -259,10 +274,10 @@ describe('без кривых сумму всё равно можно выбра
     const markup = render(over);
     expect(text(markup)).toContain(reason);
     expect(markup.match(/type="range"/g)).toHaveLength(1);
-    expect(markup).not.toMatch(/class="ice|you lose| ice"/);
+    expect(markup).not.toContain('class="big"');
   });
 });
 
-test('движение льда — только CSS, его выключает prefers-reduced-motion в globals.css', () => {
-  expect(render({ amountUsd: 20_000 })).not.toMatch(/<animate|transition|animation/);
+test('анимации в разметке нет: её целиком выключает prefers-reduced-motion в globals.css', () => {
+  expect(render({ amountUsd: 20_000 })).not.toMatch(/<animate|transition:|animation/);
 });
