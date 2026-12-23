@@ -1,0 +1,32 @@
+// Строка Contract: что может создатель и продаётся ли монета (SPEC §5.1, §5.2). Тексты проверок приходят из маршрута.
+import type { Check, TokenResponse } from '../../src/contracts';
+import { shortAddress } from '../ink/pen.ts';
+import { type Answer, Checks, Explorer, type FactProps, Source } from './parts.tsx';
+
+const CAN: Partial<Record<Check['id'], string>> = {
+  sellable: 'cannot be sold', mint: 'can mint more', freeze: 'can freeze balances', upgrade: 'can change the code',
+};
+
+export function contractAnswer(data?: Pick<TokenResponse, 'rights' | 'sellable'>): Answer {
+  if (!data) return {};
+  const checks = [data.sellable, ...data.rights.checks];
+  const found = (status: Check['status']) => checks.find((check) => check.status === status);
+  const bad = found('danger') ?? found('warn');
+  if (bad) return { truth: CAN[bad.id], state: bad.status === 'danger' ? 'through' : 'cracks' };
+  // Не проверено хотя бы одно — «nothing dangerous» сказать нельзя.
+  return found('unknown') ? {} : { truth: 'nothing dangerous', state: 'holds' };
+}
+
+export function Contract({ coinType, state: { token: { data, error } } }: Pick<FactProps, 'state'> & { coinType: string }) {
+  const creator = data?.rights.creator;
+  return (
+    <section className="detail" aria-label="Token rights">
+      <Checks error={error?.message}
+        checks={data ? [...data.rights.checks, data.sellable] : ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => ({ title }))} />
+      {data?.rights.notes.map((note) => <p key={note}>{note}</p>)}
+      <p className="fine">Coin address: <Explorer kind="coin" id={coinType}><code>{coinType}</code></Explorer></p>
+      {creator && <p className="fine">Creator: <Explorer kind="account" id={creator}>{shortAddress(creator)}</Explorer></p>}
+      <Source stamp={data?.rights.stamp} />
+    </section>
+  );
+}

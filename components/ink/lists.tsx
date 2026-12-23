@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Over, Pen, Struck, Tick } from './marks.tsx';
 import { crossAt, cx, type Ice, iceState, inPen, STROKE, usd } from './pen.ts';
 
-const NOT_CHECKED = 'Not checked';
+export const NOT_CHECKED = 'Not checked';
 
 /** `back`: число — деньги; нет — ещё считаем, строка пустая; `null` — посчитать не удалось. Без суммы строка не нажимается. */
 export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null }
@@ -60,23 +60,23 @@ export function EventList({ items, value, onChange, onDone, title = 'Before you 
   );
 }
 
-/** `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки. */
-export interface FactRow { id: string; name: string; says: string; state?: Ice; truth?: string; detail?: ReactNode }
+/** `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки, `waiting` — ждём только эту. */
+export interface FactRow { id: string; name: string; says: string; state?: Ice; truth?: string; detail?: ReactNode; waiting?: boolean }
 /** `waiting` — проверки ещё идут: правая колонка пустая, но место под ответ и «we checked» занято — страница не прыгает. */
 export function FactList({ rows, open, onOpen, waiting = false, says = 'A tracker says', label = 'What we checked' }: {
   rows: FactRow[]; open?: string | null; onOpen: (id: string | null) => void; waiting?: boolean; says?: string; label?: string;
 }) {
   return (
-    <section className="ti-facts" aria-label={label} aria-busy={waiting}>
+    <section className="ti-facts" aria-label={label} aria-busy={waiting || rows.some((row) => row.waiting)}>
       <h2 className="ti-facts-head print-row">{says}<Pen>{rows.some((row) => row.truth !== undefined) ? 'we checked' : '\u00a0'}</Pen></h2>
-      {rows.map(({ id, name, says: said, state = 'cracks', truth, detail }) => {
+      {rows.map(({ id, name, says: said, state = 'cracks', truth, detail, waiting: asked = waiting }) => {
         const shown = open === id;
         const cells = (
           <>
             <span className="print-row">{name}</span>
             <span className="print-says">{truth === undefined ? said : <Struck state={state}>{said}</Struck>}</span>
             {truth === undefined
-              ? <span className="ti-fact-none print-row">{waiting ? '\u00a0' : NOT_CHECKED}</span>
+              ? <span className="ti-fact-none print-row">{asked ? '\u00a0' : NOT_CHECKED}</span>
               : <Pen size="total">{state === 'holds' && <Tick />}{truth}</Pen>}
           </>
         );

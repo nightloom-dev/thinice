@@ -1,0 +1,56 @@
+// Общие части раскрытой строки: ссылка в обозреватель, проверки списком, подпись источника.
+import { isValidStructTag, isValidSuiAddress } from '@mysten/sui/utils';
+import type { ReactNode } from 'react';
+import type { Check, Stamp } from '../../src/contracts';
+import type { FactRow } from '../ink/lists.tsx';
+import { NOT_CHECKED } from '../ink/lists.tsx';
+import { Over, Tick } from '../ink/marks.tsx';
+import { STROKE } from '../ink/pen.ts';
+import type { model, Risk, ScreenState } from '../token-screen/model';
+import { BADGES, StampLabel } from '../ui';
+
+export { NOT_CHECKED };
+/** Место под ответ: у пустой строки высоты нет. */
+export const BLANK = '\u00a0';
+
+export interface FactProps { state: ScreenState; m: ReturnType<typeof model> }
+/** Ответ пером. Пусто — главное в строке не проверено. */
+export type Answer = Pick<FactRow, 'truth' | 'state'>;
+/** Чем зачеркнуть чужие слова. Галочка — только когда в строке проверено всё и всё хорошо. */
+export const GESTURE = { bad: 'through', warn: 'cracks', unknown: 'cracks', ok: 'holds' } as const satisfies Record<Risk['tone'], FactRow['state']>;
+
+export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+/** Коротко, как в трекере: «$120K». */
+export const short = (n: number, digits = 3) =>
+  `$${n.toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: digits })}`;
+
+/** Адрес, объект или монета в обозревателе. Ссылка — только на настоящий адрес, иначе остаётся текст. */
+export function Explorer({ kind, id, children }: { kind: 'account' | 'object' | 'coin'; id: string; children: ReactNode }) {
+  if (!(kind === 'coin' ? isValidStructTag(id) : isValidSuiAddress(id))) return children;
+  return <a href={`https://suiscan.xyz/mainnet/${kind}/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer">{children}</a>;
+}
+
+export const Source = ({ stamp }: { stamp?: Stamp }) => <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : BLANK}</p>;
+
+/** Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина. */
+export function Checks({ checks, error }: { checks: (Pick<Check, 'title'> & Partial<Check>)[]; error?: string }) {
+  const word = (status?: Check['status']) => {
+    if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
+    if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over d={STROKE.ring} ring /></span>;
+    return status || error !== undefined ? NOT_CHECKED : BLANK;
+  };
+  return (
+    <ul className="rights">
+      {checks.map(({ title, status, detail, source }) => (
+        <li key={title}>
+          <b>{title}</b>
+          <span className="ans">{word(status)}</span>
+          <div>
+            <p>{detail ?? error ?? BLANK}</p>
+            <small>{source ? `Source: ${source}` : BLANK}</small>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
