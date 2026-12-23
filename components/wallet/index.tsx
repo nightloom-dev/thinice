@@ -2,7 +2,7 @@
 // Экран кошелька (SPEC §11.1, §11.2). Нет ни report, ни error — идёт загрузка.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { DEFAULT_AMOUNT_USD, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import { DEFAULT_AMOUNT_USD, HISTORY_DAYS, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thresholds';
 import type { ApiError, Diagnosis, Position, Stamp, WalletReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
@@ -115,7 +115,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
       )}
       {pricesMissing > 0 && (
         <p className="note">
-          {trades(pricesMissing)} {pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.{' '}
+          In the last {HISTORY_DAYS} days, {trades(pricesMissing)} {pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.{' '}
           {recent.length === 0 ? 'There may be mistakes we did not see.' : 'The real total may be higher.'}
         </p>
       )}
@@ -150,7 +150,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
         </>
       )}
 
-      {thinIceNotMeasured > 0 && <p className="note">Thin ice: not measured for {trades(thinIceNotMeasured)} outside Cetus pools.</p>}
+      {thinIceNotMeasured > 0 && <p className="note">Thin ice: not measured for {trades(thinIceNotMeasured)} outside Cetus pools in the last {HISTORY_DAYS} days.</p>}
       <Fine stamp={stamp} />
     </section>
   );

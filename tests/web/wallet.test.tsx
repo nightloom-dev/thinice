@@ -57,7 +57,7 @@ describe('кошелёк', () => {
     expect(text(month)).toContain('Overpaid pool $12 1 trade');
     expect(text(month)).toContain('Overpaid pool · DEAD estimate $12 2026-12-01 FOMO · LOFI $420');
     expect(month).toContain('href="/w/tx/9xYz"');
-    expect(text(month)).toContain('not measured for 3 trades');
+    expect(text(month)).toContain('not measured for 3 trades outside Cetus pools in the last 90 days');
     const week = text(habits(REPORT, 7));
     expect(week).toContain('Mistakes cost $0 in 7 days');
     expect(week).toContain('No mistakes found in the analysed trades of the last 7 days');
@@ -89,7 +89,7 @@ describe('кошелёк', () => {
 
   test('pricesMissing: число сделок и нижняя граница; при 0 строки нет', () => {
     const out = text(habits({ ...REPORT, pricesMissing: 3 }, 30));
-    expect(out).toContain('3 trades were only partly checked');
+    expect(out).toContain('In the last 90 days, 3 trades were only partly checked');
     expect(out).toContain('The real total may be higher.');
     expect(text(habits(REPORT, 30))).not.toContain('only partly checked');
   });
