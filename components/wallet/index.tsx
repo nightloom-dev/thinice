@@ -6,7 +6,7 @@ import { DEFAULT_AMOUNT_USD, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thre
 import type { ApiError, Diagnosis, Position, Stamp, WalletReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
-import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd } from '../ui';
+import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd, usdSmall } from '../ui';
 
 export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
   thin_ice: 'Thin ice',
@@ -102,7 +102,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
   return (
     <section className="habits" aria-label="Mistakes">
       <div className="say">
-        <h2>{unchecked ? `Mistakes in ${days} days: not fully checked` : `Mistakes cost ${usd(cost(recent))} in ${days} days`}</h2>
+        <h2>{unchecked ? `Mistakes in ${days} days: not fully checked` : `Mistakes cost ${usdSmall(cost(recent))} in ${days} days`}</h2>
         <div className="seg" role="group" aria-label="Period">
           {WALLET_PERIODS_DAYS.map((period) => (
             <button key={period} type="button" aria-pressed={period === days} onClick={() => onDays(period)}>{period} days</button>
@@ -127,7 +127,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
             {kinds.map((group) => (
               <button key={group.id} type="button" aria-pressed={group.id === chosen} onClick={() => onKind(group.id === chosen ? null : group.id)}>
                 <b>{DIAGNOSES[group.id]}</b>
-                <span>{usd(group.usd)}</span>
+                <span>{usdSmall(group.usd)}</span>
                 <i className="bar" aria-hidden="true"><i style={share(group.usd, top)} /></i>
                 <small>{trades(group.count)}</small>
               </button>
@@ -142,7 +142,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
                     <b>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</b>
                     {diagnosis.estimate && <small>estimate</small>}
                   </span>
-                  <span className="cost">{diagnosis.costUsd === null ? 'not counted' : usd(diagnosis.costUsd)}</span>
+                  <span className="cost">{diagnosis.costUsd === null ? 'not counted' : usdSmall(diagnosis.costUsd)}</span>
                 </Link>
               </li>
             ))}

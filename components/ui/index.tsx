@@ -45,6 +45,9 @@ export function IceIcon({ tone }: { tone: Tone }) {
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 
+/** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
+export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
+
 /** «Ice holds up to»: вниз до доллара — безопасную сумму нельзя завышать. */
 export const usdFloor = (n: number) => usd(Math.floor(n));
 

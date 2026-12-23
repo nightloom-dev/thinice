@@ -1,6 +1,6 @@
 // Группы связанных адресов списком (SPEC §5.3). Работает без графа.
 import type { Cluster, ClusterReport, Stamp } from '../../src/contracts';
-import { Card, CheckNotice, Notice, Skeleton, StampLabel, usd } from '../ui';
+import { Card, CheckNotice, Notice, Skeleton, StampLabel, usdSmall } from '../ui';
 
 export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   funding: 'shared funding source',
@@ -13,9 +13,7 @@ export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
 const pct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 
 function value(n: number | null) {
-  if (n === null) return 'unknown';
-  if (n > 0 && n < 1) return 'under $1';
-  return usd(n);
+  return n === null ? 'unknown' : usdSmall(n);
 }
 
 function change24h(raw: string, decimals: number | null) {

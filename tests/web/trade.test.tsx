@@ -64,6 +64,26 @@ describe('разбор сделки', () => {
     expect(out).not.toMatch(/As it went|left of it/);
   });
 
+  test('цена 0: ни остатка, ни таблицы, источник под ценой; FOMO не обещает падения', () => {
+    const out = screen({ diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd: 0 }] });
+    expect(out).toContain('This time the mistake did not cost you money. Sui GraphQL · 2026-12-22 14:32 UTC');
+    expect(out).not.toMatch(/\$0|left of it|As it went|price fell/);
+  });
+
+  test('цена меньше доллара — «under $1», не $0; с непосчитанным тильтом — не считаем', () => {
+    const small = { ...REPORT.diagnoses[0]!, kind: 'overpaid_pool' as const, costUsd: 0.375, estimate: true };
+    const out = screen({ diagnoses: [small] });
+    expect(out).toContain('The mistake cost under $1 (estimate)');
+    expect(out).not.toMatch(/\$0|left of it|As it went/);
+    expect(screen({ diagnoses: [small, { ...small, kind: 'tilt', costUsd: null }] })).toContain('is not counted');
+  });
+
+  test('меньше процента — не «−0%», источник и под таблицей', () => {
+    const out = screen({ diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd: 2 }] });
+    expect(out).toContain('$898 left of it −&lt;1%');
+    expect(out).toContain('It is not a promise. Sui GraphQL · 2026-12-22 14:32 UTC');
+  });
+
   test('не обмен: блока ошибок нет', () => {
     const out = screen({ swap: null, diagnoses: [] });
     expect(out).toContain('This transaction is not a swap.');

@@ -120,6 +120,12 @@ describe('кошелёк', () => {
     const unpriced = [{ coinType: '0x4', symbol: '<img src=x>', amount: '1' }];
     expect(view({ ...EMPTY, unpriced })).not.toContain('<img');
   });
+  test('цена меньше доллара — «under $1», не $0', () => {
+    const out = text(habits({ ...REPORT, diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd: 0.375 }] }, 30));
+    expect(out).toContain('Mistakes cost under $1 in 30 days');
+    expect(out).toContain('FOMO under $1 1 trade');
+    expect(out).toContain('FOMO · LOFI under $1');
+  });
 });
 
 test('loadWallet: адрес в запросе, отчёт, ошибка API и обрыв сети', async () => {
