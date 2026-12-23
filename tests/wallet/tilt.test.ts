@@ -4,6 +4,7 @@ import { readTrade, readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../lib/wallet/portfolio.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
+import { SUI } from '../../lib/wallet/history.ts';
 
 // Синтетическая история за USDC: доллары — это суммы сделок, свечи не нужны.
 const ME = '0xabc';
@@ -96,4 +97,10 @@ test('readTrade: продажа купленного в этой истории 
   const nodes = [STORY[0]!, swap('out', 60, [A, 100], [USDC.type, 600]), STORY[2]!];
 
   expect((await readTrade(deps(nodes), 'revenge'))!.unchecked).not.toContain('tilt');
+});
+
+test('readTrade: у продажи тильта не бывает — в «не проверено» его нет, даже когда покупка до неё без цены', async () => {
+  const story = [swap('in', 0, [SUI, 1000], [A, 100]), STORY[1]!]; // курса SUI источник не знает
+
+  expect((await readTrade(deps(story), 'out'))!).toMatchObject({ diagnoses: [], unchecked: ['overpaid_pool'] });
 });
