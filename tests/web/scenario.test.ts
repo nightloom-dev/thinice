@@ -4,7 +4,7 @@ import type { Snapshot } from '../../components/demo';
 import { model, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { events, runScenario, type ScenarioInput } from '../../components/token-screen/scenario';
 import { buy, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
-import type { ClusterReport, Status, TokenResponse } from '../../src/contracts';
+import type { ClusterReport, QueueSource, Status, TokenResponse } from '../../src/contracts';
 
 // Живой ответ маршрутов по LOFI (components/demo/record.mjs): кривая и права настоящие. Снимок перезаписывают —
 // ожидания считаем из него же, чисел не пишем.
@@ -26,9 +26,11 @@ const withRights = (mint: Status, freeze: Status): TokenResponse => {
 const risky = withRights('danger', 'warn');
 const list = events({ token: risky, report });
 const run = (at: ScenarioInput['at'], sellAt = 6, part: Partial<ScenarioInput> = {}) =>
-  runScenario({ curves: curve, amountUsd, events: list, at, sellAt, ...part });
+  runScenario({ curves: curve, amountUsd, events: list, at, sellAt, quoted: () => undefined, ...part });
+const screen = (part: Partial<ScreenState> = {}) =>
+  model({ token: { data: risky }, curve: { data: curve }, wider: { data: curve }, clusters: { data: report }, amountUsd, ...part });
 const outcomes = (part: Partial<ScreenState> = {}) => {
-  const m = model({ token: { data: risky }, curve: { data: curve }, wider: { data: curve }, clusters: { data: report }, amountUsd, ...part });
+  const m = screen(part);
   return (id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd!;
 };
 
@@ -70,6 +72,20 @@ describe('список событий', () => {
     const inside = { ...report, clusters: [{ ...first!, wallets: ['0xa11'] }, { ...second!, tokens: '0' }] };
     expect(ids({ report: inside })).toEqual(['linked-1']);
   });
+
+  test('группы с одинаковым числом кошельков различает номер — тот же, что в списке групп', () => {
+    const group = (id: string, wallets: number, tokens: string) => ({ ...linked, id, tokens, wallets: linked.wallets.slice(0, wallets) });
+    const named = (...groups: ClusterReport['clusters']) => events({ report: { ...report, clusters: groups, largestHolder: null } });
+    const empty = group('b', 3, '0');
+    const shown = named(group('a', 3, '9'), empty, { ...linked, id: 'c', kind: 'creator', tokens: '5' }, group('d', 3, '4'), group('e', 4, '2'));
+    expect(shown.map((e) => e.title)).toEqual([
+      '3 linked wallets sell (group 1)', 'The creator and linked wallets sell', '3 linked wallets sell (group 3)', '4 linked wallets sell',
+    ]);
+    expect(shown.map((e) => e.pen)).toEqual(['3 linked wallets, group 1', 'creator and linked wallets', '3 linked wallets, group 3', '4 linked wallets']);
+    for (const e of shown) expect(e.pen.split(' ').length).toBeLessThanOrEqual(5);
+    // Двойник уже всё продал, в списке его нет — номер не нужен.
+    expect(named(group('a', 3, '9'), empty).map((e) => e.title)).toEqual(['3 linked wallets sell']);
+  });
 });
 
 describe('готовые исходы — частный случай', () => {
@@ -81,6 +97,59 @@ describe('готовые исходы — частный случай', () => {
     const holding = buy(curve, amountUsd)!;
     expect(run(at).exitUsd).toBeCloseTo(outcomes({ outcome: id })(id), 6);
     expect(run(at, 6, { holding }).exitUsd).toBeCloseTo(outcomes({ outcome: id, holding })(id), 6);
+  });
+});
+
+describe('точная котировка: у одного набора продавцов одна сумма', () => {
+  const at = '2026-12-23T12:00:00Z';
+  // Котировка заметно ниже кривой: подмену одной другой видно.
+  const quote = (x: QueueSource, part: { returnedUsd?: number | null; queueUsd?: number | null } = {}) =>
+    ({ amountUsd, x, data: { returnedUsd: 7, queueUsd: 3, stamp: { source: 'Aftermath', at }, ...part } });
+  const cluster = (clusterId: string): QueueSource => ({ source: 'cluster', clusterId });
+  const ready: [OutcomeId, string[], QueueSource, number][] = [
+    ['you', [], cluster('linked-1'), 7], ['linked', ['linked-1'], cluster('linked-1'), 3],
+    ['holder', ['holder'], { source: 'holder' }, 3], [1, ['mint'], { source: 'preset', supplyPct: 1 }, 3],
+  ];
+  const steps = (who: string[]) => Object.fromEntries(who.map((id) => [id, 2]));
+
+  test.each(ready)('%s: сумма и время — как у готового исхода', (id, who, x, usd) => {
+    const m = screen({ outcome: id, stress: quote(x) });
+    const outcome = m.outcomes.find((o) => o.id === id)!;
+    expect(outcome).toMatchObject({ usd, quoted: true });
+    expect(run(steps(who), 6, { quoted: m.quoted })).toMatchObject({ exitUsd: outcome.usd, stamp: outcome.stamp });
+  });
+
+  test('без decimals число монет неизвестно, а котировка годится — и там, и там', () => {
+    const { rights } = risky;
+    const blind = { ...risky, rights: { ...rights, token: { ...rights.token, decimals: null } } };
+    const m = screen({ token: { data: blind }, stress: quote(cluster('linked-1')) });
+    const own = run(steps(['linked-1']), 6, { events: events({ token: blind, report }), quoted: m.quoted });
+    expect(own.exitUsd).toBe(3);
+    expect(own.exitUsd).toBe(m.outcomes.find((o) => o.id === 'linked')!.usd);
+  });
+
+  test('котировка отказала — null, кривая не подставляется', () => {
+    const { quoted } = screen({ stress: quote(cluster('linked-1'), { queueUsd: null }) });
+    expect(run(steps(['linked-1'])).exitUsd).not.toBeNull();
+    expect(run(steps(['linked-1']), 6, { quoted })).toMatchObject({ exitUsd: null, stamp: { at } });
+  });
+
+  test('падение SUI считается от котировки, блокировка — всё равно 0', () => {
+    const { quoted } = screen({ stress: quote(cluster('linked-1')) });
+    expect(run(steps(['linked-1', 'sui']), 6, { quoted }).exitUsd).toBeCloseTo(3 * 0.9, 9);
+    expect(run(steps(['linked-1', 'freeze']), 6, { quoted })).toMatchObject({ exitUsd: 0, stamp: undefined });
+  });
+
+  test('котировки за этим набором нет — кривая: несколько продавцов, другой продавец, «Holding»', () => {
+    const stress = quote(cluster('linked-1'));
+    const { quoted } = screen({ stress });
+    for (const who of [['linked-1', 'creator-2'], ['holder'], ['linked-1', 'creator-2', 'holder']]) {
+      const own = run(steps(who), 6, { quoted });
+      expect(own).toEqual(run(steps(who)));
+      expect(own.stamp).toBeUndefined();
+    }
+    const holding = buy(curve, amountUsd)!;
+    expect(run(steps(['linked-1']), 6, { holding, quoted: screen({ stress, holding }).quoted })).toEqual(run(steps(['linked-1']), 6, { holding }));
   });
 });
 

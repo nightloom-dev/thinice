@@ -272,6 +272,14 @@ export function model(s: ScreenState) {
   const curves = curve.data;
   // Точная котировка — про покупку на сумму: держателю она не годится.
   const quoteFor = (source: QueueSource) => (holding === undefined ? answerFor(s, amountUsd, source)?.data : undefined);
+  /**
+   * Сумма набора продавцов из точной котировки: никого — базовая, один — его. Нет её — считает кривая; у нескольких
+   * продавцов своей котировки не бывает. usd: null — посчитать нельзя, кривая не подставляется.
+   */
+  const quoted = (who: QueueSource[]) => {
+    const quote = who.length > 1 ? undefined : quoteFor(who[0] ?? base);
+    return quote && { usd: who.length ? quote.queueUsd : quote.returnedUsd, stamp: quote.stamp };
+  };
   const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
   const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
@@ -309,13 +317,10 @@ export function model(s: ScreenState) {
     if (id === 'linked') return clusterTokens!;
     return coins(id === 'holder' ? counted!.largestHolder!.tokens : rawSum(sellers(counted!)));
   };
-  // Пришла точная котировка — сумма и её время только из неё: null значит «посчитать нельзя», кривая не подставляется.
   const outcome = (id: OutcomeId) => {
     const tokens = ahead(id);
-    // У «All of them» своей котировки нет: всегда кривая.
-    const quote = id === 'all' ? undefined : quoteFor(sourceOf(id, clusters.data));
-    const sum = quote ? (id === 'you' ? quote.returnedUsd : quote.queueUsd)
-      : id === 'you' ? fromCurve : afterOthers(tokens);
+    const quote = id === 'all' ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
+    const sum = quote ? quote.usd : id === 'you' ? fromCurve : afterOthers(tokens);
     return { id, name: outcomeName(id), tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
@@ -331,11 +336,8 @@ export function model(s: ScreenState) {
 
   const linkedQueueUsd = outcomes.find((o) => o.id === 'linked')?.usd ?? null;
   // Сколько вернётся пользователю, если продавец выйдет первым. Есть точная котировка за ним — из неё.
-  const first = (tokens: string, source: QueueSource): IfFirst => {
-    const quote = quoteFor(source);
-    return quote ? { usd: quote.queueUsd, stamp: quote.stamp }
-      : { usd: afterOthers(coins(tokens)), stamp: curves?.stamp };
-  };
+  const first = (tokens: string, source: QueueSource): IfFirst =>
+    quoted([source]) ?? { usd: afterOthers(coins(tokens)), stamp: curves?.stamp };
   const holder = clusters.data?.largestHolder;
   const sellersFirst: Sellers = {
     amountUsd,
@@ -383,7 +385,7 @@ export function model(s: ScreenState) {
     risks: all.slice(0, 5),
     rows: rows(basis, curves, counted, all, linkedQueueUsd),
     amountUsd,
-    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, verdict, counted, report, noMarket,
+    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, verdict, counted, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),

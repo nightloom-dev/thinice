@@ -2,8 +2,8 @@
 // Цену двигают только продажи из сценария и падение SUI: это не прогноз.
 import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
-import type { ClusterReport, Curves, TokenResponse } from '../../src/contracts';
-import { exitUsd, sellers, toTokens } from './model.ts';
+import type { ClusterReport, Curves, QueueSource, TokenResponse } from '../../src/contracts';
+import { exitUsd, sellers, toTokens, type model } from './model.ts';
 
 export interface ScenarioEvent {
   id: string;
@@ -11,6 +11,7 @@ export interface ScenarioEvent {
   title: string;                    // печать
   pen: string;                      // пером, до 5 слов
   tokens: number;                   // сколько монет продают; NaN — продавец есть, а количество неизвестно
+  x?: QueueSource;                  // продавец в запросе точной котировки; есть у каждого 'sell'
 }
 
 /** События, для которых у этой монеты есть основания. Нет отчёта или прав — нет и их событий. */
@@ -18,17 +19,29 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
   const info = token?.rights.token;
   const coins = (raw: string | null | undefined) => (raw == null || info?.decimals == null ? NaN : toTokens(raw, info.decimals));
   const list: ScenarioEvent[] = [];
-  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0) => list.push({ id, kind, title, pen, tokens });
+  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0, x?: QueueSource) =>
+    list.push({ id, kind, title, pen, tokens, x });
 
+  // Номер группы — как в списке и на графе: пустые группы его тоже занимают.
+  const linked = report?.clusters.filter((c) => c.kind === 'linked') ?? [];
   for (const seller of report ? sellers(report) : []) {
     if (BigInt(seller.tokens) === 0n) continue; // группа уже всё продала
     const tokens = coins(seller.tokens);
     if ('address' in seller) {
       // Без полного обхода держатель крупнейший только среди разобранных (ADR-0024).
-      if (seller.scannedAt) add('holder', 'sell', 'The largest holder sells', 'the largest holder', tokens);
-      else add('holder', 'sell', 'The largest among analysed wallets sells', 'largest among analysed', tokens);
-    } else if (seller.kind === 'creator') add(seller.id, 'sell', 'The creator and linked wallets sell', 'creator and linked wallets', tokens);
-    else add(seller.id, 'sell', `${seller.wallets.length} linked wallets sell`, `${seller.wallets.length} linked wallets`, tokens);
+      if (seller.scannedAt) add('holder', 'sell', 'The largest holder sells', 'the largest holder', tokens, { source: 'holder' });
+      else add('holder', 'sell', 'The largest among analysed wallets sells', 'largest among analysed', tokens, { source: 'holder' });
+      continue;
+    }
+    const x: QueueSource = { source: 'cluster', clusterId: seller.id };
+    if (seller.kind === 'creator') add(seller.id, 'sell', 'The creator and linked wallets sell', 'creator and linked wallets', tokens, x);
+    else {
+      const name = `${seller.wallets.length} linked wallets`;
+      // Кошельков поровну — по числу группы в списке не различить.
+      const twin = linked.some((c) => c !== seller && BigInt(c.tokens) > 0n && c.wallets.length === seller.wallets.length);
+      const group = `group ${linked.indexOf(seller) + 1}`;
+      add(seller.id, 'sell', twin ? `${name} sell (${group})` : `${name} sell`, twin ? `${name}, ${group}` : name, tokens, x);
+    }
   }
 
   if (token && info) {
@@ -38,7 +51,7 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
     if (info.symbol !== 'SUI' && pair?.includes('SUI')) add('sui', 'sui', `SUI falls ${SUI_DROP_PCT}%`, `SUI falls ${SUI_DROP_PCT}%`);
     const [mint, freeze] = token.rights.checks;
     const minted = QUEUE_PRESETS_PCT[2];
-    if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${minted}%`, `creator mints ${minted}%`, (coins(info.supply) * minted) / 100);
+    if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${minted}%`, `creator mints ${minted}%`, (coins(info.supply) * minted) / 100, { source: 'preset', supplyPct: minted });
     if (freeze.status !== 'ok') add('freeze', 'block', 'The creator blocks sales', 'sales blocked');
   }
   return list;
@@ -66,24 +79,28 @@ export interface ScenarioInput {
   events: ScenarioEvent[];
   at: Record<string, number>;       // id события → шаг 0…11; события без шага в сценарии нет
   sellAt: number;                   // шаг, на котором продаёшь ты
+  quoted: ReturnType<typeof model>['quoted']; // из model(): тот же набор продавцов — та же сумма, что у готового исхода
 }
 
 /**
  * Цена в конце каждого из 12 шагов — долей от цены до покупки; покупка — на шаге 0, к шагу 1 цена вернулась (SPEC §2).
  * Час задаёт только порядок. Событие на одном шаге с твоей продажей — раньше неё: сумму не завышаем.
+ * stamp — время точной котировки, если сумма из неё; нет — сумма и время из кривой. Цена по шагам — всегда из кривой.
  */
-export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt }: ScenarioInput) {
+export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, quoted }: ScenarioInput) {
   const by = (step: number) => {
     // Складываем в порядке списка, а не часов: одинаковый набор — до последнего знака одна сумма.
     const happened = all.filter((e) => (at[e.id] ?? Infinity) <= step);
     return {
       sold: happened.reduce((sum, e) => sum + e.tokens, 0),
+      who: happened.flatMap((e) => e.x ?? []),
       sui: happened.some((e) => e.kind === 'sui') ? 1 - SUI_DROP_PCT / 100 : 1,
       blocked: happened.some((e) => e.kind === 'block'),
     };
   };
-  const { sold: soldBefore, sui, blocked } = by(sellAt);
-  const back = exitUsd(curves, amountUsd, soldBefore, holding);
+  const { sold: soldBefore, who, sui, blocked } = by(sellAt);
+  const quote = blocked ? undefined : quoted(who);
+  const back = quote ? quote.usd : exitUsd(curves, amountUsd, soldBefore, holding);
 
   const frames = Array.from({ length: 12 }, (_, step) => {
     const now = by(step);
@@ -94,5 +111,5 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
     else price = step === 0 && bought !== undefined ? bought : now.sui;
     return { step, price };
   });
-  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore };
+  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore, stamp: quote?.stamp };
 }
