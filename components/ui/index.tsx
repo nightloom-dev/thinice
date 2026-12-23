@@ -58,7 +58,7 @@ export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
-export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] }) {
+export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] | 'Can be sold' | 'Can’t be sold' | 'Not checked' | 'No way out' }) {
   const { tone, word: fallback } = BADGES[kind];
   return (
     // Отступ и размер иконки — здесь, в em: next/og классов не видит, а значок на картинке карточки тот же.

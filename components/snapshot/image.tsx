@@ -1,8 +1,8 @@
-// Картинка карточки 1200×675 (SPEC §11.3) для next/og: только flex и inline-стили, цвета — переменные из globals.css.
+// Картинка карточки 1200×675 (SPEC §11.3, DESIGN.md «Карточка») для next/og: только flex и inline-стили, цвета — из globals.css.
 import type { CSSProperties, ReactNode } from 'react';
 import type { CardSnapshot } from '../../src/contracts';
 import { Badge, usd, usdFloor, utc } from '../ui';
-import { queueReason, symbolOf } from './index';
+import { queueReason, symbolOf, wordOf } from './index';
 
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24 };
 const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
@@ -20,57 +20,70 @@ export const cardColors = (css: string): Record<string, string> =>
 
 function Tile({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div style={{ ...column, flex: 1, gap: 12, padding: 24, background: 'var(--wash)', border: '1px solid var(--line)', borderRadius: 16 }}>
-      <div style={{ color: 'var(--mute)', fontSize: 24, height: 64 }}>{label}</div>
+    <div style={{ ...column, flex: 1, justifyContent: 'center', gap: 8, padding: '0 28px', background: 'var(--water)', borderRadius: 16 }}>
+      <div style={{ color: 'var(--haze)', fontSize: 22 }}>{label}</div>
       {children}
     </div>
   );
 }
 
-const Value = ({ children }: { children: string }) => <div style={{ fontSize: 50, lineHeight: 1.2 }}>{children}</div>;
+const Value = ({ children }: { children: string }) => <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1.1 }}>{children}</div>;
 
-export function SnapshotImage({ card, colors }: { card: CardSnapshot; colors: Record<string, string> }) {
+export function SnapshotImage({ card, colors, site }: { card: CardSnapshot; colors: Record<string, string>; site?: string }) {
   const { level, reason, preliminary } = card.verdict;
   return (
-    <div style={{ ...colors, ...column, justifyContent: 'space-between', width: '100%', height: '100%', padding: 48, background: 'var(--bg)', color: 'var(--ink)', fontSize: 28 }}>
-      <div style={{ ...row, color: 'var(--mute)' }}>
-        <div>THINICE</div>
-        <div>{utc(card.createdAt)}</div>
-      </div>
-      <div style={{ ...column, gap: 4 }}>
-        <div style={{ ...row, fontSize: 68, lineHeight: 1.2 }}>
-          <div style={{ ...clip, flex: 1 }}>{symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}</div>
-          <div style={{ flexShrink: 0 }}>{`${usd(card.amountUsd)} in`}</div>
-        </div>
-        <div style={{ ...clip, color: 'var(--mute)', fontSize: 20 }}>{card.coinType}</div>
-      </div>
-      <div style={{ ...row, justifyContent: 'flex-start' }}>
-        <div style={{ display: 'flex', flexShrink: 0, padding: '8px 24px', borderRadius: 999, fontSize: 40, color: `var(--${TONE[level]})`, background: 'var(--wash)', border: `2px solid var(--${TONE[level]})` }}>
-          <Badge kind={level} />
-        </div>
-        <div style={{ display: 'block', flex: 1, lineClamp: 3 }}>{preliminary ? `Preliminary: ${reason.text}` : reason.text}</div>
-      </div>
-      <div style={{ display: 'flex', gap: 24 }}>
-        <Tile label="Ice holds up to">
-          <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usdFloor(card.iceHoldsUsd)}</Value>
-        </Tile>
-        <Tile label="You keep if price returns">
-          <Value>{usd(card.returnedUsd)}</Value>
-        </Tile>
-        <Tile label="You keep if linked wallets exit first">
-          {card.queueUsd === null ? (
-            <div style={{ ...column, gap: 4, color: 'var(--unknown)', fontSize: 28 }}>
-              <Badge kind="unknown" />
-              <div style={{ fontSize: 18 }}>{queueReason(card)}</div>
+    <div style={{ ...colors, ...column, width: '100%', height: '100%', gap: 24, padding: 48, background: 'var(--snap)', color: 'var(--foam)', fontFamily: 'Geologica', fontWeight: 500, fontSize: 28 }}>
+      <div style={{ display: 'flex', flex: 1, gap: 40 }}>
+        <div style={{ ...column, width: 620, justifyContent: 'space-between' }}>
+          <div style={{ ...column, gap: 4 }}>
+            <div style={{ ...clip, width: 590, fontSize: 64, fontWeight: 800, lineHeight: 1.2 }}>{symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}</div>
+            <div style={{ ...clip, color: 'var(--haze)', fontSize: 18 }}>{card.coinType}</div>
+          </div>
+          <div style={{ display: 'flex' }}>
+            <div style={{ display: 'flex', padding: '8px 24px', borderRadius: 999, fontSize: 40, fontWeight: 800, color: `var(--${TONE[level]})`, background: 'var(--wash)', border: `2px solid var(--${TONE[level]})` }}>
+              <Badge kind={level} word={wordOf(card)} />
             </div>
-          ) : (
-            <Value>{usd(card.queueUsd)}</Value>
-          )}
-        </Tile>
+          </div>
+          <div style={{ ...column }}>
+            {/* Главная сумма — как на экране: очередь за связанными кошельками, нет её — «продаёшь первым». */}
+            <div style={{ fontSize: 112, fontWeight: 800, lineHeight: 1.1 }}>{usd(card.queueUsd ?? card.returnedUsd)}</div>
+            <div style={{ color: 'var(--haze)' }}>{`comes back from ${usd(card.amountUsd)}`}</div>
+          </div>
+          <div style={{ display: 'block', lineClamp: 3, fontSize: 24 }}>{preliminary ? `Preliminary: ${reason.text}` : reason.text}</div>
+        </div>
+        <div style={{ ...column, flex: 1, gap: 16 }}>
+          <Tile label="Ice holds up to">
+            <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usdFloor(card.iceHoldsUsd)}</Value>
+          </Tile>
+          <Tile label="You keep if price returns">
+            <Value>{usd(card.returnedUsd)}</Value>
+          </Tile>
+          <Tile label="You keep if linked wallets exit first">
+            {card.queueUsd === null ? (
+              <div style={{ ...column, gap: 4, color: 'var(--unknown)', fontSize: 28 }}>
+                <Badge kind="unknown" />
+                <div style={{ fontSize: 17 }}>{queueReason(card)}</div>
+              </div>
+            ) : (
+              <Value>{usd(card.queueUsd)}</Value>
+            )}
+          </Tile>
+        </div>
       </div>
-      <div style={{ ...row, color: 'var(--mute)', fontSize: 22 }}>
-        <div>{`Sui checkpoint ${card.checkpoint} · Cetus Aggregator prices from ${utc(card.pricesAt)}`}</div>
-        <div>Not financial advice</div>
+      <div style={{ ...column, gap: 12, color: 'var(--haze)', fontSize: 20 }}>
+        <div>{`${utc(card.createdAt)} · Sui checkpoint ${card.checkpoint} · Cetus Aggregator prices from ${utc(card.pricesAt)}`}</div>
+        <div style={row}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--foam)', fontSize: 28 }}>
+            {/* Логотип — тот же, что в верхней панели. */}
+            <svg width="32" height="32" viewBox="0 0 26 26">
+              <path d="M13 1l10.4 6v12L13 25 2.6 19V7z" fill={colors['--foam']} />
+              <path d="M13 1l-2.2 7.2 4 3.4-4.6 4.8L13 25" fill="none" stroke={colors['--snap']} strokeWidth="2" />
+            </svg>
+            <div style={{ fontWeight: 800 }}>THINICE</div>
+            {site && <div style={{ color: 'var(--haze)', fontSize: 22 }}>{site}</div>}
+          </div>
+          <div>Not financial advice</div>
+        </div>
       </div>
     </div>
   );
