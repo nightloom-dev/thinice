@@ -18,9 +18,9 @@ function readUsd(typed: string): number | null {
   return amount > 0 ? Math.min(SLIDER_MAX_USD, Math.max(SLIDER_MIN_USD, amount)) : null;
 }
 
-/** Сумма, которая правится на месте. `children` — как она выглядит, пока её не правят: обычно `Struck`. */
-export function Sum({ value, onChange, children, label = 'Amount' }: {
-  value: number; onChange: (amountUsd: number) => void; children?: ReactNode; label?: string;
+/** Сумма, которая правится на месте. `children` — как она выглядит, пока её не правят: обычно `Struck`. `readOnly` — править пока нельзя, фокус остаётся. */
+export function Sum({ value, onChange, children, label = 'Amount', readOnly }: {
+  value: number; onChange: (amountUsd: number) => void; children?: ReactNode; label?: string; readOnly?: boolean;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [refocus, setRefocus] = useState(false);   // закончили с клавиатуры — фокус обратно на сумму
@@ -34,7 +34,7 @@ export function Sum({ value, onChange, children, label = 'Amount' }: {
   if (typed === null) {
     return (
       <button type="button" className="sum" autoFocus={refocus} aria-label={`${label}, ${usd(value)}. Change`}
-        onClick={() => setTyped(usd(value))}>{children ?? usd(value)}</button>
+        aria-disabled={readOnly} onClick={() => { if (!readOnly) setTyped(usd(value)); }}>{children ?? usd(value)}</button>
     );
   }
   return (

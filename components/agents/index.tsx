@@ -1,14 +1,19 @@
 'use client';
 // Страница «Для агентов» (docs/design/DESIGN.md): настоящий запрос POST /api/v1/check, сохранённый ответ и живой по кнопке.
-import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { GRID_MAX_USD, GRID_MIN_USD, RATE_CHECKS_PER_MIN } from '../../lib/thresholds';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
-import { Button, Field } from '../ink/forms';
+import { Button, Field, Triangle } from '../ink/forms';
+import { Sum } from '../ink/text';
 import { load, type Remote } from '../load';
-import { usd } from '../ui';
+import { TOKENS } from '../smart-input';
+import { tokenHref, usd } from '../ui';
 import { Answer, Code, example, json, STILL_CHECKING } from './answer';
 
-export const checkBody = (coinType: string, amount: string) => ({ coinType: coinType.trim(), amountUsd: Number(amount) });
+export const checkBody = (coinType: string, amountUsd: number) => ({ coinType: coinType.trim(), amountUsd });
+
+/** Имя монеты для фразы — из её типа: `0x2::sui::SUI` — SUI. Не похоже на тип монеты — undefined. */
+export const coinName = (coinType: string) => /^\w+::\w+::(\w+)/.exec(coinType.trim())?.[1];
 
 export const askCheck = (body: ReturnType<typeof checkBody>, request: typeof fetch = fetch) =>
   load<CheckResult>('/api/v1/check', body, request);
@@ -28,25 +33,33 @@ export function Agents() {
   // Адрес сайта известен только в браузере.
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => '');
   const [coinType, setCoinType] = useState(example.coinType);
-  const [amount, setAmount] = useState(String(example.amountUsd));
+  const [amount, setAmount] = useState(example.amountUsd);
+  const [open, setOpen] = useState(false);
+  const coin = useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState<Remote<CheckResult>>();
   const body = checkBody(coinType, amount);
+  const name = coinName(coinType);
   const request = `POST ${origin}/api/v1/check\ncontent-type: application/json\n\n${json(body)}`;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (loading) return;
+    if (!coinType) return setOpen(true);   // поле закрыто, и браузер про пустое не скажет
     setLoading(true);
     setAnswer(undefined);
     setAnswer(await askCheck(body));
     setLoading(false);
   }
 
-  // Ответ относится к прежним полям: после правки убираем, на его место возвращается подписанный пример.
-  const edit = (set: (value: string) => void) => (value: string) => {
+  // Ответ относится к прежней фразе: после правки убираем, на его место возвращается подписанный пример.
+  const edit = <T,>(set: (value: T) => void) => (value: T) => {
     set(value);
     setAnswer(undefined);
+  };
+  const close = () => {
+    setOpen(false);
+    coin.current?.focus();
   };
 
   return (
@@ -58,16 +71,28 @@ export function Agents() {
       <div className="two">
         <div>
           <form className="try-it" onSubmit={submit}>
-            <Field label="Token (coin type)" size="sm" value={coinType} readOnly={loading} spellCheck={false} autoComplete="off" required
-              onChange={(e) => edit(setCoinType)(e.target.value)} />
-            <Field label="Amount, USD" size="sm" type="number" value={amount} readOnly={loading} min={GRID_MIN_USD} max={GRID_MAX_USD} step="any" required
-              onChange={(e) => edit(setAmount)(e.target.value)} />
+            <p className="print-field ask-line">
+              Check{' '}
+              <button type="button" className="pick" ref={coin} aria-expanded={open} aria-controls={open ? 'agents-coin' : undefined}
+                aria-label={`Token, ${name ?? 'not chosen'}. Change`} onClick={() => setOpen(!open)}>{name ?? 'token'}<Triangle /></button>
+              {' '}for <Sum label="Amount, USD" value={amount} onChange={edit(setAmount)} readOnly={loading} />
+            </p>
+            {open && (
+              <div id="agents-coin" onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
+                <Field label="Token (coin type)" size="sm" value={coinType} readOnly={loading} spellCheck={false} autoComplete="off" required
+                  autoFocus onFocus={(event) => event.target.select()} onChange={(event) => edit(setCoinType)(event.target.value)} />
+                <div className="toks">
+                  <b>Sample tokens</b>
+                  {Object.entries(TOKENS).map(([symbol, type]) => (
+                    <Button key={symbol} variant="text" aria-disabled={loading}
+                      onClick={() => { if (!loading) { edit(setCoinType)(type); close(); } }}>{symbol}</Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <Button type="submit" variant="primary" aria-disabled={loading}>Check token</Button>
           </form>
           <Code title="Request" lines={request.split('\n').map((text) => ({ text }))} />
-        </div>
-        <Answer loading={loading} answer={answer} />
-        <div>
           <h2 className="print-row">How to connect</h2>
           <ol className="print-text">
             <li>HTTP: send <code>POST {origin}/api/v1/check</code> with <code>coinType</code> and <code>amountUsd</code> as JSON.</li>
@@ -78,18 +103,20 @@ export function Agents() {
               a little later only if the <code>detail</code> of <code>clusters</code> says “{STILL_CHECKING}”.
             </li>
           </ol>
-          <h2 className="print-row">Errors and limits</h2>
-          <table className="codes print-base">
-            <thead><tr><th scope="col">Code</th><th scope="col">HTTP</th><th scope="col">What it means</th></tr></thead>
-            <tbody>
-              {Object.entries(ERRORS).map(([code, [status, meaning]]) => (
-                <tr key={code}><th scope="row"><code>{code}</code></th><td>{status}</td><td>{meaning}</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="fine">The body is <code>error</code> with <code>code</code> and <code>message</code>. MCP returns the same codes with <code>isError</code>.</p>
+          {name && <Button href={tokenHref(body.coinType, amount)} prefetch={false}>Open this check</Button>}
         </div>
+        <Answer loading={loading} answer={answer} />
       </div>
+      <h2 className="print-row">Errors and limits</h2>
+      <table className="codes print-base">
+        <thead><tr><th scope="col">Code</th><th scope="col">HTTP</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          {Object.entries(ERRORS).map(([code, [status, meaning]]) => (
+            <tr key={code}><th scope="row"><code>{code}</code></th><td>{status}</td><td>{meaning}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="fine">The body is <code>error</code> with <code>code</code> and <code>message</code>. MCP returns the same codes with <code>isError</code>.</p>
     </main>
   );
 }

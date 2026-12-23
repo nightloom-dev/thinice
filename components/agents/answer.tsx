@@ -7,7 +7,7 @@ import { Button } from '../ink/forms';
 import { Over, Pen } from '../ink/marks';
 import { cx, STROKE } from '../ink/pen';
 import type { Remote } from '../load';
-import { tokenHref, usdCents, utc } from '../ui';
+import { usdCents, utc } from '../ui';
 import recorded from './example.json';
 
 /**
@@ -126,9 +126,6 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
           </p>
         )}
       </Code>
-      {!error && (
-        <Button href={tokenHref(shown.coinType, shown.amountUsd)} prefetch={false}>Open this check</Button>
-      )}
     </div>
   );
 }

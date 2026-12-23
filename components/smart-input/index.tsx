@@ -23,7 +23,7 @@ const EXAMPLES = [
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
   ['A past trade', '2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d'],
 ] as const;
-const TOKENS = {
+export const TOKENS = {
   LOFI: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
   SUDENG: '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG',
   WAL: '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL',

@@ -29,6 +29,9 @@ export function Field({ label, hideLabel, size = 'lg', className, ...rest }: Omi
   );
 }
 
+/** Треугольник вниз у печатного слова, которое можно сменить. */
+export const Triangle = () => <svg viewBox="0 0 20 11" aria-hidden="true"><path d="M0 0H20L10 11z" /></svg>;
+
 /** Печатное слово, которое можно сменить: поверх него лежит прозрачный системный список. */
 export function Pick({ options, value, onChange, label }: {
   options: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string;
@@ -37,7 +40,7 @@ export function Pick({ options, value, onChange, label }: {
     <span className="ti-pick">
       {/* Слово скринридер прочитает у списка: второй раз не нужно. */}
       <span aria-hidden="true">{options.find((option) => option.id === value)?.label}</span>
-      <svg viewBox="0 0 20 11" aria-hidden="true"><path d="M0 0H20L10 11z" /></svg>
+      <Triangle />
       <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
       </select>

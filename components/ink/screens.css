@@ -288,15 +288,21 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .reply > p { min-height: 2lh; } @media (max-width: 600px) { .reply > p { min-height: 3lh; } }
 .agents .json:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .json .ti-pen { user-select: none; -webkit-user-select: none; }
-.reply.is-busy :is(.json, .code-head p, .ti-btn) { visibility: hidden; }
+.reply.is-busy :is(.json, .code-head p) { visibility: hidden; }
 .agents :is(li, .codes, .fine) code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .agents ol { margin-bottom: var(--space-4); }
 .codes { width: 100%; border-collapse: collapse; text-align: left; }
 .codes :is(th, td) { padding: 10px var(--space-3) 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: baseline; }
 .codes thead th { padding-top: 0; font-weight: 700; }
-/* Two columns: the answer stands beside the request and the reference. One column: right after the request, where the button is. */
-@media (min-width: 1301px) { .agents .two { grid-template-rows: auto 1fr; } .agents .two > :nth-child(2) { grid-row: span 2; } }
 @media (max-width: 600px) { .codes thead { display: none; } .codes :is(tbody, tr, th, td) { display: block; } .codes tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .codes :is(th, td) { padding: 0; border: 0; } }
+.agents .two + h2 { margin-top: var(--space-5); }
+/* The phrase: the coin opens its field below, the amount is edited in place. The name comes from the coin type and may be long. */
+.ask-line { line-height: 1.5; }
+.ask-line .sum { border-bottom: 1px solid var(--ink); }
+.ask-line .sum[aria-disabled="true"] { color: var(--ink-soft); cursor: progress; }
+.ask-line .pick { max-width: 100%; padding: 0; border-width: 0 0 1px; background: none; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.ask-line .pick::after { content: ""; position: absolute; inset: 50% 0 auto; height: max(100%, var(--control)); transform: translateY(-50%); }
+.ask-line .pick:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 /* privacy: plain printed text */
 .policy { display: grid; justify-items: start; gap: var(--space-3); max-width: 44em; }
 
