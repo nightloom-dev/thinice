@@ -137,6 +137,8 @@ describe('globals.css', () => {
     ...['ink', 'mute', 'good', 'warn', 'bad', 'unknown'].flatMap((fg) => ['bg', 'wash', 'ahead'].map((bg) => [fg, bg] as const)),
     ['bg', 'ink'],
     ['foam', 'water'],
+    ['foam', 'snap'],
+    ['haze', 'snap'],
     ['haze', 'water'],
     ['edge', 'water'],
     ['them', 'water'],

@@ -7,9 +7,13 @@ import { BADGES, ButtonLink, Card, Notice, tokenHref, usd, utc } from '../ui';
 /** Символ — недоверенный ввод и бывает пустым. */
 export const symbolOf = (card: CardSnapshot) => card.symbol || 'Token';
 
+/** Продать нельзя — «No way out» (DESIGN.md). Видно по главной причине: статусов проверок снимок не хранит. */
+export const wordOf = ({ verdict }: CardSnapshot) =>
+  verdict.level === 'broken' && verdict.reason.checkId === 'sellable' ? 'No way out' as const : undefined;
+
 /** Одна фраза для поста и описания страницы. */
 export const summary = (card: CardSnapshot) =>
-  `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${BADGES[card.verdict.level].word}. You keep ${usd(card.returnedUsd)} if price returns.`;
+  `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card) ?? BADGES[card.verdict.level].word}. You keep ${usd(card.returnedUsd)} if price returns.`;
 
 /** Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков. */
 export const queueReason = ({ verdict }: CardSnapshot) => verdict.preliminary
@@ -40,7 +44,7 @@ export function Snapshot({ card, error, url }: Props) {
     <>
       <h1>{symbolOf(card)}, {usd(card.amountUsd)} in</h1>
       <code>{card.coinType}</code>
-      <VerdictPhrase verdict={card.verdict} checking={false} />
+      <VerdictPhrase verdict={card.verdict} checking={false} word={wordOf(card)} />
       <Card title="Exit at the time of the card">
         <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} />
         <Figure label="You keep if price returns" stamp={stamp}>

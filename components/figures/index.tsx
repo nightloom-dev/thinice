@@ -65,11 +65,11 @@ export function IceHolds({ iceHoldsUsd, stamp }: Pick<CurveResponse, 'iceHoldsUs
 }
 
 /** `checking` — кластеры ещё считаются; на карточке и при их отказе — уже нет. */
-export function VerdictPhrase({ verdict, checking }: { verdict: Verdict; checking: boolean }) {
+export function VerdictPhrase({ verdict, checking, word }: { verdict: Verdict; checking: boolean; word?: 'No way out' }) {
   return (
     <div className="card" role="status" aria-label="Verdict">
       <div>
-        <Badge kind={verdict.level} />
+        <Badge kind={verdict.level} word={word} />
       </div>
       <p>
         <strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}

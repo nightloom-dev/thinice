@@ -9,6 +9,9 @@ import { memoryStore, type Store } from '../../lib/cache';
 import type { CardSnapshot } from '../../src/contracts';
 import { text } from './text';
 
+// Вне запроса next/headers не отвечает; адрес сайта картинка берёт из него.
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'thinice.example' }) }));
+
 const CARD: CardSnapshot = {
   id: '3f0e8a52-6f0f-4c39-9d0e-0c9a3f1f7a11',
   coinType: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
@@ -131,18 +134,31 @@ describe('картинка', () => {
       fetched.mockRestore();
     }
     const seen = (symbol: string) => text(html(<SnapshotImage card={{ ...CARD, symbol }} colors={{}} />));
-    expect(seen('🐶 LOFI1️⃣ 👍🏽')).toContain(' LOFI1 $1,000 in');
-    expect(seen('🐶')).toContain(' Token $1,000 in');
+    expect(seen('🐶 LOFI1️⃣ 👍🏽')).toContain('LOFI1 ' + CARD.coinType);
+    expect(seen('🐶')).toContain('Token ' + CARD.coinType);
   });
 
   test('на картинке всё из §11.3', () => {
     const seen = text(html(<SnapshotImage card={CARD} colors={{}} />));
-    for (const part of ['LOFI', '$1,000 in', 'Cracking ice', '$928', '$968', '$812', '2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', '2026-12-22 09:10 UTC']) {
+    for (const part of ['LOFI', 'Cracking ice', '$812 comes back from $1,000', '$928', '$968', '$812', '2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', '2026-12-22 09:10 UTC']) {
       expect(seen).toContain(part);
     }
     const none = text(html(<SnapshotImage card={NO_FIGURES} colors={{}} />));
     expect(none).toContain('Doesn&#x27;t hold');
     expect(none).toContain('Unknown Linked wallets were not found or could not be checked, or the price curve does not cover them.');
+  });
+
+  test('слева очередь за связанными кошельками, без неё — «продаёшь первым»; внизу адрес сайта', () => {
+    const image = (card: CardSnapshot) => text(html(<SnapshotImage card={card} colors={{}} site="thinice.example" />));
+    expect(image({ ...CARD, queueUsd: null })).toContain('$968 comes back from $1,000');
+    expect(image(CARD)).toContain('THINICE thinice.example');
+  });
+
+  test('продать нельзя — «No way out» на картинке, странице и в посте', () => {
+    const card: CardSnapshot = { ...CARD, verdict: { level: 'broken', preliminary: false, reason: { checkId: 'sellable', text: 'Selling this token failed', lossUsd: 1000 } } };
+    expect(text(html(<SnapshotImage card={card} colors={{}} />))).toContain('No way out');
+    expect(text(page(card))).toContain('No way out Selling: Selling this token failed');
+    expect(summary(card)).toContain('No way out');
   });
 
   test('карточки нет — 404; отказ хранилища — ошибка, а не «не найдена»', async () => {
