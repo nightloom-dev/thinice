@@ -328,8 +328,8 @@ test('анимации в разметке нет: её целиком выкл�
 
 describe('ползунок и план покупки отвечают одинаково', () => {
   // Через настоящий экран токена: условие от модели доходит до обоих.
-  const screen = (clustersSupplyPct: number) => {
-    const { state } = props({ clusterTokens: 100, clustersSupplyPct, amountUsd: 1_000 });
+  const screen = (clustersSupplyPct: number, clusterTokens = 100) => {
+    const { state } = props({ clusterTokens, clustersSupplyPct, amountUsd: 1_000 });
     const market = { ...curves, iceHoldsUsd: 475 };
     return text(html(
       <TokenView coinType={market.coinType} state={{ ...state, curve: { data: market }, wider: { data: market }, fixUsd: 1_000 }}
@@ -338,8 +338,12 @@ describe('ползунок и план покупки отвечают один�
     ));
   };
 
-  test('группа 6.7%, Danger: сумму никто не называет безопасной, вариант меньше остаётся', () => {
-    const shown = screen(6.7);
+  test.each([['Thin ice', 100], ['Danger', 90_000]])('группа 6.7%%, %s: сумму никто не называет безопасной, план не спорит с вердиктом', (word, clusterTokens) => {
+    const shown = screen(6.7, clusterTokens);
+    const plan = shown.slice(shown.indexOf('Buy plan'));
+    expect(shown.slice(0, shown.indexOf('Buy plan'))).toContain(word);
+    expect(plan).toContain('No amount is safe here');
+    expect(plan).not.toMatch(/Danger|Thin ice|No way out/);
     expect(shown).toContain('No amount is safe here. Linked wallets hold 6.7% of supply');
     expect(shown).toContain('Smaller size $475');
     expect(shown).not.toMatch(/Safe size|Ice holds up to \$|Safe up to|the ice holds/);

@@ -81,8 +81,9 @@ function Plans({ curve, amountUsd, choice, locked, blocked, onChoose }: PlansPro
       {!blocked
         ? <p className="lead"><Badge kind={amountUsd > ice ? 'cracking' : 'solid'} /> <strong>Ice holds up to {usdFloor(ice)}</strong></p>
         : blocked.unknown
-          ? <p className="lead"><Badge kind="unknown" /> <strong>Not everything is verified, so no amount is called safe.</strong></p>
-          : <p className="lead"><Badge kind="danger" /> <strong>No amount is safe here</strong></p>}
+          // Без значка: слово уровня говорит только вердикт экрана.
+          ? <p className="lead"><strong>Not everything is verified, so no amount is called safe.</strong></p>
+          : <p className="lead"><strong>No amount is safe here</strong></p>}
       <fieldset className="plans" disabled={locked}>
         <legend className="sr">Size</legend>
         {planOptions(curve, amountUsd).map((o) => {
