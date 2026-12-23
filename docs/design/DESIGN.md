@@ -12,7 +12,7 @@
 - Источник и время — у каждого блока чисел: строка `.fine` «Cetus · 14:05 UTC» под ним.
 - Тексты: «If price returns to where it was before you bought», «linked wallets», «largest among analysed wallets»,
   «if price recovers between steps». Нельзя «right away», «scam», «insiders».
-- Кнопки и метки — от 44 px. Ширина 375 px без горизонтальной прокрутки. `prefers-reduced-motion` выключает анимацию.
+- Кнопки и метки — от 44 px. Спорит `styles.css` с этим файлом (там `.seg button` 34 px) — прав этот файл. Ширина 375 px без горизонтальной прокрутки. `prefers-reduced-motion` выключает анимацию.
 - Числа, которые решают (пороги, периоды), — из `lib/thresholds.ts`. Размеры рисунка — строчными константами в блоке.
 
 ## Основа (`app/globals.css`)
@@ -145,11 +145,13 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 | Имя | Сумма |
 | --- | --- |
 | You sell first | `returnedUsd(c, a)` |
-| Linked wallets dump first | `queueUsd(c, a, X группы)` |
+| Linked wallets dump first | `queueUsd(c, a, X крупнейшей группы linked)` |
 | Largest holder dumps first | `queueUsd(c, a, X крупнейшего держателя)`; он же в группе — исхода нет |
-| All of them dump first | `queueUsd(c, a, сумма всех групп + держатель вне их)`; продавец один — исхода нет |
+| All of them dump first | `queueUsd(c, a, все группы, creator тоже, + держатель вне их)`; продавец один — исхода нет |
 
-Точные котировки (`/api/stress`) заменяют число кривой для выбранного исхода, если источник один из `QueueSource`.
+После остановки ползунка точные котировки `/api/stress` заменяют числа кривой: `returnedUsd` — у «You sell first», `queueUsd`
+— у исхода с источником из `QueueSource`. Для «You sell first» `x` — следующий источник из SPEC §6.3 (держатель, иначе 1%
+выпуска): `returnedUsd` от него не зависит. У «All of them dump first» точной котировки нет, рядом с суммой — `estimate`.
 На телефоне исходы — плитки `.ways` 2×2: `<button aria-pressed><span>имя</span><b>$704</b></button>`.
 
 ### Ползунок (`.weight`)
@@ -207,7 +209,10 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
   `span.nums > b $hand + small of $paper`, `span.risk` иконка и слово. Нет рынка — «no exit market», сумма прочерком.
 - `.habits`: «Mistakes cost $46 in 7 days», `.seg` 7 / 30 дней (`WALLET_PERIODS_DAYS`, по дате сделки), карточки `.hab`
   по видам ошибок — фильтр с `aria-pressed`, `.tape` — сделки со ссылкой на разбор, без мини-свечей.
-- Проверено не всё (`pricesMissing`) — говорим сколько, не «No mistakes».
+- Проверено не всё (`pricesMissing`) — говорим сколько, не «No mistakes». Есть тильт с `costUsd: null` — рядом с суммой
+  ошибок строка, что его цена не посчитана (ADR-0028).
+- Обязательное из SPEC §11.1: метка «This wallet is the market» вместо красного слова, отдельный список монет без цены (в
+  суммы не входят), под итогом строка про LP, стейкинг и лендинг.
 
 ## Разбор сделки
 
@@ -223,9 +228,9 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 
 ## Карточка `/v/[id]`
 
-Картинка 1200×630, фон `#04252d`: слева слово вердикта, сумма, «comes back from $2,000», причина; справа график без
-свечей — шаги «что если» из данных карточки, если их нет — три цифры. Логотип и адрес сайта внизу. Шрифт картинки —
-статический TTF Geologica в `public/fonts/`.
+Картинка 1200×675, фон `#04252d`: слева слово вердикта, сумма, «comes back from $2,000», причина; справа три цифры —
+графика нет, в `CardSnapshot` нет кривой. Внизу дата, номер чекпоинта, логотип и адрес сайта. Шрифт картинки — статический
+TTF Geologica в `public/fonts/`. На странице — «Post on X», «Save image» и «Check again» (SPEC §11.3).
 
 ## Чего нет и почему
 
