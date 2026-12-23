@@ -149,6 +149,12 @@ describe('globals.css', () => {
   // Линии, заливки, свечи и значки: текста этим цветом нет.
   const GRAPHICS = ['line', 'up', 'down', 'firm', 'crack', 'break', 'next-up', 'next-rim', 'next-down'];
 
+  // `.who` носят и блок сценария (.canvas), и список кластеров (.row): общее правило ломает оба.
+  test('правила .who разведены по родителю', () => {
+    const selectors = css.match(/^[^{}\n]*\.who\b[^{}\n]*(?=\{)/gm)!.flatMap((s) => s.split(','));
+    for (const s of selectors.filter((s) => s.includes('.who'))) expect(s.trim()).toMatch(/^(\.canvas > |\.row )\.who\b/);
+  });
+
   test('формула: чёрный на белом — 21', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });

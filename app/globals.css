@@ -671,7 +671,7 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 
 .now { grid-area: now; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 var(--pad) 8px; }
 
-.who { grid-area: who; display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px var(--pad) 18px; }
+.canvas > .who { grid-area: who; display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px var(--pad) 18px; }
 .mix { display: grid; gap: 8px; }
 .mix[hidden] { display: none; }
 .mix h2 { font-size: 16px; font-weight: 600; }
@@ -727,8 +727,8 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .row .card { border: 0; padding: 0; align-content: start; }
 .row .card > .card-head { display: contents; }
 .row .card > .card-head > .stamp { order: 1; }
-.who, .bars, .rights { margin: 0; padding: 0; list-style: none; }
-.who > li { padding: 12px 0; border-top: 1px solid var(--line); }
+.row .who, .bars, .rights { margin: 0; padding: 0; list-style: none; }
+.row .who > li { padding: 12px 0; border-top: 1px solid var(--line); }
 .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 0; }
 .bars .bar { display: block; grid-column: 1 / 3; height: 14px; background: var(--wash); border-radius: 2px; overflow: hidden; }
 .bars .bar > i { display: block; height: 100%; background: var(--mute); opacity: .5; }
