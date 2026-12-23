@@ -163,6 +163,12 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .words .print-lead { line-height: 1.8; max-width: 1000px; }
 .words .pick { font-weight: 700; }
 .words .btns { margin-top: var(--space-3); }
+.slip h2:focus { outline: 0; }
+.slip dd.long { white-space: normal; overflow-wrap: anywhere; }
+.slip .alts { flex-wrap: wrap; }
+.slip .alts .ti-pen { display: block; margin-top: 6px; }
+.slip .text:disabled { color: var(--ink-soft); text-decoration: none; cursor: default; }
+.slip > .ti-btn + .examples { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 
 /* X post */
 .post-from { margin-bottom: var(--space-3); }

@@ -1,6 +1,6 @@
 // Своп из браузера (SPEC §7.2): сборка через /api/swap, подпись кошельком, отправка (A-14).
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
-import { fromBase64 } from '@mysten/sui/utils';
+import { fromBase64, normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
 import type { SwapInput, SwapResult } from '../../src/contracts';
 import { QUOTE_STALE_MS } from '../../lib/thresholds';
 import { load } from '../load';
@@ -13,12 +13,22 @@ export type SwapState =
   | { status: 'refused'; reason: string }                // buildSwap отказал, причина — в reason
   | { status: 'ready'; quote: Quote; refreshed?: boolean }
   | { status: 'signing'; quote: Quote }
-  | { status: 'sent'; digest: string }
+  | { status: 'sent'; digest: string; got?: string }     // got — сколько пришло по данным сети; нет — сеть не сказала
   // точно не прошёл: отказ кошелька или сети; held — сеть отменила по пределу щита
-  | { status: 'failed'; reason: string; digest?: string; held?: { limit: Limit; minOut: string } }
+  | { status: 'failed'; reason: string; digest?: string; held?: Held }
   | { status: 'unknown'; reason: string; digest: string }; // отправка оборвалась: транзакция могла уйти в сеть
 
 export type Limit = 'price' | 'fee' | 'deadline';
+/** Какой предел сработал и две суммы котировки: сколько вышло бы на самом деле, сеть в отказе не сообщает. */
+export interface Held { limit: Limit; minOut: string; expectedOut: string }
+
+interface BalanceChange { coinType: string; address: string; amount: string }
+/** Сколько купленной монеты пришло на кошелёк. */
+export function received(changes: BalanceChange[], { sender, coinType }: SwapInput): string | undefined {
+  const own = changes.find((change) => normalizeStructTag(change.coinType) === normalizeStructTag(coinType)
+    && normalizeSuiAddress(change.address) === normalizeSuiAddress(sender));
+  return own && BigInt(own.amount) > 0n ? own.amount : undefined;
+}
 
 // Коды отказа guard (move/thinice), как в GUARD_ABORTS модуля swap.
 const GUARD_LIMITS: Record<string, Limit> = { 1: 'fee', 3: 'price', 4: 'deadline' };
@@ -35,7 +45,7 @@ export function heldLimit({ message, MoveAbort: abort }: {
 
 export interface Signer {
   sign(tx: string): Promise<{ bytes: string; signature: string }>;
-  execute(bytes: string, signature: string): Promise<{ digest: string; error: string | null; held?: Limit }>;
+  execute(bytes: string, signature: string): Promise<{ digest: string; error: string | null; held?: Limit; changes?: BalanceChange[] }>;
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -72,9 +82,10 @@ export async function signAndSend(
     return { status: 'failed', reason: message(error) }; // ничего не отправлено
   }
   try {
-    const { error, held } = await signer.execute(signed.bytes, signed.signature);
-    if (error === null) return { status: 'sent', digest };
-    return { status: 'failed', reason: error, digest, ...(held && { held: { limit: held, minOut: quote.minOut } }) };
+    const { error, held, changes = [] } = await signer.execute(signed.bytes, signed.signature);
+    if (error === null) return { status: 'sent', digest, got: received(changes, input) };
+    const { minOut, expectedOut } = quote;
+    return { status: 'failed', reason: error, digest, ...(held && { held: { limit: held, minOut, expectedOut } }) };
   } catch (error) {
     return { status: 'unknown', reason: message(error), digest };
   }

@@ -21,8 +21,8 @@
 ## Заметки для воркера
 
 - Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`.
-- Экран токена сверху вниз: `phrase` (сумма или «Holding»), `answer` (главная сумма и причины), `outcomes` (исходы и сценарий) с графиком `what-if`, `slider`, строки `evidence`, внутри них `clusters` и `cluster-graph`, `pools` (с `liquidity`) и `entry`, `rights`, `proof`, `explain`. Пост и обещания — `claims`. План покупки и Shield — боковая панель `swap`.
-- «Безопасной суммы нет» решает одна функция — `noSafeAmount` из `components/safe.ts`: ползунок, план и `/api/explain`. Файл без React: его читает маршрут.
+- Экран токена сверху вниз: `phrase` (сумма или «Holding»), `answer` (главная сумма и причины), `outcomes` (исходы и сценарий) с графиком `what-if`, `slider`, строки `evidence`, внутри них `clusters` и `cluster-graph`, `pools` (с `liquidity`) и `entry`, `rights`, `proof`, `explain`. Пост и обещания — `claims`. План покупки, пределы и отправка — панель «Order», `swap`.
+- «Безопасной суммы нет» решает одна функция — `noSafeAmount` из `components/safe.ts`: ползунок, план и `/api/explain`. Файл без React: его читает маршрут. Причина есть — «Order» открывается на «Don’t buy», котировка и подпись только после «Buy anyway».
 - Продать нельзя — «No way out»: сумм выхода нет нигде на экране. Не проверено — не «Safe».
 - Экран токена — `components/token-screen/`: `index.tsx` загружает, `model.ts` собирает данные блоков без сети и React, `scenario.ts` — свой сценарий: события, цена по шагам и сумма (`quoted` из `model()`: есть точная котировка за этим набором продавцов — сумма из неё, как у готового исхода, нет — из кривой), `view.tsx` рисует. Запрос к маршруту с разбором ошибки — `load` из `components/load.ts`.
 - Ползунок в сеть не ходит: считает `curve` в браузере, точные котировки — через 300 мс после остановки (AC-4).

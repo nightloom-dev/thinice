@@ -114,7 +114,7 @@ describe('суммы в строках', () => {
 });
 
 describe('«Fix this trade»', () => {
-  const block = (markup: string) => text(markup.match(/<aside[^>]*aria-label="Buy plan".*?<\/aside>/)?.[0] ?? '');
+  const block = (markup: string) => text(markup.match(/<aside[^>]*aria-label="Order".*?<\/aside>/)?.[0] ?? '');
 
   test('кнопка открывает блок; сумма — та, на которой открыли или остановили', () => {
     expect(block(render())).toBe('');
@@ -126,7 +126,7 @@ describe('«Fix this trade»', () => {
 
   test('закрытая панель скрыта, но не размонтирована, и за суммой не идёт', () => {
     const closed = { fixUsd: 500, fixClosed: true, amountUsd: 500 };
-    expect(render(closed)).toMatch(/<aside[^>]*aria-label="Buy plan"[^>]*hidden=""/);
+    expect(render(closed)).toMatch(/<aside[^>]*aria-label="Order"[^>]*hidden=""/);
     expect(render(closed)).toMatch(/aria-expanded="false"[^>]*>Fix this trade</);
     expect(reopened(state(closed), 1_000).fixUsd).toBe(500);
     // Линия плана на графике живёт вместе с панелью.
@@ -135,9 +135,10 @@ describe('«Fix this trade»', () => {
   });
 
   test('отказ маршрута показан причиной; нет рынка — unknown; пока грузится — скелет', () => {
-    expect(block(render({ fixUsd: 500, curve: down }))).toContain('Source error Data source is unavailable');
+    expect(block(render({ fixUsd: 500, curve: down }))).toContain('Source error: Data source is unavailable');
     const noMarket = { error: { code: 'NO_MARKET', message: 'No market for this coin' } } as const;
-    expect(block(render({ fixUsd: 500, curve: noMarket }))).toContain('Unknown No market for this coin');
+    expect(block(render({ fixUsd: 500, curve: noMarket }))).toContain('No market for this coin');
+    expect(block(render({ fixUsd: 500, curve: noMarket }))).not.toContain('Source error');
     expect(block(render({ fixUsd: 500, curve: {} }))).toContain('Loading trade plan');
   });
 });
@@ -648,8 +649,8 @@ describe('ответ и причины', () => {
     expect(text(render())).toContain('Fix this trade');
     const opened = text(render({ ...trap, fixUsd: 1000 }));
     expect(opened).not.toContain('Fix this trade');
-    expect(opened).not.toMatch(/Buy plan|−\$[\d,.]+ at risk|Connect wallet/);
-    expect(text(render({ fixUsd: 1000 }))).toContain('Buy plan');
+    expect(opened).not.toMatch(/If it goes wrong|\$[\d,.]+ at risk|Connect wallet/);
+    expect(text(render({ fixUsd: 1000 }))).toContain('If it goes wrong');
   });
 
   test('главная сумма — за linked, worst case выбирается; выбран худший — так и написано', () => {
