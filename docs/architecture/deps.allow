@@ -17,8 +17,6 @@ react-dom ADR-0003
 @types/react ADR-0003
 @types/react-dom ADR-0003
 zod ADR-0003
-d3-force ADR-0003
-@types/d3-force ADR-0003
 # Sui: @mysten/sui — ровно 3.2.0 и в dependencies, и в overrides
 @mysten/sui ADR-0005
 @mysten/dapp-kit-react ADR-0005
