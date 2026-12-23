@@ -955,6 +955,80 @@ textarea {
   color: var(--bad);
 }
 
+/* График «что если» (components/what-if, ADR-0027). */
+.plot {
+  position: relative;
+  height: clamp(350px, calc(100dvh - var(--rest, 446px)), 560px);
+}
+
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.plot text { font-family: var(--font); font-size: 14px; font-weight: 500; fill: var(--ink); }
+.plot .dim { font-weight: 400; fill: var(--mute); }
+.plot .strong { font-size: 15px; font-weight: 650; fill: var(--ink); }
+.plot .tick { font-size: 13px; font-weight: 400; fill: var(--mute); }
+.plot .tick.lit { fill: var(--ink); }
+.plot .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.plot .ahead { fill: var(--ahead); }
+.plot .grid { stroke: var(--line); stroke-opacity: 0.75; }
+.plot .level { stroke: var(--ink); stroke-opacity: 0.45; stroke-dasharray: 2 4; }
+.plot .today { stroke: var(--ink); stroke-width: 2; }
+.plot rect.up { fill: var(--up); }
+.plot rect.down { fill: var(--down); }
+.plot .wick { stroke-width: 1.5; }
+.plot .wick.up { stroke: var(--up); }
+.plot .wick.down { stroke: var(--down); }
+.plot .vol { opacity: 0.5; }
+.plot rect.nx { stroke-width: 1.8; }
+.plot rect.nx.up { fill: var(--next-up); stroke: var(--next-rim); }
+.plot rect.nx.down { fill: var(--next-down); stroke: var(--next-down); }
+.plot .order { fill: var(--next-down); opacity: 0.24; }
+.plot .order.hit { opacity: 0.62; }
+.plot .hit:not(.order) { fill: transparent; }
+.plot .mark { pointer-events: none; }
+.plot .mark circle { fill: var(--seller); stroke: var(--bg); stroke-width: 2; }
+.plot .mark.me circle { fill: var(--ink); }
+.plot .letter { font-weight: 700; fill: var(--on-seller); }
+.plot .letter.thin { font-size: 11px; }
+.plot .me .letter { fill: var(--bg); }
+.plot .shield line { stroke: var(--firm); stroke-width: 2.5; }
+.plot .shield text { fill: var(--good); font-weight: 650; paint-order: stroke; stroke: var(--ahead); stroke-width: 4px; }
+
+/* Линии исходов и суммы на их концах */
+.plot .fan { fill: none; stroke: var(--mute); stroke-width: 1.5; stroke-opacity: 0.75; stroke-linejoin: round; }
+.plot .fan.lead { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.plot .fan.on, .plot .end.on { --line-now: var(--ink); }
+.plot .fan.on.broken, .plot .end.on.broken { --line-now: var(--bad); }
+.plot .fan.on.crack, .plot .end.on.crack { --line-now: var(--warn); }
+.plot .fan.on.solid, .plot .end.on.solid { --line-now: var(--good); }
+.plot .fan.on { stroke-width: 3.5; stroke-opacity: 1; stroke: var(--line-now); }
+.plot .fan.on.lead { stroke-width: 2; stroke-dasharray: 1.5 5; }
+.plot .end { cursor: pointer; }
+.plot .end .pill { fill: var(--ahead); }
+.plot .end.on .pill { fill: color-mix(in srgb, var(--line-now) 8%, var(--ahead)); }
+.plot .end:focus { outline: 0; }
+.plot .end:focus-visible .pill { stroke: var(--firm); stroke-width: 2.5; }
+.plot .cash { font-size: 16px; font-weight: 700; }
+/* Узкая колонка подписей: граница та же, что у ширины колонки в компоненте, а не у окна. */
+.plot .cash.thin { font-size: 13px; }
+.plot .end:hover .cash { text-decoration: underline; text-underline-offset: 4px; }
+.plot .end .name { fill: var(--mute); }
+.plot .end.on .name { fill: var(--ink); font-weight: 600; }
+.plot .end.on .cash { fill: var(--line-now); }
+
+@media (max-width: 640px) {
+  .plot { height: 340px; }
+  .plot text { font-size: 13px; }
+  .plot .letter.thin { font-size: 9px; }
+}
+
 /* Точки перелома макета: 1200, 1079, 820, 640 px. */
 @media (max-width: 820px) {
   .top nav > a {

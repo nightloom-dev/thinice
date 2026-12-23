@@ -158,6 +158,16 @@ describe('globals.css', () => {
       expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
     });
 
+    test.each(['ink', 'good', 'warn', 'bad'])('выбранная сумма графика: %s на своей подложке ≥ 4.5', (token) => {
+      const share = Number(css.match(/\.end\.on \.pill \{ fill: color-mix\(in srgb, var\(--line-now\) (\d+)%, var\(--ahead\)\)/)![1]) / 100;
+      const [text, under] = [color(token), color('ahead')];
+      const mix = [1, 3, 5]
+        .map((i) => Math.round(parseInt(text.slice(i, i + 2), 16) * share + parseInt(under.slice(i, i + 2), 16) * (1 - share)))
+        .map((c) => c.toString(16).padStart(2, '0'))
+        .join('');
+      expect(contrast(text, `#${mix}`)).toBeGreaterThanOrEqual(4.5);
+    });
+
     test('unknown отличается от ok цветом', () => {
       expect(color('unknown')).not.toBe(color('good'));
     });
