@@ -230,12 +230,26 @@ describe('лёд', () => {
     expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
   });
 
+  const track = (over: Given) => render(over).match(/--track:([^"]+)"/)![1]!;
+
   test('дорожка окрашена уровнем своей потери: от Safe к Danger, без чужих продаж', () => {
-    const track = (over: Given) => render(over).match(/--track:([^"]+)"/)![1]!;
     const colors = [...track({}).matchAll(/var\(--(\w+)\)/g)].map((m) => m[1]);
     expect([...new Set(colors)]).toEqual(['firm', 'crack', 'break']);
-    expect(track({ clusterTokens: 100_000, clustersSupplyPct: 40 })).toBe(track({}));
+    expect(track({ clusterTokens: 100_000, clustersSupplyPct: 1 })).toBe(track({}));
   });
+
+  test.each([
+    ['доля группы', { clusterTokens: 100_000, clustersSupplyPct: 40 }],
+    ['опасные права', { checks: clean({}, { mint: 'danger' }).checks }],
+    ['не всё проверено', { checks: clean({}, { mint: 'unknown' }).checks }],
+  ] as [string, Given][])('безопасной суммы нет (%s) — зелёное стало жёлтым, остальное как было', (_, over) => {
+    expect(track(over)).toBe(track({}).replaceAll('var(--firm)', 'var(--crack)'));
+  });
+
+  test.each([['продать нельзя', { checks: clean({}, { sellable: 'danger' }).checks }], ['рынка нет', { curves: null }]] as [string, Given][])(
+    '%s — вся дорожка --break', (_, over) => {
+      expect(track(over)).toBe('var(--break)');
+    });
 
   test('очередь за кластером ломает лёд и при малой потере', () => {
     expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, Thin ice');

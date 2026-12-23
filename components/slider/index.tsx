@@ -35,11 +35,16 @@ export function lossLevel(amountUsd: number, back: number): Verdict['level'] {
 
 const TRACK = { solid: 'var(--firm)', cracking: 'var(--crack)', broken: 'var(--break)' } as const;
 
-/** Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. */
-function track(curves: CurveResponse): string {
+/**
+ * Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж.
+ * `blocked` — безопасной суммы нет (noSafeAmount): зелёного на дорожке тоже нет.
+ */
+function track(curves: CurveResponse, blocked: boolean): string {
   const colors = STOPS.map((amountUsd) => {
     const back = returnedUsd(curves, amountUsd);
-    return back === null ? 'var(--line)' : TRACK[lossLevel(amountUsd, back)];
+    if (back === null) return 'var(--line)';
+    const level = lossLevel(amountUsd, back);
+    return TRACK[blocked && level === 'solid' ? 'cracking' : level];
   });
   const parts = colors.map((color, i) => `${color} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`);
   return `linear-gradient(to right,${parts.join(',')})`;
@@ -90,6 +95,7 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
   const ice = curves?.iceHoldsUsd;
   // Вход у 24h high, доля группы: от суммы и очереди не зависит — безопасной суммы нет ни в тексте, ни засечкой.
   const blocked = noSafeAmount(safety, sellFirst);
+  const trackFill = dead ? TRACK.broken : curves ? track(curves, !!blocked) : undefined;
 
   let safe;
   if (!curves) safe = null;
@@ -115,7 +121,7 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
       <div className="kg">
         <label htmlFor="slide">Amount</label>
         <input id="slide" type="range" min={0} max={last} step={1} value={stop < 0 ? last : stop}
-          style={curves ? { '--track': track(curves) } as CSSProperties : undefined}
+          style={trackFill ? { '--track': trackFill } as CSSProperties : undefined}
           aria-valuetext={word ? `${usd(amountUsd)}, ${word}` : usd(amountUsd)}
           onChange={(event) => onMove(STOPS[Number(event.target.value)] ?? SLIDER_MAX_USD)} />
         <div className="marks">
