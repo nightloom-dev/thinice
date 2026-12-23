@@ -7,13 +7,14 @@ const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 interface Props {
   asked: boolean;                                   // симуляцию для этой суммы и очереди уже запросили
   amountUsd: number;
+  seller: string;                                   // чьи монеты проданы впереди
   waiting?: boolean;                                // очередь ещё не определена: кластеры считаются
   data?: SimulateResponse & { at: string };         // at — когда пришёл ответ
   error?: string;
   onCheck: () => void;
 }
 
-export function LiveProof({ asked, amountUsd, waiting = false, data, error, onCheck }: Props) {
+export function LiveProof({ asked, amountUsd, seller, waiting = false, data, error, onCheck }: Props) {
   let result = null;
   if (error !== undefined) result = <Notice kind="error" reason={error} />;
   else if (asked && !data) result = <Skeleton label="live simulation" />;
@@ -21,7 +22,7 @@ export function LiveProof({ asked, amountUsd, waiting = false, data, error, onCh
   else if (data?.ok) {
     result = (
       <>
-        <p>For {usd(amountUsd)}, with the queue ahead of you sold first:</p>
+        <p>For {usd(amountUsd)}, with {seller} sold first:</p>
         <p>Simulation: <strong>{data.leftUsd === null ? 'unknown' : cents(data.leftUsd)}</strong></p>
         <p>Curve of the same pool: <strong>{data.curveUsd === null ? 'unknown' : cents(data.curveUsd)}</strong></p>
         <p>Checkpoint {data.checkpoint.toLocaleString('en-US')} · pool <code>{data.pool}</code></p>
