@@ -222,13 +222,35 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 /* for bots */
 .agents .print-lead { max-width: 42em; margin: var(--space-3) 0 var(--space-5); }
 .agents h2 { font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
-.ask-line { margin-bottom: var(--space-4); line-height: 1.5; }
-.ask-line .sum { border-bottom: 1px solid var(--ink); font-weight: 800; }
 .json { font-family: var(--font-print); margin-bottom: var(--space-4); }
 .json div { display: flex; gap: var(--space-4); align-items: baseline; min-height: 31px; }
 .json code { font: 400 18px/31px var(--font-print); white-space: pre; tab-size: 4; }
 .json .ti-pen { line-height: .6; white-space: nowrap; }
-.agents ol { padding-left: 1.3em; } .agents li { margin-bottom: 8px; } .agents .as-btn { margin-top: var(--space-3); }
+.agents ol { padding-left: 1.3em; } .agents li { margin-bottom: 8px; }
+.try-it { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.try-it .ti-field .ti-input { margin-top: var(--space-1); }
+.try-it .ti-btn { justify-self: start; margin-top: var(--space-1); }
+.try-it .ti-btn[aria-disabled="true"] { border-style: dashed; background: var(--paper); color: var(--ink-soft); cursor: progress; }
+.code-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.agents .code-head h2 { margin: 0; padding: 0; border: 0; }
+/* A coin type has no place to break: the block scrolls, the page does not. */
+.agents .json { overflow-x: auto; margin-top: var(--space-2); }
+/* One height for the example, the wait, the answer and an error: nothing below moves. The checks scroll inside. */
+.reply .json { height: min(806px, 80vh); overflow-y: auto; }
+.reply > p { min-height: 2lh; } @media (max-width: 600px) { .reply > p { min-height: 3lh; } }
+.agents .json:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.json .ti-pen { user-select: none; -webkit-user-select: none; }
+.reply.is-busy :is(.json, .code-head p, .ti-btn) { visibility: hidden; }
+.agents :is(li, .codes, .fine) code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.agents ol { margin-bottom: var(--space-4); }
+.codes { width: 100%; border-collapse: collapse; text-align: left; }
+.codes :is(th, td) { padding: 10px var(--space-3) 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: baseline; }
+.codes thead th { padding-top: 0; font-weight: 700; }
+/* Two columns: the answer stands beside the request and the reference. One column: right after the request, where the button is. */
+@media (min-width: 1301px) { .agents .two { grid-template-rows: auto 1fr; } .agents .two > :nth-child(2) { grid-row: span 2; } }
+@media (max-width: 600px) { .codes thead { display: none; } .codes :is(tbody, tr, th, td) { display: block; } .codes tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .codes :is(th, td) { padding: 0; border: 0; } }
+/* privacy: plain printed text */
+.policy { display: grid; justify-items: start; gap: var(--space-3); max-width: 44em; }
 
 /* tabs: the current one is bold and stands on a thick line, the rest are plain */
 .tabs { display: flex; gap: 0 28px; }

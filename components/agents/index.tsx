@@ -1,94 +1,95 @@
 'use client';
-// Страница «Для агентов» (docs/design/DESIGN.md): настоящий запрос POST /api/v1/check и живой ответ по кнопке.
+// Страница «Для агентов» (docs/design/DESIGN.md): настоящий запрос POST /api/v1/check, сохранённый ответ и живой по кнопке.
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
-import type { CheckResult } from '../../src/contracts';
+import { GRID_MAX_USD, GRID_MIN_USD, RATE_CHECKS_PER_MIN } from '../../lib/thresholds';
+import type { CheckResult, ErrorCode } from '../../src/contracts';
+import { Button, Field } from '../ink/forms';
 import { load, type Remote } from '../load';
-
-const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
+import { usd } from '../ui';
+import { Answer, Code, example, json } from './answer';
 
 export const checkBody = (coinType: string, amount: string) => ({ coinType: coinType.trim(), amountUsd: Number(amount) });
 
 export const askCheck = (body: ReturnType<typeof checkBody>, request: typeof fetch = fetch) =>
   load<CheckResult>('/api/v1/check', body, request);
 
-const json = (value: unknown) => JSON.stringify(value, null, 2);
-
-/** Правая колонка: запрос, который уйдёт, и ответ на него. Без answer — кнопку ещё не нажимали. */
-export function Exchange({ origin, body, loading, answer }: {
-  origin: string; body: ReturnType<typeof checkBody>; loading?: boolean; answer?: Remote<CheckResult>;
-}) {
-  return (
-    <div className="code">
-      <h2>Request</h2>
-      <pre>
-        <i>{`POST ${origin}/api/v1/check\ncontent-type: application/json`}</i>
-        {`\n\n${json(body)}`}
-      </pre>
-      <h2>Response</h2>
-      {loading ? (
-        <p role="status">Checking… this can take up to a minute.</p>
-      ) : !answer ? (
-        <p>Press “Check token” to see a live response.</p>
-      ) : (
-        <>
-          {answer.error && <p role="alert">Error: {answer.error.message}</p>}
-          <pre>{json(answer.error ? { error: answer.error } : answer.data)}</pre>
-        </>
-      )}
-    </div>
-  );
-}
+/** Коды контракта с HTTP-статусом из lib/http.ts: сам файл серверный, экрану его брать нельзя (INV-20). */
+export const ERRORS: Record<ErrorCode, readonly [status: number, meaning: string]> = {
+  INVALID_INPUT: [400, `Not a coin type, or an amount outside ${usd(GRID_MIN_USD)}–${usd(GRID_MAX_USD)}.`],
+  TOKEN_NOT_FOUND: [404, 'No such coin on Sui.'],
+  NO_MARKET: [422, 'No exit price for this amount.'],
+  RATE_LIMITED: [429, `More than ${RATE_CHECKS_PER_MIN} checks a minute from one IP address, HTTP and MCP together. Wait a minute.`],
+  UPSTREAM_UNAVAILABLE: [503, 'Sui or a price source did not answer. Nothing was checked: ask again.'],
+};
 
 const subscribe = () => () => {};
 
 export function Agents() {
   // Адрес сайта известен только в браузере.
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => '');
-  const [coinType, setCoinType] = useState(LOFI);
-  const [amount, setAmount] = useState('500');
+  const [coinType, setCoinType] = useState(example.coinType);
+  const [amount, setAmount] = useState(String(example.amountUsd));
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState<Remote<CheckResult>>();
   const body = checkBody(coinType, amount);
+  const request = `POST ${origin}/api/v1/check\ncontent-type: application/json\n\n${json(body)}`;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (loading) return;
     setLoading(true);
+    setAnswer(undefined);
     setAnswer(await askCheck(body));
     setLoading(false);
   }
 
-  // Ответ относится к прежним полям: после правки убираем.
+  // Ответ относится к прежним полям: после правки убираем, на его место возвращается подписанный пример.
   const edit = (set: (value: string) => void) => (value: string) => {
     set(value);
     setAnswer(undefined);
   };
 
   return (
-    <main className="bots">
-      <div>
-        <h1>A safety check for bots and agents</h1>
-        <p>Ask how much of a position can be sold back now, before your bot buys. Read-only, no key.</p>
-        <form className="form" onSubmit={submit}>
-          <label>
-            Token (coin type)
-            <input value={coinType} readOnly={loading} spellCheck={false} autoComplete="off" required
+    <main className="agents">
+      <h1 className="print-title">A safety check for bots and agents</h1>
+      <p className="print-lead">
+        Before it sends money, a bot asks THINICE and gets the same math a person sees: go, be careful or stop. Read-only, no key.
+      </p>
+      <div className="two">
+        <div>
+          <form className="try-it" onSubmit={submit}>
+            <Field label="Token (coin type)" size="sm" value={coinType} readOnly={loading} spellCheck={false} autoComplete="off" required
               onChange={(e) => edit(setCoinType)(e.target.value)} />
-          </label>
-          <label>
-            Amount, USD
-            <input type="number" value={amount} readOnly={loading} min="0" step="any" required
+            <Field label="Amount, USD" size="sm" type="number" value={amount} readOnly={loading} min={GRID_MIN_USD} max={GRID_MAX_USD} step="any" required
               onChange={(e) => edit(setAmount)(e.target.value)} />
-          </label>
-          <button type="submit" className="fill" aria-disabled={loading}>Check token</button>
-        </form>
-        <h2>How to connect</h2>
-        <ol className="how">
-          <li>HTTP: send <code>POST {origin}/api/v1/check</code> with <code>coinType</code> and <code>amountUsd</code> as JSON.</li>
-          <li>MCP: add the server <code>{origin}/api/mcp</code> and call the tool <code>check_token</code> with the same two fields.</li>
-        </ol>
+            <Button type="submit" variant="primary" aria-disabled={loading}>Check token</Button>
+          </form>
+          <Code title="Request" lines={request.split('\n').map((text) => ({ text }))} />
+        </div>
+        <Answer loading={loading} answer={answer} />
+        <div>
+          <h2 className="print-row">How to connect</h2>
+          <ol className="print-text">
+            <li>HTTP: send <code>POST {origin}/api/v1/check</code> with <code>coinType</code> and <code>amountUsd</code> as JSON.</li>
+            <li>MCP: add the server <code>{origin}/api/mcp</code> and call the tool <code>check_token</code> with the same two fields.</li>
+            <li>On <code>solid</code>, send. On <code>cracking</code>, read <code>checks</code> and <code>queue</code> first. On <code>broken</code>, don’t send.</li>
+            <li>
+              A check with <code>unknown</code> was not done: never read it as safe. If it is <code>clusters</code>, linked wallets are
+              still being searched: ask again a little later.
+            </li>
+          </ol>
+          <h2 className="print-row">Errors and limits</h2>
+          <table className="codes print-base">
+            <thead><tr><th scope="col">Code</th><th scope="col">HTTP</th><th scope="col">What it means</th></tr></thead>
+            <tbody>
+              {Object.entries(ERRORS).map(([code, [status, meaning]]) => (
+                <tr key={code}><th scope="row"><code>{code}</code></th><td>{status}</td><td>{meaning}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="fine">The body is <code>error</code> with <code>code</code> and <code>message</code>. MCP returns the same codes with <code>isError</code>.</p>
+        </div>
       </div>
-      <Exchange origin={origin} body={body} loading={loading} answer={answer} />
     </main>
   );
 }
