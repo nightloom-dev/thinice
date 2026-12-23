@@ -139,8 +139,8 @@ describe('MarketData', () => {
     reply('price');
     const nope = '0x1::nope::NOPE';
     expect(await market.priceUsd([LOFI, SUI_LONG, nope])).toEqual({
-      [LOFI]: 0.00468061662527641,
-      [SUI_LONG]: 0.553751,
+      [LOFI]: { usd: 0.00477051785354199, volume24hUsd: 12309.4236874061 },
+      [SUI_LONG]: { usd: 0.574053, volume24hUsd: 8891459.16984772 },
     });
 
     reply('price-missing');
@@ -152,7 +152,7 @@ describe('MarketData', () => {
 
   it('спрашивает SUI в форме источника, а цену отдаёт под ключом вызывающего', async () => {
     reply('price');
-    expect(await market.priceUsd([SUI_LONG])).toEqual({ [SUI_LONG]: 0.553751 });
+    expect(await market.priceUsd([SUI_LONG])).toEqual({ [SUI_LONG]: { usd: 0.574053, volume24hUsd: 8891459.16984772 } });
     expect(decodeURIComponent(requested().pathname).split('/').at(-1)).toBe('0x2::sui::SUI');
   });
 
@@ -162,7 +162,7 @@ describe('MarketData', () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ data: { attributes: { token_prices: { [`0x00${tail}::wbtc::WBTC`]: '2' } } } }),
     );
-    expect(await market.priceUsd([short])).toEqual({ [short]: 2 });
+    expect(await market.priceUsd([short])).toEqual({ [short]: { usd: 2, volume24hUsd: null } });
     expect(decodeURIComponent(requested().pathname)).toContain(`/0x00${tail}::wbtc::WBTC`);
   });
 

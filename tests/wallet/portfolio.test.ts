@@ -31,7 +31,10 @@ function reader(pages: Node[][] = [nodes], meta: Meta[] = Object.values(recorded
 }
 
 const market = (prices: Record<string, number | null>) =>
-  ({ priceUsd: async () => prices }) as unknown as MarketData;
+  ({
+    priceUsd: async () =>
+      Object.fromEntries(Object.entries(prices).map(([c, usd]) => [c, usd === null ? null : { usd, volume24hUsd: null }])),
+  }) as unknown as MarketData;
 
 /** usd — выручка от продажи всего баланса; null — нет маршрута; Error — сбой API. */
 const quoter = (usd: Record<string, number | null | Error>): Quoter => ({

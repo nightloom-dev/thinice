@@ -57,7 +57,7 @@ export async function readPortfolio(
   const priced = coins.flatMap((coin, i) => {
     const symbol = metadata[i]?.symbol ?? coin.coinType.split('<')[0]!.split('::').at(-1)!;
     const decimals = metadata[i]?.decimals;
-    const price = prices[coin.coinType];
+    const price = prices[coin.coinType]?.usd;
     if (decimals == null || price == null) {
       unpriced.push({ ...coin, symbol });
       return [];
