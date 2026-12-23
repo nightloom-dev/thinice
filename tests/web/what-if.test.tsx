@@ -146,7 +146,7 @@ test.each([375, 641, 899, 900, 1200])('сумма помещается в под
 
 test('таблица для скринридера: шаг, цена, сумма по каждому исходу', () => {
   const markup = html(<WhatIf {...data} />);
-  const table = text(markup.match(/<table class="sr">.*<\/table>/)![0]);
+  const table = text(markup.match(/<div class="sr"><table>.*<\/table>/)![0]);
   expect(table).toContain('Outcome You buy Price returns They sell You sell You get');
   expect(table).toMatch(/You sell first \$[\d.]+ \$0\.1 no sale \$[\d.]+ \$1,990/);
   expect(table).toContain('$1,400');

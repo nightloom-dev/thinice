@@ -52,7 +52,7 @@ function props(given: Given = {}) {
     wider: curve ?? undefined,                            // повторная кривая уже пришла (ADR-0015)
     clusters: report ? { data: report } : {},
     amountUsd,
-    ...(exact && { linked: {
+    ...(exact && { base: {
       amountUsd: exact.amountUsd, x: { source: 'cluster', clusterId: 'g1' },
       data: exact.queueUsd === undefined ? undefined
         : { returnedUsd: returnedUsd(market!, exact.amountUsd), queueUsd: exact.queueUsd, stamp: market!.stamp },
@@ -69,7 +69,7 @@ function render(over?: Given) {
   return html(
     <>
       <Answer verdict={m.verdict} dead={m.dead} answer={m.answer} amountUsd={amountUsd} checking error={error ?? (m.noMarket ? 'No market' : undefined)}
-        noMarket={m.noMarket} quoted={m.quoted} onOutcome={() => {}} />
+        noMarket={m.noMarket} onOutcome={() => {}} />
       <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={() => {}} />
     </>,
   );

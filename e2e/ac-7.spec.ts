@@ -10,7 +10,7 @@ test("AC-7: без Claude API цифры и вердикт те же, текст
     await expect(page.getByRole("region", { name: "Explanation" })).toContainText(label);
     return [
       await page.getByRole("status", { name: "Verdict" }).innerText(),
-      await page.getByRole("group", { name: "You keep if price returns" }).innerText(),
+      await page.getByRole("group", { name: "Outcomes" }).getByRole("button", { name: /You sell first/ }).innerText(),
     ];
   };
   expect(await read("template", "template")).toEqual(await read("ai", "written by AI"));

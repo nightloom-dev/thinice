@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { Figure, IceHolds, REASON_NAMES } from '../figures';
-import { BADGES, ButtonLink, IceIcon, lossText, Notice, OUTCOME_NAMES, StampLabel, tokenHref, usd, utc } from '../ui';
+import { BADGES, ButtonLink, IceIcon, lossText, Notice, outcomeText, StampLabel, tokenHref, usd, utc } from '../ui';
 
 /** Символ — недоверенный ввод и бывает пустым. */
 export const symbolOf = (card: CardSnapshot) => card.symbol || 'Token';
@@ -12,7 +12,7 @@ export const wordOf = ({ verdict }: CardSnapshot) =>
   verdict.level === 'broken' && verdict.reason.checkId === 'sellable' ? 'No way out' as const : undefined;
 
 /** Главная сумма картинки, страницы и поста: очередь за связанными кошельками, нет её — «продаёшь первым», продать нельзя — $0. */
-export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof typeof OUTCOME_NAMES } {
+export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof typeof WHEN } {
   if (wordOf(card)) return { sumUsd: 0 };
   return card.queueUsd === null ? { sumUsd: card.returnedUsd, outcome: 'you' } : { sumUsd: card.queueUsd, outcome: 'linked' };
 }
@@ -64,7 +64,7 @@ export function Snapshot({ card, error, url }: Props) {
           <b>{usd(sumUsd)}</b>
           <span className="beside"><span>comes back <strong>−{lossText(sumUsd, card.amountUsd)}%</strong></span></span>
         </p>
-        <p className="fine">{outcome && <>{OUTCOME_NAMES[outcome]} · </>}<StampLabel stamp={stamp} /></p>
+        <p className="fine">{outcome && <>{outcomeText(outcome)} · </>}<StampLabel stamp={stamp} /></p>
         <p className="why"><strong>{REASON_NAMES[reason.checkId]}:</strong> {reason.text}</p>
         {preliminary && <p className="stamp">Preliminary verdict: linked wallets were not checked.</p>}
       </div>

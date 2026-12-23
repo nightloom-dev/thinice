@@ -3,8 +3,8 @@ import { useRef, type ReactNode } from 'react';
 import type { Verdict } from '../../src/contracts';
 import { RISK_TONE } from '../evidence';
 import { REASON_NAMES } from '../figures';
-import type { model, Outcome, Risk } from '../token-screen/model';
-import { BADGES, IceIcon, lossText, NO_QUEUE_QUOTE, NO_SELL_ROUTE, Notice, OUTCOME_NAMES, Skeleton, StampLabel, usd } from '../ui';
+import type { model, OutcomeId, Risk } from '../token-screen/model';
+import { BADGES, IceIcon, lossText, NO_QUEUE_QUOTE, Notice, outcomeText, Skeleton, StampLabel, usd } from '../ui';
 
 const LEVEL_CLASS = { solid: 'solid', cracking: 'crack', broken: 'broken' } as const;
 
@@ -14,24 +14,22 @@ interface Props {
   answer: ReturnType<typeof model>['answer'];
   amountUsd: number;
   checking: boolean;                                       // кластеры ещё могут прийти
-  quoted: boolean;                                         // есть точный ответ на эту сумму
   error?: string;                                          // цен нет: причина
   noMarket: boolean;
-  onOutcome: (outcome: Outcome) => void;
+  onOutcome: (outcome: OutcomeId) => void;
   children?: ReactNode;                                    // главная кнопка
 }
 
-export function Answer({ verdict, dead, answer, amountUsd, checking, quoted, error, noMarket, onOutcome, children }: Props) {
+export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMarket, onOutcome, children }: Props) {
   const how = useRef<HTMLDialogElement>(null);
-  const { shown, sumUsd, worst, stamp, queueGap } = answer;
+  const { shown, sumUsd, reason, estimate, worst, stamp, queueGap } = answer;
   const level = verdict && (dead ? 'broken' : verdict.level);
 
   let sum: ReactNode;
   if (error !== undefined) sum = <Notice kind={noMarket ? 'unknown' : 'error'} reason={error} />;
   else if (!verdict) sum = null;
   else if (sumUsd === null) {
-    sum = shown === 'linked' && queueGap ? null
-      : <Notice kind="unknown" reason={quoted ? NO_SELL_ROUTE : 'This amount is outside the measured range. It needs an exact quote.'} />;
+    sum = shown === 'linked' && queueGap ? null : <Notice kind="unknown" reason={reason!} />;
   } else {
     sum = (
       <p className="big">
@@ -59,7 +57,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, quoted, err
         )}
         {/* Время — у любого числа: и у суммы, и у потери в причине. */}
         {verdict && error === undefined && (sumUsd !== null || verdict.reason.lossUsd !== null) && (
-          <p className="fine">{sumUsd !== null && <>{OUTCOME_NAMES[shown]} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
+          <p className="fine">{sumUsd !== null && <>{estimate && 'estimate · '}{outcomeText(shown)} · </>}{stamp && <StampLabel stamp={stamp} />}</p>
         )}
         {verdict && <p className="why"><strong>{REASON_NAMES[verdict.reason.checkId]}:</strong> {verdict.reason.text}</p>}
         {verdict?.preliminary && (
@@ -75,6 +73,8 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, quoted, err
         <p>We ask a swap router what buying and selling would give at twelve sizes, and read the sums between them off that curve.</p>
         <p><b>You sell first:</b> you buy, the price returns to where it was, you sell everything you bought.</p>
         <p><b>Linked wallets dump first:</b> the largest linked group sells all it holds, then you sell.</p>
+        <p><b>Largest holder dumps first:</b> the same for the largest holder outside the groups.</p>
+        <p><b>All of them dump first:</b> every group found and that holder sell, then you. It is an estimate from the curve.</p>
         <p>The level compares the loss with fixed limits and with the checks of token rights and linked wallets. Anything we could not check is never Safe.</p>
         <p>After the slider stops, the router quotes your exact amount, and that replaces the curve numbers.</p>
         {stamp && <p><StampLabel stamp={stamp} /></p>}

@@ -1,6 +1,5 @@
 // Экран токена сверху вниз по макету (ADR-0027, docs/design/DESIGN.md). Данные приходят аргументом, своё — только открытые строки.
 import { useState } from 'react';
-import type { QueueSource } from '../../src/contracts';
 import { Answer, Risks } from '../answer';
 import { Claims, Tweet } from '../claims';
 import { ClusterGraph } from '../cluster-graph';
@@ -8,7 +7,7 @@ import { ClusterList } from '../clusters';
 import { Entry } from '../entry';
 import { Row, type RowId } from '../evidence';
 import { Explain } from '../explain';
-import { VerdictFigures } from '../figures';
+import { Chart, Scenario, Ways } from '../outcomes';
 import { Pools } from '../pools';
 import { Phrase } from '../phrase';
 import { LiveProof } from '../proof';
@@ -17,15 +16,14 @@ import { AmountSlider, useMove } from '../slider';
 import { UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
 import { Button, Card, Notice, usd } from '../ui';
-import { answerFor, model, sameRequest, type Outcome, type ScreenState } from './model';
+import { answerFor, model, sameRequest, type OutcomeId, type ScreenState } from './model';
 
 export interface ViewProps {
   coinType: string;
   state: ScreenState;
   onAmount: (amountUsd: number) => void;
   onSettled: (amountUsd: number) => void;
-  onSource: (source: QueueSource) => void;
-  onOutcome: (outcome: Outcome) => void;
+  onOutcome: (outcome: OutcomeId) => void;
   onCheck: () => void;
   onFix: () => void;
   onClose: () => void;
@@ -33,7 +31,7 @@ export interface ViewProps {
   onExplain: () => void;
 }
 
-export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOutcome, onCheck, onFix, onClose, onShare, onExplain }: ViewProps) {
+export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onCheck, onFix, onClose, onShare, onExplain }: ViewProps) {
   const m = model(state);
   const move = useMove(onAmount, onSettled);
   const [open, setOpen] = useState<Partial<Record<RowId, boolean>>>({});
@@ -55,11 +53,12 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
   else if (state.explain?.data) explained = state.explain.data.by === 'ai' ? 'Written by AI' : 'Written from a template';
   const curveError = m.noMarket ? undefined : curve.error?.message;
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
-  const failed = answerFor(state, amountUsd, m.x)?.error;
+  const failed = (answerFor(state, amountUsd, m.x) ?? answerFor(state, amountUsd, m.base))?.error;
   const quoteError = failed?.code !== 'INVALID_INPUT' ? failed?.message : undefined;
   const share = <button type="button" className="ghost" disabled={sharing} onClick={onShare}>Share</button>;
+  const planOpen = state.fixUsd !== undefined && !state.fixClosed;
   const fixButton = (
-    <button type="button" className="fill" aria-expanded={state.fixUsd !== undefined && !state.fixClosed}
+    <button type="button" className="fill" aria-expanded={planOpen}
       // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
       onClick={(event) => { event.currentTarget.focus(); onFix(); }}>Fix this trade</button>
   );
@@ -78,29 +77,20 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
       <div className="canvas">
         <div className="then">
           <Answer verdict={m.verdict} dead={m.dead} answer={m.answer} amountUsd={amountUsd} checking={!clusters.error}
-            error={curve.error?.message} noMarket={m.noMarket} quoted={m.quoted} onOutcome={onOutcome}>
+            error={curve.error?.message} noMarket={m.noMarket} onOutcome={onOutcome}>
             {fixButton}
           </Answer>
           <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level}
             onOpen={(id) => setOpen((o) => ({ ...o, [id]: true }))} />
         </div>
-        {/* Место графика и исходов: пока здесь прежние три цифры. */}
-        <div className="figures">
-          <VerdictFigures
-            curve={m.curves}
-            exit={m.exit}
-            quoted={m.quoted}
-            error={curve.error?.message}
-            errorKind={m.noMarket ? 'unknown' : 'error'}
-            clusters={m.counted}
-            clustersError={clusters.error?.message}
-            queueUnknown={m.tokenSettled && m.decimals === null ? 'Token decimals are unknown, so coin amounts cannot be converted.' : undefined}
-            source={m.source}
-            onSourceChange={onSource}
-          />
-          {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
-        </div>
+        <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
+        <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
+          amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown}
+          planOpen={planOpen} onOutcome={onOutcome} />
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
+        <Scenario outcomes={m.outcomes} shown={m.answer.shown} report={m.counted} onOutcome={onOutcome}>
+          {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
+        </Scenario>
         <div className="act">{fixButton}</div>
       </div>
       {post && post.claims.length > 0 && <Claims data={state.explain?.data?.claims} claims={post.claims} error={state.explain?.error?.message} />}
@@ -129,6 +119,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
             asked={proof !== undefined}
             waiting={!m.queueReady}
             amountUsd={amountUsd}
+            seller={m.x.source === 'cluster' ? 'the linked wallets' : m.x.source === 'holder' ? (clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets') : `${m.x.supplyPct}% of supply`}
             data={proof?.data}
             error={proof?.error?.message}
             onCheck={onCheck}

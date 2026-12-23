@@ -6,7 +6,7 @@ test("AC-4: ползунок считает без сети, точные кот
   await page.clock.install();
   await page.goto(tokenUrl(100));
   const verdict = page.getByRole("status", { name: "Verdict" });
-  const kept = page.getByRole("group", { name: "You keep if price returns" });
+  const kept = page.getByRole("group", { name: "Outcomes" }).getByRole("button", { name: /You sell first/ });
   await expect(verdict).toContainText(/safe/i);
   await page.clock.runFor(1_000);
   await page.waitForLoadState("networkidle");

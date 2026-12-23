@@ -27,13 +27,19 @@ function place(amountUsd: number): number {
   return ((i - 1 + (amountUsd - STOPS[i - 1]!) / (STOPS[i]! - STOPS[i - 1]!)) * 100) / last;
 }
 
+/** Уровень по доле потери, без чужих продаж и проверок. */
+export function lossLevel(amountUsd: number, back: number): Verdict['level'] {
+  const lossPct = (1 - back / amountUsd) * 100;
+  return lossPct >= BROKEN_LOSS_PCT ? 'broken' : lossPct > CRACKING_LOSS_PCT ? 'cracking' : 'solid';
+}
+
+const TRACK = { solid: 'var(--firm)', cracking: 'var(--crack)', broken: 'var(--break)' } as const;
+
 /** Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. */
 function track(curves: CurveResponse): string {
   const colors = STOPS.map((amountUsd) => {
     const back = returnedUsd(curves, amountUsd);
-    if (back === null) return 'var(--line)';
-    const lossPct = (1 - back / amountUsd) * 100;
-    return lossPct >= BROKEN_LOSS_PCT ? 'var(--break)' : lossPct > CRACKING_LOSS_PCT ? 'var(--crack)' : 'var(--firm)';
+    return back === null ? 'var(--line)' : TRACK[lossLevel(amountUsd, back)];
   });
   const parts = colors.map((color, i) => `${color} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`);
   return `linear-gradient(to right,${parts.join(',')})`;

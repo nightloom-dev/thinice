@@ -63,11 +63,15 @@ export const depthText = (depth: number | null, gridTopUsd: number) =>
 export const NO_SELL_ROUTE = 'The exact quote found no sell route for this amount.';
 export const NO_QUEUE_QUOTE = 'The exact quote could not price this sale.';
 
-/** Подпись главной суммы: кто продаёт раньше вас. */
-export const OUTCOME_NAMES = {
-  you: 'If price returns to where it was before you bought and you sell first',
-  linked: 'If price returns to where it was before you bought and linked wallets sell first',
+const SELLS_FIRST = {
+  you: 'you sell first',
+  linked: 'linked wallets sell first',
+  holder: 'the largest holder sells first',
+  all: 'all of them sell first',
 };
+/** Подпись главной суммы: кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
+export const outcomeText = (id: keyof typeof SELLS_FIRST | number) =>
+  `If price returns to where it was before you bought and ${typeof id === 'number' ? `${id}% of supply is sold first` : SELLS_FIRST[id]}`;
 
 /** Потеря в «comes back −99%»: ненулевую меньше процента не показываем как 0. */
 export const lossText = (sumUsd: number, amountUsd: number) => {

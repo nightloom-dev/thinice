@@ -2,7 +2,7 @@ import { Risks } from '../../components/answer';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
-import { dueQuote, model, reopened, type ScreenState } from '../../components/token-screen/model';
+import { dueQuote, model, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { queueUsd } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
@@ -23,8 +23,9 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
+const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
   const t = token();
   return { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
@@ -33,7 +34,7 @@ const noDecimals = (): TokenResponse => {
 test('порядок блоков макета', () => {
   const markup = render();
   const order = ['aria-label="Amount in dollars"', '>Share<', 'aria-label="Verdict"', 'Fix this trade', 'How it’s calculated',
-    'class="risks"', 'aria-label="Your exit"', 'type="range"', 'aria-label="Linked wallets"', 'aria-label="Wallet graph"',
+    'class="risks"', 'aria-label="Outcomes"', 'class="plot"', 'type="range"', 'Customize scenario', 'aria-label="Linked wallets"', 'aria-label="Wallet graph"',
     'aria-label="Pools"', 'aria-label="Entry timing"', 'aria-label="Token rights"', 'aria-label="Live simulation"', 'aria-label="Explanation"'].map((part) => markup.indexOf(part));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -74,13 +75,13 @@ describe('суммы в строках', () => {
   const back = (n: number) => `$${Math.round(queueUsd(curve, 1_000, n)!).toLocaleString('en-US')}`;
 
   test('две linked-группы: процент и сумма — про крупнейшую', () => {
-    const { rows } = model(state({ clusters: { data: two() } }));
+    const { rows } = model(state({ clusters: { data: two() }, wider: { data: curve } }));
     expect(rows.holders.answer).toBe(`The largest linked group holds 4.0%. If it sells first, ${back(4_000_000)} of your $1,000 comes back`);
   });
 
   test('в списке продавцов у каждого сумма «если первыми», у крупнейшего держателя тоже', () => {
     const data = { ...two(), largestHolder: { address: '0xbig', tokens: coins(2_000_000), supplyPct: 2 } };
-    const shown = text(render({ clusters: { data } }));
+    const shown = text(render({ clusters: { data }, wider: { data: curve } }));
     for (const n of [4_000_000, 3_000_000]) expect(shown).toContain(`If they sell first, ${back(n)} of your $1,000 comes back`);
     expect(shown).toContain(`If this holder sells first, ${back(2_000_000)} of your $1,000 comes back`);
     expect(text(render({ clusters: { data }, token: { data: noDecimals() } }))).toContain('If they sell first: unknown');
@@ -125,6 +126,9 @@ describe('«Fix this trade»', () => {
     expect(render(closed)).toMatch(/<aside[^>]*aria-label="Buy plan"[^>]*hidden=""/);
     expect(render(closed)).toMatch(/aria-expanded="false"[^>]*>Fix this trade</);
     expect(reopened(state(closed), 1_000).fixUsd).toBe(500);
+    // Линия плана на графике живёт вместе с панелью.
+    expect(text(render({ ...closed, fixClosed: false }))).toContain('shield −');
+    expect(text(render(closed))).not.toContain('shield −');
   });
 
   test('отказ маршрута показан причиной; нет рынка — unknown; пока грузится — скелет', () => {
@@ -149,18 +153,18 @@ test('пост с суммой открытия возвращает на неё
   expect(same.fixUsd).toBeUndefined();
 });
 
-test('кластеры ещё грузятся: цифры и предварительный вердикт уже есть', () => {
+test('кластеры ещё грузятся: сумма и предварительный вердикт уже есть', () => {
   const seen = text(render({ clusters: {} }));
-  expect(seen).toContain('Ice holds up to $928');
-  expect(seen).toContain('You keep if price returns $967');
+  expect(seen).toContain('You sell first $967');
   expect(seen).toContain('Preliminary verdict: still checking linked wallets.');
   expect(seen).toContain('Loading exit queue');
+  expect(model(state({ clusters: {} })).outcomes.map((o) => o.id)).toEqual(['you']);
 });
 
 describe('отказ одного маршрута не ломает остальные', () => {
   test('token', () => {
     const seen = text(render({ token: down, amountUsd: 100 }));
-    expect(seen).toContain('Ice holds up to $928');
+    expect(seen).toContain('You sell first $100');
     expect(seen).toContain('Could not verify mint rights');
     expect(seen).toContain('Linked group 1');
   });
@@ -172,7 +176,7 @@ describe('отказ одного маршрута не ломает остал�
   });
   test('clusters: вердикт не «ещё считаем»', () => {
     const seen = text(render({ clusters: down, amountUsd: 100 }));
-    expect(seen).toContain('Ice holds up to $928');
+    expect(seen).toContain('You sell first $100');
     expect(seen).toContain('Could not check linked wallets');
     expect(seen).not.toContain('still checking');
   });
@@ -215,7 +219,7 @@ describe('стоимость группы из кривой (ADR-0015, ADR-0018)
     const wider = { ...curve, sell: [...curve.sell, { tokens: top * 4, usd: 55_000 }] };
     const after = model(state({ ...big, wider: { data: wider } }));
     expect(after.report!.clusters[0]!.valueUsd).not.toBeNull();
-    expect(after.exit!.queueUsd).not.toBeNull();
+    expect(sumOf(after, 'linked')).not.toBeNull();
   });
 
   test('и после повторной за сеткой, или повтор отказал — unknown', () => {
@@ -226,24 +230,138 @@ describe('стоимость группы из кривой (ADR-0015, ADR-0018)
   test('decimals === null: ничего не делим', () => {
     const m = model(state({ token: { data: noDecimals() } }));
     expect(m.report!.clusters[0]!.valueUsd).toBeNull();
-    expect(m.exit!.queueUsd).toBeNull();
+    expect(sumOf(m, 'linked')).toBeNull();
     expect(text(render({ token: { data: noDecimals() } }))).toContain('Token decimals are unknown');
   });
 });
 
-describe('источник очереди (A-26)', () => {
-  test('linked-групп нет: крупнейший держатель, без него — 0.2%', () => {
-    const holder = { ...NONE, largestHolder: { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 } };
-    expect(model(state({ clusters: { data: holder } })).source).toEqual({ source: 'holder' });
-    expect(model(state({ clusters: { data: NONE } })).source).toEqual({ source: 'preset', supplyPct: 0.2 });
-    const seen = text(render({ clusters: { data: NONE } }));
-    expect(seen).toContain('No linked wallets found. Hypothetical: assumes 0.2% of supply');
+describe('четыре исхода (ADR-0027)', () => {
+  const holder = { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 };
+  const ids = (report: ClusterReport) => model(state({ clusters: { data: report } })).outcomes.map((o) => o.id);
+  const both = { ...report(coins(1_000_000)), largestHolder: holder };
+
+  test('группа и держатель вне неё — четыре исхода, «All» — их общая очередь', () => {
+    const m = model(state({ clusters: { data: both }, outcome: 'all' }));
+    expect(m.outcomes.map((o) => o.id)).toEqual(['you', 'linked', 'holder', 'all']);
+    expect(m.outcomes.find((o) => o.id === 'all')!.tokens).toBe(1_500_000);
+    expect(m.answer).toMatchObject({ estimate: true, worst: { outcome: 'all' } });
+    expect(text(render({ clusters: { data: both }, outcome: 'all' }))).toContain('estimate · If price returns');
   });
 
-  test('группа создателя — не linked; выбор пользователя сохраняется', () => {
-    expect(model(state({ clusters: { data: report(coins(1), 'creator') } })).source.source).toBe('preset');
-    const choice = { source: 'preset', supplyPct: 1 } as const;
-    expect(model(state({ choice })).source).toEqual(choice);
+  test('группы нет — её исхода нет; держатель внутри группы — его исхода нет; продавец один — «All» нет', () => {
+    expect(ids(NONE)).toEqual(['you']);
+    expect(ids({ ...NONE, largestHolder: holder })).toEqual(['you', 'holder']);
+    expect(ids({ ...report(coins(1)), largestHolder: { ...holder, address: '0xd1' } })).toEqual(['you', 'linked']);
+    // Группа создателя — не linked, но продавец: вместе с держателем есть «All».
+    expect(ids({ ...report(coins(1), 'creator'), largestHolder: holder })).toEqual(['you', 'holder', 'all']);
+    expect(model(state({ clusters: { data: NONE }, outcome: 'holder' })).answer.shown).toBe('you');
+  });
+
+  test('смена исхода меняет сумму и линию, но не слово вердикта', () => {
+    const word = (markup: string) => text(markup.match(/class="state">.*?<\/p>/)![0]);
+    const line = (markup: string) => markup.match(/class="fan on[^"]*" d="[^"]*"/)![0];
+    const at = (outcome?: OutcomeId) => ({ clusters: { data: both }, amountUsd: 2_000, outcome });
+    const start = render(at());
+    for (const outcome of ['you', 'holder', 'all', 1] as const) {
+      const m = model(state(at(outcome)));
+      expect(m.answer.sumUsd).not.toBe(model(state(at())).answer.sumUsd);
+      expect(word(render(at(outcome)))).toBe(word(start));
+      expect(line(render(at(outcome)))).not.toBe(line(start));
+      expect(m.verdict).toEqual(model(state(at())).verdict);
+    }
+  });
+
+  test('доля выпуска — пятая линия и гипотеза; без продавцов её считает кривая', () => {
+    const m = model(state({ clusters: { data: NONE }, outcome: 0.5 }));
+    expect(m.x).toEqual({ source: 'preset', supplyPct: 0.5 });
+    expect(m.outcomes.map((o) => o.id)).toEqual(['you', 0.5]);
+    const seen = text(render({ clusters: { data: NONE }, outcome: 0.5 }));
+    expect(seen).toContain('No linked wallets found. Hypothetical: assumes 0.5% of supply is sold before you.');
+  });
+
+  test('без группы вердикт — по котировке базового источника, выбранный сценарий его не меняет', () => {
+    const clusters = { data: { ...NONE, largestHolder: holder } };
+    const stamp = { source: 'Cetus Aggregator', at };
+    const base = { amountUsd: 1_000, x: { source: 'holder' } as const, data: { returnedUsd: 700, queueUsd: 600, stamp } };
+    const stress = { amountUsd: 1_000, x: { source: 'preset', supplyPct: 0.2 } as const, data: { returnedUsd: 990, queueUsd: 980, stamp } };
+    expect(model(state({ clusters, base, stress, outcome: 0.2 })).verdict).toEqual(model(state({ clusters, base })).verdict);
+    expect(dueQuote(state({ clusters, settled: 1_000 }))!.x).toEqual({ source: 'holder' });
+  });
+
+  test('кривая ещё в пути — загрузка, а не unknown; ошибка кривой — ни загрузки, ни сумм', () => {
+    const ways = (part: Partial<ScreenState>) => text(render(part).match(/aria-label="Outcomes">.*?(?=class="plot")/)![0]);
+    for (const part of [{ curve: {} }, { curve: {}, token: {} }]) {
+      expect(ways(part)).toContain('Loading outcomes');
+      expect(ways(part)).not.toMatch(/unknown|\$/);
+    }
+    expect(ways({ curve: down })).not.toContain('Loading');
+    expect(ways({ curve: down })).not.toContain('$');
+  });
+
+  test('сколько монет у продавцов, неизвестно — заявки пула не съедены', () => {
+    const supplyless = token();
+    supplyless.rights.token.supply = null;
+    for (const part of [{ token: { data: noDecimals() } }, { token: down }, { token: { data: supplyless }, outcome: 1 as const }]) {
+      expect(render(part)).toContain('class="order"');
+      expect(render(part)).not.toContain('order hit');
+    }
+    expect(render()).toContain('order hit');
+  });
+
+  test('цвет линий — одна шкала: меньшая потеря не краснее большей, и не мягче собственного выхода', () => {
+    const rank = { solid: 0, crack: 1, broken: 2 };
+    for (const [amountUsd, group, held] of [[2_000, 8_000_000, 4_000_000], [500, 1_000_000, 500_000]] as const) {
+      const clusters = { data: { ...report(coins(group)), largestHolder: { ...holder, tokens: coins(held) } } };
+      const lines = (['you', 'linked', 'holder', 'all'] as const).map((outcome) => {
+        const part = { clusters, amountUsd, outcome, wider: { data: curve } };
+        const level = render(part).match(/class="fan on (\w+)"/)![1] as keyof typeof rank;
+        return { usd: sumOf(model(state(part)), outcome)!, rank: rank[level] };
+      });
+      const sorted = [...lines].sort((a, b) => b.usd - a.usd).map((l) => l.rank);
+      expect(sorted).toEqual([...sorted].sort((a, b) => a - b));
+      expect(Math.min(...sorted)).toBe(lines[0]!.rank);
+    }
+  });
+
+  test('у котированного исхода на графике своё время', () => {
+    const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
+    const x = { source: 'cluster', clusterId: 'g1' } as const;
+    const base = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp } };
+    const now = (part: Partial<ScreenState>) => text(render(part).match(/class="fine">.*?(?=class="plot")/)![0]);
+    expect(now({ clusters: { data: both }, base, outcome: 'all' }))
+      .toContain('You sell first Cetus Aggregator · 2026-12-22 19:00 UTC · Linked wallets dump first Cetus Aggregator');
+    expect(now({})).not.toContain('Cetus Aggregator');
+  });
+
+  test('держатель без полного обхода — «among analysed wallets» и в симуляции', () => {
+    const seller = (scannedAt?: string) => text(render({
+      clusters: { data: { ...both, largestHolder: { ...holder, scannedAt } } }, outcome: 'holder',
+      proof: { amountUsd: 1_000, x: { source: 'holder' }, data: { ...simulation, at } },
+    }).match(/aria-label="Live simulation">.*?<\/section>/)![0]);
+    expect(seller()).toContain('the largest holder among analysed wallets sold first');
+    expect(seller('2026-12-21T09:15:40Z')).toContain('with the largest holder sold first');
+  });
+
+  test('/api/curve повторяем по сумме всех продавцов, а не по крупнейшей группе', () => {
+    const room = curve.sell.at(-1)!.tokens - curve.buy.at(-1)!.tokens;
+    const part = coins(Math.ceil(room * 0.6));
+    const one = report(part);
+    const two = { ...one, clusters: [...one.clusters, { ...one.clusters[0]!, id: 'g2', wallets: ['0xe1'] }] };
+    expect(model(state({ clusters: { data: one } })).recurve).toBe(false);
+    expect(model(state({ clusters: { data: two } })).recurve).toBe(true);
+    expect(model(state({ clusters: { data: { ...one, largestHolder: { ...holder, tokens: part } } } })).recurve).toBe(true);
+  });
+
+  test('переключатели «Who sells»: без продавца выключены', () => {
+    const who = (markup: string) => markup.match(/aria-label="Who sells">.*?<\/div>/)![0];
+    expect(who(render({ clusters: { data: NONE } })).match(/disabled=""/g)).toHaveLength(3);
+    expect(who(render({ clusters: { data: both } }))).not.toContain('disabled');
+    const scanned = { ...both, largestHolder: { ...holder, scannedAt: '2026-12-21T09:15:40Z' } };
+    expect(text(render({ clusters: { data: scanned }, outcome: 'holder' }))).toContain('Largest holder · 2026-12-21 09:15 UTC');
+    expect(text(render({ clusters: { data: scanned }, outcome: 'holder' }))).toContain('assumes the largest holder sells before you.');
+    // Проверка кластеров не прошла — «не нашли» не говорим.
+    const failed = { ...NONE, check: { ...NONE.check, status: 'unknown' as const } };
+    expect(text(render({ clusters: { data: failed } }))).not.toContain('No linked wallets found');
   });
 });
 
@@ -251,15 +369,15 @@ test('точная очередь из /api/stress идёт в ползунок 
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
   const m = model(state({ stress }));
-  expect(m).toMatchObject({ quoted: true, answer: { stamp: stress.data.stamp }, slider: { returnedUsd: 960, verdict: m.verdict } });
+  expect(m).toMatchObject({ answer: { stamp: stress.data.stamp }, slider: { returnedUsd: 960, verdict: m.verdict } });
   // Ползунок и вердикт берут ту же точную сумму, что и цифра (A-38).
   const calm = { ...stress, data: { ...stress.data, queueUsd: 955 } };
   expect(model(state({ stress: calm })).verdict!.reason.lossUsd).toBe(40);
   expect(text(render({ stress: calm }))).toContain('you lose $40 of');
-  expect(m.exit).toMatchObject({ returnedUsd: 960, queueUsd: 400 });
+  expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: 960 }, { usd: 400 }]);
   expect(m.verdict!.level).toBe('broken');
-  expect(model(state({ stress, amountUsd: 2_000 })).quoted).toBe(false);
-  expect(model(state({ stress, choice: { source: 'preset', supplyPct: 1 } })).quoted).toBe(false);
+  expect(model(state({ stress, amountUsd: 2_000 })).answer.stamp).toEqual(curve.stamp);
+  expect(model(state({ stress, outcome: 1 })).answer.stamp).toEqual(curve.stamp);
 });
 
 test('значок ползунка совпадает с верхним вердиктом при любом выборе очереди', () => {
@@ -268,15 +386,16 @@ test('значок ползунка совпадает с верхним вер�
   const group = { source: 'cluster', clusterId: 'g1' } as const;
   const linked = { amountUsd: 1_000, x: group, data: { returnedUsd: 990, queueUsd: 985, stamp } };
   const badges = (choice: QueueSource, part: Partial<ScreenState>) => {
+    const outcome = choice.source === 'preset' ? choice.supplyPct : choice.source === 'holder' ? 'holder' : 'linked';
     // Котировка выбранного источника расходится с котировкой группы.
     const stress = choice.source === 'cluster' ? undefined : { amountUsd: 1_000, x: choice, data: { returnedUsd: 400, queueUsd: 300, stamp } };
-    const markup = render({ clusters: { data: tiny }, choice, stress, ...part });
+    const markup = render({ clusters: { data: tiny }, outcome, stress, ...part });
     // Сверху — блок Verdict, снизу — aria-valuetext ползунка.
     return [text(markup.match(/aria-label="Verdict".*?(?=class="do")/)![0]), markup.match(/aria-valuetext="([^"]*)"/)![1]!]
       .map((part) => part.match(/Safe|Thin ice|Danger/)?.[0]);
   };
   for (const choice of [group, { source: 'holder' }, { source: 'preset', supplyPct: 0.2 }] as const) {
-    expect(badges(choice, { linked })).toEqual(['Safe', 'Safe']);
+    expect(badges(choice, { base: linked })).toEqual(['Safe', 'Safe']);
     const [top, slider] = badges(choice, {});
     expect(top).toBeDefined();
     expect(slider).toBe(top);
@@ -292,19 +411,19 @@ describe('число и время — одного источника', () => {
 
   test('точный ответ без маршрута продажи — unknown, а не число кривой', () => {
     const m = model(state(answered(null, null)));
-    expect(m.exit).toEqual({ returnedUsd: null, queueUsd: null, stamp });
+    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: null, stamp }, { usd: null, stamp }]);
     expect(m.verdict!.level).not.toBe('solid');
     expect(m.verdict!.reason.lossUsd).toBeNull();
     const seen = text(render(answered(null, null)));
-    expect(seen).not.toContain('You keep if price returns $');
+    expect(seen).toContain('You sell first unknown');
     expect(seen).not.toContain('you lose $');
-    expect(seen).toContain('The exact quote found no sell route for this amount.');
+    expect(text(render({ ...answered(null, null), outcome: 'you' }))).toContain('The exact quote found no sell route for this amount.');
     expect(seen).not.toContain('price curve does not cover');
   });
 
   test('returnedUsd точный, queueUsd null — очередь unknown, время от котировки', () => {
     const m = model(state(answered(960, null)));
-    expect(m.exit).toEqual({ returnedUsd: 960, queueUsd: null, stamp });
+    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: 960, stamp }, { usd: null, stamp }]);
     expect(m.verdict!.level).not.toBe('solid');
     const markup = render(answered(960, null));
     expect(text(markup)).toContain('The exact quote could not price this sale.');
@@ -317,10 +436,9 @@ describe('число и время — одного источника', () => {
   test('ошибка /api/stress — числа и время кривой', () => {
     const plain = model(state({ curve: { data: curveData } }));
     const m = model(state({ curve: { data: curveData }, stress: { amountUsd: 1_000, x, ...down } }));
-    expect(m.exit).toEqual(plain.exit);
-    expect(m.exit!.returnedUsd).not.toBeNull();
-    expect(m.exit!.stamp).toEqual(curveData.stamp);
-    expect(m.quoted).toBe(false);
+    expect(m.outcomes).toEqual(plain.outcomes);
+    expect(sumOf(m, 'you')).not.toBeNull();
+    expect(m.answer.stamp).toEqual(curveData.stamp);
   });
 });
 
@@ -335,7 +453,7 @@ describe('пока кластеры грузятся, очередь по кла
     const proof = { amountUsd: 1_000, x: model(state()).x, data: { ...simulation, at } };
     expect(text(render({ proof }))).toContain('Simulation: $967.70');
     // preset от кластеров не зависит, отказ кластеров ожидание снимает.
-    expect(button(render({ ...loading, choice: { source: 'preset', supplyPct: 1 } }))).not.toContain('disabled');
+    expect(button(render({ ...loading, outcome: 1 }))).not.toContain('disabled');
     expect(button(render({ clusters: down }))).not.toContain('disabled');
   });
 
@@ -409,15 +527,15 @@ describe('один повтор /api/clusters после /api/token', () => {
 describe('вердикт не зависит от переключателя «кто продаёт первым»', () => {
   const clusters = { data: { ...report(coins(1_000_000)), largestHolder: { address: '0xd9', tokens: coins(2_000_000), supplyPct: 0.2 } } };
   const x = { source: 'cluster', clusterId: 'g1' } as const;
-  const choices = [x, { source: 'holder' }, { source: 'preset', supplyPct: 0.2 }] as const;
+  const choices = [['linked', x], ['holder', { source: 'holder' }], [0.2, { source: 'preset', supplyPct: 0.2 }]] as const;
   const answer = { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } };
-  const linked = { amountUsd: 1_000, x, data: answer };
+  const base = { amountUsd: 1_000, x, data: answer };
 
   test('ответы получены: вердикт и причина одинаковы, цифры — выбранного источника', () => {
-    const seen = choices.map((choice) => {
-      const stress = choice.source === 'cluster' ? undefined : { amountUsd: 1_000, x: choice, data: { ...answer, queueUsd: 955 } };
-      const m = model(state({ clusters, choice, linked, stress }));
-      expect(m.exit!.queueUsd).toBe(stress ? 955 : 400);
+    const seen = choices.map(([outcome, source]) => {
+      const stress = outcome === 'linked' ? undefined : { amountUsd: 1_000, x: source, data: { ...answer, queueUsd: 955 } };
+      const m = model(state({ clusters, outcome, base, stress }));
+      expect(sumOf(m, outcome)).toBe(stress ? 955 : 400);
       return m.verdict;
     });
     expect(seen[1]).toEqual(seen[0]);
@@ -426,27 +544,26 @@ describe('вердикт не зависит от переключателя «�
   });
 
   test('ответа по группе нет — вердикт как до остановки; NaN не даёт solid', () => {
-    const choice = choices[2];
-    const stress = { amountUsd: 1_000, x: choice, data: { ...answer, returnedUsd: 500 } };
-    const before = model(state({ clusters, choice })).verdict;
-    expect(model(state({ clusters, choice, stress })).verdict).toEqual(before);
-    expect(model(state({ clusters, choice, stress, linked: { amountUsd: 1_000, x, ...down } })).verdict).toEqual(before);
-    const blank = { ...linked, data: { ...answer, queueUsd: null } };
-    expect(model(state({ clusters, choice, linked: blank })).verdict!.level).not.toBe('solid');
+    const [outcome, source] = choices[2];
+    const stress = { amountUsd: 1_000, x: source, data: { ...answer, returnedUsd: 500 } };
+    const before = model(state({ clusters, outcome })).verdict;
+    expect(model(state({ clusters, outcome, stress })).verdict).toEqual(before);
+    expect(model(state({ clusters, outcome, stress, base: { amountUsd: 1_000, x, ...down } })).verdict).toEqual(before);
+    const blank = { ...base, data: { ...answer, queueUsd: null } };
+    expect(model(state({ clusters, outcome, base: blank })).verdict!.level).not.toBe('solid');
   });
 
   test('на сумму и группу — один лишний запрос', () => {
-    const choice = choices[2];
-    const at1000 = { clusters, choice, settled: 1_000 };
+    const at1000 = { clusters, outcome: 0.2 as const, settled: 1_000 };
     const first = dueQuote(state(at1000))!;
-    expect(first.x).toEqual(choice);
+    expect(first.x).toEqual(choices[2][1]);
     const second = dueQuote(state({ ...at1000, stress: first }))!;
     expect(second).toEqual({ amountUsd: 1_000, x });
-    expect(dueQuote(state({ ...at1000, stress: first, linked: second }))).toBeUndefined();
+    expect(dueQuote(state({ ...at1000, stress: first, base: second }))).toBeUndefined();
     // Переключились на группу: её ответ уже есть или в пути.
-    expect(dueQuote(state({ ...at1000, choice: x, stress: first, linked: second }))).toBeUndefined();
-    // Групп нет — лишнего запроса нет.
-    expect(dueQuote(state({ ...at1000, clusters: { data: NONE }, stress: first }))).toBeUndefined();
+    expect(dueQuote(state({ ...at1000, outcome: 'linked', stress: first, base: second }))).toBeUndefined();
+    // «You sell first» и «All» своих запросов не добавляют.
+    expect(dueQuote(state({ ...at1000, outcome: 'all', base: second }))).toBeUndefined();
   });
 });
 
@@ -500,10 +617,10 @@ describe('ответ и причины', () => {
   test('главная сумма — за linked, worst case выбирается; выбран худший — так и написано', () => {
     const m = model(state());
     expect(m.answer.shown).toBe('linked');
-    expect(m.answer.sumUsd).toBe(m.exit!.queueUsd);
+    expect(m.answer.sumUsd).toBe(sumOf(m, 'linked'));
     expect(answer()).toContain('this is the worst case');
     const you = answer({ outcome: 'you' });
-    expect(model(state({ outcome: 'you' })).answer.sumUsd).toBe(m.exit!.returnedUsd);
+    expect(model(state({ outcome: 'you' })).answer.sumUsd).toBe(sumOf(m, 'you'));
     expect(you).toContain('worst case $');
     // Выбор исхода уровень не меняет; без группы исход один.
     expect(model(state({ outcome: 'you' })).verdict).toEqual(m.verdict);
@@ -526,7 +643,7 @@ describe('ответ и причины', () => {
   test('засечка и «Safe up to»', () => {
     expect(text(render({ amountUsd: 100, clusters: { data: NONE } }))).toContain('Safe up to $928 , and yours is within it.');
     // Очередь за группой ломает лёд внутри предела: предел — только при продаже первым.
-    const queued = { amountUsd: 300, clusters: { data: report(coins(16_000_000)) } };
+    const queued = { amountUsd: 300, clusters: { data: report(coins(16_000_000)) }, wider: { data: curve } };
     expect(model(state(queued)).verdict!.level).not.toBe('solid');
     const seen = text(render(queued));
     expect(seen).toContain('Safe up to $928 if you sell first.');

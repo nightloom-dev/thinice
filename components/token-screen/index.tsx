@@ -22,7 +22,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     void loadClusters(`/api/clusters${q}`, token).then((clusters) => put({ clusters }));
   }, [coinType]);
 
-  const { recurve, x } = model(state);
+  const { recurve, x, base } = model(state);
   const askedWider = useRef(false);
   useEffect(() => {
     if (!recurve || askedWider.current) return;
@@ -30,17 +30,19 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     void load<CurveResponse>(`/api/curve${query}`).then((wider) => setState((s) => ({ ...s, wider })));
   }, [recurve, query]);
 
+  const baseKey = JSON.stringify(base);
   const due = dueQuote(state);
   const dueKey = due && JSON.stringify(due);
   useEffect(() => {
     if (!dueKey) return;
     const { amountUsd, x } = JSON.parse(dueKey) as NonNullable<typeof due>;
-    const slot = x.source === 'cluster' ? 'linked' : 'stress';
+    // Базовый источник не меняется, пока отчёт о кластерах тот же.
+    const slot = JSON.stringify(x) === baseKey ? 'base' : 'stress';
     setState((s) => ({ ...s, [slot]: { amountUsd, x } }));
     void load<StressResponse>('/api/stress', { coinType, amountUsd, x }).then((answer) =>
       // Ответ на уже заменённый запрос выбрасываем.
       setState((s) => (s[slot] && sameRequest(s[slot], amountUsd, x) ? { ...s, [slot]: { ...s[slot], ...answer } } : s)));
-  }, [dueKey, coinType]);
+  }, [dueKey, baseKey, coinType]);
 
   // Объяснение — на сумму, на которой открыли; другую — по кнопке: после остановки ползунка идёт только котировка (AC-4).
   // Ждёт кластеры: сервер берёт их из кэша.
@@ -89,12 +91,11 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onSettled={(settled) => patch({
         settled,
         ...(state.stress?.error && { stress: undefined }),
-        ...(state.linked?.error && { linked: undefined }),
+        ...(state.base?.error && { base: undefined }),
         ...(state.fixUsd !== undefined && !state.fixClosed && { fixUsd: settled }),
       })}
       onFix={() => patch({ fixUsd: state.amountUsd, fixClosed: false })}
       onClose={() => patch({ fixClosed: true })}
-      onSource={(choice) => patch({ choice })}
       onOutcome={(outcome) => patch({ outcome })}
       onCheck={check}
       onShare={() => void share()}
