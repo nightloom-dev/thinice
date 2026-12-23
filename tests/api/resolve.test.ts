@@ -253,6 +253,26 @@ test("маршрут кэширует ответ на 5 минут", async () =>
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
+test("маршрут: поиск по тикеру кэшируется отдельно от текста и переживает отказ источника", async () => {
+  vi.useFakeTimers({ now: new Date("2026-02-01T00:00:00Z"), toFake: ["Date"] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let down = false;
+  const source = vi.fn(async () => down ? new Response("", { status: 500 }) : new Response(JSON.stringify({ data: [] })));
+  vi.stubGlobal("fetch", source);
+  const choose = { kind: "choose", options: [], stamp: { source: "GeckoTerminal", at: "2026-02-01T00:00:00.000Z" } };
+  expect(await (await call("MOON")).json()).toMatchObject({ ...choose, amountUsd: 1_000 });
+  vi.advanceTimersByTime(60_000);
+  // Другой текст и регистр — тот же ключ.
+  expect(await (await call("$moon 500")).json()).toMatchObject({ ...choose, amountUsd: 500 });
+  expect(source).toHaveBeenCalledTimes(1);
+  down = true;
+  vi.advanceTimersByTime(600_000);
+  const stale = await call("moon 2k");
+  expect(stale.status).toBe(200);
+  expect(await stale.json()).toMatchObject({ ...choose, amountUsd: 2_000 });
+  expect(source.mock.calls.length).toBeGreaterThan(1);
+});
+
 test("пустой текст — INVALID_INPUT", async () => {
   expect((await call("   ")).status).toBe(400);
 });
