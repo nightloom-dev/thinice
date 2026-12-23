@@ -25,8 +25,8 @@ const X_LINK = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:\w+\/
 // Для разбора без AI: сумма только со знаком `$` и целиком (`$10x` и `$1.5m` — не суммы), и любое `$слово`.
 const DOLLARS = new RegExp(String.raw`(?=\$)${AMOUNT}(?![\p{L}\p{N}_]|[.,]\d)`, "giu");
 const CASHTAG = /\$[\p{L}\p{N}_]+/gu;
-// `$2k`, `$10M`, `$2b` — деньги, а не тикер, хотя буква в них есть.
-const MONEY_TAG = /^\$\d+[kmb]$/i;
+// `$2k`, `$10M`, `$10bn`, `$5mm`, `$1t` — деньги, а не тикер, хотя буква в них есть.
+const MONEY_TAG = /^\$\d+(?:k|m[mn]?|bn?|tn?)$/i;
 
 function parseAmount(text: string | undefined): number {
   if (!text) return DEFAULT_AMOUNT_USD;
