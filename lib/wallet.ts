@@ -162,8 +162,8 @@ async function diagnoseTrades(
     const valued = await value(trade);
     if (!valued) return undefined;
     const { price, token } = trade;
-    const rate = await poolRate(trade, valued);
-    if (price && rate === null) return undefined;
+    // Курс второй монеты пула ради detail не спрашиваем (ADR-0032): не та, что у оценки, — цена по сумме сделки.
+    const priceUsd = price?.quoteType === valued.rateCoin ? execUsd(trade, valued, valued.rate) : valued.amountUsd / units(token);
     const at = Date.parse(trade.at);
     const fee = price ? (await source.pools(token.coinType))?.find((p) => p.address === price.pool)?.feePct : null;
     const pool = price?.pool ?? (await source.mainPool(token.coinType));
@@ -171,7 +171,7 @@ async function diagnoseTrades(
     const candles = pool ? await source.candles(pool, token.coinType, at) : [];
     return {
       tokens: units(token),
-      priceUsd: execUsd(trade, valued, rate),
+      priceUsd,
       movedPct: price ? ((price.after - price.before) / price.before) * 100 : null,
       poolFeePct: fee ?? null,
       candles: candles
