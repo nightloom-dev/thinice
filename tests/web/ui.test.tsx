@@ -95,6 +95,7 @@ test('политика приватности называет сроки хра
   expect(page).toContain('30 days');
   expect(page).toContain('90 days');
   expect(page).toContain('60 seconds');
+  expect(page).toContain('Slush sees your IP address');
 });
 
 describe('верхняя панель', () => {

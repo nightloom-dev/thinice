@@ -79,15 +79,15 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
   const word = dead ? 'No way out' : verdict && back !== null ? BADGES[verdict.level].word : undefined;
   const stop = STOPS.findIndex((sum) => sum >= amountUsd);   // сумма из ссылки может быть и не круглой
   const ice = curves?.iceHoldsUsd;
+  // Вход у 24h high, доля группы: от суммы и очереди не зависит — безопасной суммы нет ни в тексте, ни засечкой.
+  const unsafe = sellFirst && sellFirst.level !== 'solid';
 
   let safe;
   if (!curves) safe = null;
   else if (safety === 'unknown') safe = <p>Not everything is verified, so no amount is called safe.</p>;
   else if (safety === 'danger' || ice == null) safe = <p><b>No amount is safe here.</b> <StampLabel stamp={curves.stamp} /></p>;
-  else if (sellFirst && sellFirst.level !== 'solid') {
-    // Вход у 24h high, доля группы: от суммы и очереди не зависит — безопасной суммы нет.
-    safe = <p><b>No amount is safe here.</b> {sellFirst.reason.text}. <StampLabel stamp={curves.stamp} /></p>;
-  } else safe = (
+  else if (unsafe) safe = <p><b>No amount is safe here.</b> {sellFirst.reason.text}. <StampLabel stamp={curves.stamp} /></p>;
+  else safe = (
     <p>
       Safe up to <b>{usdFloor(ice)}</b>
       {/* iceHoldsUsd чужих продаж не учитывает: не solid из-за очереди — предел только при продаже первым. */}
@@ -112,7 +112,7 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
             <button key={sum} type="button" style={{ left: `${place(sum)}%` }} aria-current={sum === amountUsd || undefined}
               onClick={() => onMove(sum)}>{label}</button>
           ))}
-          {ice != null && !safety && <i className="notch" style={{ left: `${place(ice)}%` }} aria-hidden="true" />}
+          {ice != null && !safety && !unsafe && <i className="notch" style={{ left: `${place(ice)}%` }} aria-hidden="true" />}
         </div>
       </div>
       {safe}
