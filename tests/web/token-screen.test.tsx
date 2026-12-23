@@ -642,6 +642,12 @@ describe('ответ и причины', () => {
       expect(render()).toContain(block);
       expect(render(trap)).not.toContain(block);
     }
+    // Покупку того, что не продать, не предлагаем — и панель, открытую до ответа о продаваемости, убираем.
+    expect(text(render())).toContain('Fix this trade');
+    const opened = text(render({ ...trap, fixUsd: 1000 }));
+    expect(opened).not.toContain('Fix this trade');
+    expect(opened).not.toMatch(/Buy plan|−\$[\d,.]+ at risk|Connect wallet/);
+    expect(text(render({ fixUsd: 1000 }))).toContain('Buy plan');
   });
 
   test('главная сумма — за linked, worst case выбирается; выбран худший — так и написано', () => {
