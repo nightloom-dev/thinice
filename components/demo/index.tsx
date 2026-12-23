@@ -5,8 +5,7 @@ import Link from 'next/link';
 import type { ClusterReport, CurveResponse, TokenResponse } from '../../src/contracts';
 import { iceOf } from '../ink/pen';
 import { Amount } from '../ink/text';
-import { chartOutcomes } from '../outcomes';
-import { model } from '../token-screen/model';
+import { model, outcomeLevel } from '../token-screen/model';
 import { tokenHref, usd } from '../ui';
 import recorded from './snapshot.json';
 
@@ -24,12 +23,12 @@ const day = (at: string) =>
 export function Demo({ snapshot = recorded as unknown as Snapshot }: { snapshot?: Snapshot | null }) {
   if (!snapshot) return null;
   const { coinType, amountUsd, token, curve, clusters } = snapshot;
-  const { verdict, answer, outcomes } = model({
+  const { verdict, answer, outcomes, ownUsd } = model({
     token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd,
   });
   // Свой выход и исход, по которому вынесен вердикт. Суммы нет — нет и сравнения.
-  const sums = chartOutcomes(amountUsd, outcomes.filter((o) => o.id === 'you' || o.id === answer.shown))
-    .flatMap(({ name, usd: back, level }) => (back === null || !level ? [] : [{ name, back, level }]));
+  const sums = outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)
+    .flatMap(({ id, name, usd: back }) => (back === null ? [] : [{ name, back, level: outcomeLevel(amountUsd, back, ownUsd, id !== 'you') }]));
   if (!verdict || answer.sumUsd === null || !sums.length) return null;
   return (
     <Link className="demo" href={tokenHref(coinType, amountUsd)} prefetch={false}>

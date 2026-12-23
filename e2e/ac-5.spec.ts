@@ -5,7 +5,7 @@ test("AC-5: симуляция рядом с кривой того же пула
   await mockApi(page);
   await page.goto(tokenUrl());
   // Сначала открывается строка, внутри неё — кнопка симуляции.
-  await page.getByRole("button", { name: /^Check against live network state/ }).click();
+  await page.getByRole("button", { name: /^Simulation/ }).click();
   const proof = page.getByRole("region", { name: "Live simulation" });
   await proof.getByRole("button", { name: "Check against live network state" }).click();
   await expect(proof).toContainText("$967.70");

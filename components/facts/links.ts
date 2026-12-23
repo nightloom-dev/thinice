@@ -1,4 +1,4 @@
-// Чем связаны кошельки и что с их монетами за сутки — словами. Без React: файл берут и clusters, и facts.
+// Чем связаны кошельки и что с их монетами за сутки — словами. Без React: файл берут и facts, и map.
 import type { Cluster } from '../../src/contracts';
 
 export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {

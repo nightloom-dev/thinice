@@ -6,7 +6,7 @@ import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
 import { STROKE } from '../ink/pen.ts';
-import type { model, Risk, ScreenState } from '../token-screen/model';
+import type { model, ScreenState, Tone } from '../token-screen/model';
 import { BADGES, StampLabel } from '../ui';
 
 export { NOT_CHECKED };
@@ -17,7 +17,7 @@ export interface FactProps { state: ScreenState; m: ReturnType<typeof model> }
 /** Ответ пером. Пусто — главное в строке не проверено. */
 export type Answer = Pick<FactRow, 'truth' | 'state'>;
 /** Чем зачеркнуть чужие слова. Галочка — только когда в строке проверено всё и всё хорошо. */
-export const GESTURE = { bad: 'through', warn: 'cracks', unknown: 'cracks', ok: 'holds' } as const satisfies Record<Risk['tone'], FactRow['state']>;
+export const GESTURE = { bad: 'through', warn: 'cracks', unknown: 'cracks', ok: 'holds' } as const satisfies Record<Tone, FactRow['state']>;
 
 export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 /** Коротко, как в трекере: «$120K». */

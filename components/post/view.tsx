@@ -10,9 +10,8 @@ import { cx, type Ice, iceOf } from '../ink/pen.ts';
 import { Amount, evenLine } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
-import { chartOutcomes } from '../outcomes';
 import { POST_CUT } from '../post-memo';
-import { model, type ScreenState } from '../token-screen/model';
+import { model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { outcomeText, StampLabel, tokenHref } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
@@ -116,12 +115,12 @@ function Money({ coin: { coinType, amountUsd }, state, onRetry }: { coin: NonNul
   if (noMarket) return <p>{state.curve.error!.message}</p>;
   if (state.curve.error) return <Failed onRetry={onRetry}>{state.curve.error.message}</Failed>;
   if (!verdict || answer.sumUsd === null || answer.shown === undefined) return <p><b>{NOT_CHECKED}</b> {answer.reason}</p>;
-  const { level } = chartOutcomes(amountUsd, outcomes)[outcomes.findIndex(({ id }) => id === answer.shown)]!;
+  const level = outcomeLevel(amountUsd, answer.sumUsd, outcomes.find(({ id }) => id === 'you')!.usd, answer.shown !== 'you');
   return (
     <>
       <Amount
         label={<>{buying} {outcomeText(answer.shown, answer.analysedOnly)}:</>}
-        amount={amountUsd} back={answer.sumUsd} state={iceOf(level!, verdict.level !== 'solid')}
+        amount={amountUsd} back={answer.sumUsd} state={iceOf(level, verdict.level !== 'solid')}
       />
       {/* Про ту же сумму, что рядом: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
       <p>{evenLine((amountUsd / answer.sumUsd - 1) * 100)}</p>

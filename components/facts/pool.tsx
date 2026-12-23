@@ -12,16 +12,18 @@ export function sinksUsd(c: Curves, dropPct: number): number | null {
   if (!band || band.toPct < dropPct) return null;
   return band.usd < c.sell[0]!.usd ? 0 : band.usd;
 }
-function sinks(c: Curves, dropPct: number, format: (n: number) => string) {
+/** Слово и сумма: между точками сетки глубина — оценка, за её краями — граница. */
+function sinks(c: Curves, dropPct: number): ['about' | 'over' | 'under', number] {
   const sold = sinksUsd(c, dropPct);
-  if (sold === null) return `over ${format(c.sell.at(-1)!.usd)}`;
-  return sold === 0 ? `under ${format(GRID_MIN_USD)}` : format(sold);
+  if (sold === null) return ['over', c.sell.at(-1)!.usd];
+  return sold === 0 ? ['under', GRID_MIN_USD] : ['about', sold];
 }
 
 export function poolAnswer({ curves, noMarket, rows }: FactProps['m']): Answer {
   if (noMarket) return { truth: 'no exit market', state: 'through' };
   if (!curves?.sell.length) return {};
-  return { truth: `${sinks(curves, 20, (n) => short(n, 2))} moves it 20%`, state: GESTURE[rows.money.tone] };
+  const [word, sum] = sinks(curves, 20);
+  return { truth: `${word} ${short(sum, 2)} moves it 20%`, state: GESTURE[rows.money.tone] };
 }
 
 const range = (at: number | null) => (at === null ? 'not available' : `price at ${at.toFixed(0)}%`);
@@ -52,7 +54,7 @@ export function Pool({ state: { token, curve, holding }, m }: FactProps) {
             {[10, 20, 50].map((dropPct) => (
               <li key={dropPct}>
                 Price falls {dropPct}%{' '}
-                {curves ? <Pen size="value">{sinks(curves, dropPct, usd)}</Pen> : <span>{missing(!!(curve.error || m.curves))}</span>}
+                {curves ? <span>{sinks(curves, dropPct)[0]} <Pen size="value">{usd(sinks(curves, dropPct)[1])}</Pen></span> : <span>{missing(!!(curve.error || m.curves))}</span>}
                 <u aria-hidden="true" style={{ width: `${curves && tvlUsd ? width(sinksUsd(curves, dropPct)) : 0}%` }} />
               </li>
             ))}

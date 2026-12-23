@@ -68,7 +68,7 @@ const data: ExplainResponse = { text: 'Selling moves this pool a lot.', by: 'ai'
 const base: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 500 };
 const render = (part: Partial<ScreenState>) => html(
   <TokenView coinType={LOFI} state={{ ...base, ...part }}
-    onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
+    onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} onRetry={() => {}} />);
 
 describe('объяснение и обещания на экране токена', () => {
   test('из поста: статусы, источник и время, пометка об обрезке', () => {
@@ -107,5 +107,5 @@ test('«Share»: в пути кнопка выключена, отказ — п�
   expect(button(render({ share: {} }))).toContain('disabled');
   const failed = render({ share: { error: { code: 'NO_MARKET', message: 'No exit price for this amount' } } });
   expect(button(failed)).not.toContain('disabled');
-  expect(text(failed)).toContain('Unknown No exit price for this amount');
+  expect(text(failed)).toContain('No exit price for this amount');
 });

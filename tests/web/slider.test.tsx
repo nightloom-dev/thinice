@@ -1,16 +1,15 @@
-import type { ChangeEvent, ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { Answer } from '../../components/answer';
-import { Phrase } from '../../components/phrase';
-import { AmountSlider, STOPS, useMove } from '../../components/slider';
-import { model, type ScreenState } from '../../components/token-screen/model';
+import { AmountRuler, STOPS } from '../../components/ink/ruler.tsx';
+import { Verdict } from '../../components/ink/text.tsx';
+import type { ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { returnedUsd } from '../../lib/curve.ts';
 import { token } from '../../e2e/mocks';
 import type { Check, ClusterReport, Curves } from '../../src/contracts';
 import { pool } from '../curve/pool.ts';
 import { input as clean } from '../verdict/helpers.ts';
+import { elements } from './elements.tsx';
 import { text } from './text';
 
 // $30k в пуле: $100 — solid, $1,000 — cracking, $20,000 — broken.
@@ -28,8 +27,8 @@ interface Given {
   onAmount?: (amountUsd: number) => void;
   onSettled?: (amountUsd: number) => void;
 }
+const ICE_HOLDS_USD = 475;
 
-// Пропы — из того же model(), что и на экране: NaN и unknown проверяются на настоящей сборке входов decide().
 function props(given: Given = {}) {
   const { error, checks = CHECKS, clusterTokens, clustersSupplyPct = 0, exact, amountUsd = 1_000, onAmount = () => {}, onSettled = () => {} } = given;
   const market = 'curves' in given ? given.curves : curves;
@@ -42,7 +41,7 @@ function props(given: Given = {}) {
       : [{ id: 'g1', kind: 'linked', wallets: [], links: [], tokens: `${clusterTokens}000000000`, supplyPct: clustersSupplyPct, netChange24h: '0', valueUsd: null }],
     largestHolder: null, analysedWallets: 100, stamp: { source: 'Sui GraphQL', at: '2026-12-22T00:00:00Z' },
   };
-  const curve = market && { data: { ...market, iceHoldsUsd: null } };
+  const curve = market && { data: { ...market, iceHoldsUsd: ICE_HOLDS_USD } };
   const state: ScreenState = {
     token: { data: { ...t,
       rights: { ...t.rights, checks: ['mint', 'freeze', 'upgrade'].map((id) => of(id as Check['id'])!) as typeof t.rights.checks },
@@ -61,44 +60,34 @@ function props(given: Given = {}) {
   };
   const failed: ScreenState['curve'] = error === undefined ? state.curve
     : { ...state.curve, error: { code: 'UPSTREAM_UNAVAILABLE', message: error } };
-  const m = model({ ...state, curve: failed });
-  return { m, state: { ...state, curve: failed }, error, amountUsd, onAmount, onSettled };
+  return { state: { ...state, curve: failed }, onAmount, onSettled };
 }
-// Ответ и ползунок — как на экране: слово, цвет и причины «unknown» — сверху, дорожка и aria-valuetext — внизу.
-function render(over?: Given) {
-  const { m, error, amountUsd } = props(over);
-  return html(
-    <>
-      <Answer verdict={m.verdict} dead={m.dead} answer={m.answer} amountUsd={amountUsd} checking error={error ?? (m.noMarket ? 'No market' : undefined)}
-        noMarket={m.noMarket} onOutcome={() => {}} />
-      <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={() => {}} />
-    </>,
-  );
-}
+const noop = () => {};
+/** Пропы экрана токена целиком: условие от модели доходит и до фразы, и до линейки. */
+const view = (over: Given = {}, part: Partial<ScreenState> = {}) => {
+  const { state, onAmount, onSettled } = props(over);
+  return {
+    coinType: curves.coinType, state: { ...state, ...part }, onAmount, onSettled,
+    onOutcome: noop, onHolding: noop, onCheck: noop, onExplain: noop, onFix: noop, onClose: noop, onShare: noop, onRetry: noop,
+  };
+};
+const render = (over?: Given) => html(<TokenView {...view(over)} />);
 const valueText = (markup: string) => markup.match(/aria-valuetext="([^"]*)"/)?.[1];
+/** Вердикт словами. */
+const level = (markup: string) => text(markup.match(/<p class="level.*?<\/p>/)![0]);
+/** Что пером написано под линейкой. */
+const limit = (markup: string) => text(markup.match(/<div class="ti-ruler-ends">.*?<\/div>/)![0]).slice('$100 '.length, -' $20,000'.length);
+/** Свойства части экрана: из дерева, без DOM. */
+const part = <P,>(type: (props: P) => unknown, ...given: Parameters<typeof view>) =>
+  elements(() => TokenView(view(...given))).find((e) => e.type === type)!.props as unknown as P;
 
 // Настоящий компонент без DOM: серверный рендер выполняет хуки, а мы берём из дерева живой <input>.
 function rangeInput(over: Given) {
-  let found: ReactElement<ComponentProps<'input'>> | undefined;
-  const visit = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!node || typeof node !== 'object' || !('props' in node)) return;
-    const element = node as ReactElement<{ children?: ReactNode }>;
-    if (element.type === 'input') found = element as typeof found;
-    visit(element.props.children);
-  };
-  function Probe() {
-    const { m, amountUsd, onAmount, onSettled } = props(over);
-    const move = useMove(onAmount, onSettled);
-    const tree = AmountSlider({ ...m.slider, amountUsd, onMove: move });
-    visit(tree);
-    return tree;
-  }
-  html(<Probe />);
-  const { value, onChange } = found!.props;
+  const ruler = part(AmountRuler, over);
+  const { value, onChange } = elements(() => AmountRuler(ruler)).find((e) => (e.type as unknown) === 'input')!.props;
   return {
     value: Number(value),
-    moveTo: (stop: number) => onChange!({ target: { value: String(stop) } } as Parameters<NonNullable<typeof onChange>>[0]),
+    moveTo: (stop: number) => onChange!({ target: { value: String(stop) } } as never),
   };
 }
 
@@ -143,7 +132,7 @@ describe('AC-4: движение и остановка', () => {
 
   test('шаг с клавиатуры: стрелка меняет сумму на соседнюю', () => {
     // Стрелки двигает сам браузер на step, поэтому проверяем нативный range с шагом 1.
-    expect(render()).toMatch(new RegExp(`<input id="slide" type="range" min="0" max="${STOPS.length - 1}" step="1"`));
+    expect(render()).toContain(`type="range" min="0" max="${STOPS.length - 1}" step="1" aria-label="How much you buy"`);
     const onAmount = vi.fn();
     const slider = rangeInput({ amountUsd: 1_000, onAmount });
     slider.moveTo(slider.value + 1);
@@ -152,45 +141,31 @@ describe('AC-4: движение и остановка', () => {
   });
 });
 
-// Поле суммы во фразе — тот же useMove, что у ползунка.
-function sumInput(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: number) => void) {
-  let found: ReactElement<ComponentProps<'input'>> | undefined;
-  const visit = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!node || typeof node !== 'object' || !('props' in node)) return;
-    const element = node as ReactElement<{ children?: ReactNode }>;
-    if (element.type === 'input') found = element as typeof found;
-    visit(element.props.children);
-  };
-  function Probe() {
-    const tree = Phrase({ coinType: 'c', symbol: 'LOFI', amountUsd: 500, onMove: useMove(onAmount, onSettled), onTokens: () => {} });
-    visit(tree);
-    return tree;
-  }
-  html(<Probe />);
-  return (value: string) => found!.props.onChange!({ target: { value } } as ChangeEvent<HTMLInputElement>);
-}
-
 describe('сумма во фразе', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  test('правка меняет сумму сразу, onSettled — один раз после паузы; стёртое поле сумму не меняет', () => {
+  // Сумма во фразе — тот же useMove, что у линейки.
+  const sumOf = (...given: Parameters<typeof view>) => {
+    const phrase = part(Verdict, ...given);
+    return 'onAmount' in phrase ? phrase.onAmount : undefined;
+  };
+  test('правка меняет сумму сразу, onSettled — один раз после паузы', () => {
     const onAmount = vi.fn();
     const onSettled = vi.fn();
-    const type = sumInput(onAmount, onSettled);
-    type('$');
-    type('');
-    vi.advanceTimersByTime(60_000);
-    expect(onAmount).not.toHaveBeenCalled();
-    expect(onSettled).not.toHaveBeenCalled();
-
-    type('$200');
+    const type = sumOf({ onAmount, onSettled })!;
+    type(200);
     vi.advanceTimersByTime(299);
-    type('$2,000');
+    type(2_000);
+    expect(onSettled).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);
     expect(onAmount.mock.calls).toEqual([[200], [2_000]]);
     expect(onSettled.mock.calls).toEqual([[2_000]]);
+  });
+
+  test('пока открыт план, сумма — просто текст', () => {
+    expect(sumOf({}, { fixUsd: 1_000 })).toBeUndefined();
+    expect(sumOf({}, { fixUsd: 1_000, fixClosed: true })).toBeDefined();
   });
 });
 
@@ -216,39 +191,38 @@ describe('шкала', () => {
 });
 
 describe('лёд', () => {
-  test.each([
-    [100, 'solid', 'Safe'],
-    [1_000, 'crack', 'Thin ice'],
-    [20_000, 'broken', 'Danger'],
-  ] as const)('$%d — %s: слово, цвет, потеря и aria-valuetext', (amountUsd, level, word) => {
-    const markup = render({ amountUsd });
-    const lost = amountUsd - returnedUsd(curves, amountUsd)!;
-    expect(markup).toContain(`</svg>${word}</p>`);
-    expect(markup).toContain(`class="verdict ${level}"`);
-    expect(text(markup)).toContain(`you lose $${Math.round(lost).toLocaleString('en-US')} of`);
-    expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${word}`);
-    expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
-  });
+  test.each([[100, 'Safe', 'Buy safely'], [1_000, 'Thin ice', 'Fix this trade'], [20_000, 'Danger', 'Fix this trade']] as const)(
+    '$%d — %s: слово, потеря, кнопка и aria-valuetext', (amountUsd, word, button) => {
+      const markup = render({ amountUsd });
+      const lost = amountUsd - returnedUsd(curves, amountUsd)!;
+      expect(level(markup)).toMatch(new RegExp(`^${word}\\. `));
+      expect(level(markup)).toContain(`you lose $${Math.round(lost).toLocaleString('en-US')} of`);
+      expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${word}`);
+      expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
+      expect(text(markup)).toContain(button);
+    });
 
-  const track = (over: Given) => render(over).match(/--track:([^"]+)"/)![1]!;
-
-  test('дорожка окрашена уровнем своей потери: от Safe к Danger, без чужих продаж', () => {
-    const colors = [...track({}).matchAll(/var\(--(\w+)\)/g)].map((m) => m[1]);
-    expect([...new Set(colors)]).toEqual(['firm', 'crack', 'break']);
-    expect(track({ clusterTokens: 100_000, clustersSupplyPct: 1 })).toBe(track({}));
+  test('предел под линейкой — своя потеря, без чужих продаж', () => {
+    expect(limit(render())).toBe('ice holds up to $475');
+    expect(limit(render({ clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('ice holds up to $475');
   });
 
   test.each([
-    ['доля группы', { clusterTokens: 100_000, clustersSupplyPct: 40 }],
-    ['опасные права', { checks: clean({}, { mint: 'danger' }).checks }],
-    ['не всё проверено', { checks: clean({}, { mint: 'unknown' }).checks }],
-  ] as [string, Given][])('безопасной суммы нет (%s) — зелёное стало жёлтым, остальное как было', (_, over) => {
-    expect(track(over)).toBe(track({}).replaceAll('var(--firm)', 'var(--crack)'));
+    ['доля группы', { clusterTokens: 100_000, clustersSupplyPct: 40 }, 'no amount is safe here'],
+    ['опасные права', { checks: clean({}, { mint: 'danger' }).checks }, 'no amount is safe here'],
+    ['не всё проверено', { checks: clean({}, { mint: 'unknown' }).checks }, 'Not checked'],
+  ] as [string, Given, string][])('безопасной суммы нет: %s', (_, over, says) => {
+    expect(limit(render(over))).toBe(says);
+    expect(text(render(over))).not.toMatch(/ice holds up to|Buy safely/);
   });
 
   test.each([['продать нельзя', { checks: clean({}, { sellable: 'danger' }).checks }], ['рынка нет', { curves: null }]] as [string, Given][])(
-    '%s — вся дорожка --break', (_, over) => {
-      expect(track(over)).toBe('var(--break)');
+    '%s — заштрихована вся линейка', (_, over) => {
+      const from = (markup: string) => Number(markup.match(/ti-hatch-wide" d="M(\d+)/)![1]);
+      expect(from(render(over))).toBeLessThan(20);
+      expect(from(render())).toBeGreaterThan(200);
+      expect(limit(render(over))).toBe('no amount is safe here');
+      expect(valueText(render(over))).toBe('$1,000, No way out');
     });
 
   test('очередь за кластером ломает лёд и при малой потере', () => {
@@ -260,7 +234,7 @@ describe('лёд', () => {
     const POOL = { tokens: 50_000_000, usd: 1_000_000, feePct: 0.25 };
     const linked = { clusterTokens: 40_000_000, clustersSupplyPct: 4 };
     const short = pool({ ...POOL, xMax: 10_000_000 }).curves;
-    const UNCOVERED = 'Unknown What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.';
+    const UNCOVERED = 'we can’t tell What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.';
 
     test.each([100, 1_000, 5_000])('$%d — не solid, причина видна', (amountUsd) => {
       expect(valueText(render({ curves: short, amountUsd }))).toContain('Safe');
@@ -316,53 +290,47 @@ describe('лёд', () => {
   });
 });
 
-test('потеря меньше процента — не «−0%»', () => {
+test('потеря меньше процента — безубыток с десятой, а не «0%»', () => {
   const deep = pool({ tokens: 10_000_000, usd: 1_000_000, feePct: 0.25, xMax: 100_000 }).curves;
-  expect(text(render({ curves: deep, amountUsd: 100 }))).toContain('comes back −<1%'.replace('<', '&lt;'));
+  expect(text(render({ curves: deep, amountUsd: 100 }))).toMatch(/To break even, the price has to rise 0\.[1-9]%/);
 });
 
-describe('без кривых сумму всё равно можно выбрать', () => {
+describe('без посчитанной суммы число не пишем', () => {
   test.each([
-    ['загрузка', { curves: undefined }, 'Loading verdict…'],
-    ['рынка нет', { curves: null }, 'Unknown No market'],
-    ['сумма вне сетки', { amountUsd: 90_000 }, 'Unknown This amount is outside the measured range'],
-    ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, 'Source error &lt;b&gt;Router timed out'],
-    ['ошибка при старых кривых', { error: 'Router timed out' }, 'Source error Router timed out'],
-  ])('%s', (_, over: Given, reason) => {
+    ['загрузка', { curves: undefined }, 'reading the pool', 1],
+    ['рынка нет', { curves: null }, 'no exit market No market', 1],
+    ['сумма вне сетки', { amountUsd: 90_000 }, 'we can’t tell This amount is outside the measured range', 1],
+    // Пул не ответил — выбирать сумму не из чего: вместо линейки повтор запроса.
+    ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, '&lt;b&gt;Router timed out&lt;/b&gt; Try again', 0],
+    ['ошибка при старых кривых', { error: 'Router timed out' }, 'Router timed out Try again', 0],
+  ] as [string, Given, string, number][])('%s', (_, over, reason, rulers) => {
     const markup = render(over);
     expect(text(markup)).toContain(reason);
-    expect(markup.match(/type="range"/g)).toHaveLength(1);
-    expect(markup).not.toContain('class="big"');
+    expect(markup.match(/type="range"/g) ?? []).toHaveLength(rulers);
+    expect(text(markup)).not.toMatch(/\$[\d,]+ back/);
   });
 });
 
-test('анимации в разметке нет: её целиком выключает prefers-reduced-motion в globals.css', () => {
+test('анимации в разметке нет: её целиком задаёт motion.css, и только без prefers-reduced-motion', () => {
   expect(render({ amountUsd: 20_000 })).not.toMatch(/<animate|transition:|animation/);
 });
 
 describe('ползунок и план покупки отвечают одинаково', () => {
-  // Через настоящий экран токена: условие от модели доходит до обоих.
-  const screen = (clustersSupplyPct: number, clusterTokens = 100) => {
-    const { state } = props({ clusterTokens, clustersSupplyPct, amountUsd: 1_000 });
-    const market = { ...curves, iceHoldsUsd: 475 };
-    return text(html(
-      <TokenView coinType={market.coinType} state={{ ...state, curve: { data: market }, wider: { data: market }, fixUsd: 1_000 }}
-        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onExplain={() => {}}
-        onFix={() => {}} onClose={() => {}} onShare={() => {}} />,
-    ));
-  };
+  const screen = (clustersSupplyPct: number, queueUsd?: number) =>
+    text(html(<TokenView {...view({ clusterTokens: 100, clustersSupplyPct, ...(queueUsd && { exact: { amountUsd: 1_000, queueUsd } }) }, { fixUsd: 1_000 })} />));
 
-  test.each([['Thin ice', 100], ['Danger', 90_000]])('группа 6.7%%, %s: сумму никто не называет безопасной, план не спорит с вердиктом', (word, clusterTokens) => {
-    const shown = screen(6.7, clusterTokens);
-    const plan = shown.slice(shown.indexOf('Order Close'));
+  test.each([['Thin ice', undefined], ['Danger', 300]] as const)('группа 6.7%%, %s: сумму никто не называет безопасной, план не спорит с вердиктом', (word, queueUsd) => {
+    const shown = screen(6.7, queueUsd);
+    const plan = shown.slice(shown.indexOf('Order Close'), shown.indexOf('A tracker says'));
     expect(shown.slice(0, shown.indexOf('Order Close'))).toContain(word);
     expect(plan).toContain('No amount is safe here');
     expect(plan).not.toMatch(/Danger|Thin ice|No way out/);
-    expect(shown).toContain('No amount is safe here. Linked wallets hold 6.7% of supply');
+    expect(shown).toContain('no amount is safe here');            // под линейкой
+    expect(plan).toContain('No amount is safe here. Linked wallets hold 6.7% of supply');
     // Меньший размер появится только после «Buy anyway» (swap.test.tsx).
     expect(plan).toContain('don’t buy it');
     expect(plan).toContain('Buy anyway, with limits');
-    expect(shown).not.toMatch(/Safe size|Ice holds up to \$|Safe up to|the ice holds/);
+    expect(shown).not.toMatch(/Safe size|ice holds up to \$|the ice holds/i);
   });
 
   test('чистая монета: план по-прежнему называет «Safe size» и «Ice holds up to»', () => {

@@ -1,7 +1,10 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { steps } from '../../components/token-screen/scenario';
-import { draw, WhatIf, type ChartData } from '../../components/what-if';
+import { start } from '../../components/ink/candles.ts';
+import { Chart, lastStep } from '../../components/ink/chart.tsx';
+import { penWidth, printWidth } from '../../components/ink/marks.tsx';
+import { usd } from '../../components/ink/pen.ts';
+import { inTurn, runScenario, type ScenarioEvent, steps } from '../../components/token-screen/scenario.ts';
 import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import type { Candle, Curves } from '../../src/contracts';
 import { text } from './text';
@@ -18,21 +21,38 @@ const candles: Candle[] = Array.from({ length: 168 }, (_, i) => ({
   at: new Date(Date.UTC(2026, 11, 15, i)).toISOString(),
   open: 0.1, high: 0.11, low: 0.09, close: i % 2 ? 0.1 : 0.105, volumeUsd: 100 + i,
 }));
-const data: ChartData = {
-  curves,
-  candles,
-  amountUsd: 2_000,
-  outcomes: [
-    { name: 'You sell first', tokens: 0, usd: 1_990, level: 'solid' },
-    { name: 'Linked wallets dump first', tokens: 67_000, usd: 1_704, level: 'cracking' },
-    { name: 'Largest holder dumps first', tokens: 50_000, usd: 1_760, level: 'cracking' },
-    { name: 'All of them dump first', tokens: 150_000, usd: 1_400, level: 'broken' },
-  ],
-  chosen: 'Linked wallets dump first',
+const seller = (id: string, title: string, pen: string, tokens: number): ScenarioEvent => ({ id, kind: 'sell', title, pen, tokens });
+const linked = seller('linked-1', '14 linked wallets sell', '14 linked wallets', 67_000);
+const holder = seller('holder', 'The largest holder sells', 'the largest holder', 50_000);
+const creator = seller('creator', 'The creator and linked wallets sell', 'creator and linked wallets', 33_000);
+/** Готовые исходы: кто продаёт до тебя. */
+const outcomes = { you: [], group: [linked], holder: [holder], all: [linked, holder, creator] };
+
+interface Over { curves?: Curves; candles?: Candle[] | undefined; amountUsd?: number; before?: ScenarioEvent[] }
+const run = ({ before = [linked], amountUsd = 2_000, ...over }: Over = {}) =>
+  runScenario({ curves: over.curves ?? curves, amountUsd, events: before, at: inTurn(before.map((e) => e.id), lastStep), sellAt: lastStep, quoted: () => undefined });
+const chart = (over: Over = {}, width = 1200) => {
+  const { before = [linked] } = over;
+  const liquidity = { entry: {}, stamp: curves.stamp, candles: 'candles' in over ? over.candles : candles } as Parameters<typeof Chart>[0]['liquidity'];
+  return html(<Chart liquidity={liquidity} curves={over.curves ?? curves} scenario={run(over)} events={before} at={inTurn(before.map((e) => e.id), lastStep)} sellAt={lastStep} width={width} />);
 };
-const chart = (over: Partial<ChartData> = {}, width = 1200) => html(draw({ ...data, ...over }, width, 460));
-const count = (markup: string, pattern: RegExp) => markup.match(pattern)?.length ?? 0;
-const stepBars = (markup: string) => count(markup, /class="nx (up|down)"/g);
+/** Тела свечей: левый край и ширина. */
+const bodies = (markup: string) => [...markup.matchAll(/<path class="ti-candle(?: ti-candle-down)?" d="([^"]*)"/g)]
+  .flatMap((m) => [...m[1]!.matchAll(/M([\d.-]+) [\d.-]+h([\d.]+)v/g)].map((b) => ({ x: Number(b[1]), w: Number(b[2]) })))
+  .sort((a, b) => a.x - b.x);
+/** Подписи пером: слова и место. */
+const notes = (markup: string) => [...markup.matchAll(/ti-chart-note" style="left:([\d.]+)px;top:([\d.]+)px;font-size:(\d+)px"[^>]*>(.*?)<\/p>/gs)].map(([, left, top, size, inner]) => {
+  const words = inner!.replace(/<[^>]+>/g, '');
+  const w = Math.max(...words.split('\n').map((line) => (line === 'Not checked' ? printWidth(line) : penWidth(line, Number(size)))));
+  return { words, x: Number(left), y: Number(top), w, h: words.split('\n').length * Number(size) * 0.8 };
+});
+const wordsOf = (markup: string) => notes(markup).map((n) => n.words).join(' | ');
+/** Точки линии цены: от «сейчас» до твоей продажи. */
+const line = (markup: string) => markup.match(/<path class="ti-stroke ti-stroke-pen" d="([^"]*)"/)![1]!.match(/[MLCQS]/g)!.length;
+const rings = (markup: string) => markup.match(/ti-stroke-ring/g)?.length ?? 0;
+/** Штрих на заявках, которые заберут до тебя. */
+const taken = (markup: string) => [...markup.matchAll(/ti-stroke-hatch" d="([^"]*)"/g)].some((m) => /^M\d+ [\d.]+L120\d /.test(m[1]!));
+const rows = (markup: string) => [...markup.matchAll(/<tr><th scope="row">.*?<\/th><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map(([, what, price]) => ({ what, price }));
 
 test('цены шагов — проценты из кривых от P0', () => {
   const [bought, back, sold, out] = steps(curves, 2_000, 67_000, 0.1);
@@ -43,112 +63,120 @@ test('цены шагов — проценты из кривых от P0', () =>
   expect(steps(curves, 2_000, 0, 0.1)[2]).toBeUndefined();
 });
 
-test('свечи, объём, четыре шага, выбранная линия цвета уровня и метки', () => {
+test('свечи, глубина пула и подписи шагов: покупка, их продажа, твоя продажа с суммой', () => {
   const markup = chart();
-  expect(text(markup)).toContain('You buy Price returns They sell You sell');
-  expect(text(markup)).toContain('Volume');
-  expect(text(markup)).toContain('Orders in the pool, money at each price');
-  expect(count(markup, /class="vol /g)).toBe(48);
-  expect(count(markup, /class="fan( on \w*)?"/g)).toBe(4);
-  expect(markup).toContain('class="fan on crack"');
-  expect(stepBars(markup)).toBe(4);
-  expect(count(markup, /class="mark me"/g)).toBe(2);
-  expect(count(markup, /class="mark them"/g)).toBe(1);
-  expect(count(markup, /class="order hit"/g)).toBeGreaterThan(0);
-  expect(count(markup, /class="order"/g)).toBeGreaterThan(0);
-  expect(markup).not.toMatch(/NaN|Infinity|shield/);
+  expect(bodies(markup).length).toBeGreaterThan(12);
+  expect(text(markup)).toContain('Money in the pool');
+  expect(taken(markup)).toBe(true);
+  expect(wordsOf(markup)).toContain('you buy');
+  expect(wordsOf(markup)).toContain('14 linked wallets');
+  expect(wordsOf(markup)).toContain(`you sell, ${usd(run().exitUsd!)}`);
+  expect(rings(markup)).toBe(1);
+  expect(markup).not.toMatch(/NaN|Infinity/);
 });
 
-test('«You sell first» — без шага They sell и без съеденных заявок', () => {
-  const markup = chart({ chosen: 'You sell first' });
-  expect(stepBars(markup)).toBe(3);
-  expect(markup).not.toContain('order hit');
+test('«You sell first» — никто не продаёт до тебя, глубина пула не заштрихована', () => {
+  const markup = chart({ before: outcomes.you });
+  expect(notes(markup)).toHaveLength(2);
+  expect(wordsOf(markup)).not.toContain('linked');
+  expect(taken(markup)).toBe(false);
 });
 
-test('неделя: часы склеены, свеча не уже 3 px', () => {
-  const slots = [...chart({ hours: 168 }, 375).matchAll(/class="vol \w+" x="([\d.]+)"/g)].map((m) => Number(m[1]));
-  expect(slots.length).toBeLessThanOrEqual(35);
-  expect(slots[1]! - slots[0]!).toBeGreaterThanOrEqual(3);
+test('часы склеены, свеча не уже 3 px — и на телефоне', () => {
+  for (const [width, most] of [[335, 9], [760, 18], [1200, 26]] as const) {
+    const drawn = bodies(chart({}, width));
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(drawn.length).toBeLessThanOrEqual(most);
+    for (const b of drawn) expect(b.w).toBeGreaterThanOrEqual(3);
+  }
 });
 
 test('часы без сделок пропущены — период считается по времени, а не по числу свечей', () => {
   const sparse = candles.filter((_, i) => i % 4 === 3); // сделки раз в 4 часа
-  expect(count(chart({ candles: sparse }), /class="vol /g)).toBe(12);
-  expect(count(chart({ candles: sparse, hours: 168 }), /class="vol /g)).toBe(42);
+  expect(bodies(chart({ candles: sparse }))).toHaveLength(12);
 });
 
-test('нет свечей — слева unknown, правая половина в процентах', () => {
+test('нет свечей — слева «Not checked», цены в процентах от «сейчас»', () => {
   const markup = chart({ candles: undefined });
-  expect(text(markup)).toContain('unknown no candles');
-  expect(text(markup)).not.toContain('Volume');
-  expect(stepBars(markup)).toBe(4);
-  expect(text(html(<WhatIf {...data} candles={undefined} />))).toContain(`+${priceRisePct(curves, 2_000)!.toFixed(1)}%`);
+  expect(text(markup)).toContain('Price history: Not checked');
+  expect(bodies(markup)).toHaveLength(0);
+  expect(rings(markup)).toBe(1);
+  expect(rows(markup)[0]).toEqual({ what: 'you buy', price: `+${priceRisePct(curves, 2_000)!.toFixed(1)}%` });
 });
 
-test('за сеткой priceDropPct = null — линия обрывается, сумма остаётся', () => {
-  const far = [{ name: 'All of them dump first', tokens: 299_000, usd: 900 }];
+test('за сеткой priceDropPct = null — линия обрывается, цена «Not checked»', () => {
+  const far = [{ ...linked, tokens: 299_000 }];
   expect(steps(curves, 2_000, 299_000, 0.1)[3]).toBeNull();
-  const markup = chart({ outcomes: far, chosen: far[0]!.name });
-  expect(markup).not.toContain('fan lead');
-  expect(stepBars(markup)).toBe(3);
-  expect(text(markup)).toContain('$900');
+  const markup = chart({ before: far });
+  expect(rings(markup)).toBe(0);
+  expect(line(markup)).toBeLessThan(line(chart()));
+  expect(rows(markup).at(-1)!.price).toBe('Not checked');
+  expect(wordsOf(markup)).toContain('you sell');
 });
 
-test('плоский хвост B: нет только свечи You buy, линия идёт дальше от Price returns', () => {
+test('плоский хвост B: нет только подъёма от покупки, линия идёт дальше от прежней цены', () => {
   const flat: Curves = { ...curves, buy: [{ usd: 500, tokens: 4_000 }, { usd: 1_000, tokens: 4_000 }, { usd: 20_000, tokens: 4_000 }] };
   expect(priceRisePct(flat, 20_000)).toBeNull();
   const markup = chart({ curves: flat, amountUsd: 20_000 });
-  expect(stepBars(markup)).toBe(3);
-  expect(count(markup, /class="fan lead/g)).toBe(4);
-  // От Now сразу к Price returns: в пути выбранной линии на точку меньше.
-  const nodes = (m: string) => m.match(/class="fan on crack" d="([^"]*)"/)![1]!.split('L').length;
-  expect(nodes(markup)).toBe(nodes(chart()) - 1);
+  expect(wordsOf(markup)).not.toContain('you buy');
+  expect(rows(markup)[0]!.price).toBe('Not checked');
+  expect(rings(markup)).toBe(1);
+  // От «сейчас» сразу к вернувшейся цене: на точку меньше.
+  expect(line(markup)).toBe(line(chart()) - 1);
 });
 
-test('сумма unknown — только когда null пришёл в исходе', () => {
-  expect(text(chart())).not.toContain('unknown');
-  const markup = chart({ outcomes: [{ name: 'Largest holder dumps first', tokens: null, usd: null }] });
-  expect(markup).toContain('aria-label="Largest holder dumps first: unknown"');
+test('сумма «Not checked» — только когда её не посчитали', () => {
+  expect(text(chart())).not.toContain('Not checked');
+  const markup = chart({ before: [{ ...holder, tokens: NaN }] });
+  expect(notes(markup)[0]!.words).toBe('you sell\nNot checked');
+  expect(markup).toMatch(/aria-label="[^"]*you sell, Not checked/);
 });
 
-test('суммы — кнопки, выбранная нажата; план открыт — линия shield', () => {
-  const markup = chart({ shieldPct: 1 });
-  expect(count(markup, /role="button"/g)).toBe(4);
-  expect(markup).toContain('aria-pressed="true" aria-label="Linked wallets dump first: $1,704"');
-  expect(text(markup)).toContain('shield −1%');
+test('у каждого исхода на графике своя сумма, и чем больше продают до тебя, тем она меньше', () => {
+  const sums = Object.values(outcomes).map((before) => {
+    const { exitUsd } = run({ before });
+    expect(wordsOf(chart({ before }))).toContain(`you sell, ${usd(exitUsd!)}`);
+    return exitUsd!;
+  });
+  const [you, group, one, all] = sums as [number, number, number, number];
+  expect(you).toBeGreaterThan(one);
+  expect(one).toBeGreaterThan(group);
+  expect(group).toBeGreaterThan(all);
 });
 
-describe.each([375, 1200])('ширина %i', (width) => {
-  // Одинаковые суммы — линии кончаются рядом: худший случай для подписей.
-  const close = data.outcomes.map((o) => ({ ...o, tokens: 0 }));
-  test.each([['разные концы', data.outcomes], ['все в одной точке', close]])('подписи сумм не перекрываются: %s', (_, outcomes) => {
-    const pills = [...chart({ outcomes }, width).matchAll(/class="pill" rx="6" x="([\d.]+)" width="([\d.]+)" y="([\d.]+)" height="([\d.]+)"/g)]
-      .map((m) => m.slice(1).map(Number) as [number, number, number, number])
-      .sort((a, b) => a[2] - b[2]);
-    expect(pills).toHaveLength(4);
-    pills.forEach(([x, w, y, h], i) => {
-      expect(x + w).toBeLessThanOrEqual(width);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y + h).toBeLessThanOrEqual(460);
-      if (i) expect(y).toBeGreaterThanOrEqual(pills[i - 1]![2] + pills[i - 1]![3]);
-    });
+describe.each([335, 1200])('ширина %i', (width) => {
+  // Продают почти ничего — линия ровная, подписи рядом: худший случай.
+  const close = outcomes.all.map((e) => ({ ...e, tokens: 1 }));
+  test.each([['разные цены', outcomes.all], ['все у одной цены', close]])('подписи не перекрываются и не выходят за график: %s', (_, before) => {
+    const drawn = notes(chart({ before }, width));
+    expect(drawn.length).toBeGreaterThanOrEqual(2);
+    for (const [i, a] of drawn.entries()) {
+      expect(a.x).toBeGreaterThanOrEqual(0);
+      expect(a.x + a.w).toBeLessThanOrEqual(width);
+      expect(a.y).toBeGreaterThanOrEqual(0);
+      for (const b of drawn.slice(i + 1)) {
+        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.words} / ${b.words}`).toBe(true);
+      }
+    }
   });
 });
 
-test.each([375, 641, 899, 900, 1200])('сумма помещается в подложку при ширине %i', (width) => {
-  const long = [{ name: 'All of them dump first', tokens: null, usd: null }, { name: 'You sell first', tokens: 0, usd: 19_990 }];
-  const markup = chart({ outcomes: long }, width);
-  // Geologica 700–800: «unknown» ≈ 4.7em — самая широкая из подписей.
-  const narrow = markup.includes('class="cash thin"');
-  const room = Number(markup.match(/class="pill" rx="6" x="[\d.]+" width="([\d.]+)"/)![1]) - 6;
-  expect(narrow).toBe(width < 900);
-  expect(room).toBeGreaterThanOrEqual(4.7 * (narrow ? 13 : 16));
+test.each([335, 619, 620, 999, 1200])('своя продажа подписана целиком при ширине %i', (width) => {
+  const unknown = [{ ...holder, tokens: NaN }];
+  for (const over of [{ before: unknown }, { amountUsd: 19_990, before: outcomes.you }]) {
+    const [sale] = notes(chart(over, width));
+    expect(sale!.words.replaceAll('\n', ' ')).toBe(over.amountUsd ? `you sell, ${usd(run(over).exitUsd!)}` : 'you sell Not checked');
+    expect(sale!.x + sale!.w).toBeLessThanOrEqual(width);
+  }
 });
 
-test('таблица для скринридера: шаг, цена, сумма по каждому исходу', () => {
-  const markup = html(<WhatIf {...data} />);
-  const table = text(markup.match(/<div class="sr"><table>.*<\/table>/)![0]);
-  expect(table).toContain('Outcome You buy Price returns They sell You sell You get');
-  expect(table).toMatch(/You sell first \$[\d.]+ \$0\.1 no sale \$[\d.]+ \$1,990/);
-  expect(table).toContain('$1,400');
+test('таблица для чтения с экрана: время, что происходит, цена', () => {
+  const markup = chart();
+  expect(text(markup)).toContain('Time What happens Price');
+  const table = rows(markup);
+  expect(table).toHaveLength(12);
+  expect(table[0]!.what).toBe('you buy');
+  expect(table[inTurn(['linked-1'], lastStep)['linked-1']!]!.what).toBe('14 linked wallets sell');
+  expect(table[lastStep]!.what).toBe(`you sell, ${usd(run().exitUsd!)}`);
+  expect(table[lastStep]!.price).toBe(start(candles).price(start(candles).p0 * run().frames[lastStep]!.price!));
 });

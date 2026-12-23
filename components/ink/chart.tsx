@@ -37,7 +37,8 @@ export interface WhatIfChartProps {
 const NOT_CHECKED = 'Not checked';
 /** Рука: дрожание линии постоянное, при перерисовке она не скачет. */
 const WOBBLE = [0, -4, 3, -4, 0, 4, -4, 3, 0, 4, -2, 3];
-const lastStep = WOBBLE.length - 1;
+/** Последний шаг графика; на нём продаёшь ты, если шаг не выбран. */
+export const lastStep = WOBBLE.length - 1;
 
 /** Одно-два слова на чёрную метку: целиком событие названо в списке и для чтения с экрана. */
 const tagWords: Record<string, string> = { sui: 'SUI', mint: 'mint', freeze: 'block', holder: 'holder' };

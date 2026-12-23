@@ -360,8 +360,7 @@ export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & 
   else if (plan.curve && !curve) body = <p role="status">No quotes for this token, so there is no plan.</p>;
   else if (skip) body = <DontBuy {...plan} curve={curve} onAnyway={insist} />;
   return (
-    // Класс fix держит место панели на странице, пока та на globals.css.
-    <aside className="fix slip" aria-label="Order" hidden={!open}>
+    <aside className="slip" aria-label="Order" hidden={!open}>
       <h2 className="print-field" ref={heading} tabIndex={-1}>
         Order <button type="button" className="text print-base" onClick={onClose}>Close</button>
       </h2>
