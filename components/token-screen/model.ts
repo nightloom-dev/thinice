@@ -120,9 +120,12 @@ function rows(
   else money = curve.error ? failed(curve.error.message) : 'Measuring the pools…';
   // Значок — по худшей причине. Она не глубина — называем её, иначе значок без объяснения.
   const cause = all.find((r) => r.row === 'money');
-  if (curve.error?.code !== 'NO_MARKET' && cause && cause.tone !== 'ok' && !cause.depth) {
-    money += `. ${cause.title}: ${cause.detail}`;
-  }
+  let note: string | undefined;
+  // /api/token отказал — глубина из кривой есть, а значок unknown: называем непроверенное.
+  if (curves && token.error) note = 'LP and volume were not checked';
+  else if (curve.error?.code !== 'NO_MARKET' && cause && cause.tone !== 'ok' && !cause.depth) note = `${cause.title}: ${cause.detail}`;
+  // Без двойной точки: «…» и точку из сообщения источника не повторяем.
+  if (note) money = `${money.replace(/\.$/, '')}${money.endsWith('…') ? '' : '.'} ${note}`;
 
   const bad = all.find((r) => r.row === 'rights' && r.tone !== 'ok');
   let rights: string;

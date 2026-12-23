@@ -92,6 +92,21 @@ describe('суммы в строках', () => {
     expect(rows.money.tone).toBe('bad');
     expect(rows.money.answer).toMatch(/holds a 10% drop\. Volume: One wallet makes most trades$/);
   });
+
+  test('/api/token отказал, кривая есть: значок unknown и названо, что не проверено', () => {
+    const { rows } = model(state({ token: down }));
+    expect(rows.money.tone).toBe('unknown');
+    expect(rows.money.answer).toMatch(/holds a 10% drop\. LP and volume were not checked$/);
+  });
+
+  test('причина после «…» или точки приклеивается без лишней точки', () => {
+    const volume = { id: 'volume', status: 'danger', title: 'Volume', detail: 'One wallet makes most trades', source: 'Sui GraphQL' } as const;
+    const data = { ...token(), volume };
+    const loading = model(state({ token: { data }, curve: {} }));
+    expect(loading.rows.money.answer).toBe('Measuring the pools… Volume: One wallet makes most trades');
+    const failed = model(state({ token: { data }, curve: { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'No answer.' } } }));
+    expect(failed.rows.money.answer).toBe('Source error: No answer. Volume: One wallet makes most trades');
+  });
 });
 
 describe('«Fix this trade»', () => {
