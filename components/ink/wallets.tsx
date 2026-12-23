@@ -66,17 +66,24 @@ export function pack(sizes: number[], width: number) {
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Крупнейшие кошельки всех групп в одном масштабе; `reach` — наименьшее место под круг. */
+/** Крупнейшие кошельки в одном масштабе, от каждой группы хотя бы один; `reach` — наименьшее место под круг. */
 function lay(groups: WalletGroup[], width: number, reach: number) {
   const all = groups
-    .flatMap((group) => group.wallets.map((wallet) => ({ ...wallet, group, share: wallet.supplyPct ?? group.supplyPct / group.wallets.length })))
+    .flatMap((group) => {
+      // Без своей доли — поровну от того, что осталось после известных.
+      const unknown = group.wallets.filter(({ supplyPct }) => supplyPct === null).length;
+      const known = group.wallets.reduce((sum, { supplyPct }) => sum + (supplyPct ?? 0), 0);
+      const equal = Math.max(0, group.supplyPct - known) / unknown;
+      return group.wallets.map((wallet) => ({ ...wallet, group, share: wallet.supplyPct ?? equal }));
+    })
     .sort((a, b) => b.share - a.share);
-  const shown = all.slice(0, visible);
-  const rest = all.slice(visible);
+  const shown = new Set(groups.flatMap((group) => all.find((wallet) => wallet.group === group) ?? []));
+  for (const wallet of all) if (shown.size < visible) shown.add(wallet);
+  const rest = all.filter((wallet) => !shown.has(wallet));
   const small = width < 620;
-  const scale = (small ? 20 : 37) / Math.sqrt(shown[0]?.share || 1);
+  const scale = (small ? 20 : 37) / Math.sqrt(all[0]?.share || 1);
   const fields = groups.flatMap((group) => {
-    const own = shown.filter((wallet) => wallet.group === group);
+    const own = all.filter((wallet) => wallet.group === group && shown.has(wallet));
     if (!own.length) return [];
     const ring = group.linked && group.wallets.length > 1;
     const [grow, pad] = ring ? [slack, edge] : [1, 0];
@@ -95,7 +102,7 @@ function lay(groups: WalletGroup[], width: number, reach: number) {
   });
   // «Меньше» — только если доля каждого скрытого известна.
   const word = rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller wallet' : 'more wallet';
-  return { fields, even: shown.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
+  return { fields, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
 }
 type Field = ReturnType<typeof lay>['fields'][number];
 
@@ -122,11 +129,12 @@ export function LinkedWallets({ group }: { group: WalletGroup }) {
   );
 }
 
-/** Карта: нажатие на круг отдаёт адрес, что с ним делать — решает экран. `sold` — кто продаёт раньше пользователя. */
-export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; sold: ReadonlySet<string>; onPress: (address: string) => void }) {
+/** Карта: нажатие на круг отдаёт адрес, что с ним делать — решает экран; без `onPress` — только рисунок. `sold` — кто продаёт раньше пользователя. */
+export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; sold: ReadonlySet<string>; onPress?: (address: string) => void }) {
   const [box, width] = useSize<HTMLDivElement>(phone);
   const [look, setLook] = useState<string | null>(null);
-  const { fields, even, rest } = useMemo(() => lay(groups, width, target), [groups, width]);
+  const reach = onPress ? target : 0;
+  const { fields, even, rest } = useMemo(() => lay(groups, width, reach), [groups, width, reach]);
   const seen = fields.flatMap(({ dots }) => dots).find(({ address }) => address === look);
   return (
     <div className="map print-base">
@@ -135,7 +143,7 @@ export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; so
           <div key={field.group.id} className="map-group">
             <div className="map-in" style={{ width: field.w, height: field.h }}>
               <Circles field={field} sold={sold} />
-              {field.dots.map(({ address, owns, x, y, r }) => {
+              {onPress && field.dots.map(({ address, owns, x, y, r }) => {
                 const size = Math.max(target, r * 2);
                 return (
                   <button key={address} type="button" className="w-dot" aria-pressed={sold.has(address)}
@@ -153,13 +161,15 @@ export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; so
       {rest && <p className="map-more">{rest}</p>}
       <p className="map-more">
         Each circle is a wallet, its area is its share of supply.
-        {even && ' Where we know only the total of a group, its circles are equal.'}
+        {even && ' Where we know only the total of a group, each wallet without a known share counts as an equal part.'}
       </p>
-      <p className="map-foot">
-        {seen
-          ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells before you.' : 'Tap it to make it sell.'}</>
-          : 'Tap a wallet to make it sell before you.'}
-      </p>
+      {onPress && (
+        <p className="map-foot">
+          {seen
+            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells before you.' : 'Tap it to make it sell.'}</>
+            : 'Tap a wallet to make it sell before you.'}
+        </p>
+      )}
     </div>
   );
 }

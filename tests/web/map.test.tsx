@@ -1,0 +1,215 @@
+import type { ComponentProps, ReactElement } from 'react';
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { MapView } from '../../components/map';
+import { ScenarioList } from '../../components/ink/lists.tsx';
+import { usd } from '../../components/ink/pen.ts';
+import { WalletMap } from '../../components/ink/wallets.tsx';
+import { model, type ScreenState, toTokens } from '../../components/token-screen/model';
+import { queueUsd } from '../../lib/curve.ts';
+import { curve, LOFI, token } from '../../e2e/mocks';
+import type { Check, Cluster, ClusterReport } from '../../src/contracts';
+import { elements } from './elements';
+import { text } from './text.ts';
+
+const network = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal('fetch', network);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  expect(network).not.toHaveBeenCalled();             // карта считает сама
+  expect(console.error).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const wallet = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => wallet(from + i));
+const coins = (n: number) => `${n}000000000`;         // decimals = 9
+const status = (is: Check['status'], detail: string): Check => ({ id: 'clusters', status: is, title: 'Linked wallets', detail, source: 'Sui GraphQL' });
+const LINKED: Cluster = {
+  id: 'linked-1', kind: 'linked', wallets: range(1, 4), tokens: coins(4_000_000), supplyPct: 6.7, netChange24h: `-${coins(1_500)}`, valueUsd: null,
+  links: [2, 3, 4].map((n) => ({ from: wallet(1), to: wallet(n), type: n === 4 ? 'transfer' as const : 'funding' as const })),
+};
+const CREATOR: Cluster = { ...LINKED, id: 'creator-2', kind: 'creator', wallets: range(20, 2), tokens: coins(1_000_000), supplyPct: 1.7, netChange24h: '0', links: [{ from: wallet(20), to: wallet(21), type: 'transfer' }] };
+const OUTSIDE = { address: wallet(9), tokens: coins(2_000_000), supplyPct: 2 };
+const report = (part: Partial<ClusterReport> = {}): ClusterReport => ({
+  check: status('warn', 'One group holds 6.7% of supply'), clusters: [LINKED], largestHolder: null, analysedWallets: 100,
+  stamp: { source: 'Sui GraphQL', at: '2026-12-22T12:00:00Z' }, ...part,
+});
+const three = report({ clusters: [LINKED, CREATOR], largestHolder: OUTSIDE });
+
+/** Экран с нажатиями: `onSold` меняет то, с чем рисуем в следующий раз. */
+function screen(clusters: ClusterReport | ScreenState['clusters'] = report(), part: Partial<ScreenState> = {}) {
+  const state: ScreenState = {
+    // wider — тот же ответ: сетка из фикстуры покрывает не всех продавцов сразу, и экран ждал бы вторую кривую (ADR-0015).
+    token: { data: token() }, curve: { data: curve }, wider: { data: curve }, clusters: 'check' in clusters ? { data: clusters } : clusters, amountUsd: 1_000, ...part,
+  };
+  let sold: ReadonlySet<string> = new Set();
+  const onRetry = vi.fn();
+  const props = () => ({ coinType: LOFI, state, sold, onSold: (next: ReadonlySet<string>) => { sold = next; }, onRetry });
+  const find = <P,>(type: unknown) => elements(() => MapView(props())).filter((node) => node.type === type) as unknown as ReactElement<P>[];
+  const markup = () => html(<MapView {...props()} />);
+  return {
+    state, onRetry, markup,
+    seen: () => text(markup().replaceAll('\u00a0', ' ')),
+    phrase: () => text(markup().match(/<div class="ti-verdict">.*?<\/h1>/)![0]),
+    tap: (address: string) => find<ComponentProps<typeof WalletMap>>(WalletMap)[0]!.props.onPress!(address),
+    row: (id: string) => find<ComponentProps<typeof ScenarioList>>(ScenarioList)[0]!.props.onChange(id),
+    button: (name: string) => elements(() => MapView(props())).find(({ props: p }) => p.children === name && p.onClick)!.props.onClick!({} as never),
+  };
+}
+const after = (tokens: number) => `${usd(queueUsd(curve, 1_000, tokens)!)} back`;
+
+describe('нажатие на кошелёк', () => {
+  test('меняет сумму без сети: часть группы — поровну, вся — как у готового исхода', () => {
+    const map = screen();
+    expect(map.phrase()).toBe(`You sell first, ${after(0)}`);
+    map.tap(wallet(2));
+    expect(map.phrase()).toBe(`1 of 4 linked wallets sells first, ${after(1_000_000)}`);
+    expect(map.markup()).toContain('aria-pressed="true" aria-label="0x0000…0002, one of 4 wallets that hold 6.7% together. Sells before you"');
+    for (const address of [wallet(1), wallet(3)]) map.tap(address);
+    expect(map.phrase()).toBe(`3 of 4 linked wallets sell first, ${after(3_000_000)}`);
+    map.tap(wallet(4));
+    const ready = model(map.state).outcomes.find((o) => o.name === 'Linked wallets dump first')!;
+    expect(map.phrase()).toBe(`4 linked wallets sell first, ${usd(ready.usd!)} back`);
+    expect(ready.usd).toBe(queueUsd(curve, 1_000, toTokens(LINKED.tokens, 9)));
+    map.tap(wallet(4));
+    expect(map.phrase()).toContain('3 of 4');
+  });
+
+  test('доля крупнейшего известна: он продаёт свои монеты, остальные — поровну остаток', () => {
+    const map = screen(report({ largestHolder: { address: wallet(3), tokens: coins(2_500_000), supplyPct: 4.2 } }));
+    map.tap(wallet(3));
+    expect(map.phrase()).toContain(after(2_500_000));
+    map.tap(wallet(1));
+    expect(map.phrase()).toContain(after(3_000_000));
+    map.tap(wallet(3));
+    expect(map.phrase()).toContain(after(500_000));
+    expect(map.seen()).toContain('Largest among analysed wallets: 0x0000…0003 holds 4.2% of supply.');
+  });
+
+  test('список, «All linked wallets» и «Nobody»', () => {
+    const map = screen(three);
+    map.button('All linked wallets');
+    expect(map.phrase()).toBe(`4 linked wallets sell first, ${after(4_000_000)}`);
+    map.row('all');
+    expect(map.phrase()).toBe(`7 wallets sell first, ${usd(model(map.state).outcomes.find((o) => o.id === 'all')!.usd!)} back`);
+    expect(map.markup()).toMatch(/aria-pressed="true"><span>All of them</);
+    map.row('all');
+    expect(map.phrase()).toContain('You sell first');
+    map.row('creator-2');
+    expect(map.phrase()).toBe(`2 creator group wallets sell first, ${after(1_000_000)}`);
+    map.row('holder');
+    expect(map.phrase()).toBe(`1 wallet sells first, ${after(2_000_000)}`);
+    const scanned = screen(report({ largestHolder: { ...OUTSIDE, scannedAt: '2026-12-22T11:00:00Z' } }));
+    scanned.row('holder');
+    expect(scanned.phrase()).toBe(`The largest holder sells first, ${after(2_000_000)}`);
+    expect(scanned.seen()).toContain('Largest holder: 0x0000…0009 holds 2% of supply. Full holder scan · 2026-12-22 11:00 UTC');
+    map.button('Nobody');
+    expect(map.phrase()).toBe(`You sell first, ${after(0)}`);
+    expect(map.markup()).not.toContain('aria-pressed="true"');
+  });
+
+  test('под суммой — потеря, условие и безубыток', () => {
+    const map = screen();
+    map.button('All linked wallets');
+    const back = queueUsd(curve, 1_000, 4_000_000)!;
+    expect(map.seen()).toContain(`−${Math.round(100 - back / 10)}% of your $1,000 if price returns to where it was before you bought and they sell before you. To break even, the price has to rise ${Math.round((1_000 / back - 1) * 100)}%`);
+  });
+});
+
+describe('почему и что сейчас', () => {
+  test('один владелец — только при сильных связях всей группы', () => {
+    const seen = screen(three).seen();
+    expect(seen).toContain('Why 4 wallets are one owner Shared funding source Direct token transfer');
+    expect(seen).toContain('What links 1 wallet to the creator Direct token transfer');
+    expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
+    const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
+    expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Similar buy size');
+    expect(screen(report({ clusters: [weak] })).seen()).not.toContain('one owner');
+  });
+
+  test('что делают: доля, стоимость и изменение за сутки', () => {
+    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once In 24 hours Down 1\.5K tokens/);
+  });
+
+  test('обозреватель — только для настоящих адресов', () => {
+    const fake = 'javascript:alert(1)';
+    const markup = screen(report({ clusters: [{ ...LINKED, wallets: [wallet(1), wallet(2), fake] }] })).markup();
+    expect([...markup.matchAll(/href="([^"]*account[^"]*)"/g)].map((m) => m[1])).toEqual([1, 2].map((n) => `https://suiscan.xyz/mainnet/account/${wallet(n)}`));
+    expect(markup).not.toContain('href="javascript');
+    expect(text(markup)).toContain('Addresses (3)');
+  });
+
+  test('карта описана словами, назад — с той же суммой', () => {
+    const markup = screen(three).markup();
+    expect(markup).toContain('role="img" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
+    expect(markup).toContain('role="img" aria-label="1 wallet, 2% of supply"');
+    expect(text(markup)).toContain('creator and linked wallets 2 wallets, 1.7%');
+    expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
+    expect(text(markup)).toContain(LOFI);
+  });
+});
+
+describe('данных нет или мало', () => {
+  const NONE = report({ check: status('ok', 'No groups'), clusters: [] });
+
+  test('групп нет — «no links found» с числом проверенных и суммой, держатель нажимается', () => {
+    const map = screen(NONE);
+    expect(map.phrase()).toBe('100 wallets checked, no links found');
+    expect(map.seen()).toContain(`${after(0).replace(' back', '')} comes back, −`);
+    expect(map.seen()).toContain('No groups');           // что именно проверяли
+    expect(map.seen()).not.toMatch(/If they sell before you|All linked wallets/);
+    const holder = screen({ ...NONE, largestHolder: OUTSIDE });
+    expect(holder.phrase()).toBe('100 wallets checked, no links found');
+    holder.tap(OUTSIDE.address);
+    expect(holder.phrase()).toContain(after(2_000_000));
+  });
+
+  test('группа всё продала — не продавец, но названа', () => {
+    const map = screen(report({ clusters: [LINKED, { ...LINKED, id: 'linked-3', wallets: range(30, 3), tokens: '0', supplyPct: 0 }] }));
+    expect(map.seen()).toContain('1 group holds nothing now');
+    expect(map.seen()).not.toContain('All of them');
+  });
+
+  test('источник отказал или проверка не прошла — «not checked», причина и повтор', () => {
+    const failed = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
+    const unknown = report({ check: status('unknown', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
+    for (const [map, why] of [[screen(failed), failed.error.message], [screen(unknown), 'Started on a launchpad'], [screen(three, { curve: failed, wider: undefined }), failed.error.message]] as const) {
+      expect(map.phrase()).toContain('not checked');
+      expect(map.seen()).toContain(why);
+      expect(map.seen()).not.toMatch(/no links found|\$[\d,]+ back/);
+      map.button('Try again');
+      expect(map.onRetry).toHaveBeenCalledOnce();
+    }
+  });
+
+  test('ждём — это не ответ: сумм и «no links found» нет', () => {
+    for (const map of [screen({}), screen(three, { curve: {}, wider: undefined }), screen(three, { wider: undefined }), screen(three, { token: {} })]) {
+      expect(map.markup()).toContain('ti-busy');
+      expect(map.seen()).not.toMatch(/no links found|not checked|\d back/i);
+    }
+  });
+
+  test('продать нельзя — сумм нет нигде, кто держит — видно', () => {
+    const t = token();
+    const map = screen(three, { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger', detail: 'A test sale failed' } } } });
+    expect(map.phrase()).toBe('Whoever sells first, no way out');
+    expect(map.seen()).toContain('A test sale failed');
+    expect(map.seen()).toContain('Why 4 wallets are one owner');
+    expect(map.seen()).not.toMatch(/\$\d|If they sell before you|Tap a wallet/);
+    expect(map.markup()).toContain('aria-label="4 linked wallets circled as one group, 6.7% of supply"');
+    expect(map.markup()).not.toContain('w-dot');
+  });
+
+  test('без decimals нажатые монеты не посчитать, без них сумма есть', () => {
+    const t = token();
+    const map = screen(three, { token: { data: { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null } } } } });
+    expect(map.phrase()).toContain(after(0));
+    map.tap(wallet(1));
+    expect(map.phrase()).toContain('not checked');
+    expect(map.seen()).toContain('Token decimals are unknown');
+  });
+});

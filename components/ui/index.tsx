@@ -78,6 +78,7 @@ export const lossText = (sumUsd: number, amountUsd: number) => {
 };
 
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
+export const mapHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`;
 
 /** `word` заменяет слово, но не убирает его: у обещаний свои статусы (SPEC §8.2). */
 export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['claims'][number]['status'] | 'Can be sold' | 'Can’t be sold' | 'Not checked' | 'No way out' }) {

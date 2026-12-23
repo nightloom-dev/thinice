@@ -97,6 +97,23 @@ describe('карта кошельков', () => {
     expect(map([group({ shares: [1, 2, 3] })])).not.toMatch(/smaller|more wallet/);
   });
 
+  test('у каждой группы хотя бы один круг, даже если она мельче всех видимых; кругов не больше 60', () => {
+    const big = group({ shares: Array.from({ length: 390 }, () => null), supplyPct: 6.69 });
+    const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'creator and linked wallets' });
+    const markup = map([big, tiny]);
+    expect(count(markup, '<circle')).toBe(60);
+    expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.0131% of supply"');
+    expect(markup).toContain('one of 8 wallets that hold 0.0131% together');
+    expect(text(markup)).toContain('creator and linked wallets');
+    expect(text(markup)).toContain('and 338 more wallets');
+  });
+
+  test('часть долей известна — остальным поровну остаток, а не средняя по группе', () => {
+    const r = [...map([group({ shares: [8, null, null] })]).matchAll(/<circle[^>]* r="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(r[0]! ** 2 / r[1]! ** 2).toBeCloseTo(4);   // 12 − 8 на двоих
+    expect(r[1]).toBe(r[2]);
+  });
+
   test('нулевые доли и пустой список не роняют рисунок', () => {
     for (const groups of [[group({ supplyPct: 0, shares: [0, 0, 0] })], [group({ supplyPct: 0, shares: [null, null] })], [group({ shares: [] })], []]) {
       expect(map(groups)).not.toMatch(/NaN|Infinity/);
