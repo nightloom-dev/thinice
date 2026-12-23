@@ -1,18 +1,27 @@
 'use client';
 // Экран токена: отчёты грузит reports.ts, здесь — то, что зависит от суммы: котировка, объяснение, симуляция.
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ExplainResponse, SimulateResponse, StressResponse } from '../../src/contracts';
 import { lastStep } from '../ink/chart.tsx';
 import { load } from '../load';
 import { onPost, readPost } from '../post-memo';
+import { readAmount } from '../ui';
 import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
 import { useReports } from './reports';
 import { type Plan, planText, readPlan } from './scenario';
 import { TokenView } from './view';
 
+/** Что открывает адрес: сумму и свой сценарий. */
+interface Address { amountUsd: number; own?: Plan }
+
+/** `initialAmountUsd` — сумма, с которой страницу собрал сервер. Адрес новее: свой сценарий меняет его без сервера. */
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
-  const { state, setState, retry: reload } = useReports(coinType, initialAmountUsd);
+  const query = useSearchParams();
+  const read = (params: Pick<URLSearchParams, 'get'>): Address =>
+    ({ amountUsd: readAmount(params.get('amount')) ?? initialAmountUsd, own: readPlan(params.get('own'), lastStep) });
+  const [opened, setOpened] = useState(() => read(query));
+  const { state, setState, retry: reload } = useReports(coinType, opened.amountUsd);
   const patch = (part: Partial<ScreenState>) => setState((s) => ({ ...s, ...part }));
   // Возраст цен — от прихода в браузер. Таймер в фоновой вкладке отстаёт, часы — нет.
   const [ageMs, setAgeMs] = useState(0);
@@ -24,8 +33,10 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     return () => clearInterval(timer);
   }, [priced]);
 
-  const query = useSearchParams();
-  const [own, setOwn] = useState(() => readPlan(query.get('own'), lastStep));
+  const [own, setOwn] = useState(opened.own);
+  const address = JSON.stringify(read(query));
+  /** Адрес, который экран уже показывает: открыл его или записал сам. */
+  const shown = useRef(address);
   /** Свой сценарий и его сумма живут и в адресе: ссылка открывает то же самое. Сервер об этой смене адреса не знает. */
   function keep(plan: Plan | undefined, amountUsd = state.amountUsd) {
     setOwn(plan);
@@ -34,9 +45,25 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       url.searchParams.set('own', planText(plan));
       url.searchParams.set('amount', String(amountUsd));
     } else url.searchParams.delete('own');
-    // ponytail: Safari бросает исключение после сотни замен адреса за 30 секунд — отстанет только ссылка, экран уже обновлён.
-    window.history.replaceState(null, '', url);
+    shown.current = JSON.stringify(read(url.searchParams));
+    try {
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Safari не даёт менять адрес чаще сотни раз за 30 секунд. Выбор, который ещё идёт (pick), это не прерывает.
+    }
   }
+
+  /** Та же страница открыта заново: сумма и сценарий — из адреса, отчёты о монете прежние. */
+  function reopen(next: Address) {
+    shown.current = JSON.stringify(next);
+    setOpened(next);
+    setOwn(next.own);
+    setState((s) => reopened(s, next.amountUsd));
+  }
+  // Ссылка на ту же монету и сумму и «Назад» после неё меняют адрес, а экран не пересоздают.
+  useEffect(() => {
+    if (address !== shown.current) reopen(JSON.parse(address) as Address);
+  }, [address]);
 
   const { x, base } = model(state);
 
@@ -56,16 +83,12 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
 
   // Объяснение — на сумму, на которой открыли; другую — по кнопке: после остановки ползунка идёт только котировка (AC-4).
   // Ждёт кластеры: сервер берёт их из кэша.
-  const explainUsd = state.explainUsd ?? initialAmountUsd;
+  const explainUsd = state.explainUsd ?? opened.amountUsd;
   const clustersDone = !!(state.clusters.data || state.clusters.error);
   // Пост или тикер о той же монете и сумме, введённый на этом экране: запись читаем заново.
   // Другая монета или сумма — другой URL, экран пересоздастся сам.
-  const [postVersion, setPostVersion] = useState(0);
   useEffect(() => onPost((coin, amountUsd) => {
-    if (coin !== coinType || amountUsd !== initialAmountUsd) return;
-    setState((s) => reopened(s, initialAmountUsd));
-    setOwn(undefined);                  // в новом адресе своего сценария нет
-    setPostVersion((v) => v + 1);
+    if (coin === coinType && amountUsd === initialAmountUsd) reopen({ amountUsd });   // в новом адресе своего сценария нет
   }), [coinType, initialAmountUsd]);
   useEffect(() => {
     const post = readPost(coinType);
@@ -74,7 +97,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     if (!clustersDone) return;
     void load<ExplainResponse>('/api/explain', { coinType, amountUsd: explainUsd, claims: post?.claims }).then((answer) =>
       setState((s) => (s.explain?.amountUsd === explainUsd && s.explain.post === post ? { ...s, explain: { ...s.explain, ...answer } } : s)));
-  }, [clustersDone, explainUsd, coinType, postVersion]);
+  }, [clustersDone, explainUsd, coinType, opened]);
 
   /** «Try again» и «Check again»: всё, что посчитано, спрашиваем заново; сумма, режим и открытый план остаются. */
   function retry() {

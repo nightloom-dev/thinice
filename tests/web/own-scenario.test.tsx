@@ -8,6 +8,7 @@ import { lastStep } from '../../components/ink/chart.tsx';
 import { TokenScreen } from '../../components/token-screen';
 import { type Plan, planText, readPlan, toggled } from '../../components/token-screen/scenario.ts';
 import { inPen, usd } from '../../components/ink/pen.ts';
+import { savePost } from '../../components/post-memo';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import { SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
@@ -38,31 +39,39 @@ const opened: (() => void)[] = [];
 afterEach(() => opened.splice(0).forEach((unmount) => unmount()));
 
 let asked: string[];
+/** Суммы, для которых просили объяснение. */
+let explained: number[];
 /** Ответ, который держим; остальные приходят сразу. */
 let held: Promise<unknown> | undefined;
 beforeEach(() => {
   search = '';
   asked = [];
+  explained = [];
   held = undefined;
 });
 
-async function open(own = '', { mint, amountUsd = 1_000, down = '' }: { mint?: Status; amountUsd?: number; down?: string } = {}) {
+/** `served` — сумма, с которой страницу собрал сервер: после «Назад» она прежняя, а адрес уже новый. `down` — маршрут, который отказал. */
+async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, down = '' }: { mint?: Status; amountUsd?: number; served?: number; down?: string } = {}) {
   const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
   search = url.search;
   const location = { href: url.href };
-  Object.assign(window, { location, history: { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; } } });
+  // Как в Next: новый адрес сразу знает и useSearchParams, а страницу сервер не пересобирает.
+  const history = { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; search = to.search; } };
+  Object.assign(window, { location, history });
   vi.stubGlobal('sessionStorage', { getItem: () => null });
   const answers: Record<string, unknown> = { '/api/token': token(mint), '/api/curve': curve, '/api/clusters': report };
-  vi.stubGlobal('fetch', async (to: string) => {
+  vi.stubGlobal('fetch', async (to: string, init?: RequestInit) => {
     const path = to.split('?')[0]!;
     asked.push(path);
+    if (path === '/api/explain') explained.push((JSON.parse(String(init!.body)) as { amountUsd: number }).amountUsd);
     if (path === '/api/clusters') await held;
     const body = path === down ? undefined : answers[path];
     return new Response(JSON.stringify(body ?? { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } }), { status: body ? 200 : 502 });
   });
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  flushSync(() => root.render(<TokenScreen coinType={LOFI} initialAmountUsd={amountUsd} />));
+  const render = () => flushSync(() => root.render(<TokenScreen coinType={LOFI} initialAmountUsd={served} />));
+  render();
   opened.push(() => flushSync(() => root.unmount()));
   const settle = async (ms = 0) => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -81,7 +90,13 @@ async function open(own = '', { mint, amountUsd = 1_000, down = '' }: { mint?: S
   const fire = (type: string, el: El, part: object = {}) =>
     flushSync(() => { box.dispatchEvent(Object.defineProperty(Object.assign(new Event(type), part), 'target', { value: el })); });
   return {
-    settle, all, find, location,
+    settle, all, find, location, history,
+    /** Переход, после которого страница та же (key не сменился): ссылка на сумму открытия, «Назад» после неё. */
+    go: async (to: string) => {
+      history.replaceState(null, '', new URL(to, location.href));
+      render();
+      await settle();
+    },
     click: (cls: string, words: string) => fire('click', find(cls, words)),
     key: (words: string, key: string, times = 1) => { for (let i = 0; i < times; i++) fire('keydown', find('ti-tag', words), { key }); },
     said: () => all('main')[0]!.textContent,
@@ -324,6 +339,62 @@ describe('сценарий в адресе', () => {
     expect(Number(url.searchParams.get('amount'))).not.toBe(1_000);
     expect(url.searchParams.get('own')).toBe('sui.3_sell.9');
     expect(asked).toEqual(['/api/stress']);
+  });
+});
+
+describe('переходы внутри приложения', () => {
+  const OWN = 'linked-1.4_sui.6_sell.9';
+  const fall = 1 - SUI_DROP_PCT / 100;
+
+  test('«Назад» с другой страницы: сервер помнит прежнюю сумму, экран открывает ту, что в адресе', async () => {
+    const page = await open(OWN, { amountUsd: 200, served: 1_000 });
+    expect(page.said()).toContain(`${inPen(queueUsd(curve, 200, GROUP)! * fall)} back`);
+    expect(page.tags()).toHaveLength(3);
+    expect(explained).toEqual([200]);
+  });
+
+  test('ссылка на ту же монету и сумму снимает свой сценарий, «Назад» возвращает его вместе с суммой', async () => {
+    const page = await open(OWN, { amountUsd: 200, served: 1_000 });
+    const [said, tags, before] = [page.said(), page.tags(), page.location.href];
+    asked = [];
+    await page.go('?amount=1000');
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(page.marked()).toEqual(['Linked wallets dump first']);
+    expect(page.tags()).toEqual([]);
+
+    await page.go(before);
+    expect(page.said()).toBe(said);
+    expect(page.tags()).toEqual(tags);
+    expect(explained).toEqual([200, 1_000, 200]);
+    expect(new Set(asked)).toEqual(new Set(['/api/explain']));     // отчёты о монете прежние
+  });
+
+  test('тикер из поля панели: экран открыт заново один раз, объяснение — одно', async () => {
+    const page = await open(OWN);
+    flushSync(() => savePost(LOFI, undefined, 1_000));
+    await page.go('?amount=1000');
+    expect(page.said()).toContain(`${back(GROUP)} back`);
+    expect(page.tags()).toEqual([]);
+    expect(explained).toEqual([1_000, 1_000]);
+  });
+
+  test('своя запись в адрес — не переход: сценарий, сумма и объяснение на месте', async () => {
+    const page = await open(OWN);
+    page.key('When: SUI', 'ArrowRight');
+    const [said, tags] = [page.said(), page.tags()];
+    await page.go(page.location.href);
+    expect(page.said()).toBe(said);
+    expect(page.tags()).toEqual(tags);
+    expect(explained).toEqual([1_000]);
+  });
+
+  test('браузер отказал в смене адреса — исход всё равно выбран', async () => {
+    const page = await open(OWN);
+    page.history.replaceState = () => { throw new DOMException('Attempt to use history.replaceState() more than 100 times', 'SecurityError'); };
+    page.click('ti-scenario', 'All of them');
+    expect(page.marked()).toEqual(['All of them dump first']);
+    expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
+    expect(page.tags()).toEqual([]);
   });
 });
 
