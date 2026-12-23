@@ -457,6 +457,14 @@ describe('ответ и причины', () => {
     const seen = text(render(queued));
     expect(seen).toContain('Safe up to $928 if you sell first.');
     expect(seen).not.toContain('within it');
+    // Вход у 24h high — не очередь: продажа первым не спасает, и с очередью за группой тоже.
+    const t = token();
+    t.liquidity.entry.check = { ...t.liquidity.entry.check, status: 'warn' };
+    for (const part of [{ amountUsd: 100, clusters: { data: NONE } }, queued]) {
+      const late = text(render({ ...part, token: { data: t } }));
+      expect(late).toContain(`No amount is safe here. Your $${part.amountUsd} would buy near the 24h high after a sharp rise.`);
+      expect(late).not.toContain('Safe up to');
+    }
     expect(text(render({ amountUsd: 2_000 }))).toContain('Safe up to $928 , and yours is 2.2× that.');
     expect(render()).toContain('class="notch"');
     expect(text(render({ curve: { data: { ...curve, iceHoldsUsd: null } } }))).toContain('No amount is safe here.');

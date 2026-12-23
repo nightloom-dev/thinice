@@ -189,6 +189,7 @@ export function model(s: ScreenState) {
   const judged = linkedX ? linkedQuote : quoted;
   const noMarket = s.curve.error?.code === 'NO_MARKET';
   let verdict: Verdict | undefined;
+  let sellFirst: Verdict | undefined;       // то же без очереди за группой: что останется, если продать первым
   // Очередь за группой посчитать нельзя: точная котировка отказала или кривая её не покрывает.
   let queueGap: 'refused' | 'uncovered' | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
@@ -196,13 +197,15 @@ export function model(s: ScreenState) {
     const clusterQueueUsd = clusterTokens === null ? null
       : (judged ? judged.queueUsd : curves ? queueUsd(curves, amountUsd, clusterTokens) : null) ?? NaN;
     if (Number.isNaN(clusterQueueUsd)) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
-    verdict = decide({
+    const input = {
       checks,
       entryUsd: amountUsd,
       returnedUsd: judged ? judged.returnedUsd : fromCurve,
       clusterQueueUsd,
       clustersSupplyPct,
-    });
+    };
+    verdict = decide(input);
+    sellFirst = decide({ ...input, clusterQueueUsd: null });
   }
 
   const report = clusters.data && {
@@ -256,6 +259,7 @@ export function model(s: ScreenState) {
       // До ответа о правах сумму не называем безопасной: проверок ещё нет.
       curves: noMarket ? null : tokenSettled ? curves : undefined,
       verdict,
+      sellFirst,
       returnedUsd: exit?.returnedUsd ?? null,
       dead,
       safety,

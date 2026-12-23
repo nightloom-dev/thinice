@@ -61,6 +61,7 @@ export function useMove(onAmount: (amountUsd: number) => void, onSettled: (amoun
 interface Props {
   curves?: CurveResponse | null;              // undefined — загрузка или ошибка, null — рынка нет
   verdict?: Verdict;                          // вердикт экрана на эту сумму
+  sellFirst?: Verdict;                        // он же без очереди за группой
   returnedUsd: number | null;                 // S(Q) выбранного источника
   dead?: boolean;                             // продать нельзя или рынка нет
   safety?: 'danger' | 'unknown';              // проверки не позволяют назвать сумму безопасной
@@ -68,7 +69,7 @@ interface Props {
   onMove: (amountUsd: number) => void;
 }
 
-export function AmountSlider({ curves, verdict, returnedUsd: back, dead, safety, amountUsd, onMove }: Props) {
+export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, dead, safety, amountUsd, onMove }: Props) {
   const word = dead ? 'No way out' : verdict && back !== null ? BADGES[verdict.level].word : undefined;
   const stop = STOPS.findIndex((sum) => sum >= amountUsd);   // сумма из ссылки может быть и не круглой
   const ice = curves?.iceHoldsUsd;
@@ -77,10 +78,13 @@ export function AmountSlider({ curves, verdict, returnedUsd: back, dead, safety,
   if (!curves) safe = null;
   else if (safety === 'unknown') safe = <p>Not everything is verified, so no amount is called safe.</p>;
   else if (safety === 'danger' || ice == null) safe = <p><b>No amount is safe here.</b> <StampLabel stamp={curves.stamp} /></p>;
-  else safe = (
+  else if (amountUsd <= ice && sellFirst && sellFirst.level !== 'solid') {
+    // Дело не в очереди (вход у 24h high, доля группы): продажа первым уровень не меняет.
+    safe = <p><b>No amount is safe here.</b> {sellFirst.reason.text}. <StampLabel stamp={curves.stamp} /></p>;
+  } else safe = (
     <p>
       Safe up to <b>{usdFloor(ice)}</b>
-      {/* iceHoldsUsd чужих продаж не учитывает: при не solid «ваша сумма внутри» противоречило бы вердикту. */}
+      {/* iceHoldsUsd чужих продаж не учитывает: не solid из-за очереди — предел только при продаже первым. */}
       {amountUsd > ice ? `, and yours is ${(amountUsd / ice).toFixed(1)}× that.`
         : verdict?.level === 'solid' ? ', and yours is within it.' : ' if you sell first.'}{' '}
       <StampLabel stamp={curves.stamp} />
