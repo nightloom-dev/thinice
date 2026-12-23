@@ -4,7 +4,7 @@
 // из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем.
 // Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
-import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot';
 
@@ -122,12 +122,16 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   const root = useRef<HTMLElement>(null);
   const run = useRef<{ answer: string; done: boolean }>(null);
   const live = useRef<{ kind?: string; stop?: () => void }>({});
+  // Рисунки внутри меряют свою ширину в layout-эффекте и перерисовываются под неё. Очередь раздаём следующим проходом, уже по
+  // готовой раскладке: он идёт в том же кадре.
+  const [measured, setMeasured] = useState(false);
+  useLayoutEffect(() => setMeasured(true), []);
   // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
   useLayoutEffect(() => {
     // После ожидания ответ — как при монтировании: уже показанный второй раз не пишем.
-    if (answer === null) return void (run.current = null);
+    if (!measured || answer === null) return void (run.current = null);
     const before = run.current;
-    // Недописанное тем же экземпляром пишем снова: StrictMode снимает и ставит эффект сразу после монтирования.
+    // Недописанное тем же экземпляром пишем снова: Fast Refresh снимает и ставит эффект посреди письма.
     const fresh = before ? before.answer !== answer || !before.done : !shown.has(answer);
     const instant = still || reducedMotion() || (whenSeen && typeof IntersectionObserver === 'undefined') || !root.current!.querySelector('[data-ink]');
     const now = run.current = { answer, done: !fresh || instant };
@@ -142,7 +146,7 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
     live.current.stop?.();
     return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
     // budgetMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
-  }, [answer, still]);
+  }, [answer, still, measured]);
   // После каждого рендера и без снятия: следующий шаг пальца с тем же видом штриха начатое не обрывает.
   useLayoutEffect(() => {
     const el = root.current!.querySelector<SVGElement>('[data-ink-live]');

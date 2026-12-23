@@ -12,6 +12,7 @@ export class El extends EventTarget {
   vars: Record<string, string> = {};
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
+  get clientWidth() { return (this.ownerDocument as Doc).width; }
   get tagName() { return this.nodeName; }
   get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
   get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
@@ -49,6 +50,7 @@ export class El extends EventTarget {
 }
 class Doc extends EventTarget {
   nodeType = 9;
+  width = 0;   // ширина любого блока, 0 — не измерена
   defaultView: unknown;
   createElement(name: string) { return new El(name.toUpperCase(), this); }
   // Node снимает слушатель с `true` третьим аргументом как обычный, а не capture; браузеры — правильно.

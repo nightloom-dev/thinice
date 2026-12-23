@@ -231,8 +231,8 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
       ...pile.dots.map((d) => ({ ...d, x: d.x + left, y: d.y + top })),
     ].map((d) => ({ ...d, order: queue.get(d.address) }));
     const rings = ringed(group) ? [
-      ...(bought.length ? [ringAt(ring.x, h / 2, ring.rx - 4, ring.ry - 4)] : []),
-      ...(sent.length ? [ringAt(left + pile.w / 2, h / 2, pile.w / 2 - 4, pile.h / 2 - 4)] : []),
+      ...(bought.length ? [{ of: 'bought', d: ringAt(ring.x, h / 2, ring.rx - 4, ring.ry - 4) }] : []),
+      ...(sent.length ? [{ of: 'sent', d: ringAt(left + pile.w / 2, h / 2, pile.w / 2 - 4, pile.h / 2 - 4) }] : []),
     ] : [];
     return { group, w: width, h, dots, label: labelOf(group), rings };
   });
@@ -240,7 +240,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     const own = ownOf(group);
     if (!own.length) return [];
     const { w, h, dots } = heap(own, group, width);
-    return [{ group, w, h, dots, label: labelOf(group), rings: ringed(group) ? [ringAt(w / 2, h / 2, w / 2 - 4, h / 2 - 4)] : [] }];
+    return [{ group, w, h, dots, label: labelOf(group), rings: ringed(group) ? [{ of: 'all', d: ringAt(w / 2, h / 2, w / 2 - 4, h / 2 - 4) }] : [] }];
   });
   const marks = timeMarks(
     line.rows.flatMap(({ circles }, i) => circles.map(({ x }, n) => ({ x, after: after(rows[i]!.bought[n]!) }))),
@@ -264,7 +264,8 @@ const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, 
     {dots.filter(({ address }) => sold?.has(address)).map(({ address, x, y, r }) => (
       <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} pathLength={1} data-ink={written?.has(address) ? undefined : 'strike'} />
     ))}
-    {rings.map((d) => <path key={d} className="ti-stroke ti-stroke-pen" d={d} pathLength={1} data-ink={written === null ? 'ring' : undefined} />)}
+    {/* Ключ — чьё кольцо, а не контур: он меняется с шириной, и новый штрих остался бы без своей очереди. */}
+    {rings.map(({ of, d }) => <path key={of} className="ti-stroke ti-stroke-pen" d={d} pathLength={1} data-ink={written === null ? 'ring' : undefined} />)}
   </svg>
 );
 
