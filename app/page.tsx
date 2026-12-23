@@ -5,9 +5,8 @@ export default function HomePage() {
   return (
     <>
       <TopBar search={false} />
-      <main className="page">
-        <h1>THINICE</h1>
-        <p>See how much you get back before you buy.</p>
+      <main className="hello">
+        <h1>How much comes back if you buy now?</h1>
         <SmartInput />
       </main>
     </>

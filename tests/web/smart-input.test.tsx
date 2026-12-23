@@ -16,9 +16,17 @@ const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: fal
 
 test('главная: одно поле ввода, под ним примеры', () => {
   const page = html(<HomePage />);
-  expect(page.match(/<input/g)).toHaveLength(1);
-  expect(page).toContain('type="text"');
-  expect(page.indexOf('lofi 2k')).toBeGreaterThan(page.indexOf('<input'));
+  expect(page.match(/<(input|textarea)\b/g)).toEqual(['<textarea']);
+  expect(page).toContain('<h1>How much comes back if you buy now?</h1>');
+  expect(page).toContain('class="find big"');
+  expect(page.indexOf('lofi 2k')).toBeGreaterThan(page.indexOf('<textarea'));
+});
+
+test('digest транзакции назван в placeholder, aria-label и ответе «не поняли»', () => {
+  const page = html(<HomePage />);
+  expect(page).toMatch(/aria-label="[^"]*transaction digest/);
+  expect(page).toMatch(/placeholder="[^"]*transaction digest/);
+  expect(text(done({ kind: 'unclear' }))).toContain('a transaction digest');
 });
 
 describe('виды ответа', () => {
