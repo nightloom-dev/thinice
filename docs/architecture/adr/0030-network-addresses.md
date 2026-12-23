@@ -1,6 +1,6 @@
 # ADR-0030: Общие адреса сети — в src/contracts/network.ts
 
-- Статус: proposed
+- Статус: accepted
 - Дата: 2026-12-23
 - Машина/автор: naezo
 - Задача: thinice-can.76
