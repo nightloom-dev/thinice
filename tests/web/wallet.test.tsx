@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Tabs } from '../../components/ink/forms';
 import { loadWallet, Wallet, WalletHome, WalletScreen } from '../../components/wallet';
 import { Habits } from '../../components/wallet/habits';
+import { mistakesUsd } from '../../lib/wallet/diagnose';
 import type { WalletReport } from '../../src/contracts';
 import { elements } from './elements';
 import { text } from './text';
@@ -180,8 +181,10 @@ describe('кошелёк', () => {
     const diagnoses = REPORT.diagnoses.map((diagnosis) => ({ ...diagnosis, digest: digest(1) }));
     expect(text(habits({ ...REPORT, diagnoses }, 30)))
       .toContain('$420 lost to mistakes 2 mistakes in 1 trade. A trade with more than one mistake counts once, by the costliest.');
-    // В период вошло всё — сумма та же, что в отчёте.
-    expect(text(habits(REPORT, 30))).toContain(`$${REPORT.mistakesUsd} lost to mistakes`);
+    // В период вошло всё — сумма та же, что посчитает отчёт, в каком бы порядке ни шли диагнозы одной сделки.
+    const other = diagnoses.map((diagnosis, i) => ({ ...diagnosis, digest: digest(2), costUsd: [30, 50][i]! }));
+    const all = [...diagnoses, ...other];
+    expect(text(habits({ ...REPORT, diagnoses: all }, 30))).toContain(`$${mistakesUsd(all)} lost to mistakes 4 mistakes in 2 trades.`);
     expect(text(habits(REPORT, 30))).not.toContain('counts once');
   });
 
@@ -246,7 +249,7 @@ describe('кошелёк', () => {
     expect(out).toContain('role="status"');
     expect(text(out)).not.toMatch(/\$|not checked/i);
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
-    expect(text(trades)).toContain('Your last 7 days reading the trades');
+    expect(text(trades)).toContain('Your last 7 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
     expect(mistakes(trades).map(({ says }) => says)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
     expect(trades).toContain('aria-busy="true"');
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);

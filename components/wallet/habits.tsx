@@ -1,15 +1,15 @@
 // Вкладка «How it trades»: во что обошлись ошибки за период и в каких сделках они были. Чистый вид, без запросов.
 import { isValidTransactionDigest } from '@mysten/sui/utils';
-import { HISTORY_DAYS, HOUR_MS } from '../../lib/thresholds';
+import { HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS, HOUR_MS } from '../../lib/thresholds';
 import type { Diagnosis, WalletReport } from '../../src/contracts';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
 import { lossInPen, Mistake } from '../ink/mistake';
+import { count } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { StampLabel, usdSmall } from '../ui';
 import { DIAGNOSES, WHY } from './diagnoses';
 
 const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
  * Та же сумма, что mistakesUsd отчёта, но за период; модуль wallet серверный, экрану его брать нельзя (INV-20).
@@ -71,7 +71,7 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
   return (
     <section aria-label="Mistakes" aria-busy={!report || undefined}>
       {report ? <Verdict title={title} say={say} reason={reason.filter(Boolean).join(' ')} />
-        : <Verdict title={title} say="reading the trades" busy reason={`Every trade of the last ${HISTORY_DAYS} days.`} />}
+        : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
       <ul className="mistakes">
         {groups.map(({ kind, found, usd }) => (
           <li key={kind}>
