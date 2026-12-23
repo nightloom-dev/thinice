@@ -83,10 +83,21 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
           <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level}
             onOpen={(id) => setOpen((o) => ({ ...o, [id]: true }))} />
         </div>
-        <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
-        <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
-          amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown}
-          planOpen={planOpen} onOutcome={onOutcome} />
+        {/* Продать нельзя — исходов, графика и сценария нет: все их суммы — суммы выхода. */}
+        {!m.unsellable && (
+          <>
+            <Ways outcomes={m.outcomes} shown={m.answer.shown!} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
+            <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
+              amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown!}
+              planOpen={planOpen} onOutcome={onOutcome} />
+          </>
+        )}
+        <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
+        {!m.unsellable && (
+          <Scenario outcomes={m.outcomes} shown={m.answer.shown!} report={m.counted} onOutcome={onOutcome}>
+            {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}
+          </Scenario>
+        )}
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
         <Scenario outcomes={m.outcomes} shown={m.answer.shown} report={m.counted} onOutcome={onOutcome}>
           {quoteError !== undefined && <Notice kind="error" reason={`No exact quote, the numbers come from the price curve. ${quoteError}`} />}

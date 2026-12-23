@@ -163,6 +163,11 @@ describe('картинка', () => {
     expect(text(page(card))).toContain('Selling: Selling this token failed');
     expect(text(html(<SnapshotImage card={card} colors={{}} />))).toContain('$0 comes back from $1,000');
     expect(summary(card)).toBe('LOFI, $1,000 in: No way out. $0 comes back.');
+    // Сумм выхода и предела входа нет ни на странице, ни на картинке: вместо них пометка.
+    for (const seen of [text(page(card)), text(html(<SnapshotImage card={card} colors={{}} />))]) {
+      for (const sum of ['$968', '$812', '$928']) expect(seen).not.toContain(sum);
+      expect(seen.match(/Can’t be sold/g)).toHaveLength(3);
+    }
   });
 
   test('без группы кошельков — «если цена вернётся» на странице, картинке и в посте', () => {

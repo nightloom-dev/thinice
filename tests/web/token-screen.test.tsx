@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
+import { usd } from '../../components/ui';
 import { queueUsd } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
@@ -624,6 +625,22 @@ describe('ответ и причины', () => {
       expect(seen).toContain('Why it’s a trap');
       expect(seen).toContain('Can’t be sold');
       expect(seen).not.toContain('Safe up to');
+    }
+  });
+
+  test('продать нельзя — главная сумма $0, как на карточке; сумм выхода на экране нет', () => {
+    const t = token();
+    const trap = { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
+    expect(answer(trap)).toContain('No way out $0 comes back −100%');
+    expect(answer(trap)).not.toMatch(/worst case|dump first|You sell first/);
+    const m = model(state(trap));
+    expect(m.answer).toMatchObject({ sumUsd: 0, shown: undefined, worst: undefined });
+    const seen = text(render(trap));
+    expect(seen).not.toMatch(/of your \$1,000 comes back/);
+    for (const o of model(state()).outcomes) expect(seen).not.toContain(usd(o.usd!));
+    for (const block of ['aria-label="Outcomes"', 'class="plot"', 'Customize scenario']) {
+      expect(render()).toContain(block);
+      expect(render(trap)).not.toContain(block);
     }
   });
 
