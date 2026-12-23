@@ -7,7 +7,7 @@ import { AI_MAX_CHARS, DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { Button, Field } from '../ink/forms';
 import { load } from '../load';
-import { savePost } from '../post-memo';
+import { POST_CUT, savePost } from '../post-memo';
 import { StampLabel, tokenHref } from '../ui';
 
 export type Answer =
@@ -66,7 +66,8 @@ export function remember(result: ResolveResult, text?: string) {
 export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string, text?: string) =>
   savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated, text: text?.slice(0, AI_MAX_CHARS) }, result.amountUsd);
 
-export function ResolveAnswer({ answer, onRetry }: { answer: Answer; onRetry?: () => void }) {
+/** `onPick` — монету выбирают на месте; без него выбор ведёт на экран токена. */
+export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onRetry?: () => void; onPick?: (coinType: string) => void }) {
   if (answer.status === 'loading') return <p role="status">Loading answer…</p>;
   if (answer.status === 'failed') {
     const { code, message } = answer.error;
@@ -88,7 +89,16 @@ export function ResolveAnswer({ answer, onRetry }: { answer: Answer; onRetry?: (
         <ul className="options">
           {result.options.slice(0, 5).map((option) => (
             <li key={option.coinType}>
-              <Link href={tokenHref(option.coinType, result.amountUsd)} onClick={() => rememberChoice(result, option.coinType, answer.text)}>
+              <Link
+                href={tokenHref(option.coinType, result.amountUsd)}
+                onClick={(event) => {
+                  rememberChoice(result, option.coinType, answer.text);
+                  // Новая вкладка остаётся за браузером.
+                  if (!onPick || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                  event.preventDefault();
+                  onPick(option.coinType);
+                }}
+              >
                 <strong>{option.symbol}</strong> <code>{option.coinType}</code>
               </Link>
               <small>
@@ -116,7 +126,7 @@ export function ResolveAnswer({ answer, onRetry }: { answer: Answer; onRetry?: (
     return (
       <p role="status">
         We found no token in this post. Add its ticker or coin type.
-        {result.truncated && ` The post is longer than ${AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.`}
+        {result.truncated && ` ${POST_CUT}`}
       </p>
     );
   }
