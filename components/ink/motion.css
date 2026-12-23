@@ -6,6 +6,8 @@
   [data-writing] [data-ink], [data-ink-now] { animation: ti-write var(--ink-for, 0s) linear var(--ink-at, 0s) backwards; }
   [data-writing] path[data-ink] { animation-name: ti-draw; }
   [data-writing] circle[data-ink] { animation-name: ti-appear; }
+  [data-writing] [data-ink="slide"] { display: grid; grid-template-columns: minmax(0, 1fr); animation-name: ti-slide; animation-timing-function: ease-out; }
+  [data-writing] [data-ink="slide"] > * { min-height: 0; overflow: hidden; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
   [data-nudge] { animation: ti-nudge .5s ease-in-out; }
   .ti-progress { transition: clip-path .2s linear; }
@@ -24,6 +26,10 @@
 @keyframes ti-nudge {
   25% { transform: translateX(-6px); }
   75% { transform: translateX(6px); }
+}
+@keyframes ti-slide {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
 }
 /* Кружок не проступает, а появляется сразу: до своей очереди его не видно. */
 @keyframes ti-appear {

@@ -1,5 +1,5 @@
-// Движение на экранах (docs/design/MOTION.md): экран токена, пост из X, карта кошельков, заказ, «A tracker says», вкладки.
-// Сама обёртка — в ink-writing.test.tsx.
+// Движение на экранах (docs/design/MOTION.md): экран токена, пост из X, карта кошельков, заказ, «A tracker says», вкладки, кошелёк.
+// Сама обёртка — в ink-writing.test.tsx, новость о позиции и журнал после покупки — в watch.test.tsx.
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -13,8 +13,10 @@ import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
 import type { ScreenState } from '../../components/token-screen/model';
+import { Habits } from '../../components/wallet/habits';
+import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import type { Cluster, ClusterReport } from '../../src/contracts';
+import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
@@ -54,6 +56,17 @@ const press = (box: El, words: string) => {
 const wait = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
 const ms = (el: El, name: '--ink-at' | '--ink-for') => parseInt(el.vars[name]!, 10);
 const ends = (marks: El[]) => Math.max(...marks.map((el) => ms(el, '--ink-at') + ms(el, '--ink-for')));
+// Наблюдатель у Writing один на всё время жизни модуля, поэтому и `seen` один на файл.
+const screen = { seen: undefined as unknown as (target: El) => void };
+/** Строка попала на экран. */
+const observe = () => {
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: unknown[]) => void) { screen.seen = (target) => callback([{ target, isIntersecting: true }]); }
+    observe() {}
+    unobserve() {}
+  });
+  return screen;
+};
 
 describe('экран токена', () => {
   type Path = 'token' | 'curve' | 'clusters' | 'stress';
@@ -570,16 +583,6 @@ describe('«A tracker says»', () => {
     { id: `row-${i}`, name: 'Holders', says: '400 analysed', state: truth ? 'cracks' : undefined, truth, waiting: !truth, detail: <p>detail</p> }));
   const list = (about: string, all: FactRow[], open?: string) => <FactList about={about} rows={all} open={open} onOpen={() => {}} />;
   const states = (box: El) => box.querySelectorAll('.ti-fact').map((row) => row.childNodes[0]!.attrs['data-writing']);
-  /** Строка попала на экран. */
-  const observe = () => {
-    const page = { seen: undefined as unknown as (target: El) => void };
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: (entries: unknown[]) => void) { page.seen = (target) => callback([{ target, isIntersecting: true }]); }
-      observe() {}
-      unobserve() {}
-    });
-    return page;
-  };
 
   test('вне экрана поправка ждёт показа, у каждой строки своего; показали — пишется один раз', () => {
     const screen = observe();
@@ -666,5 +669,89 @@ describe('вкладки', () => {
     tab.reduced = true;
     press(page.box, 'Watching');
     expect(moves.flatMap((move) => move.mock.calls)).toEqual([]);
+  });
+});
+
+describe('кошелёк', () => {
+  const report = (address: string, part: Partial<WalletReport> = {}): WalletReport => ({
+    address, paperUsd: 0, handUsd: 0, positions: [], unpriced: [], diagnoses: [], mistakesUsd: 0, thinIceNotMeasured: 0, pricesMissing: 0,
+    stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' }, ...part,
+  });
+  const wallet = (address: string, coins: number, handUsd = 40) => report(address, {
+    paperUsd: 100 * coins, handUsd: handUsd * coins,
+    positions: Array.from({ length: coins }, (_, i) => ({ coinType: `${address}${i}::a::A`, symbol: 'A', amount: '1', paperUsd: 100, handUsd, note: null })),
+  });
+  const hand = (of?: WalletReport) => <Hand report={of} own={false} />;
+
+  test('30 монет — за те же 0,8 с: сверху вниз, у каждой сначала зачёркнуто, потом написано', () => {
+    const page = mount(hand());
+    expect([page.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
+    page.show(hand(wallet('0xa', 30)));
+    expect(page.writing()).toBe('on');
+    const marks = page.box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]');
+    expect(marks.map((el) => el.dataset.ink)).toEqual(Array(30).fill(['strike', 'word']).flat());
+    marks.forEach((el, i) => expect(ms(el, '--ink-at')).toBeGreaterThan(i ? ms(marks[i - 1]!, '--ink-at') : -1));
+    expect(ends(marks)).toBeGreaterThan(700);
+    expect(ends(marks)).toBeLessThanOrEqual(801);                 // задержка и длительность округлены порознь
+    wait(1_000);
+    expect(page.writing()).toBeUndefined();
+  });
+
+  test('вернулись на вкладку — таблица сразу на месте; сумма стала другой — пишется', () => {
+    mount(hand(wallet('0xb', 3)));
+    expect(mount(hand(wallet('0xb', 3))).writing()).toBeUndefined();
+    expect(mount(hand(wallet('0xb', 3, 40.2))).writing()).toBeUndefined();   // на экране те же $40
+    expect(mount(hand(wallet('0xb', 3, 20))).writing()).toBe('on');
+  });
+
+  const lost = (kind: Diagnosis['kind'], day: number, costUsd: number): Diagnosis =>
+    ({ kind, digest: `trade-${day}`, at: `2026-12-${day}T10:00:00Z`, symbol: 'LOFI', costUsd, estimate: false });
+  const month = (address: string) => report(address, { diagnoses: [lost('fomo', 10, 420), lost('fomo', 20, 30), lost('tilt', 21, 12)] });
+  const habits = (of?: WalletReport, days = 30) => <Habits report={of} days={days} own={false} />;
+  /** Ряды экрана, которые пишет перо: рисунок с суммой ошибки и её сделки. */
+  const written = (box: El) => box.querySelectorAll('[data-writing]').map((el) => [el.attrs['data-writing'], el.nodeName]);
+
+  test('сделки: рисунок ошибки и сумма каждой сделки пишутся, когда их ряд попал на экран, до 0,8 с', () => {
+    const screen = observe();
+    const page = mount(habits());
+    // Отчёт в пути: место под рисунок есть, рисунка нет — иначе он исчез бы и нарисовался заново.
+    expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([0, 0, 0, 0]);
+    expect(written(page.box)).toEqual([]);
+    page.show(habits(month('0xc')));
+    expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1, 1, 1]);
+    const [wait4, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
+    expect(written(page.box)).toEqual([wait4, row, row, wait4, row, wait4, wait4]);
+    wait(60_000);
+    const rows = page.box.querySelectorAll('[data-writing]');
+    screen.seen(rows[0]!);
+    screen.seen(rows[2]!);
+    expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait', 'wait', 'wait']);
+    expect(rows[0]!.querySelectorAll('[data-ink]').map((el) => el.dataset.ink)).toEqual(['ring', 'word']);
+    expect(ends(rows[0]!.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(800);
+    expect(rows[2]!.querySelectorAll('[data-ink]').map((el) => el.textContent)).toEqual(['-$420']);
+    wait(900);
+    expect(written(page.box)).toHaveLength(5);
+    // Вернулись на вкладку: дописанное стоит на месте, остальное по-прежнему ждёт.
+    expect(written(mount(habits(month('0xc'))).box)).toHaveLength(5);
+  });
+
+  test('другой период: пишется то, что изменилось, остальное стоит', () => {
+    const screen = observe();
+    const page = mount(habits(month('0xd'), 7));
+    for (const el of page.box.querySelectorAll('[data-writing]')) screen.seen(el);
+    wait(900);
+    expect(written(page.box)).toEqual([]);
+    page.show(habits(month('0xd'), 30));
+    // FOMO: сумма стала больше и добавилась сделка 10 декабря. Прежняя сделка и остальные ошибки на месте.
+    const now = page.box.querySelectorAll('[data-writing]');
+    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['-$450', '-$420']);
+  });
+
+  test('reduced motion — таблица и сделки сразу готовы', () => {
+    observe();
+    tab.reduced = true;
+    expect(mount(hand(wallet('0xe', 30))).writing()).toBeUndefined();
+    expect(mount(habits(month('0xe'))).writing()).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

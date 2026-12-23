@@ -145,23 +145,25 @@ export interface LogRow {
   mark?: Ice;
   ok?: boolean;
   action?: ReactNode;
+  /** Сумма уже стояла на экране: внутри `Writing` перо её не пишет, а только зачёркивает. */
+  stood?: boolean;
 }
 
-function LogValue({ pen, state, print, mark = 'cracks', ok }: LogRow) {
+function LogValue({ pen, state, print, mark = 'cracks', ok, stood }: LogRow) {
   if (print !== undefined) {
     return (
       <td className="ti-log-print">
         <span className="ti-pair">
           {pen === undefined
             ? <>{print}{ok && <Tick />}</>
-            : <><Struck state={mark} small>{print}</Struck><span className="ti-pen">{inPen(pen)}</span></>}
+            : <><Struck state={mark} small>{print}</Struck><span className="ti-pen" data-ink="word">{inPen(pen)}</span></>}
         </span>
       </td>
     );
   }
   if (pen === undefined) return <td />;
   return (
-    <Pen as="td" size={state === 'now' ? 'now' : 'total'}>
+    <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={!stood}>
       {state === 'now' || state === 'old'
         ? <span className="ti-log-sum">{inPen(pen)}<Over d={state === 'now' ? STROKE.ring : STROKE.old} ring /></span>
         : inPen(pen)}
@@ -169,9 +171,12 @@ function LogValue({ pen, state, print, mark = 'cracks', ok }: LogRow) {
   );
 }
 
-/** Что случилось — печатью, сколько это стоит — пером. `alt` — слова пером у третьего заголовка. */
-export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'], alt }: {
-  rows: LogRow[]; head?: [string, string, string]; alt?: string;
+/**
+ * Что случилось — печатью, сколько это стоит — пером. `alt` — слова пером у третьего заголовка.
+ * `about` — чей журнал: у каждого ряда перо пишет один раз, когда он попал на экран. Нет — журнал стоит на месте.
+ */
+export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'], alt, about }: {
+  rows: LogRow[]; head?: [string, string, string]; alt?: string; about?: string;
 }) {
   const actions = rows.some((row) => row.action);
   return (
@@ -186,17 +191,23 @@ export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className={row.state && `is-${row.state}`}>
-              <td>{row.when}</td>
-              <th scope="row" className="print-event">
-                {row.href ? <Link href={row.href} prefetch={false}>{row.what}</Link> : row.what}
-                {row.note && <small>{row.note}</small>}
-              </th>
-              <LogValue {...row} />
-              {actions && <td className="ti-log-do">{row.action}</td>}
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const className = row.state && `is-${row.state}`;
+            const cells = (
+              <>
+                <td>{row.when}</td>
+                <th scope="row" className="print-event">
+                  {row.href ? <Link href={row.href} prefetch={false}>{row.what}</Link> : row.what}
+                  {row.note && <small>{row.note}</small>}
+                </th>
+                <LogValue {...row} />
+                {actions && <td className="ti-log-do">{row.action}</td>}
+              </>
+            );
+            return about === undefined ? <tr key={row.id} className={className}>{cells}</tr> : (
+              <Writing key={row.id} as="tr" className={className} answer={`log ${about} ${row.id} ${row.print} ${row.pen}`} whenSeen budgetMs={800}>{cells}</Writing>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -211,13 +222,15 @@ export function HoldingsTable({ rows, total = false, waiting = false }: { rows: 
   const why = rows.some((row) => row.why);
   const checked = rows.flatMap(({ paperUsd, handUsd }) => (paperUsd === undefined || handUsd === undefined ? [] : [{ paperUsd, handUsd }]));
   const sum = (key: 'paperUsd' | 'handUsd') => checked.reduce((all, row) => all + row[key], 0);
+  // Сдвиг на центы на экране не виден: это тот же ответ.
+  const answer = rows.map(({ id, paperUsd, handUsd }) => `${id} ${paperUsd?.toFixed()} ${handUsd?.toFixed()}`).join();
   return (
     <div className="ti-holdings-box" aria-busy={waiting || undefined}>
       <table className={cx('ti-holdings print-text', why && 'ti-holdings-why')}>
         <thead>
           <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
         </thead>
-        <tbody>
+        <Writing as="tbody" answer={waiting ? null : `holdings ${answer}`} budgetMs={800}>
           {rows.map(({ id, token, address, paperUsd, handUsd, why: reason, href }) => {
             const ice = paperUsd === undefined || handUsd === undefined ? undefined : iceState(paperUsd, handUsd);
             return (
@@ -231,7 +244,7 @@ export function HoldingsTable({ rows, total = false, waiting = false }: { rows: 
               </tr>
             );
           })}
-        </tbody>
+        </Writing>
         {total && checked.length > 0 && (
           <tfoot>
             <tr>

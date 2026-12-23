@@ -9,7 +9,7 @@ import { TokenView } from '../../components/token-screen/view';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
 import { BADGES } from '../../components/ui';
-import { addCheck, closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
+import { addCheck, closeNews, type Coin, forget, put, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
 import { returnedUsd, sell } from '../../lib/curve';
 import { RATE_CHECKS_PER_MIN, SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token } from '../../e2e/mocks';
@@ -273,6 +273,83 @@ describe('новость под шапкой', () => {
     expect(box.textContent).toContain('LOFI: Linked wallets now hold 5% of supply, not 12%.');
   });
 
+  /** Событие страницы: указатель или фокус. `to` — куда ушёл фокус. */
+  const act = (type: string, to: El | null = null) => flushSync(() => {
+    if (type.startsWith('focus')) page.doc.activeElement = to;
+    page.doc.dispatchEvent(Object.assign(new Event(type), { relatedTarget: to }));
+  });
+  const field = (tag: string, type?: string) => Object.assign(page.doc.createElement(tag), { type });
+  const writing = (box: El) => box.querySelector('[data-writing]');
+  const fresh = (rest: Partial<Coin>) => flushSync(() => put(coin({ backUsd: 103 }, rest)));
+
+  test.each(['pointerup', 'pointercancel'])('пока зажат указатель, строка ждёт; %s — выезжает', (end) => {
+    const box = mount(<News />);
+    act('pointerdown');
+    fresh({ symbol: end });
+    expect(box.textContent).toBe('');
+    vi.advanceTimersByTime(60_000);
+    expect(box.textContent).toBe('');
+    act(end);
+    expect(box.textContent).toContain(`${end}: Less comes back.`);
+    expect(writing(box)).not.toBeNull();
+  });
+
+  test('пока фокус в поле ввода, строка ждёт, и на пути в соседнее поле тоже; ушёл — выезжает', () => {
+    const [input, area] = [field('input', 'text'), field('textarea')];
+    page.doc.activeElement = input;                               // поле в фокусе ещё до новости и до строки
+    const box = mount(<News />);
+    fresh({ symbol: 'TYPED' });
+    expect(box.textContent).toBe('');
+    page.doc.activeElement = null;
+    flushSync(() => page.doc.dispatchEvent(Object.assign(new Event('focusout'), { relatedTarget: area })));
+    expect(box.textContent).toBe('');
+    act('focusin', area);
+    expect(box.textContent).toBe('');
+    act('focusout');
+    expect(box.textContent).toContain('TYPED: Less comes back.');
+  });
+
+  test('ползунок после перетаскивания остаётся в фокусе — это не ввод', () => {
+    const box = mount(<News />);
+    page.doc.activeElement = field('input', 'range');
+    act('pointerdown');
+    fresh({ symbol: 'RANGE' });
+    expect(box.textContent).toBe('');
+    act('pointerup');
+    expect(box.textContent).toContain('RANGE: Less comes back.');
+  });
+
+  test('строка уже на экране: начали тянуть — стоит, и до конца не меняется', () => {
+    const box = mount(<News />);
+    fresh({ symbol: 'FIRST' });
+    act('pointerdown');
+    fresh({ symbol: 'SECOND' });
+    expect(box.textContent).toContain('FIRST: Less comes back.');
+    act('pointerup');
+    expect(box.textContent).toContain('SECOND: Less comes back.');
+  });
+
+  test('0,9 с: выезжает, потом зачёркивается старая сумма и пишется новая; на другой странице — сразу на месте', () => {
+    fresh({ symbol: 'ORDER' });
+    const box = mount(<News />);
+    const marks = writing(box)!.querySelectorAll('[data-ink]');
+    expect(marks.map((el) => el.dataset.ink)).toEqual(['slide', 'strike', 'word']);
+    const at = (el: El, name: string) => parseInt(el.vars[name]!, 10);
+    marks.forEach((el, i) => i && expect(at(el, '--ink-at')).toBeGreaterThanOrEqual(at(marks[i - 1]!, '--ink-at') + at(marks[i - 1]!, '--ink-for')));
+    expect(at(marks[2]!, '--ink-at') + at(marks[2]!, '--ink-for')).toBeLessThanOrEqual(900);
+    vi.advanceTimersByTime(1_000);
+    expect(writing(box)).toBeNull();
+    expect(writing(mount(<News />))).toBeNull();
+  });
+
+  test('reduced motion — строка сразу на месте', () => {
+    page.reduced = true;
+    fresh({ symbol: 'REDUCED' });
+    const box = mount(<News />);
+    expect(box.textContent).toContain('REDUCED: Less comes back.');
+    expect(writing(box)).toBeNull();
+  });
+
   test('закрыли новость неполной проверки — следующая перемена не потеряна', () => {
     const news = () => newsOf(readCoins()[0]!)?.changes;
     const blocked = token();
@@ -422,6 +499,21 @@ describe('после покупки', () => {
     expect(step({ status: 'sent', digest: '9xYz', got: '1000000000' })).toMatch(/You got.*Watch Back to the order/);
     expect(step({ status: 'failed', reason: 'expired' })).not.toContain('Watch');
     expect(step({ status: 'unknown', digest: '9xYz', reason: 'timeout' })).not.toContain('Watch');
+  });
+
+  test('пришла новая проверка: прошлая сумма зачёркивается, новая пишется в кольце — за 0,6 с и один раз', () => {
+    const since = (now?: Partial<Snapshot>) => mount(<Since coin={coin(now, { boughtAt: START })} />);
+    expect(since().querySelector('[data-writing]')).toBeNull();
+    const box = since({ backUsd: 103 });
+    const marks = box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]');
+    // Прошлая сумма уже стояла на экране: её не пишем заново.
+    expect(marks.map((el) => [el.dataset.ink, el.textContent])).toEqual([['ring', ''], ['word', '$103'], ['ring', '']]);
+    expect(Math.max(...marks.map((el) => parseInt(el.vars['--ink-at']!) + parseInt(el.vars['--ink-for']!)))).toBeLessThanOrEqual(601);
+    vi.advanceTimersByTime(700);
+    expect(box.querySelector('[data-writing]')).toBeNull();
+    expect(since({ backUsd: 103 }).querySelector('[data-writing]')).toBeNull();
+    page.reduced = true;
+    expect(since({ backUsd: 90 }).querySelector('[data-writing]')).toBeNull();
   });
 
   test('на экране токена в Holding — «You paid» и что изменилось', () => {

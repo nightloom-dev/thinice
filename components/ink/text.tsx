@@ -169,7 +169,7 @@ function Dots({ shares, sold }: { shares: number[]; sold: number }) {
       {radii.map((r, i) => (
         <g key={i}>
           <circle className="ti-wallet-linked" cx={left(i) + r} cy={height / 2} r={r} />
-          {i < sold && <path className="ti-stroke" style={{ strokeWidth: 2.5 }} d={crossAt(left(i) + r, height / 2, r + 1)} />}
+          {i < sold && <path className="ti-stroke" style={{ strokeWidth: 2.5 }} d={crossAt(left(i) + r, height / 2, r + 1)} pathLength={1} data-ink="strike" />}
         </g>
       ))}
     </svg>

@@ -20,11 +20,14 @@ const DRAWINGS: Record<Diagnosis['kind'], string> = {
 /** Меньше доллара — словами «under $1», минус к ним не ставим; ноль — «cost nothing». */
 export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : inPen(costUsd < 1 ? costUsd : -costUsd));
 
-/** `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028); нет — такой ошибки не нашли, суммы нет. */
-export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd?: number | null }) {
+/**
+ * `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028); нет — такой ошибки не нашли, суммы нет.
+ * `waiting` — проверка ещё идёт: место под рисунок занято, самого его нет.
+ */
+export function Mistake({ kind, detail, costUsd, waiting }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd?: number | null; waiting?: boolean }) {
   return (
     <div className="ti-mistake print-base">
-      <svg viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} /></svg>
+      <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true">{!waiting && <path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} />}</svg>
       <p>
         <b>{DIAGNOSES[kind]}</b>
         {detail}

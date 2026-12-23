@@ -6,6 +6,7 @@ import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
 import { lossInPen, Mistake } from '../ink/mistake';
 import { count } from '../ink/pen';
 import { Verdict } from '../ink/text';
+import { Writing } from '../ink/writing';
 import { StampLabel, usdSmall } from '../ui';
 import { DIAGNOSES, NEXT_TIME, WHY } from './diagnoses';
 
@@ -76,8 +77,10 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
       <ul className="mistakes">
         {groups.map(({ kind, found, usd }) => (
           <li key={kind}>
-            <Mistake kind={kind} detail={detail(kind, found.length)} costUsd={usd} />
-            {found.length > 0 && <Log rows={found.map(row)} head={['When', 'Trade', 'Lost']} />}
+            <Writing answer={report ? `mistake ${report.address} ${kind} ${usd}` : null} whenSeen budgetMs={800}>
+              <Mistake kind={kind} detail={detail(kind, found.length)} costUsd={usd} waiting={!report} />
+            </Writing>
+            {report && found.length > 0 && <Log about={`${report.address} ${kind}`} rows={found.map(row)} head={['When', 'Trade', 'Lost']} />}
           </li>
         ))}
       </ul>
