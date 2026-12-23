@@ -170,6 +170,51 @@ test.each([335, 619, 620, 999, 1200])('своя продажа подписан�
   }
 });
 
+describe('подписи и линия цены', () => {
+  /** Кривая `M… C…` точками, гуще пикселя: подпись сравниваем с самой линией, а не с её изломами. */
+  const spots = (d: string) => {
+    const n = [...d.matchAll(/-?[\d.]+/g)].map(Number);
+    const found: { x: number; y: number }[] = [];
+    for (let i = 0; i + 8 <= n.length; i += 6) {
+      for (let t = 0; t <= 1; t += 0.005) {
+        const at = (k: number) => (1 - t) ** 3 * n[i + k]! + 3 * (1 - t) ** 2 * t * n[i + k + 2]! + 3 * (1 - t) * t * t * n[i + k + 4]! + t ** 3 * n[i + k + 6]!;
+        found.push({ x: at(0), y: at(1) });
+      }
+    }
+    return found;
+  };
+  const strokes = (markup: string) => [...markup.matchAll(/ti-stroke-(?:pen|hatch)" d="([^"]*)"/g)].map((m) => m[1]!);
+  // Сетка до падения на 99%.
+  const deep = { ...curves, sell: Array.from({ length: 200 }, (_, i) => 1_000 * 1.05 ** i).map((tokens) => ({ tokens, usd: (1e5 * tokens) / (1e6 + tokens) })) };
+  const cases = [335, 1120, 1200].flatMap((width) => [7, 50, 99].flatMap((drop) => ([
+    ['готовый исход', undefined, lastStep], ['свой, 14 h и 24 h', { 'linked-1': 6 }, lastStep], ['свой, два продавца', { 'linked-1': 3, holder: 6 }, lastStep],
+  ] as const).map(([name, at, sellAt]) => ({ width, drop, name, at, sellAt }))));
+
+  test.each(cases)('$width px, падение на $drop%, $name: линию не задевают, выноска не идёт вдоль неё', ({ width, drop, at, sellAt }) => {
+    const group = seller('linked-1', '390 linked wallets sell', '390 linked wallets', 1e6 * (1 / Math.sqrt(1 - drop / 100) - 1));
+    const events = at && 'holder' in at ? [group, holder] : [group];
+    const steps = at ?? inTurn(['linked-1'], lastStep);
+    const scenario = runScenario({ curves: deep, amountUsd: 1_000, events, at: steps, sellAt, quoted: () => undefined });
+    const markup = html(<Chart liquidity={{ entry: {}, stamp: curves.stamp, candles } as unknown as Parameters<typeof Chart>[0]['liquidity']}
+      curves={deep} scenario={scenario} events={events} at={steps} sellAt={sellAt} width={width} onMove={at && (() => {})} />);
+    const price = strokes(markup).filter((d) => /^M[^MLQ]*C/.test(d)).flatMap(spots);
+    expect(price.length).toBeGreaterThan(200);
+    const placed = notes(markup);
+    for (const words of ['390 linked wallets', 'you sell, ']) expect(placed.filter((n) => n.words.replaceAll('\n', ' ').startsWith(words))).toHaveLength(1);
+    for (const n of placed) {
+      expect(price.filter((p) => p.x > n.x && p.x < n.x + n.w && p.y > n.y && p.y < n.y + n.h), n.words).toEqual([]);
+    }
+    // Начало и середина выноски (последняя треть и должна прийти к линии).
+    const leaders = strokes(markup).filter((d) => d.includes('Q')).flatMap((d) => [...d.matchAll(/M([\d.]+) ([\d.]+)Q[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)/g)]).map((m) => m.slice(1).map(Number));
+    for (const [x0, y0, x1, y1] of leaders) {
+      for (const t of [0, 1 / 3]) {
+        const [x, y] = [x0! + (x1! - x0!) * t, y0! + (y1! - y0!) * t];
+        expect(Math.min(...price.map((p) => Math.hypot(p.x - x, p.y - y)))).toBeGreaterThan(8);
+      }
+    }
+  });
+});
+
 test('таблица для чтения с экрана: время, что происходит, цена', () => {
   const markup = chart();
   expect(text(markup)).toContain('Time What happens Price');

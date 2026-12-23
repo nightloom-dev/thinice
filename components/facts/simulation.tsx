@@ -14,8 +14,8 @@ const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
 
 export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'waiting'> {
   const proof = proofOf(state, m);
-  // До ответа строк печати столько же: своей суммы на том же пуле до симуляции нет, другую не показываем.
-  const says = 'Our formula against the network';
+  // До симуляции — сумма по кривой. Её нет — тоже две строки печати: придёт сумма, и страница не прыгнет.
+  const says = m.formulaUsd === null ? 'Our formula, same pool' : `${usd(m.formulaUsd)} by our formula`;
   const { data } = proof ?? {};
   if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error };
   // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.

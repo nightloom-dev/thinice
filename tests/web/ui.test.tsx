@@ -109,6 +109,7 @@ describe('верхняя панель', () => {
     expect(bar).toMatch(/<a [^>]*aria-label="THINICE"[^>]*href="\/"/);
     expect(bar).toContain('role="search"');
     expect(bar.match(/<input/g)).toHaveLength(1);
+    expect(bar).toMatch(/^<header class="ti-topbar .*<input/s);   // сюда ставит фокус «Check another token»
     for (const href of ['/w', '/post', '/agents']) expect(bar).toContain(`href="${href}"`);
     expect(text(bar)).toContain('Connect wallet');
   });

@@ -1,17 +1,17 @@
 'use client';
 // График «что если» (ADR-0031): слева от «сейчас» настоящие свечи печатью, справа пером цена по 12 шагам сценария.
 // Только рисует: цены по шагам и сумма — готовые из runScenario(). Перо — только посчитанное, нет данных — «Not checked».
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { priceBands, priceDropPct } from '../../lib/curve.ts';
 import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT, WEEK_HOURS } from '../../lib/thresholds.ts';
-import type { Candle, Curves, LiquidityReport } from '../../src/contracts';
+import type { Candle, Curves, LiquidityReport, Stamp } from '../../src/contracts';
 import type { runScenario, ScenarioEvent } from '../token-screen/scenario.ts';
-import { StampLabel } from '../ui';
+import { StampLabel, utc } from '../ui';
 import { merge, recent, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
-import { leader, type Note, placeNotes, type Point } from './notes.ts';
-import { crossAt, curvePath, inPen, pct, penText, ringAt } from './pen.ts';
+import { leader, type Note, placeNotes } from './notes.ts';
+import { crossAt, curveDots, curvePath, inPen, pct, penText, type Point, ringAt } from './pen.ts';
 import { hours, rulerPath, tagsHeight, TimeTags, type TimeTag } from './time.tsx';
 
 export interface WhatIfChartProps {
@@ -31,6 +31,8 @@ export interface WhatIfChartProps {
   notSent?: { pen: string; price: number | null };
   /** Только свечи и линия: без вкладок и столбца пула. */
   bare?: boolean;
+  /** Источник и время уже названы рядом с графиком: под ним — только то, у чего время другое. */
+  told?: Stamp;
   /** Свой сценарий: линейка и чёрные метки. `id` — событие или «sell». */
   onMove?: (id: string, at: number) => void;
   onDrop?: (id: string) => void;
@@ -62,7 +64,7 @@ export function WhatIfChart(props: WhatIfChartProps) {
 }
 
 /** График в известной ширине: всё считается в настоящих пикселях. */
-export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
+export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, told, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
   useFonts();
   const [span, setSpan] = useState('short');
   const small = W < 620;
@@ -147,8 +149,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   };
   const back = run && (unknown || inPen(run.exitUsd!));
   const sold = run?.blocked ? 'you can’t sell' : `you sell, ${back}`;
-  const ink = [line, after, ...(cross || ring ? [[[end[0] - 13, end[1]], [(cross ?? end)[0] + 14, end[1]]] satisfies Point[]] : [])];
-  const stems = tags.filter((t) => priceAt(t.at) !== null).map((t) => [[X(t.at), y(priceAt(t.at)!)], [X(t.at), bottom]] satisfies Point[]);
+  const ink = [line, after, cross || ring ? [[end[0] - 13, end[1]], [(cross ?? end)[0] + 14, end[1]]] satisfies Point[] : []].flatMap((part) => curveDots(part, 6));
+  const stems = tags.filter((t) => priceAt(t.at) !== null).flatMap((t) => curveDots([[X(t.at), y(priceAt(t.at)!)], [X(t.at), bottom]], 24));
   // Важное первым: ему достаётся лучшее место. Почему продать нельзя — сразу после своей продажи.
   const cause = (m: typeof marks[number]) => Number(!!run?.blocked && m.e.kind === 'block');
   const wanted = (falls: boolean) => (notSent ? [note('sent', notSent.pen, end[0] + 20, end[1], 'right')] : !run ? [] : [
@@ -193,6 +195,11 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
       `After ${hours(sellAt)}: ${sold}, price ${say(sale)}`,
     ]),
   ].join('. ');
+  const stamps = [
+    { stamp: past.length ? liquidity!.stamp : undefined }, { stamp: curves?.stamp },
+    // Сумма из точной котировки: у неё своё время.
+    { whose: 'your sale ', stamp: run?.stamp },
+  ].flatMap(({ whose, stamp }) => (stamp && !(told && utc(told.at) === utc(stamp.at)) ? [{ whose, stamp }] : []));
   const stroke = (d: string, kind = 'pen', on?: number, key?: string) => d
     && <path key={key} className={`ti-stroke ti-stroke-${kind}`} d={d} pathLength={1} data-ink={on === undefined ? 'line' : 'strike'} data-ink-on={on} />;
 
@@ -215,7 +222,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
           {marks.filter((m) => m.on).map((m) => stroke(`M${(m.x - 4).toFixed(1)} ${(m.y + 8).toFixed(1)}l9 -15`, 'hatch', reach(at[m.e.id]!), m.e.id))}
           {cross && stroke(crossAt(Math.round(cross[0]), Math.round(cross[1]), 15), 'pen', 1)}
           {ring && stroke(ringAt(end[0], end[1], 13, 11), 'ring', 1)}
-          {!small && notes.map((n) => stroke(leader(n, notes), 'hatch', reached(n.id), n.id))}
+          {!small && notes.map((n) => stroke(leader(n, notes, ink), 'hatch', reached(n.id), n.id))}
         </svg>
         <p className="ti-chart-price">{past.length ? <><b>{say(1)}</b>{today.slice(say(1).length)}</> : today}</p>
         {tabs && (
@@ -236,9 +243,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
       </div>
       <p className="fine">
         {!notSent && `After “now” only the trades${drawn.some((e) => e.kind === 'sui') ? ' and the fall of SUI' : ''} in this scenario move the price. This is not a forecast. `}
-        {past.length > 0 && <StampLabel stamp={liquidity!.stamp} />}{past.length > 0 && curves && ', '}{curves && <StampLabel stamp={curves.stamp} />}
-        {/* Сумма из точной котировки: у неё своё время. */}
-        {run?.stamp && <>, your sale <StampLabel stamp={run.stamp} /></>}
+        {stamps.map(({ whose, stamp }, i) => <Fragment key={i}>{i > 0 && ', '}{whose}<StampLabel stamp={stamp} /></Fragment>)}
       </p>
       {run && (
         // Прячем обёртку: сама таблица не сжимается до 1px и растягивает страницу на телефоне.

@@ -1,6 +1,7 @@
 // «A tracker says / we checked» (DESIGN.md «Факты»): слева печать — что видно в трекере, справа пером — что нашли мы.
 // Доказательства — внутри строк, под ними Explanation. Данные и открытая строка приходят аргументом.
 import { FactList, type FactRow } from '../ink/lists.tsx';
+import { shortAddress } from '../ink/pen.ts';
 import { Contract, contractAnswer } from './contract.tsx';
 import { Explanation } from './explanation.tsx';
 import { Holders, holdersAnswer } from './holders.tsx';
@@ -42,7 +43,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
     },
     {
       id: 'contract', name: 'Contract', waiting: asking, ...contractAnswer(token.data),
-      says: says(pools.length > 0 && `${short(pools.reduce((sum, pool) => sum + pool.volume24hUsd, 0))} a day`, asking),
+      says: shortAddress(coinType.split('::')[0]!),
       detail: <Contract coinType={coinType} state={state} />,
     },
     // Симуляция и объяснение — про покупку: в «Holding» их нет.

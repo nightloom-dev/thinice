@@ -176,14 +176,14 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('Contract', () => {
-    expect(fact('Contract')).toEqual({ says: 'Contract $80K a day nothing dangerous', tick: true });
-    expect(fact('Contract', { token: { data: rights({ mint: 'danger' }) } })).toEqual({ says: 'Contract $80K a day can mint more', tick: false });
+    expect(fact('Contract')).toEqual({ says: 'Contract 0xf22d…7503 nothing dangerous', tick: true });
+    expect(fact('Contract', { token: { data: rights({ mint: 'danger' }) } })).toEqual({ says: 'Contract 0xf22d…7503 can mint more', tick: false });
     expect(fact('Contract', { token: { data: rights({ upgrade: 'warn', freeze: 'danger' }) } }).says).toContain('can freeze balances');
     expect(fact('Contract', { token: { data: rights({ mint: 'danger', sellable: 'danger' }) } }).says).toContain('cannot be sold');
     // Одно не проверено — «nothing dangerous» сказать нельзя; найденное плохое это не прячет.
-    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract $80K a day Not checked', tick: false });
+    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('can mint more');
-    expect(fact('Contract', { token: down })).toEqual({ says: 'Contract Not reported Not checked', tick: false });
+    expect(fact('Contract', { token: down })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
   });
 
   test('Simulation', () => {
@@ -196,13 +196,21 @@ describe('закрытые строки: хорошо, плохо, не пров
       expect([leftUsd, gesture('Simulation', paid(100, leftUsd))]).toEqual([leftUsd, [how]]);
     }
     const asked = (answer: object) => fact('Simulation', { proof: { amountUsd: 1_000, x: BASE, ...answer } });
-    const none = { says: 'Simulation Our formula against the network Not checked', tick: false };
+    // До симуляции — сумма по кривой за тем же продавцом, которого она проверит.
+    const sum = (tokens: number, amountUsd = 1_000) => `Simulation ${money(queueUsd(curve, amountUsd, tokens)!)} by our formula`;
+    const none = { says: `${sum(4_000_000)} Not checked`, tick: false };
     expect(fact('Simulation')).toEqual(none);
     expect(asked(down)).toEqual(none);
     expect(asked({ data: { ok: false, reason: 'No pool', curveUsd: null, leftUsd: null, at } })).toEqual(none);
-    expect(asked({}).says).toBe('Simulation Our formula against the network');
+    expect(asked({}).says).toBe(sum(4_000_000));
     // Ответ про другую сумму к этой не относится.
-    expect(fact('Simulation', { ...proof(), amountUsd: 900 })).toEqual(none);
+    expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} Not checked`);
+    expect(fact('Simulation', { clusters: { data: { ...NONE, largestHolder: HOLDER } } }).says).toBe(`${sum(2_000_000)} Not checked`);
+    expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11)} Not checked`);
+    // Суммы ещё или совсем нет, продать нельзя — числа в строке нет.
+    for (const part of [{ clusters: {} }, { curve: {} }, { curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
+      expect(fact('Simulation', part).says).toBe('Simulation Our formula, same pool Not checked');
+    }
   });
 });
 
@@ -322,6 +330,11 @@ describe('Pool внутри', () => {
     expect(inside).toContain('Entry timing OK Mid-range');
     expect(inside).toContain('24h range: price at 50% · 7d range: price at 50% · 4h change: +1%');
     expect(links(markup(part, 'pool'))).toEqual([`https://suiscan.xyz/mainnet/object/${token().liquidity.mainPool}`]);
+    // Пулов несколько — объём за сутки назван и вместе: в закрытую строку он не помещается.
+    const { liquidity } = token();
+    const pools = [liquidity.pools[0]!, { ...liquidity.pools[0]!, address: wallet(7), tvlUsd: 0, volume24hUsd: 12_300 }];
+    expect(inside).not.toContain('All pools');
+    expect(shown({ token: { data: { ...token(), liquidity: { ...liquidity, pools } } } }, 'pool')).toContain('All pools $120,000 $92,300');
     // Монеты уже на руках: момент входа ни к чему.
     expect(shown({ ...part, holding: 1_000_000 }, 'pool')).not.toContain('Entry timing');
   });
