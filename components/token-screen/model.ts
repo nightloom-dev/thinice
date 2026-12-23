@@ -32,7 +32,7 @@ export interface ScreenState {
 /** Четыре исхода (ADR-0027) и доля выпуска из «Customize scenario» (SPEC §6.3). */
 export type OutcomeId = 'you' | 'linked' | 'holder' | 'all' | (typeof QUEUE_PRESETS_PCT)[number];
 
-export const outcomeName = (id: OutcomeId) =>
+const outcomeName = (id: OutcomeId) =>
   typeof id === 'number' ? `${id}% of supply dumps first`
     : { you: 'You sell first', linked: 'Linked wallets dump first', holder: 'Largest holder dumps first', all: 'All of them dump first' }[id];
 
