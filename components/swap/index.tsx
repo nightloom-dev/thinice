@@ -50,11 +50,14 @@ function Connect({ top }: { top?: boolean }) {
     : <><Button variant="primary" {...button} />{list}</>;
 }
 
+/** Адрес подключённого кошелька: по нему экран говорит «Your wallet» или «This wallet». */
+export const useAddress = () => useCurrentAccount({ dAppKit })?.address;
+
 /** Кошелёк в верхней панели: тот же dAppKit, что у свопа. */
 export function WalletButton() {
-  const account = useCurrentAccount({ dAppKit });
-  if (!account) return <Connect top />;
-  return <code title={account.address}>{shortAddress(account.address)}</code>;
+  const address = useAddress();
+  if (!address) return <Connect top />;
+  return <code title={address}>{shortAddress(address)}</code>;
 }
 
 interface SwapBlockProps {
