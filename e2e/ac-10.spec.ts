@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
+import { LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -51,5 +51,17 @@ test("AC-10: на 375 px разбор сделки идёт одной коло�
     receipt.getByRole("heading", { name: "what we see" })];
   const left = await Promise.all(rows.map(async (row) => Math.round((await row.boundingBox())!.x)));
   expect(new Set(left).size, String(left)).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("AC-10: на 375 px разбор поста с длинной цитатой и суммой от $10,000 не шире экрана", async ({ page }) => {
+  const quote = "the team locked the liquidity pool for a whole year https://example.com/" + "lock".repeat(20);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page, { resolve: { kind: "post", coinType: LOFI, amountUsd: 20_000, claims: [{ quote, type: "liquidity" }], truncated: false } });
+  await page.goto("/post");
+  await page.getByRole("textbox", { name: "Text of an X post" }).fill(`$LOFI ${quote}. Aping $20000`);
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Check this trade" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "What comes back" })).toContainText("back");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
