@@ -217,7 +217,7 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .state-head { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
 .c-mini { overflow: visible; }
 .wallet .ti-tabs-line { margin-bottom: var(--space-4); }
-.wallet > :is(.ti-holdings-box, .wallet-find, .habits) { margin-top: var(--space-4); }
+.wallet > :is(.ti-holdings-box, .wallet-find) { margin-top: var(--space-4); }
 /* A row is a grid, so the address of the coin gets a line of its own across the table, and on a phone the reason does too. */
 .wallet .ti-holdings :is(thead, tbody), .wallet .ti-holdings { display: block; }
 .wallet .ti-holdings tr { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 0 var(--space-3); align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -235,13 +235,13 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .wallet .connect .examples { right: auto; left: 0; }
 .wallet-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .wallet-find .ti-field { flex: 1 1 260px; max-width: 760px; }
-/* «How it trades» as it was, until the tab gets its new look */
-.habits { display: grid; gap: var(--space-3); }
-.habits :is(.say, .seg, .hab) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.habits :is(.seg, .hab) button { display: flex; align-items: baseline; gap: 10px; min-height: var(--control); padding: 8px 14px; border: 1px solid var(--line); background: none; cursor: pointer; }
-.habits [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
-.habits .tape a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: 11px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; text-decoration: none; }
-.habits .tape a > * { min-width: 0; margin: 0; } .habits .cost { margin-left: auto; font-weight: 700; } .habits small { margin-left: 8px; }
+/* «How it trades»: the period ends the line of tabs; four mistakes, each above its own trades */
+.wallet .ti-tabs-line [role="group"] { margin-left: auto; }
+@container (max-width: 680px) { .wallet .ti-tabs-line [role="group"] { justify-content: flex-start; gap: 0 28px; } }
+.mistakes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
+.mistakes > li { min-width: 0; } .mistakes + .fine { margin-top: var(--space-4); }
+.mistakes .ti-log-box { margin-top: var(--space-2); }
+.mistakes .ti-log th { overflow-wrap: anywhere; }
 
 /* a past trade */
 .trade .outs .print-text { margin-top: var(--space-3); }

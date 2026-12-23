@@ -1,7 +1,7 @@
 'use client';
 // Разбор одной сделки чеком (SPEC §11.4, DESIGN.md «Past trade»). Нет ни report, ни error — идёт загрузка.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiError, Diagnosis, TradeReport } from '../../src/contracts';
+import type { ApiError, TradeReport } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
@@ -11,7 +11,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { StampLabel, utc } from '../ui';
-import { DIAGNOSES } from '../wallet/diagnoses';
+import { DIAGNOSES, WHY } from '../wallet/diagnoses';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 
@@ -19,13 +19,6 @@ export async function loadTrade(digest: string, request: typeof fetch = fetch): 
   const { data, error } = await load<TradeReport>(`/api/trade?digest=${encodeURIComponent(digest)}`, undefined, request);
   return data ? { report: data } : { error };
 }
-
-const WHY: Record<Diagnosis['kind'], (who: 'you' | 'it') => string> = {
-  thin_ice: () => 'The buy was large for this pool and pushed its own price up.',
-  fomo: (who) => `${who === 'you' ? 'You' : 'It'} bought near the top of the day’s range, right after a fast price rise.`,
-  tilt: (who) => `Soon after selling at a loss ${who} bought again, with at least as much money.`,
-  overpaid_pool: () => 'A pool of the same pair charges a lower fee (compared with today’s fees).',
-};
 
 /** Слова пером в заголовке и пояснение печатью: сколько стоила ошибка и чего мы не знаем. */
 function finding({ diagnoses, unchecked }: TradeReport): { say: string; note?: string; cost: number | null } {
