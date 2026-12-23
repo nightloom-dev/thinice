@@ -12,7 +12,7 @@ import { Pools } from '../pools';
 import { Phrase } from '../phrase';
 import { LiveProof } from '../proof';
 import { TokenRights } from '../rights';
-import { AmountSlider, useMove } from '../slider';
+import { AmountSlider, noSafeAmount, useMove } from '../slider';
 import { UNKNOWN } from '../smart-input';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
@@ -141,6 +141,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
     {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
     {state.fixUsd !== undefined && (
       <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'}
+        blocked={noSafeAmount(m.slider.safety, m.slider.sellFirst)}
         amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
         token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
         open={!state.fixClosed} onClose={onClose} />

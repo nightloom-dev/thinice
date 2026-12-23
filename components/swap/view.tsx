@@ -5,6 +5,7 @@ import { returnedUsd, splitPlan } from '../../lib/curve';
 import {
   MAX_POOL_FEE_PCT, MAX_POOL_FEE_RANGE_PCT, SLIPPAGE_PCT, SLIPPAGE_RANGE_PCT, SWAP_DEADLINE_MS,
 } from '../../lib/thresholds';
+import type { noSafeAmount } from '../slider';
 import { Badge, Button, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Quote, SwapState } from './send';
 
@@ -54,13 +55,16 @@ export function chosenPlan(curve: CurveResponse, amountUsd: number, choice?: Pla
 const STEP_WORDS: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five' };
 const PLAN_NAMES: Record<PlanId, (o: PlanOption) => string> = {
   yours: () => 'Your size',
-  safe: () => 'Safe size',
+  safe: () => 'Safe size',   // причина без суммы отменяет это имя: 'Smaller size'
   split: (o) => `${STEP_WORDS[o.steps]} buys of`,
 };
 
-interface PlansProps { curve: CurveResponse; amountUsd: number; choice?: PlanId; locked?: boolean; onChoose?: (id: PlanId) => void }
+interface PlansProps {
+  curve: CurveResponse; amountUsd: number; choice?: PlanId; locked?: boolean; onChoose?: (id: PlanId) => void
+  blocked?: ReturnType<typeof noSafeAmount>;   // безопасной суммы нет: варианты остаются, но безопасными не называются
+}
 
-function Plans({ curve, amountUsd, choice, locked, onChoose }: PlansProps) {
+function Plans({ curve, amountUsd, choice, locked, blocked, onChoose }: PlansProps) {
   const ice = curve.iceHoldsUsd;
   if (ice === null) {
     return (
@@ -74,7 +78,12 @@ function Plans({ curve, amountUsd, choice, locked, onChoose }: PlansProps) {
   const chosen = chosenPlan(curve, amountUsd, choice);
   return (
     <>
-      <p className="lead"><Badge kind={amountUsd > ice ? 'cracking' : 'solid'} /> <strong>Ice holds up to {usdFloor(ice)}</strong></p>
+      {!blocked
+        ? <p className="lead"><Badge kind={amountUsd > ice ? 'cracking' : 'solid'} /> <strong>Ice holds up to {usdFloor(ice)}</strong></p>
+        : blocked.unknown
+          // Без значка: слово уровня говорит только вердикт экрана.
+          ? <p className="lead"><strong>Not everything is verified, so no amount is called safe.</strong></p>
+          : <p className="lead"><strong>No amount is safe here</strong></p>}
       <fieldset className="plans" disabled={locked}>
         <legend className="sr">Size</legend>
         {planOptions(curve, amountUsd).map((o) => {
@@ -83,11 +92,11 @@ function Plans({ curve, amountUsd, choice, locked, onChoose }: PlansProps) {
             <label key={o.id} className={o.id === chosen?.id ? 'on' : undefined}>
               <input type="radio" name="plan" checked={o.id === chosen?.id} onChange={() => onChoose?.(o.id)} />
               <span>
-                <b>{PLAN_NAMES[o.id](o)} {usd(o.usd)}</b>
+                <b>{blocked && o.id === 'safe' ? 'Smaller size' : PLAN_NAMES[o.id](o)} {usd(o.usd)}</b>
                 {o.id === 'split' && split && (
                   <small>
                     You save about {usd(split.savingUsd)} if price recovers between steps.
-                    {split.stepUsd > ice && ' Each step is still above what the ice holds.'}
+                    {!blocked && split.stepUsd > ice && ' Each step is still above what the ice holds.'}
                   </small>
                 )}
               </span>
@@ -96,7 +105,7 @@ function Plans({ curve, amountUsd, choice, locked, onChoose }: PlansProps) {
           );
         })}
       </fieldset>
-      {!split && amountUsd <= ice && <p>Your {usd(amountUsd)} fits: no split needed.</p>}
+      {!split && !blocked && amountUsd <= ice && <p>Your {usd(amountUsd)} fits: no split needed.</p>}
       <p className="fine">At risk: what you don’t get back if price returns to where it was before you bought.</p>
     </>
   );
@@ -219,6 +228,7 @@ export interface PlanProps {
   curve?: CurveResponse;               // нет ни кривой, ни ошибки — загрузка
   error?: string;                      // источник не ответил
   errorKind?: 'error' | 'unknown';     // unknown — рынка нет
+  blocked?: PlansProps['blocked'];
   amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
   open?: boolean;                      // закрытая панель скрыта, но живёт: в ней digest
   onClose?: () => void;
