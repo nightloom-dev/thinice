@@ -165,8 +165,9 @@ level tag today ahead nx fan lead end pill cash name order shield mark letter sa
 <p>Safe up to <b>$300</b>, and yours is 6.6× that.</p>
 ```
 
-Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. Безопасной суммы нет («No amount is safe
-here», «no amount is called safe») — зелёного на дорожке нет, вместо него жёлтый; продать нельзя — вся красная.
+Дорожка окрашена уровнем собственной потери на каждой сумме, без чужих продаж. Безопасной суммы нет (`noSafeAmount`:
+«No amount is safe here», «no amount is called safe») — зелёное становится `--crack`, остальные цвета не меняются;
+продать нельзя или рынка нет — вся дорожка `--break`.
 Засечка — `iceHoldsUsd`; `null` — «No amount is safe here». Один `slider` на экране, `aria-valuetext` — сумма и уровень. Запросы — через 300 мс после остановки.
 
 ### Сценарий (`.who`)
