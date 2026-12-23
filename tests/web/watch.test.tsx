@@ -8,6 +8,7 @@ import { DEFAULT_LIMITS, SwapStep } from '../../components/swap/view';
 import { TokenView } from '../../components/token-screen/view';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
+import { BADGES } from '../../components/ui';
 import { addCheck, closeNews, type Coin, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
 import { returnedUsd, sell } from '../../lib/curve';
 import { RATE_CHECKS_PER_MIN, SCREEN_STALE_MS } from '../../lib/thresholds';
@@ -267,6 +268,37 @@ describe('новость под шапкой', () => {
     expect(box.textContent).toContain('LOFI: Linked wallets now hold 5% of supply, not 12%.');
   });
 
+  test('закрыли новость неполной проверки — следующая перемена не потеряна', () => {
+    const news = () => newsOf(readCoins()[0]!)?.changes;
+    const blocked = token();
+    blocked.sellable = { ...blocked.sellable, status: 'danger' };
+    const was = snapshot(reports(), COIN);
+    watch({ ...COIN, was });
+    remember(LOFI, reports({ token: down, curve: down, clusters: { data: clusters(12) } }));
+    expect(news()).toEqual(['Linked wallets now hold 12% of supply, not 30%.']);
+    closeNews(LOFI);
+    expect(news()).toBeUndefined();
+    remember(LOFI, reports({ token: { data: blocked }, clusters: { data: clusters(12) } }));
+    expect(news()).toEqual([`Selling: Danger now, it was ${BADGES[was.rights.sellable].word}.`, 'Less comes back.']);
+    // Закрыли и эту, потом ещё одну неполную: сравниваем с последним, что видели, а не с первым снимком.
+    closeNews(LOFI);
+    remember(LOFI, reports({ token: down, curve: down, clusters: { data: clusters(5) } }));
+    expect(news()).toEqual(['Linked wallets now hold 5% of supply, not 12%.']);
+    closeNews(LOFI);
+    remember(LOFI, reports({ token: { data: blocked }, clusters: { data: clusters(5) } }));
+    expect(news()).toBeUndefined();
+  });
+
+  test('чего не знали ни в первый раз, ни при закрытии, сравниваем со следующей проверкой', () => {
+    watch({ ...COIN, was: { ...SNAPSHOT, linkedPct: null } });
+    addCheck(LOFI, { ...SNAPSHOT, linkedPct: null, backUsd: 103 });
+    closeNews(LOFI);
+    addCheck(LOFI, { ...SNAPSHOT, backUsd: 103 });
+    expect(newsOf(readCoins()[0]!)).toBeUndefined();
+    addCheck(LOFI, { ...SNAPSHOT, backUsd: 103, linkedPct: 10 });
+    expect(newsOf(readCoins()[0]!)?.changes).toEqual(['Linked wallets now hold 10% of supply, not 30%.']);
+  });
+
   test('монеты нет в списке или проверка сорвалась — новости нет', () => {
     remember(LOFI, reports());
     expect(readCoins()).toEqual([]);
@@ -313,6 +345,20 @@ describe('после покупки', () => {
     remember(LOFI, reports({ curve: { data: thinner } }));
     expect(view(tokens)).toMatch(/Since you bought.*2026-12-22 12:00 UTCYou paid \$500.*Less comes back\./);
     expect(view()).not.toContain('You paid');
+  });
+
+  test('сумму узнали позже первого снимка — рядом с ней её время, а не время снимка', () => {
+    const later = { ...SNAPSHOT, stamp: { ...SNAPSHOT.stamp, at: '2026-12-22T15:30:00.000Z' } };
+    const shown = (rest: Partial<Coin>) => {
+      kept.clear();
+      watch({ ...COIN, ...rest, was: { ...SNAPSHOT, backUsd: null } });
+      addCheck(LOFI, later);
+      addCheck(LOFI, later);
+      return text(html(<Since coin={readCoins()[0]!} />));
+    };
+    expect(shown({})).toMatch(/2026-12-22 15:30 UTC You looked at \$500 \$400/);
+    expect(shown({ boughtAt: START })).toMatch(/2026-12-22 12:00 UTC You paid \$500 What comes back was first checked 2026-12-22 15:30 UTC\. \$400/);
+    expect(text(html(<Since coin={coin({}, { boughtAt: START })} />))).not.toContain('first checked');
   });
 
   test('новой проверки ещё не было, проверка сорвалась, следим без покупки', () => {

@@ -10,7 +10,7 @@ export interface Snapshot {
   backUsd: number | null;                              // сколько вернётся, если продаёшь первым
   linkedPct: number | null;                            // доля выпуска у связанных кошельков
   rights: Record<(typeof RIGHTS)[number], Status>;
-  stamp: Stamp;
+  stamp: Stamp;                                        // чья это сумма и на какое время
   why?: string;
 }
 export interface Coin {
@@ -95,13 +95,17 @@ export const put = (coin: Coin) => keep((coins) => [coin, ...coins.filter(({ coi
 /** Монету, купленную здесь, уже помним: её «было» — момент покупки, новый снимок его не заменяет. */
 export const watch = (fresh: Omit<Coin, 'on'>) => put({ ...(findCoin(fresh.coinType) ?? fresh), on: true });
 export const unwatch = (coinType: string) => edit(coinType, (coin) => (coin.boughtAt ? [{ ...coin, on: false }] : []));
-export const closeNews = (coinType: string) => edit(coinType, (coin) => [{ ...coin, seen: coin.now }]);
 
-/** Чего не знали раньше, берём из следующей проверки: иначе сравнить это будет не с чем никогда. */
-function filled(was: Snapshot, next: Snapshot): Snapshot {
-  const rights = { ...was.rights };
-  for (const id of RIGHTS) if (rights[id] === 'unknown') rights[id] = next.rights[id];
-  return { ...was, backUsd: was.backUsd ?? next.backUsd, linkedPct: was.linkedPct ?? next.linkedPct, rights };
+/** Чего не знали раньше, берём из другой проверки: иначе сравнить это будет не с чем никогда. Сумма приходит со своим временем. */
+function filled(known: Snapshot, other: Snapshot): Snapshot {
+  const rights = { ...known.rights };
+  for (const id of RIGHTS) if (rights[id] === 'unknown') rights[id] = other.rights[id];
+  const { backUsd, stamp } = known.backUsd === null && other.backUsd !== null ? other : known;
+  return { ...known, backUsd, stamp, linkedPct: known.linkedPct ?? other.linkedPct, rights };
 }
-export const addCheck = (coinType: string, now: Snapshot) =>
-  edit(coinType, (coin) => [{ ...coin, was: coin.now ? filled(coin.was, coin.now) : coin.was, now }]);
+/** Закрыли новость — дальше сравниваем с этой проверкой. Чего она не узнала, остаётся из прежнего сравнения. */
+export const closeNews = (coinType: string) =>
+  edit(coinType, (coin) => [{ ...coin, seen: coin.now && filled(coin.now, coin.seen ?? coin.was) }]);
+export const addCheck = (coinType: string, now: Snapshot) => edit(coinType, ({ now: before, ...coin }) => [{
+  ...coin, was: before ? filled(coin.was, before) : coin.was, seen: before && coin.seen && filled(coin.seen, before), now,
+}]);

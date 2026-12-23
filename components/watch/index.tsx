@@ -47,13 +47,15 @@ const worth = ({ backUsd }: Snapshot): Pick<LogRow, 'pen' | 'print'> => (backUsd
 /** «After you buy»: что было при покупке и что показала последняя проверка. */
 export function Since({ coin: { amountUsd, boughtAt, was, now } }: { coin: Coin }) {
   const found = now && compare(was, now);
+  // При покупке сумму не посчитали и взяли из более поздней проверки: дата покупки к ней не относится.
+  const late = boughtAt && was.backUsd !== null && Date.parse(was.stamp.at) > Date.parse(boughtAt);
   return (
     <section aria-label="What changed">
       <h2 className="print-row outs-head">{boughtAt ? 'Since you bought' : 'Since you started watching'}</h2>
       <Log rows={[
         {
           id: 'was', when: utc(boughtAt ?? was.stamp.at), what: boughtAt ? `You paid ${usd(amountUsd)}` : `You looked at ${usd(amountUsd)}`,
-          ...worth(was), state: found?.sum && 'old',
+          note: late && `What comes back was first checked ${utc(was.stamp.at)}.`, ...worth(was), state: found?.sum && 'old',
         },
         now && found
           ? { id: 'now', when: utc(now.stamp.at), what: inWords(found, now.why), ...worth(now), state: 'now' }
