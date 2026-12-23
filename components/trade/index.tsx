@@ -53,6 +53,9 @@ export function Trade({ report, error }: Answer) {
   const exact = costs.length === diagnoses.length ? cost : null;
   // Меньше доллара сравнивать нечего: суммы округлены до долларов.
   const compared = exact !== null && exact >= 1 ? exact : null;
+  // Итог пары складываем из показанных (округлённых) чисел, иначе $346 − $11 даёт «$334».
+  const shownAmount = Math.round(amount ?? 0);
+  const shownCost = Math.round(compared ?? 0);
   const stamped = <p className="fine"><StampLabel stamp={stamp} /></p>;
   return (
     <Receipt
@@ -64,7 +67,7 @@ export function Trade({ report, error }: Answer) {
             {buy && amount !== null && compared !== null && (
               <div className="verdict">
                 <p className="big">
-                  <b>{usd(amount - compared)}</b>
+                  <b>{usd(shownAmount - shownCost)}</b>
                   <span>left of it <strong>−{compared * 100 < amount ? '<1' : Math.round((compared / amount) * 100)}%</strong></span>
                 </p>
                 <p className="why">The amount minus what the mistake cost{estimate}.</p>
@@ -122,8 +125,8 @@ export function Trade({ report, error }: Answer) {
                   {buy && amount !== null && <Row name="You paid" went={amount} instead={amount} />}
                   <Row name="Lost to the mistake" went={compared} instead={0} />
                   {amount !== null && (buy
-                    ? <Row name="Left of it" went={amount - compared} instead={amount} on />
-                    : <Row name="You got" went={amount} instead={amount + compared} on />)}
+                    ? <Row name="Left of it" went={shownAmount - shownCost} instead={amount} on />
+                    : <Row name="You got" went={amount} instead={shownAmount + shownCost} on />)}
                 </tbody>
               </table>
               <p className="fine">“With THINICE” is the same trade without the mistake. It is not a promise.</p>

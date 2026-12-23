@@ -86,6 +86,15 @@ describe('разбор сделки', () => {
     expect(out).toContain('It is not a promise. Sui GraphQL · 2026-12-22 14:32 UTC');
   });
 
+  test('дробные суммы: остаток и итог складываются из показанных чисел', () => {
+    const diagnoses = [{ ...REPORT.diagnoses[0]!, costUsd: 11.4 }];
+    const buy = screen({ diagnoses, swap: { symbol: 'LOFI', side: 'buy', usd: 345.6 } });
+    expect(buy).toContain('$335 left of it');
+    expect(buy).toContain('You paid $346 $346 Lost to the mistake $11 $0 Left of it $335 $346');
+    const sell = screen({ diagnoses, swap: { symbol: 'LOFI', side: 'sell', usd: 345.6 } });
+    expect(sell).toContain('Lost to the mistake $11 $0 You got $346 $357');
+  });
+
   test('не обмен: блока ошибок нет', () => {
     const out = screen({ swap: null, diagnoses: [] });
     expect(out).toContain('This transaction is not a swap.');
