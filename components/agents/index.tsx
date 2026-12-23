@@ -52,6 +52,7 @@ export function Agents() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (loading) return;
     setLoading(true);
     setAnswer(await askCheck(body));
     setLoading(false);
@@ -79,7 +80,7 @@ export function Agents() {
             <input type="number" value={amount} readOnly={loading} min="0" step="any" required
               onChange={(e) => edit(setAmount)(e.target.value)} />
           </label>
-          <button type="submit" className="fill" disabled={loading}>Check token</button>
+          <button type="submit" className="fill" aria-disabled={loading}>Check token</button>
         </form>
         <h2>How to connect</h2>
         <ol className="how">

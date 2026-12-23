@@ -192,6 +192,7 @@ textarea {
 }
 
 .fill:disabled,
+.fill[aria-disabled='true'],
 .ghost:disabled,
 .button:disabled {
   background: var(--wash);
