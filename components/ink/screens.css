@@ -115,6 +115,8 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .rights li:first-child { border-top: 0; }
 .rights .ans { padding-left: 14px; }
 .rights .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .5em; }
+/* Without an answer the line is as tall as the pen's on a phone (40px at .9), and struck words wrap as they did before: nothing jumps. The gap keeps their stroke off the answer. */
+.ti-fact-none { line-height: 36px; } .ti-fact .ti-struck { white-space: normal; } .ti-fact .print-says { padding-right: var(--space-3); }
 
 /* the order */
 .slip { min-width: 0; }

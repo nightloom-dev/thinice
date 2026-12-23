@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -95,6 +96,23 @@ test('факт без truth — «Not checked» без жеста, пока жд
   expect(contract).toContain('ti-tick');
   const waiting = html(<FactList rows={[FACTS[2]!]} onOpen={() => {}} waiting />);
   expect(text(waiting)).toBe('A tracker says Holders 120 wallets');
+});
+
+test('факты: место под ответ и «we checked» занято до ответа — страница не прыгает', () => {
+  const asked = FACTS.map(({ id, name, says }) => ({ id, name, says }));
+  const waiting = html(<FactList rows={asked} onOpen={() => {}} waiting />);
+  const failed = html(<FactList rows={asked} onOpen={() => {}} />);
+  // Неразрывный пробел держит строку: у пустой ячейки высоты нет.
+  expect(waiting.match(/<span class="ti-fact-none print-row">\u00a0<\/span>/g)).toHaveLength(asked.length);
+  expect(failed.match(/<span class="ti-fact-none print-row">Not checked<\/span>/g)).toHaveLength(asked.length);
+  for (const shown of [waiting, failed]) expect(shown).toContain('A tracker says<span class="ti-pen pen-note">\u00a0</span></h2>');
+  expect(html(<FactList rows={FACTS} onOpen={() => {}} />)).toContain('A tracker says<span class="ti-pen pen-note">we checked</span></h2>');
+  // На телефоне ячейки стоят столбиком: строка без ответа той же высоты, что ответ пером.
+  const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
+  const number = (rule: RegExp) => Number(rule.exec(css)![1]);
+  expect(number(/^\.ti-fact-none \{ line-height: (\d+)px/m)).toBe(
+    number(/^ {2}\.ti-fact \.pen-total \{ font-size: (\d+)px/m) * number(/^\.pen-total \{.* line-height: ([\d.]+);/m),
+  );
 });
 
 test('журнал: таблица с заголовками, старая сумма зачёркнута, нынешняя в кольце, будущая без суммы', () => {
