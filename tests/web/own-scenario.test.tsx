@@ -10,7 +10,7 @@ import { type Plan, planText, readPlan, toggled } from '../../components/token-s
 import { inPen, usd } from '../../components/ink/pen.ts';
 import { savePost } from '../../components/post-memo';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
-import { SUI_DROP_PCT } from '../../lib/thresholds.ts';
+import { EXACT_QUOTE_DELAY_MS, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { ClusterReport, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
@@ -186,6 +186,7 @@ describe('чёрные метки', () => {
     const sum = `${back(GROUP + HOLDER)} back`;
     expect(page.said()).toContain(sum);
     page.key('When: 3 linked', 'ArrowRight', 5);         // теперь группа после держателя
+    await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(page.own()).toBe('linked-1.9_holder.7_sell.10');
     expect(page.said()).toContain(sum);
     page.key('When: The largest', 'Home');
@@ -212,6 +213,7 @@ describe('чёрные метки', () => {
     page.click('ti-scenario', 'All of them');
     expect(page.marked()).toEqual(['All of them dump first']);
     expect(page.tags()).toEqual([]);
+    await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(page.own()).toBeNull();
   });
 
@@ -292,6 +294,7 @@ describe('сценарий в адресе', () => {
     page.click('ti-event', '0.5%');
     page.key('When you sell', 'ArrowLeft', 2);
     const [said, tags] = [page.said(), page.tags()];
+    await page.settle(EXACT_QUOTE_DELAY_MS);
     const again = await open(page.own()!);
     expect(again.said()).toBe(said);
     expect(again.tags()).toEqual(tags);
@@ -341,6 +344,8 @@ describe('сценарий в адресе', () => {
     flushSync(() => onChange({ target: { value: '10' } }));
     expect(asked).toEqual([]);
     await page.settle(300);
+    expect(asked).toEqual(['/api/stress']);
+    await page.settle(EXACT_QUOTE_DELAY_MS);
     const url = new URL(page.location.href);
     expect(Number(url.searchParams.get('amount'))).not.toBe(1_000);
     expect(url.searchParams.get('own')).toBe('sui.3_sell.9');
@@ -388,34 +393,125 @@ describe('переходы внутри приложения', () => {
     const page = await open(OWN);
     page.key('When: SUI', 'ArrowRight');
     const [said, tags] = [page.said(), page.tags()];
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(page.own()).toBe('linked-1.4_sui.7_sell.9');
     await page.go(page.location.href);
     expect(page.said()).toBe(said);
     expect(page.tags()).toEqual(tags);
     expect(explained).toEqual([1_000]);
   });
 
-  test('роутер отстал от своих записей на шаг — метка не отскакивает, объяснение одно', async () => {
+  test.each([['раньше паузы', 0], ['после второй записи', EXACT_QUOTE_DELAY_MS]])('роутер отстал от своих записей на шаг и догнал %s — метка не отскакивает, объяснение одно', async (_, ms) => {
     const page = await open(OWN);
     page.key('When: SUI', 'ArrowRight');
+    await page.settle(EXACT_QUOTE_DELAY_MS);
     const late = page.location.href;
+    expect(page.own()).toBe('linked-1.4_sui.7_sell.9');
     page.key('When: SUI', 'ArrowRight');
     const [said, tags] = [page.said(), page.tags()];
-    expect(page.own()).toBe('linked-1.4_sui.8_sell.9');
-    for (const href of [late, page.location.href]) {
-      await page.routed(href);
+    await page.settle(ms);
+    expect(page.own()).toBe(`linked-1.4_sui.${ms ? 8 : 7}_sell.9`);
+    const same = () => {
       expect(page.said()).toBe(said);
       expect(page.tags()).toEqual(tags);
       expect(explained).toEqual([1_000]);
-    }
+    };
+    await page.routed(late);
+    same();
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(page.own()).toBe('linked-1.4_sui.8_sell.9');
+    await page.routed(page.location.href);
+    same();
   });
 
   test('браузер отказал в смене адреса — исход всё равно выбран', async () => {
     const page = await open(OWN);
-    page.history.replaceState = () => { throw new DOMException('Attempt to use history.replaceState() more than 100 times', 'SecurityError'); };
+    const refuse = vi.fn(() => { throw new DOMException('Attempt to use history.replaceState() more than 100 times', 'SecurityError'); });
+    page.history.replaceState = refuse;
     page.click('ti-scenario', 'All of them');
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(refuse).toHaveBeenCalledOnce();
     expect(page.marked()).toEqual(['All of them dump first']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     expect(page.tags()).toEqual([]);
+  });
+});
+
+// Safari отвергает больше сотни записей адреса за 30 секунд, а каждую нашу Next повторяет сам.
+describe('адрес пишется после остановки', () => {
+  const OWN = 'linked-1.0_sell.9';
+  const moved = async () => {
+    const page = await open(OWN);
+    const write = vi.spyOn(page.history, 'replaceState');
+    page.key('When: 3 linked', 'ArrowRight', 3);
+    return { page, write };
+  };
+  /** Клик слушает документ: всплытия в этом DOM нет, событие отправляем ему сами. */
+  const clickOn = (target: El, keys: object = {}) => flushSync(() => { tab.doc.dispatchEvent(Object.defineProperty(Object.assign(new Event('click'), keys), 'target', { value: target })); });
+  const link = (href = 'https://thinice.test/w') => Object.assign(tab.doc.createElement('a'), { attrs: { href }, href });
+
+  test('сколько бы меток ни сдвинули подряд — запись одна, с последним сценарием', async () => {
+    const { page, write } = await moved();
+    for (let i = 0; i < 60; i++) {
+      page.key('When: 3 linked', i % 2 ? 'ArrowRight' : 'ArrowLeft');
+      await page.settle(EXACT_QUOTE_DELAY_MS - 1);
+    }
+    expect(write).not.toHaveBeenCalled();
+    await page.settle(1);
+    expect(write).toHaveBeenCalledOnce();
+    expect(page.own()).toBe('linked-1.3_sell.9');
+    await page.settle(5_000);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  test('по ссылке ушли раньше паузы: сценарий записан до перехода, после него — ничего', async () => {
+    const { page, write } = await moved();
+    clickOn(tab.doc.createElement('button'));
+    expect(write).not.toHaveBeenCalled();
+    clickOn(link());
+    expect(write).toHaveBeenCalledOnce();
+    expect(page.own()).toBe('linked-1.3_sell.9');
+    clickOn(link());
+    await page.settle(5_000);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  test('ссылка на ещё прежний адрес раньше паузы: открыт он, сдвиг не записан; в новой вкладке — экран не трогаем', async () => {
+    const { page, write } = await moved();
+    const [here, tags] = [page.location.href, page.tags()];
+    clickOn(link(here), { ctrlKey: true });
+    expect(write).toHaveBeenCalledOnce();
+    expect(page.tags()).toEqual(tags);
+
+    const again = await moved();
+    clickOn(link(again.page.location.href));
+    await again.page.settle(5_000);
+    expect(again.write).not.toHaveBeenCalled();
+    expect(again.page.own()).toBe(OWN);
+    expect(again.page.tags()).not.toEqual(tags);
+  });
+
+  test('за время паузы адрес сменил переход — его не трогаем', async () => {
+    const { page, write } = await moved();
+    page.location.href = 'https://thinice.test/w/0x1';
+    await page.settle(5_000);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test('тикер из поля панели раньше паузы: старый сценарий в адрес уже не пишем', async () => {
+    const { page, write } = await moved();
+    flushSync(() => savePost(LOFI, undefined, 1_000));
+    await page.settle(5_000);
+    expect(write).not.toHaveBeenCalled();
+    expect(page.tags()).toEqual([]);
+  });
+
+  test('экран закрыли раньше паузы — записи нет', async () => {
+    const { page, write } = await moved();
+    opened.pop()!();
+    await page.settle(5_000);
+    clickOn(link());
+    expect(write).not.toHaveBeenCalled();
   });
 });
 
