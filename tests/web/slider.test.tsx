@@ -5,6 +5,7 @@ import { Answer } from '../../components/answer';
 import { Phrase } from '../../components/phrase';
 import { AmountSlider, STOPS, useMove } from '../../components/slider';
 import { model, type ScreenState } from '../../components/token-screen/model';
+import { TokenView } from '../../components/token-screen/view';
 import { returnedUsd } from '../../lib/curve.ts';
 import { token } from '../../e2e/mocks';
 import type { Check, ClusterReport, Curves } from '../../src/contracts';
@@ -61,7 +62,7 @@ function props(given: Given = {}) {
   const failed: ScreenState['curve'] = error === undefined ? state.curve
     : { ...state.curve, error: { code: 'UPSTREAM_UNAVAILABLE', message: error } };
   const m = model({ ...state, curve: failed });
-  return { m, error, amountUsd, onAmount, onSettled };
+  return { m, state: { ...state, curve: failed }, error, amountUsd, onAmount, onSettled };
 }
 // Ответ и ползунок — как на экране: слово, цвет и причины «unknown» — сверху, дорожка и aria-valuetext — внизу.
 function render(over?: Given) {
@@ -323,4 +324,31 @@ describe('без кривых сумму всё равно можно выбра
 
 test('анимации в разметке нет: её целиком выключает prefers-reduced-motion в globals.css', () => {
   expect(render({ amountUsd: 20_000 })).not.toMatch(/<animate|transition:|animation/);
+});
+
+describe('ползунок и план покупки отвечают одинаково', () => {
+  // Через настоящий экран токена: условие от модели доходит до обоих.
+  const screen = (clustersSupplyPct: number) => {
+    const { state } = props({ clusterTokens: 100, clustersSupplyPct, amountUsd: 1_000 });
+    const market = { ...curves, iceHoldsUsd: 475 };
+    return text(html(
+      <TokenView coinType={market.coinType} state={{ ...state, curve: { data: market }, wider: { data: market }, fixUsd: 1_000 }}
+        onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onCheck={() => {}} onExplain={() => {}}
+        onFix={() => {}} onClose={() => {}} onShare={() => {}} />,
+    ));
+  };
+
+  test('группа 6.7%, Danger: сумму никто не называет безопасной, вариант меньше остаётся', () => {
+    const shown = screen(6.7);
+    expect(shown).toContain('No amount is safe here. Linked wallets hold 6.7% of supply');
+    expect(shown).toContain('Smaller size $475');
+    expect(shown).not.toMatch(/Safe size|Ice holds up to \$|Safe up to|the ice holds/);
+  });
+
+  test('чистая монета: план по-прежнему называет «Safe size» и «Ice holds up to»', () => {
+    const shown = screen(0);
+    expect(shown).toContain('Safe size $475');
+    expect(shown).toContain('Ice holds up to $475');
+    expect(shown).not.toContain('No amount is safe here');
+  });
 });
