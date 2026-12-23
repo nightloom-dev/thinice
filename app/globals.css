@@ -1455,6 +1455,17 @@ select.button {
 }
 
 @media (max-width: 640px) {
+  /* Те же классы, что у экрана токена, но областей сетки здесь нет: иначе браузер добавит пустые колонки. */
+  .receipt .verdict,
+  .receipt .risks {
+    grid-area: auto;
+  }
+
+  /* Отступ уже даёт .answer. */
+  .receipt .verdict {
+    padding: 0;
+  }
+
   .pair .on td {
     font-size: 20px;
   }
