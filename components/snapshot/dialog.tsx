@@ -105,7 +105,8 @@ export function WalletCard({ address }: { address: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const page = `/w/${encodeURIComponent(address)}`;
+  const owner = encodeURIComponent(address);
+  const page = `/w/${owner}`;
   const close = () => {
     setOpen(false);
     button.current?.focus();   // Safari кнопку по клику не фокусирует, и вернуть фокус окну некуда
@@ -114,7 +115,7 @@ export function WalletCard({ address }: { address: string }) {
     <div className="btns after">
       <Button ref={button} onClick={() => setOpen(true)}>Card for X</Button>
       {open && (
-        <CardDialog picture={`${page}/card${hidden ? '?hide' : ''}`} page={hidden ? undefined : page} onClose={close}>
+        <CardDialog picture={`/api/wallet/card?address=${owner}${hidden ? '&hide=1' : ''}`} page={hidden ? undefined : page} onClose={close}>
           <label className="hide"><input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} /> Hide the address</label>
         </CardDialog>
       )}
