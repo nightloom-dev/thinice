@@ -76,6 +76,16 @@ const DANGER: Partial<Record<CheckId, string>> = {
 const statusNote = ({ id, status }: Check) =>
   status === 'danger' ? DANGER[id] ?? 'a reason to stop' : { ok: undefined, warn: 'be careful', unknown: 'not checked, not safe' }[status];
 
+/** Слова из detail проверки clusters, когда поиск не уложился в срок (app/api/full.ts). Любой другой unknown — уже итог поиска. */
+export const STILL_CHECKING = 'still checking';
+
+/** Почему очереди нет. Повторять запрос советуем, только пока поиск идёт: иначе бот спрашивал бы по кругу. */
+function noQueue(checks: Check[]) {
+  const clusters = checks.find((check) => check.id === 'clusters');
+  if (clusters?.status !== 'unknown') return 'nobody found ahead of you';
+  return clusters.detail.includes(STILL_CHECKING) ? 'still looking, ask again' : 'not checked, see clusters below';
+}
+
 /** Ответ построчно. Поле ищем по отступу: перевод строки внутри значения JSON экранирует, чужой текст поле не подделает. */
 export function noted(answer: CheckResult): Line[] {
   const { exit, iceHoldsUsd, queue, checks } = answer;
@@ -83,8 +93,7 @@ export function noted(answer: CheckResult): Line[] {
     'exit.expectedUsd': `out of ${usdCents(answer.amountUsd)}`,
     'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back' : undefined,
     iceHoldsUsd: iceHoldsUsd > 0 ? `losing ${CRACKING_LOSS_PCT}% or less` : 'no size holds',
-    queue: queue ? undefined
-      : checks.find((check) => check.id === 'clusters')?.status === 'unknown' ? 'still looking, ask again' : 'nobody found ahead of you',
+    queue: queue ? undefined : noQueue(checks),
     'queue.source': queue?.source === 'cluster' ? 'linked wallets' : 'largest among analysed wallets',
     'queue.leftUsd': queue?.leftUsd === null ? 'not counted, not zero' : 'if they sell first',
     pricesAt: 'when prices were read',

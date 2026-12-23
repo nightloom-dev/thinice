@@ -10,7 +10,7 @@ import { Answer, Code, Copy, example, noted } from '../../components/agents/answ
 import { ApiFailure, failure } from '../../lib/http';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
 import { elements } from './elements';
-import { text } from './text';
+import { gluedText, text } from './text';
 
 // Загрузку держит состояние компонента, а DOM в тестах нет: первое булево useState подменяем.
 const busy = vi.hoisted(() => ({ on: false }));
@@ -131,8 +131,22 @@ describe('страница /agents', () => {
     expect(note({ ...example, queue: { ...queue, source: 'holder' } }, 'source')).toBe('largest among analysed wallets');
     expect(note({ ...example, queue }, 'leftUsd')).toBe('not counted, not zero');
     expect(note({ ...example, queue: null }, 'queue')).toBe('nobody found ahead of you');
-    const searching = example.checks.map((check) => (check.id === 'clusters' ? { ...check, status: 'unknown' as const } : check));
-    expect(note({ ...example, queue: null, checks: searching }, 'queue')).toBe('still looking, ask again');
+  });
+
+  // Тексты — из app/api/full.ts, app/api/clusters/handler.ts и lib/clusters.ts.
+  test.each([
+    ['Preliminary: still checking linked wallets', 'still looking, ask again'],
+    ['Launchpad tokens are not supported yet: the early history is in the bonding curve', 'not checked, see clusters below'],
+    ['The first pool of the coin is unknown', 'not checked, see clusters below'],
+    ['At least 1% is held by linked wallets, 3 transactions could not be read in full.', 'not checked, see clusters below'],
+  ])('очереди нет, clusters unknown «%s» — пометка «%s»', (detail, expected) => {
+    const checks = example.checks.map((check) => (check.id === 'clusters' ? { ...check, status: 'unknown' as const, detail } : check));
+    expect(note({ ...example, queue: null, checks }, 'queue')).toBe(expected);
+  });
+
+  test('повторить запрос страница советует только при «still checking» в detail проверки clusters', () => {
+    expect(gluedText(html(<AgentsPage />))).toContain(
+      'The reason is in its detail. Ask again a little later only if the detail of clusters says “still checking”.');
   });
 
   test('у каждой проверки пометка её статуса; чужой текст полем не притворится', () => {
