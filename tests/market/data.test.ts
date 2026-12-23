@@ -58,8 +58,10 @@ describe('MarketData', () => {
       high: 0.004680616625276409,
       low: 0.004550383415482829,
       close: 0.00467238819698718,
+      volumeUsd: 91.11446874327959,
     });
     expect(requested().searchParams.get('limit')).toBe('5');
+    expect(requested().searchParams.get('currency')).toBe('usd'); // volumeUsd — в долларах
     expect(requested().searchParams.get('token')).toBe('0x2::sui::SUI'); // иначе придёт цена base-монеты пула
     expect(requested().searchParams.get('before_timestamp')).toBe(String(Date.parse('2026-12-22T00:00:00Z') / 1000 - 1));
   });

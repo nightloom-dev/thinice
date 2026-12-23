@@ -88,14 +88,16 @@ export function createMarketData(
 
     async candles(pool, { coinType, before, limit }) {
       // Без token источник отдаёт цену base-монеты пула, даже если наша вторая (ADR-0013).
-      const query = new URLSearchParams({ limit: String(limit), token: sourceForm(coinType) });
+      const query = new URLSearchParams({ limit: String(limit), token: sourceForm(coinType), currency: 'usd' });
       // before_timestamp у источника включает границу, а нам нужны свечи строго раньше.
       if (before) query.set('before_timestamp', String(Math.ceil(Date.parse(before) / 1000) - 1));
       const body = await get<{ data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } } }>(
         `/networks/${NETWORK}/pools/${encodeURIComponent(pool)}/ohlcv/hour?${query}`,
       );
       return (body?.data.attributes.ohlcv_list ?? [])
-        .map(([time, open, high, low, close]): Candle => ({ at: new Date(time * 1000).toISOString(), open, high, low, close }))
+        .map(([time, open, high, low, close, volumeUsd]): Candle => ({
+          at: new Date(time * 1000).toISOString(), open, high, low, close, volumeUsd,
+        }))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
 
