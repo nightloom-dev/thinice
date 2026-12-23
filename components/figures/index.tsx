@@ -30,7 +30,10 @@ export function Figure({ label, stamp, children }: { label: string; stamp: Curve
 /** Продать нельзя — суммы выхода и предела входа не показываем. */
 export const CantSell = () => <Badge kind="danger" word="Can’t be sold" />;
 
-export function IceHolds({ iceHoldsUsd, stamp, unsellable }: Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'> & { unsellable?: boolean }) {
+type IceHoldsProps = Pick<CurveResponse, 'iceHoldsUsd' | 'stamp'> & { unsellable?: boolean; sellFirst?: boolean };
+
+/** `sellFirst` — вердикт не solid: порог чужих продаж не учитывает, поэтому называем условие. Подпись из SPEC §12 не меняется. */
+export function IceHolds({ iceHoldsUsd, stamp, unsellable, sellFirst }: IceHoldsProps) {
   return (
     <Figure label="Ice holds up to" stamp={stamp}>
       {unsellable ? <CantSell /> : iceHoldsUsd === null ? (
@@ -39,7 +42,10 @@ export function IceHolds({ iceHoldsUsd, stamp, unsellable }: Pick<CurveResponse,
           <p>Even the smallest entry loses too much if price returns, usually because of the pool fee.</p>
         </>
       ) : (
-        <strong>{usdFloor(iceHoldsUsd)}</strong>
+        <>
+          <strong>{usdFloor(iceHoldsUsd)}</strong>
+          {sellFirst && <p>If you sell first</p>}
+        </>
       )}
     </Figure>
   );

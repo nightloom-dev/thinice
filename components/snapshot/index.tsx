@@ -68,7 +68,7 @@ export function Snapshot({ card, error, url }: Props) {
         <p className="why"><strong>{REASON_NAMES[reason.checkId]}:</strong> {reason.text}</p>
         {preliminary && <p className="stamp">Preliminary verdict: linked wallets were not checked.</p>}
       </div>
-      <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} unsellable={!!word} />
+      <IceHolds iceHoldsUsd={card.iceHoldsUsd} stamp={stamp} unsellable={!!word} sellFirst={level !== 'solid'} />
       <Figure label="You keep if price returns" stamp={stamp}>
         {word ? <CantSell /> : <strong>{usd(card.returnedUsd)}</strong>}
         <p>If price returns to where it was before you bought</p>
