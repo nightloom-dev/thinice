@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { lastStep } from '../../components/ink/chart.tsx';
 import { TokenScreen } from '../../components/token-screen';
 import { type Plan, planText, readPlan, toggled } from '../../components/token-screen/scenario.ts';
-import { inPen } from '../../components/ink/pen.ts';
-import { queueUsd } from '../../lib/curve.ts';
+import { inPen, usd } from '../../components/ink/pen.ts';
+import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import { SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { ClusterReport, Status } from '../../src/contracts';
@@ -205,6 +205,51 @@ describe('чёрные метки', () => {
     page.click('own-open', 'Make your own');
     expect(page.ticked()).toEqual(['The largest among analysed wallets sells']);
     expect(asked).toHaveLength(before);
+  });
+});
+
+describe('панель «Order» считает по сценарию фразы', () => {
+  const PAID = 3_000;                                    // лёд держит $928: план — четыре части по $750
+  const order = async (mint?: Status) => {
+    const page = await open('', { mint, amountUsd: PAID });
+    page.click('ti-btn', 'Fix this trade');
+    page.click('ti-fact-row', 'Holders');
+    const before = asked.length;
+    return { ...page, slip: () => page.all('slip')[0]!.textContent, quiet: () => expect(asked).toHaveLength(before) };
+  };
+
+  test('«don’t buy it»: «Comes back» — сумма фразы, и меняется вместе с ней', async () => {
+    const page = await order('danger');
+    expect(page.said()).toContain(`${back(GROUP, PAID)} back`);
+    expect(page.slip()).toContain(`Comes back${back(GROUP, PAID)}don’t buy it`);
+    expect(page.slip()).toContain(`${BUYING} and linked wallets sell first.`);
+    page.click('ti-btn', 'Put on the chart');            // ещё и держатель
+    expect(page.said()).toContain(`${back(GROUP + HOLDER, PAID)} back`);
+    expect(page.slip()).toContain(`Comes back${back(GROUP + HOLDER, PAID)}don’t buy it`);
+    page.quiet();
+  });
+
+  test('план: «At risk» у каждого размера — после продавцов; сняли их — прежние числа, без запроса', async () => {
+    const page = await order();
+    const risk = (own: number, split: number) => [`Your size $3,000 ${usd(PAID - own)} at risk`, `Four buys of $750 ${usd(PAID - split)} at risk`];
+    const all = 4 * buy(curve, 750)!;
+    for (const words of risk(queueUsd(curve, PAID, GROUP)!, sell(curve, GROUP + all)! - sell(curve, GROUP)!)) expect(page.slip()).toContain(words);
+    expect(page.slip()).toContain(`${BUYING} and linked wallets sell first.`);
+
+    page.click('ti-btn', 'Take off the chart');
+    expect(page.said()).toContain(`${back(0, PAID)} back`);
+    for (const words of risk(returnedUsd(curve, PAID)!, 4 * returnedUsd(curve, 750)!)) expect(page.slip()).toContain(words);
+    expect(page.slip()).toContain(`${BUYING}. `);
+    expect(page.slip()).toContain('if price recovers between steps');
+    page.quiet();
+  });
+
+  test('отчёт о кошельках в пути: фраза ждёт — чисел нет и в панели', async () => {
+    held = new Promise(() => {});
+    const page = await open('linked-1.3_sell.9', { amountUsd: PAID });
+    page.click('ti-btn', 'Fix this trade');
+    expect(page.said()).toContain('reading the holders');
+    expect(page.all('slip')[0]!.textContent).not.toMatch(/\$[\d,]+ at risk/);
   });
 });
 
