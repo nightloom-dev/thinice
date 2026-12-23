@@ -147,3 +147,19 @@ test('сбой источника — unknown, а не исключение', as
   const partial = await readLiquidity(noCandles, '0x1::a::A');
   expect([partial.feeCheck.status, partial.entry.check.status]).toEqual(['ok', 'unknown']);
 });
+
+test('candles — свечи главного пула за 7 дней по возрастанию, источник спрошен один раз', async () => {
+  const hours = [candle(0, 100), candle(200, 100), candle(48, 100), candle(1, 100)];
+  const m = market([pool('a')], hours);
+  const report = await readLiquidity(m, '0x1::a::A');
+  expect(report.candles).toEqual([candle(48, 100), candle(1, 100), candle(0, 100)]);
+  expect(m.candles).toHaveBeenCalledTimes(1);
+});
+
+test('отказ свечей — поля candles нет, пулы и tvlUsd на месте', async () => {
+  const m = market([pool('a')]);
+  m.candles.mockRejectedValue(new Error('429'));
+  const report = await readLiquidity(m, '0x1::a::A');
+  expect(report).not.toHaveProperty('candles');
+  expect(report).toMatchObject({ tvlUsd: 1000, pools: [{ address: 'a' }] });
+});

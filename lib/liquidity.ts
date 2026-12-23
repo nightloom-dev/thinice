@@ -127,13 +127,9 @@ export async function readLiquidity(
   }
 
   const main = [...found].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
-  const [entry, dates] = await Promise.all([
-    !main
-      ? unknownEntry('No pools found')
-      : market.candles(main.address, { coinType, limit: WEEK_HOURS }).then(
-          (candles) => entryTiming(candles, at),
-          () => unknownEntry(`${SOURCE} candles are unavailable`),
-        ),
+  // null — отказ источника: тогда поля candles в отчёте нет.
+  const [candles, dates] = await Promise.all([
+    main && market.candles(main.address, { coinType, limit: WEEK_HOURS }).catch(() => null),
     sui ? creationDates(sui, found) : [],
   ]);
   const pools = found.map((p, i) => ({ ...p, createdAt: dates[i] ?? p.createdAt }));
@@ -141,6 +137,11 @@ export async function readLiquidity(
   const first = pools.every((p) => p.createdAt)
     ? [...pools].sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!))[0]
     : undefined;
+  const entry = candles
+    ? entryTiming(candles, at)
+    : unknownEntry(main ? `${SOURCE} candles are unavailable` : 'No pools found');
+  // Пустые часы источник пропускает, поэтому WEEK_HOURS свечей могут уходить глубже 7 дней.
+  const weekAgo = Date.parse(at) - WEEK_HOURS * HOUR_MS;
 
   return {
     pools,
@@ -149,6 +150,9 @@ export async function readLiquidity(
     tvlUsd: pools.reduce((sum, p) => sum + p.tvlUsd, 0),
     feeCheck: poolFee(main),
     entry,
+    ...(candles && {
+      candles: candles.filter((c) => Date.parse(c.at) > weekAgo).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+    }),
     stamp,
   };
 }
