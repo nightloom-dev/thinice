@@ -18,6 +18,22 @@ function close(actual: number | null, expected: number, tolerance = 0.001) {
   expect(Math.abs(actual! / expected - 1)).toBeLessThanOrEqual(tolerance);
 }
 
+// The sellers hold several times the coins of the pool, so the top segments of S are long and almost flat.
+test.each([1, 2, 5, 10, 20])('X_max of %d pools: the queue is never a false zero', (pools) => {
+  const tokens = 50_000_000;
+  const xMax = pools * tokens;
+  const drained = pool({ tokens, usd: 300_000, feePct: 0.25, xMax });
+  for (const share of [0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1]) {
+    for (const a of [50, 1_000, 20_000]) {
+      const x = share * xMax;
+      const exact = drained.sell(x + drained.buy(a)) - drained.sell(x);
+      const queue = queueUsd(drained.curves, a, x)!;
+      expect(queue, `X = ${share} X_max, A = ${a}`).toBeGreaterThan(0);
+      expect(Math.abs(queue - exact) / a, `X = ${share} X_max, A = ${a}`).toBeLessThan(0.05);
+    }
+  }
+});
+
 describe('AC-11: constant-product pool matches analytics within 0.1%', () => {
   test.each([50, 100, 500, 1_000, 2_000, 5_000, 10_000, 20_000])('entry $%d', (a) => {
     close(buy(c, a), deep.buy(a));

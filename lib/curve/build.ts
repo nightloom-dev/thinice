@@ -79,16 +79,10 @@ export async function buildCurves(
   // S starts exactly at B of the smallest entry, otherwise S(B($50)) is outside the grid. Its x comes from the
   // quoted amounts, not from the capped buy curve: x and what is quoted must not differ.
   const bottom = low.quote.amountOut;
-  const ahead = toRaw(xMaxTokens, coin.decimals);
-  const top = high.quote.amountOut + ahead;
+  const top = high.quote.amountOut + toRaw(xMaxTokens, coin.decimals);
   const whole = (raw: bigint) => Number(raw) / 10 ** coin.decimals;
   const raws = grid(whole(bottom), whole(top)).map((x, i) =>
     i === 0 ? bottom : i === GRID_POINTS - 1 ? top : toRaw(x, coin.decimals));
-  // S(X_max + Q) − S(X_max) lies between X_max and the top. Without a point at X_max it is a part of one long chord,
-  // and in a drained pool the interpolation gives it $0: the nearest inner point moves there.
-  const gap = (raw: bigint) => Math.abs(Math.log(Number(raw) / Number(ahead)));
-  const nearest = raws.slice(1, -1).sort((a, b) => gap(a) - gap(b))[0]!;
-  if (ahead > bottom) raws[raws.indexOf(nearest)] = ahead;
   // With few decimals neighbours round to the same amount.
   const inputs = [...new Set(raws)].map((raw) => ({ x: whole(raw), raw }));
   const sells = await sample(inputs, asker(coin.type, USDC.type, USDC.decimals));
