@@ -61,7 +61,7 @@ export function useMove(onAmount: (amountUsd: number) => void, onSettled: (amoun
 interface Props {
   curves?: CurveResponse | null;              // undefined — загрузка или ошибка, null — рынка нет
   verdict?: Verdict;                          // вердикт экрана на эту сумму
-  sellFirst?: Verdict;                        // он же без очереди за группой
+  sellFirst?: Verdict;                        // только причины, не зависящие от суммы и очереди
   returnedUsd: number | null;                 // S(Q) выбранного источника
   dead?: boolean;                             // продать нельзя или рынка нет
   safety?: 'danger' | 'unknown';              // проверки не позволяют назвать сумму безопасной
@@ -78,15 +78,17 @@ export function AmountSlider({ curves, verdict, sellFirst, returnedUsd: back, de
   if (!curves) safe = null;
   else if (safety === 'unknown') safe = <p>Not everything is verified, so no amount is called safe.</p>;
   else if (safety === 'danger' || ice == null) safe = <p><b>No amount is safe here.</b> <StampLabel stamp={curves.stamp} /></p>;
-  else if (amountUsd <= ice && sellFirst && sellFirst.level !== 'solid') {
-    // Дело не в очереди (вход у 24h high, доля группы): продажа первым уровень не меняет.
+  else if (sellFirst && sellFirst.level !== 'solid') {
+    // Вход у 24h high, доля группы: от суммы и очереди не зависит — безопасной суммы нет.
     safe = <p><b>No amount is safe here.</b> {sellFirst.reason.text}. <StampLabel stamp={curves.stamp} /></p>;
   } else safe = (
     <p>
       Safe up to <b>{usdFloor(ice)}</b>
       {/* iceHoldsUsd чужих продаж не учитывает: не solid из-за очереди — предел только при продаже первым. */}
       {amountUsd > ice ? `, and yours is ${(amountUsd / ice).toFixed(1)}× that.`
-        : verdict?.level === 'solid' ? ', and yours is within it.' : ' if you sell first.'}{' '}
+        : verdict?.level === 'solid' ? ', and yours is within it.'
+          // Отказ или расхождение точной котировки называем причиной: продажа первым тут ни при чём.
+          : verdict?.reason.checkId === 'queue' ? ' if you sell first.' : `. ${verdict?.reason.text}.`}{' '}
       <StampLabel stamp={curves.stamp} />
     </p>
   );

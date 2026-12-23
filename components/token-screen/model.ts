@@ -189,7 +189,7 @@ export function model(s: ScreenState) {
   const judged = linkedX ? linkedQuote : quoted;
   const noMarket = s.curve.error?.code === 'NO_MARKET';
   let verdict: Verdict | undefined;
-  let sellFirst: Verdict | undefined;       // то же без очереди за группой: что останется, если продать первым
+  let sellFirst: Verdict | undefined;       // без потерь на выходе и очереди: остаётся то, что от суммы не зависит
   // Очередь за группой посчитать нельзя: точная котировка отказала или кривая её не покрывает.
   let queueGap: 'refused' | 'uncovered' | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
@@ -205,7 +205,7 @@ export function model(s: ScreenState) {
       clustersSupplyPct,
     };
     verdict = decide(input);
-    sellFirst = decide({ ...input, clusterQueueUsd: null });
+    sellFirst = decide({ ...input, returnedUsd: amountUsd, clusterQueueUsd: null });
   }
 
   const report = clusters.data && {
