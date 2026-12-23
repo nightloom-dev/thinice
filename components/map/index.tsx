@@ -1,0 +1,159 @@
+'use client';
+// Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
+import { type ReactNode, useMemo, useState } from 'react';
+import { queueUsd, sell } from '../../lib/curve.ts';
+import { oneOwner } from '../facts/holders.tsx';
+import { change24h, LINK_WORDS } from '../facts/links.ts';
+import { capital, Explorer, NOT_CHECKED, Source } from '../facts/parts.tsx';
+import { Button } from '../ink/forms.tsx';
+import { ScenarioList } from '../ink/lists.tsx';
+import { inPen, pct, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { Verdict } from '../ink/text.tsx';
+import { WalletMap } from '../ink/wallets.tsx';
+import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
+import { useReports } from '../token-screen/reports.ts';
+import { StampLabel, tokenHref } from '../ui';
+import { isWhole, type MapSeller, mapSellers, soldRaw, walletGroups, whoSells } from './model.ts';
+
+const NOBODY: ReadonlySet<string> = new Set();
+const BEFORE = 'if price returns to where it was before you bought';
+
+export function MapScreen({ coinType, amountUsd }: { coinType: string; amountUsd: number }) {
+  const { state, retry } = useReports(coinType, amountUsd);
+  const [sold, setSold] = useState(NOBODY);
+  return <MapView coinType={coinType} state={state} sold={sold} onSold={setSold} onRetry={() => { setSold(NOBODY); retry(); }} />;
+}
+
+interface Props {
+  coinType: string;
+  state: ScreenState;
+  sold: ReadonlySet<string>;          // адреса тех, кто продаёт раньше пользователя
+  onSold: (sold: ReadonlySet<string>) => void;
+  onRetry: () => void;
+}
+
+export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
+  const { clusters, curve, token, amountUsd } = state;
+  const m = model(state);
+  const { counted, curves, decimals, dead } = m;
+  const sellers = useMemo(() => (clusters.data ? mapSellers(clusters.data) : []), [clusters.data]);
+  const groups = useMemo(() => walletGroups(sellers), [sellers]);   // укладка кругов дорогая: одна на отчёт
+  const waiting = m.valueLoading || (!counted && !clusters.error);
+  const unchecked = clusters.error?.message ?? (counted?.check.status === 'unknown' ? counted.check.detail : undefined);
+
+  const coins = (raw: bigint) => (raw === 0n ? 0 : decimals === null ? NaN : toTokens(String(raw), decimals));
+  const backAfter = (who: ReadonlySet<string>) => (curves ? queueUsd(curves, amountUsd, coins(soldRaw(sellers, who))) : null);
+  const everyone = (list: MapSeller[]) => new Set(list.flatMap(({ wallets }) => wallets));
+  const linked = sellers.filter(({ group }) => group?.kind === 'linked');
+
+  const rows = sellers.map((seller) => ({ id: seller.id, label: capital(seller.pen), who: everyone([seller]) }));
+  if (sellers.length > 1) rows.push({ id: 'all', label: 'All of them', who: everyone(sellers) });
+  const active = sellers.filter(({ wallets }) => wallets.some((address) => sold.has(address)));
+  const whole = active.every((seller) => isWhole(seller, sold));
+  let chosen: string | null = null;
+  if (whole && active.length === 1) chosen = active[0]!.id;
+  else if (whole && active.length === sellers.length && active.length) chosen = 'all';
+
+  const press = (address: string) => {
+    const next = new Set(sold);
+    if (!next.delete(address)) next.add(address);
+    onSold(next);
+  };
+
+  const back = backAfter(sold);
+  const { words, wallets } = whoSells(sellers, sold);
+  const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
+  const missing = curve.error?.message ?? (wallets > 0 && decimals === null ? NO_DECIMALS : OUT_OF_RANGE);
+  const phrase = (): { title: string; say: string; busy?: boolean; reason: ReactNode; breakEven?: number; again?: boolean } => {
+    if (dead) return { title: 'Whoever sells first,', say: 'no way out', reason: m.unsellable ? token.data!.sellable.detail : curve.error!.message };
+    if (waiting) {
+      return clusters.data ? { title: words, say: 'counting what comes back', busy: true, reason: 'Measuring the pools.' }
+        : { title: 'Checking the wallets,', say: 'looking for one owner', busy: true, reason: 'Who sent the first money to each wallet, and when it bought.' };
+    }
+    if (unchecked !== undefined && !sellers.length) return { title: 'Linked wallets,', say: 'not checked', reason: unchecked, again: true };
+    if (counted && !counted.clusters.length && !wallets && unchecked === undefined) {
+      return {
+        title: `${counted.analysedWallets} wallets checked,`, say: 'no links found', again: back === null,
+        reason: back === null ? `${NOT_CHECKED}: how much comes back. ${missing}` : <>{usdSmall(back)} comes back, {sumOf(back)}</>,
+      };
+    }
+    if (back === null) return { title: words, say: 'not checked', reason: missing, again: true };
+    return { title: words, say: `${inPen(back)} back`, reason: sumOf(back), breakEven: back > 0 ? (amountUsd / back - 1) * 100 : undefined };
+  };
+  const { again, ...verdict } = phrase();
+  const empty = clusters.data?.clusters.filter((c) => BigInt(c.tokens) === 0n).length ?? 0;
+
+  return (
+    <div className="holders">
+      <div className="check">
+        <div className="main" aria-live="polite">
+          <Verdict {...verdict} />
+          {again && <div className="btns after"><Button size="sm" onClick={onRetry}>Try again</Button></div>}
+        </div>
+        {/* Выйти нельзя — сумм выхода нет нигде на экране. */}
+        {!dead && (sellers.length > 0 || (!clusters.data && !clusters.error)) && (
+          <div className="outs">
+            <p className="outs-head print-row">If they sell before you</p>
+            <ScenarioList label="Who sells before you" value={chosen} onChange={(id) => onSold(id === chosen ? NOBODY : rows.find((row) => row.id === id)!.who)}
+              items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : backAfter(who) }))} />
+          </div>
+        )}
+      </div>
+      {!clusters.data && !clusters.error && <div className="map-wait" />}
+      {sellers.length > 0 && !dead && (
+        <div className="btns after">
+          {linked.length > 0 && <Button size="sm" onClick={() => onSold(everyone(linked))}>All linked wallets</Button>}
+          <Button size="sm" onClick={() => onSold(NOBODY)}>Nobody</Button>
+        </div>
+      )}
+      {sellers.length > 0 && <WalletMap groups={groups} sold={dead ? NOBODY : sold} onPress={dead ? undefined : press} />}
+      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} />)}
+      {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
+      {clusters.data && verdict.reason !== clusters.data.check.detail && <p className="fine">{unchecked !== undefined && `${NOT_CHECKED}. `}{clusters.data.check.detail}</p>}
+      <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
+      <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}>{coinType}</Explorer></p>
+      {!dead && <Source stamp={curves?.stamp} />}
+      <Source stamp={clusters.data?.stamp} />
+    </div>
+  );
+}
+
+/** Почему кошельки связаны и что они делают сейчас. `worthUsd`: null — посчитать нельзя, undefined — выхода нет, суммы не показываем. */
+function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worthUsd, decimals }: { seller: MapSeller; worthUsd?: number | null; decimals: number | null }) {
+  const count = wallets.length;
+  let title = sells.replace(/^The (.*) sells$/, 'What we know about the $1');
+  let why = ['Not in any linked group we found'];
+  if (group) {
+    why = [...new Set(group.links.map(({ type }) => capital(LINK_WORDS[type])))];
+    if (group.kind === 'linked') title = oneOwner(group) ? `Why ${count} wallets are one owner` : `What links ${count} wallets`;
+    else title = count === 1 ? 'What we know about the creator' : `What links ${count - 1} ${count === 2 ? 'wallet' : 'wallets'} to the creator`;
+    if (!why.length) why = [count === 1 ? 'No linked wallets found' : NOT_CHECKED];
+  }
+  return (
+    <section className="two proof" aria-label={capital(pen)}>
+      <div>
+        <h3 className="print-row">{title}</h3>
+        <ul className="why print-text">{why.map((words) => <li key={words}>{words}</li>)}</ul>
+        {known && (
+          <p className="fine">
+            {known.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}
+            <Explorer kind="account" id={known.address}>{shortAddress(known.address)}</Explorer> holds {sharePct(known.supplyPct)} of supply.{' '}
+            {known.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: known.scannedAt }} />}
+          </p>
+        )}
+        <details>
+          <summary>Addresses ({count})</summary>
+          <ul>{wallets.map((address) => <li key={address}><Explorer kind="account" id={address}>{shortAddress(address)}</Explorer></li>)}</ul>
+        </details>
+      </div>
+      <div>
+        <h3 className="print-row">What {count === 1 ? 'it is' : 'they are'} doing now</h3>
+        <ul className="why print-text facts-2">
+          <li><span>Still {count === 1 ? 'holds' : 'hold'}</span><b>{sharePct(supplyPct)} of supply</b></li>
+          {worthUsd !== undefined && <li><span>Worth</span><b>{worthUsd === null ? NOT_CHECKED : `${usdSmall(worthUsd)} if sold at once`}</b></li>}
+          <li><span>In 24 hours</span><b>{group ? capital(change24h(group.netChange24h, decimals)) : NOT_CHECKED}</b></li>
+        </ul>
+      </div>
+    </section>
+  );
+}

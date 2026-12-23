@@ -5,7 +5,7 @@ import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { events } from '../token-screen/scenario.ts';
-import { StampLabel } from '../ui';
+import { mapHref, StampLabel } from '../ui';
 import { change24h, LINK_WORDS } from './links.ts';
 import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, Source } from './parts.tsx';
 
@@ -13,7 +13,7 @@ import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHE
  * «One owner» — только если деньги и пересылки соединяют всю группу. Чекпоинт и размер покупки этого не доказывают:
  * две пары, сошедшиеся только по ним, — два владельца.
  */
-function oneOwner({ wallets, links }: Cluster) {
+export function oneOwner({ wallets, links }: Cluster) {
   const strong = links.filter(({ type }) => type === 'funding' || type === 'transfer');
   const reached = new Set(wallets.slice(0, 1));
   // Set обходит и то, что добавили по ходу.
@@ -48,7 +48,7 @@ interface Props extends FactProps {
   onToggle: (id: string) => void;      // id — как у events()
 }
 
-export function Holders({ coinType, state: { clusters }, m, shown, onToggle }: Props) {
+export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, onToggle }: Props) {
   const { report } = m;
   if (!report) {
     return <div className="detail"><p role="status">{clusters.error ? `${NOT_CHECKED}. ${clusters.error.message}` : 'Checking linked wallets…'}</p></div>;
@@ -123,7 +123,7 @@ export function Holders({ coinType, state: { clusters }, m, shown, onToggle }: P
           )}
           <div className="strip-go">
             {check.status !== 'unknown' && <span>Wallets analysed: {report.analysedWallets}</span>}
-            <Button href={`/t/${encodeURIComponent(coinType)}/map`} prefetch={false} size="sm">Open the map</Button>
+            <Button href={mapHref(coinType, amountUsd)} prefetch={false} size="sm">Open the map</Button>
           </div>
           <Source stamp={report.stamp} />
         </div>

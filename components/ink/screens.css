@@ -391,7 +391,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .w-dot { position: absolute; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .w-dot:hover { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
 .w-dot:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
-.map-foot { min-height: 44px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-soft); }
+.map-foot { min-height: calc(2lh + 11px); margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-soft); }
 .map-foot b { color: var(--ink); }
 .outs-head { font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .proof { margin-top: var(--space-4); } .proof h3 { font-weight: 700; } .proof .why { margin-top: 8px; }
@@ -401,6 +401,11 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }
 .map-group > .pen-note { margin: 10px 0 0; white-space: pre-line; }
+/* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
+.holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .holders .ti-scenario { font-weight: 400; } .map-wait { min-height: 420px; }
+.holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }
+.holders details a { display: block; } .map-coin { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .holders .main { min-height: max(336px, 29vw + 113px); } }
 
 /* after the purchase */
 .row-dots { display: block; max-width: 100%; height: auto; overflow: visible; margin-top: var(--space-4); }

@@ -36,6 +36,10 @@ export interface ScreenState {
 /** Четыре исхода (ADR-0027) и доля выпуска из «Customize scenario» (SPEC §6.3). */
 export type OutcomeId = 'you' | 'linked' | 'holder' | 'all' | (typeof QUEUE_PRESETS_PCT)[number];
 
+/** Почему сумму посчитать нельзя: одни слова у экрана токена и у карты кошельков. */
+export const NO_DECIMALS = 'Token decimals are unknown, so coin amounts cannot be converted.';
+export const OUT_OF_RANGE = 'This amount is outside the measured range.';
+
 const outcomeName = (id: OutcomeId) =>
   typeof id === 'number' ? `${id}% of supply dumps first`
     : { you: 'You sell first', linked: 'Linked wallets dump first', holder: 'Largest holder dumps first', all: 'All of them dump first' }[id];
@@ -352,10 +356,10 @@ export function model(s: ScreenState) {
 
   /** Почему выбранную сумму посчитать нельзя. */
   const reason = chosen.usd !== null ? undefined
-    : shown !== 'you' && tokenSettled && decimals === null ? 'Token decimals are unknown, so coin amounts cannot be converted.'
+    : shown !== 'you' && tokenSettled && decimals === null ? NO_DECIMALS
       : chosen.quoted ? (shown === 'you' ? NO_SELL_ROUTE : NO_QUEUE_QUOTE)
-        : holding !== undefined ? 'This amount is outside the measured range.'
-          : 'This amount is outside the measured range. It needs an exact quote.';
+        : holding !== undefined ? OUT_OF_RANGE
+          : `${OUT_OF_RANGE} It needs an exact quote.`;
 
   const sellable = token.data?.sellable.status;
   // Продать нельзя или рынка нет — «No way out»; уровень в API тот же.

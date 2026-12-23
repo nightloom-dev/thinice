@@ -249,7 +249,7 @@ describe('Holders внутри', () => {
     const fake = 'javascript:alert(1)';
     const data = report({ clusters: [{ ...LINKED, wallets: [wallet(1), wallet(2), fake] }], largestHolder: { ...HOLDER, address: '0xbig' } });
     expect(links(markup({ clusters: { data }, wider: { data: curve } }, 'holders'))).toEqual([
-      `https://suiscan.xyz/mainnet/account/${wallet(1)}`, `https://suiscan.xyz/mainnet/account/${wallet(2)}`, `/t/${encodeURIComponent(LOFI)}/map`,
+      `https://suiscan.xyz/mainnet/account/${wallet(1)}`, `https://suiscan.xyz/mainnet/account/${wallet(2)}`, `/t/${encodeURIComponent(LOFI)}/map?amount=1000`,
     ]);
   });
 

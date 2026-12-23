@@ -1,34 +1,18 @@
 'use client';
-// Загрузка экрана токена: token, curve и clusters — параллельно, каждый блок показывается по мере прихода.
+// Экран токена: отчёты грузит reports.ts, здесь — то, что зависит от суммы: котировка, объяснение, симуляция, карточка.
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import type { CurveResponse, ExplainResponse, SimulateResponse, StressResponse, TokenResponse } from '../../src/contracts';
-import { load, loadClusters } from '../load';
+import { useEffect, useState } from 'react';
+import type { ExplainResponse, SimulateResponse, StressResponse } from '../../src/contracts';
+import { load } from '../load';
 import { onPost, readPost } from '../post-memo';
 import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
+import { useReports } from './reports';
 import { TokenView } from './view';
 
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
-  const [state, setState] = useState<ScreenState>({ token: {}, curve: {}, clusters: {}, amountUsd: initialAmountUsd });
+  const { state, setState } = useReports(coinType, initialAmountUsd);
   const patch = (part: Partial<ScreenState>) => setState((s) => ({ ...s, ...part }));
-  const query = `?type=${encodeURIComponent(coinType)}`;
-
-  useEffect(() => {
-    const put = (part: Partial<ScreenState>) => setState((s) => ({ ...s, ...part }));
-    const q = `?type=${encodeURIComponent(coinType)}`;
-    const token = load<TokenResponse>(`/api/token${q}`);
-    void token.then((token) => put({ token }));
-    void load<CurveResponse>(`/api/curve${q}`).then((curve) => put({ curve }));
-    void loadClusters(`/api/clusters${q}`, token).then((clusters) => put({ clusters }));
-  }, [coinType]);
-
-  const { recurve, x, base } = model(state);
-  const askedWider = useRef(false);
-  useEffect(() => {
-    if (!recurve || askedWider.current) return;
-    askedWider.current = true;
-    void load<CurveResponse>(`/api/curve${query}`).then((wider) => setState((s) => ({ ...s, wider })));
-  }, [recurve, query]);
+  const { x, base } = model(state);
 
   const baseKey = JSON.stringify(base);
   const due = dueQuote(state);
