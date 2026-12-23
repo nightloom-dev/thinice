@@ -1,11 +1,14 @@
 'use client';
 // Экран токена: отчёты грузит reports.ts, здесь — то, что зависит от суммы: котировка, объяснение, симуляция.
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ExplainResponse, SimulateResponse, StressResponse } from '../../src/contracts';
+import { lastStep } from '../ink/chart.tsx';
 import { load } from '../load';
 import { onPost, readPost } from '../post-memo';
 import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
 import { useReports } from './reports';
+import { type Plan, planText, readPlan } from './scenario';
 import { TokenView } from './view';
 
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
@@ -20,6 +23,20 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
     const timer = setInterval(() => setAgeMs(Date.now() - at), 60_000);
     return () => clearInterval(timer);
   }, [priced]);
+
+  const query = useSearchParams();
+  const [own, setOwn] = useState(() => readPlan(query.get('own'), lastStep));
+  /** Свой сценарий и его сумма живут и в адресе: ссылка открывает то же самое. Сервер об этой смене адреса не знает. */
+  function keep(plan: Plan | undefined, amountUsd = state.amountUsd) {
+    setOwn(plan);
+    const url = new URL(window.location.href);
+    if (plan) {
+      url.searchParams.set('own', planText(plan));
+      url.searchParams.set('amount', String(amountUsd));
+    } else url.searchParams.delete('own');
+    // ponytail: Safari бросает исключение после сотни замен адреса за 30 секунд — отстанет только ссылка, экран уже обновлён.
+    window.history.replaceState(null, '', url);
+  }
 
   const { x, base } = model(state);
 
@@ -47,6 +64,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   useEffect(() => onPost((coin, amountUsd) => {
     if (coin !== coinType || amountUsd !== initialAmountUsd) return;
     setState((s) => reopened(s, initialAmountUsd));
+    setOwn(undefined);                  // в новом адресе своего сценария нет
     setPostVersion((v) => v + 1);
   }), [coinType, initialAmountUsd]);
   useEffect(() => {
@@ -82,12 +100,17 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onRetry={retry}
       onAmount={(amountUsd) => patch({ amountUsd })}
       // Отказавшую котировку новая остановка запрашивает снова.
-      onSettled={(settled) => patch({
-        settled,
-        ...(state.stress?.error && { stress: undefined }),
-        ...(state.base?.error && { base: undefined }),
-        ...(state.fixUsd !== undefined && !state.fixClosed && { fixUsd: settled }),
-      })}
+      onSettled={(settled) => {
+        patch({
+          settled,
+          ...(state.stress?.error && { stress: undefined }),
+          ...(state.base?.error && { base: undefined }),
+          ...(state.fixUsd !== undefined && !state.fixClosed && { fixUsd: settled }),
+        });
+        if (own) keep(own, settled);
+      }}
+      own={own}
+      onOwn={keep}
       onFix={() => patch({ fixUsd: state.amountUsd, fixClosed: false })}
       onClose={() => patch({ fixClosed: true })}
       onOutcome={(outcome) => patch({ outcome })}

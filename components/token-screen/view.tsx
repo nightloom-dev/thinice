@@ -1,6 +1,6 @@
 // Экран токена (DESIGN.md «Trade», ADR-0031): фраза и исходы, график, линейка с кнопками, пост, факты.
-// Данные приходят аргументом, считает model(). Своё — только то, что открыто и что поставлено на график.
-import { useState } from 'react';
+// Данные приходят аргументом, считает model(). Своё — только то, что открыто, и выбранное событие мира.
+import { useEffect, useRef, useState } from 'react';
 import { buy } from '../../lib/curve';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { Claims, Tweet } from '../claims';
@@ -8,22 +8,25 @@ import { Facts } from '../facts';
 import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick } from '../ink/forms.tsx';
-import { NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
+import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
 import { cx, iceOf, inPen, usd } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
+import { hours } from '../ink/time.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
 import { BADGES, NO_QUEUE_QUOTE, outcomeText, StampLabel } from '../ui';
 import { useMove } from '../use-move';
-import { answerFor, model, outcomeLevel, outcomeName, type OutcomeId, type ScreenState } from './model';
-import { eventsOf, inTurn, runScenario, screenEvents, SUPPLY } from './scenario';
+import { answerFor, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState } from './model';
+import { eventsOf, inTurn, inWords, type Plan, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
   coinType: string;
   state: ScreenState;
   ageMs?: number;                          // сколько назад пришли цены
+  own?: Plan;                              // свой сценарий; нет — на графике готовый исход
+  onOwn: (own: Plan | undefined) => void;
   onAmount: (amountUsd: number) => void;
   onSettled: (amountUsd: number) => void;
   onOutcome: (outcome: OutcomeId) => void;
@@ -36,14 +39,23 @@ export interface ViewProps {
 }
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+const list = new Intl.ListFormat('en');
+/** Готовый исход как сценарий: ты продаёшь последним. */
+const ready = (ids: string[]): Plan => ({ at: inTurn(ids, lastStep), sellAt: lastStep });
 
-export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onExplain, onRetry }: ViewProps) {
+export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onExplain, onRetry }: ViewProps) {
   const m = model(state);
   const move = useMove(onAmount, onSettled);
   const [open, setOpen] = useState<string | null>(null);
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
-  // Что стоит на графике, если это не готовый исход: id событий.
-  const [own, setOwn] = useState<string[]>();
+  const [picked, setPicked] = useState<string>();     // событие мира, выбранное среди исходов
+  const [choosing, setChoosing] = useState(false);    // вместо исходов открыт список «Before you sell»
+  const outs = useRef<HTMLDivElement>(null);
+  const chart = useRef<HTMLDivElement>(null);
+  // Список сам по себе высокий: на широком экране подвигаем страницу, чтобы метки под графиком были видны вместе с ним.
+  useEffect(() => {
+    if (choosing && window.matchMedia('(min-width: 1101px)').matches) chart.current?.querySelector('.ti-tag')?.scrollIntoView({ block: 'nearest' });
+  }, [choosing]);
   const { token, curve, clusters, holding, explain } = state;
   const { amountUsd, answer, verdict, dead, unsellable } = m;   // в «Holding» сумма — цена монет на руках, null — цены нет
   const buying = holding === undefined;
@@ -55,13 +67,32 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
   const all = screenEvents(token.data, m);
   const world = all.filter((e) => ['sui', 'mint', 'freeze'].includes(e.id));
   const preset = (id: OutcomeId) => eventsOf(id, all, m.base);
+  // Из чего собирают свой сценарий. Доли выпуска нет, пока сам выпуск неизвестен; «blocked» — не выбор, а факт о монете.
+  const offered = all.filter((e) => e.id !== 'blocked' && !(e.x?.source === 'preset' && Number.isNaN(e.tokens)));
+  // Адрес называет событие, которого у монеты нет: пока отчёты едут — ждём их, потом пропускаем.
+  const known = own && { ...own, at: Object.fromEntries(Object.entries(own.at).filter(([id]) => offered.some((e) => e.id === id))) };
+  const waiting = !!own && !dead && !(m.tokenSettled && (m.counted || clusters.error)) && !same(Object.keys(own.at), Object.keys(known!.at));
+  const mine = dead ? undefined : waiting ? own : known;
+  const event = mine ? undefined : world.find((e) => e.id === picked)?.id;
+  const custom = !!mine || !!event;          // сумму считает сценарий, а не готовый исход
+
   // Продать нельзя — исходов нет: продажи закрыты с самого начала.
-  const ids = unsellable ? ['blocked'] : own ?? preset(answer.shown!);
-  const run = (on: string[]) => (m.curves && verdict && amountUsd !== null
-    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at: inTurn(on, lastStep), sellAt: lastStep, quoted: m.quoted }) : undefined);
-  const counted = run(ids);
-  const scenario = counted && (own || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd });
-  const sum = unsellable ? 0 : own ? scenario?.exitUsd ?? null : answer.sumUsd;
+  const plan = unsellable ? ready(['blocked']) : mine ?? ready(event ? [event] : preset(answer.shown!));
+  const ids = Object.keys(plan.at);
+  const events = all.filter((e) => plan.at[e.id]! <= plan.sellAt);   // что случится до твоей продажи
+  const run = ({ at, sellAt }: Plan) => (m.curves && verdict && amountUsd !== null
+    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted }) : undefined);
+  const counted = waiting ? undefined : run(plan);
+  const scenario = counted && (custom || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd });
+  const sum = unsellable ? 0 : custom ? scenario?.exitUsd ?? null : answer.sumUsd;
+
+  const toggle = (id: string) => onOwn(toggled(plan, id));
+  /** Кнопка, которую нажали, исчезает вместе со списком: фокус остаётся на этом месте. */
+  const choose = (on: boolean) => {
+    outs.current?.focus();
+    setChoosing(on);
+    if (on) onOwn(plan);
+  };
 
   // Кривая в пути — строка пустая; отказала или сумма вне сетки — «Not checked».
   const back = (value: number | null | undefined) => value ?? (m.curves || curve.error ? null : undefined);
@@ -70,12 +101,14 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
     // Продавцы в пути — их строки уже стоят; отчёта не будет — «Not checked».
     ...(m.counted ? [] : (['linked', 'holder', 'all'] as const).map((id) => ({ id, label: outcomeName(id), back: clusters.error ? null : undefined, ids: [id] }))),
     { id: SUPPLY, label: outcomeName(SUPPLY), back: token.data || token.error ? back(m.outcome(SUPPLY).usd) : undefined, ids: preset(SUPPLY) },
-    ...world.map((e) => ({ id: e.id, label: e.title, back: back(run([e.id])?.exitUsd), ids: [e.id] })),
+    ...world.map((e) => ({ id: e.id, label: e.title, back: back(run(ready([e.id]))?.exitUsd), ids: [e.id] })),
   ];
-  const value = own ? outcomes.find((o) => same(o.ids, ids))?.id : answer.shown;
+  // Свой сценарий совпал с готовым исходом — отмечен этот исход. Сравниваем то, что до твоей продажи: сумму решает оно.
+  const value = waiting ? undefined : custom ? outcomes.find((o) => same(o.ids, events.map((e) => e.id)))?.id : answer.shown;
   const pick = (id: string | number) => {
-    if (world.some((e) => e.id === id)) return setOwn([String(id)]);
-    setOwn(undefined);
+    if (own) onOwn(undefined);
+    if (world.some((e) => e.id === id)) return setPicked(String(id));
+    setPicked(undefined);
     onOutcome(id as OutcomeId);
   };
 
@@ -98,10 +131,9 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
 
   const gap = answer.queueGap && (answer.queueGap === 'refused' ? NO_QUEUE_QUOTE
     : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.');
-  const events = all.filter((e) => ids.includes(e.id));
   const story = unsellable ? 'because sales are blocked'
-    : own?.length ? `if ${buying ? 'price returns to where it was before you bought, then ' : ''}${events.map((e) => e.title.replace(/^The /, 'the ')).join(', then ')}${scenario?.blocked ? '' : ', then you sell'}`
-      : outcomeText(own ? 'you' : answer.shown!, answer.analysedOnly, !buying).replace(/^If/, 'if');
+    : custom && events.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...inWords(events)])}`
+      : outcomeText(custom ? 'you' : answer.shown!, answer.analysedOnly, !buying).replace(/^If/, 'if');
   const othersFirst = events.some((e) => e.kind === 'sell');
   const gesture = sum === null || amountUsd === null || !verdict ? undefined
     : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid');
@@ -115,7 +147,10 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
   else if (!unsellable && m.noMarket) phrase = said('no exit market', curve.error!.message);
   else if (unsellable && verdict && amountUsd === null) phrase = said(`${inPen(0)} back`, 'Sales are blocked.');
   else if (!gesture || amountUsd === null) {
-    phrase = verdict ? said('we can’t tell', (!own && answer.shown === 'linked' && gap) || answer.reason || 'This amount is outside the measured range.')
+    // Свой сценарий без суммы: молчит котировка, кривая или неизвестно, сколько это монет.
+    const why = !custom ? (answer.shown === 'linked' && gap) || answer.reason
+      : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined;
+    phrase = verdict && !waiting ? said('we can’t tell', why || OUT_OF_RANGE)
       : said('reading the pool', 'The printed part comes first, the corrections a moment later.', true);
   } else {
     phrase = (
@@ -129,7 +164,7 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
-  const stamp = scenario?.stamp ?? (own ? m.curves?.stamp : answer.stamp);
+  const stamp = scenario?.stamp ?? (custom ? m.curves?.stamp : answer.stamp);
   const { worst } = answer;
   const post = explain?.post;
 
@@ -157,8 +192,8 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
           </>}
           {gesture && stamp && (
             <p className="fine">
-              {!own && answer.estimate && 'Estimate · '}
-              {!own && worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case · ' : `Worst case ${usd(worst.usd)} · `)}
+              {!custom && answer.estimate && 'Estimate · '}
+              {!custom && worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case · ' : `Worst case ${usd(worst.usd)} · `)}
               <StampLabel stamp={stamp} />
             </p>
           )}
@@ -172,8 +207,15 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
             </p>
           </section>
         ) : (
-          <div className="outs" hidden={planOpen}>
-            <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
+          <div className="outs" hidden={planOpen} ref={outs} tabIndex={-1}>
+            {choosing ? <>
+              <EventList items={offered.map((e) => ({ id: e.id, label: e.title, at: hours(plan.at[e.id] ?? 0) }))} value={ids} onDone={() => choose(false)}
+                onChange={(on) => toggle(on.find((id) => !ids.includes(id)) ?? ids.find((id) => !on.includes(id))!)} />
+              <p className="own-hint fine">Slide the black tags to change the time</p>
+            </> : <>
+              <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
+              <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>
+            </>}
           </div>
         )}
         {/* Раз открытую панель не убираем, только прячем: подпись и digest живут внутри неё. */}
@@ -183,8 +225,11 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
             token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
             open={planOpen} onClose={onClose} />
         )}
-        <div className="wide beside">
-          <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && null)} events={all} at={inTurn(ids, lastStep)} holding={!buying} />
+        <div className="wide beside" ref={chart}>
+          <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
+            events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
+            // Метки — только у своего сценария: готовый исход не двигают.
+            onMove={mine && ((id, step) => onOwn(id === 'sell' ? { ...plan, sellAt: step } : { ...plan, at: { ...plan.at, [id]: step } }))} />
         </div>
         {/* Прячем, а не убираем: после плана фокус возвращается на кнопку, которая его открыла. */}
         {buying && !(failed && !unsellable) && (
@@ -211,8 +256,7 @@ export function TokenView({ coinType, state, ageMs = 0, onAmount, onSettled, onO
           </div>
         )}
         <div className="wide facts">
-          <Facts coinType={coinType} state={state} m={m} open={open} onOpen={setOpen} shown={ids}
-            onToggle={(id) => setOwn(ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id])}
+          <Facts coinType={coinType} state={state} m={m} open={open} onOpen={setOpen} shown={ids} onToggle={toggle}
             onCheck={onCheck} onExplain={onExplain} />
         </div>
       </div>

@@ -59,20 +59,22 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
   return list;
 }
 
-/** Все события экрана: ещё доля выпуска из списка исходов и закрытые продажи монеты, которую продать нельзя. */
+const supplyId = (pct: number) => `supply-${pct}`;
+
+/** Все события экрана: ещё доли выпуска (SPEC §6.3) и закрытые продажи монеты, которую продать нельзя. */
 export const screenEvents = (token: TokenResponse | undefined, m: ReturnType<typeof model>): ScenarioEvent[] => [
   ...events({ token, report: m.counted }),
-  {
-    id: 'supply', kind: 'sell', title: `${SUPPLY}% of the supply sells`, pen: `${SUPPLY}% of supply`,
-    tokens: m.outcome(SUPPLY).tokens, x: { source: 'preset', supplyPct: SUPPLY },
-  },
+  ...QUEUE_PRESETS_PCT.map((supplyPct): ScenarioEvent => ({
+    id: supplyId(supplyPct), kind: 'sell', title: `${supplyPct}% of supply sells`, pen: `${supplyPct}% of supply`,
+    tokens: m.outcome(supplyPct).tokens, x: { source: 'preset', supplyPct },
+  })),
   { id: 'blocked', kind: 'block', title: 'Sales are blocked', pen: 'sales blocked', tokens: 0 },
 ];
 
 /** Готовый исход как набор событий. `base` — базовый источник из model(): крупнейшая группа. */
 export function eventsOf(outcome: OutcomeId, all: ScenarioEvent[], base: QueueSource): string[] {
   if (outcome === 'you') return [];
-  if (typeof outcome === 'number') return ['supply'];
+  if (typeof outcome === 'number') return [supplyId(outcome)];
   const found = all.filter((e) => e.x && e.x.source !== 'preset');
   return found.filter(({ x }) => outcome === 'all' || (outcome === 'holder' ? x!.source === 'holder'
     : x!.source === 'cluster' && base.source === 'cluster' && x!.clusterId === base.clusterId)).map((e) => e.id);
@@ -81,6 +83,42 @@ export function eventsOf(outcome: OutcomeId, all: ScenarioEvent[], base: QueueSo
 /** События одно за другим, поровну до твоей продажи. */
 export const inTurn = (ids: string[], sellAt: number) =>
   Object.fromEntries(ids.map((id, i) => [id, Math.round((sellAt * (i + 1)) / (ids.length + 1))]));
+
+/** Сценарий: событие → шаг 0…11 и шаг своей продажи. Событие после неё сумму не меняет. */
+export interface Plan { at: Record<string, number>; sellAt: number }
+
+/** Доля выпуска в сценарии одна: новая заменяет прежнюю. */
+const put = (at: Plan['at'], id: string, step: number): Plan['at'] => {
+  const isShare = (other: string) => QUEUE_PRESETS_PCT.some((pct) => supplyId(pct) === other);
+  return { ...Object.fromEntries(Object.entries(at).filter(([other]) => !isShare(id) || !isShare(other))), [id]: step };
+};
+
+/** Поставить событие или снять. Новое встаёт посередине самого длинного промежутка до своей продажи. */
+export function toggled({ at, sellAt }: Plan, id: string): Plan {
+  if (id in at) return { sellAt, at: Object.fromEntries(Object.entries(at).filter(([other]) => other !== id)) };
+  const taken = [0, ...Object.values(at).filter((step) => step < sellAt), sellAt].sort((a, b) => a - b);
+  const gaps = taken.slice(1).map((to, i) => ({ from: taken[i]!, size: to - taken[i]! }));
+  const { from, size } = gaps.reduce((widest, gap) => (gap.size > widest.size ? gap : widest));
+  return { sellAt, at: put(at, id, from + Math.ceil(size / 2)) };
+}
+
+/** Сценарий в адресе страницы: «linked-1.6_sui.9_sell.11». */
+export const planText = ({ at, sellAt }: Plan) => [...Object.entries(at), ['sell', sellAt]].map((pair) => pair.join('.')).join('_');
+/** Адрес пишут и руками: чужие шаги пропускаем, чужие id отсеет список событий монеты. Нет своей продажи — сценария нет. */
+export function readPlan(text: string | null, last: number): Plan | undefined {
+  let steps: Plan['at'] = {};
+  // Сервер разбирает адрес тоже: длинный мусор обрезаем, столько событий у монеты не бывает.
+  for (const pair of (text ?? '').split('_', 100)) {
+    const [, id, step] = pair.match(/^(.+)\.(\d+)$/) ?? [];
+    if (id && Number(step) <= last) steps = put(steps, id, Number(step));
+  }
+  const { sell: sellAt, ...at } = steps;
+  return sellAt === undefined ? undefined : { at, sellAt };
+}
+
+/** «390 linked wallets sell first and SUI falls 10%» — для фразы после «if». */
+export const inWords = (events: ScenarioEvent[]) => events.map((e) =>
+  e.title.replace(/^The /, 'the ').replace(/sells?(?= \(|$)/, '$& first'));
 
 /**
  * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,

@@ -18,7 +18,7 @@ import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contra
 import { elements } from './elements';
 import { text } from './text';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
 const at = '2026-12-22T12:00:00Z';
 const coins = (n: number) => `${n}000000000`;                      // decimals = 9
@@ -32,7 +32,7 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const noop = () => {};
-const handlers = { coinType: LOFI, onAmount: noop, onSettled: noop, onOutcome: noop, onHolding: noop, onCheck: noop, onFix: noop, onClose: noop, onExplain: noop, onRetry: noop };
+const handlers = { coinType: LOFI, onAmount: noop, onSettled: noop, onOutcome: noop, onHolding: noop, onCheck: noop, onFix: noop, onClose: noop, onExplain: noop, onRetry: noop, onOwn: noop };
 const render = (part: Partial<ScreenState> = {}, props: Partial<ComponentProps<typeof TokenView>> = {}) =>
   html(<TokenView {...handlers} state={state(part)} {...props} />);
 /** Куски экрана: фраза с вердиктом, строка вердикта, исходы (имя, сумма, выбран ли), панель Order, строка фактов. */
@@ -752,9 +752,9 @@ describe('события мира в списке исходов', () => {
     const data = { ...report(coins(1_000_000)), largestHolder: { address: '0xa', tokens: coins(500_000), supplyPct: 0.05 } };
     const m = model(state({ clusters: { data } }));
     const all = screenEvents(token(), m);
-    expect(all.map((e) => e.id)).toEqual(['g1', 'holder', 'sui', 'supply', 'blocked']);
+    expect(all.map((e) => e.id)).toEqual(['g1', 'holder', 'sui', 'supply-0.2', 'supply-0.5', 'supply-1', 'blocked']);
     const of = (id: OutcomeId) => eventsOf(id, all, m.base);
-    expect([of('you'), of('linked'), of('holder'), of('all'), of(1)]).toEqual([[], ['g1'], ['holder'], ['g1', 'holder'], ['supply']]);
+    expect([of('you'), of('linked'), of('holder'), of('all'), of(1)]).toEqual([[], ['g1'], ['holder'], ['g1', 'holder'], ['supply-1']]);
     expect(inTurn([], lastStep)).toEqual({});
     expect(Object.values(inTurn(['a'], lastStep))).toEqual([6]);
     const steps = Object.values(inTurn(['a', 'b', 'c'], lastStep));

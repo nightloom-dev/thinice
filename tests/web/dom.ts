@@ -13,6 +13,7 @@ export class El extends EventTarget {
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
   get tagName() { return this.nodeName; }
+  get parentElement() { return this.parentNode; }
   get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
   get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
   set textContent(text: string) { this.childNodes = []; this.data = text; }
@@ -43,6 +44,7 @@ export class El extends EventTarget {
   querySelectorAll(selector: string): El[] {
     return this.childNodes.flatMap((c) => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);
   }
+  get options() { return this.childNodes; }   // <select>: react-dom ищет среди них выбранный
   focus() { (this.ownerDocument as Doc).activeElement = this; }
   // Для <dialog>: Escape браузер сам превращает в close().
   open = false;
