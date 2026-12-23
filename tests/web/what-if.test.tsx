@@ -70,6 +70,12 @@ test('неделя: часы склеены, свеча не уже 3 px', () =>
   expect(slots[1]! - slots[0]!).toBeGreaterThanOrEqual(3);
 });
 
+test('часы без сделок пропущены — период считается по времени, а не по числу свечей', () => {
+  const sparse = candles.filter((_, i) => i % 4 === 3); // сделки раз в 4 часа
+  expect(count(chart({ candles: sparse }), /class="vol /g)).toBe(12);
+  expect(count(chart({ candles: sparse, hours: 168 }), /class="vol /g)).toBe(42);
+});
+
 test('нет свечей — слева unknown, правая половина в процентах', () => {
   const markup = chart({ candles: undefined });
   expect(text(markup)).toContain('unknown no candles');
@@ -126,6 +132,16 @@ describe.each([375, 1200])('ширина %i', (width) => {
       if (i) expect(y).toBeGreaterThanOrEqual(pills[i - 1]![2] + pills[i - 1]![3]);
     });
   });
+});
+
+test.each([375, 641, 899, 900, 1200])('сумма помещается в подложку при ширине %i', (width) => {
+  const long = [{ name: 'All of them dump first', tokens: null, usd: null }, { name: 'You sell first', tokens: 0, usd: 19_990 }];
+  const markup = chart({ outcomes: long }, width);
+  // Geologica 700–800: «unknown» ≈ 4.7em — самая широкая из подписей.
+  const narrow = markup.includes('class="cash thin"');
+  const room = Number(markup.match(/class="pill" rx="6" x="[\d.]+" width="([\d.]+)"/)![1]) - 6;
+  expect(narrow).toBe(width < 900);
+  expect(room).toBeGreaterThanOrEqual(4.7 * (narrow ? 13 : 16));
 });
 
 test('таблица для скринридера: шаг, цена, сумма по каждому исходу', () => {

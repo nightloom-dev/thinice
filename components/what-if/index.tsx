@@ -3,7 +3,7 @@
 // линии исходов. Только рисует: цены — из кривых, суммы исходов — готовыми из props.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { buy, priceBands, priceDropPct, priceRisePct } from '../../lib/curve.ts';
-import { CHART_SHORT_HOURS, PRICE_BAND_PCT } from '../../lib/thresholds.ts';
+import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT } from '../../lib/thresholds.ts';
 import type { Candle, Curves, Verdict } from '../../src/contracts';
 import { usd } from '../ui';
 
@@ -54,6 +54,12 @@ function start(candles: Candle[] | undefined) {
   return { p0, price };
 }
 
+/** Свечи за последние `hours` часов от последней. По времени: часов без сделок в ряду нет. */
+function recent(candles: Candle[], hours: number): Candle[] {
+  const since = Date.parse(candles.at(-1)?.at ?? '') - hours * HOUR_MS;
+  return candles.filter((c) => Date.parse(c.at) > since);
+}
+
 /** Соседние часы в одну свечу, чтобы их было не больше `most`. */
 function merge(candles: Candle[], most: number): Candle[] {
   const size = Math.max(1, Math.ceil(candles.length / most));
@@ -99,7 +105,7 @@ export function draw(data: ChartData, width: number, height: number) {
   const narrow = width < 900;
   const nowX = width * (narrow ? 0.28 : 0.42);
   const ordersW = narrow ? 24 : 96;
-  const labelW = narrow ? 68 : 210;
+  const labelW = narrow ? 76 : 210;
   const endX = width - ordersW - labelW;
   const stepW = (endX - nowX) / STEPS.length;
   const stepX = (i: number) => nowX + stepW * (i + 0.5);
@@ -108,7 +114,7 @@ export function draw(data: ChartData, width: number, height: number) {
   const floor = height - 38;          // ниже — названия шагов
   const bottom = floor - 40;          // между bottom и floor — объём
 
-  const candles = data.candles?.slice(-hours) ?? [];
+  const candles = recent(data.candles ?? [], hours);
   const { p0, price } = start(candles);
   const shown = merge(candles, Math.max(1, Math.floor(nowX / 3)));
   const paths = outcomes.map((o) => steps(curves, amountUsd, o.tokens, p0));
@@ -277,7 +283,7 @@ export function draw(data: ChartData, width: number, height: number) {
             {/* Цель нажатия — 44 px, подложка меньше. */}
             <rect className="hit" x={x} width={labelW - 4} y={cy - 22} height={44} />
             <rect className="pill" rx={6} {...pill} />
-            <text className="cash" x={x + 6} y={narrow ? cy : cy - 8} dominantBaseline="central">{sum(o.usd)}</text>
+            <text className={narrow ? 'cash thin' : 'cash'} x={x + 6} y={narrow ? cy : cy - 8} dominantBaseline="central">{sum(o.usd)}</text>
             {/* На узком экране имя не помещается: оно в aria-label, таблице и плитках исходов. */}
             {!narrow && <text className="name" x={x + 6} y={cy + 10} dominantBaseline="central">{o.name}</text>}
           </g>
@@ -289,7 +295,7 @@ export function draw(data: ChartData, width: number, height: number) {
 
 /** Тот же график таблицей: для скринридера. */
 function Table({ data }: { data: ChartData }) {
-  const { p0, price } = start(data.candles?.slice(-(data.hours ?? CHART_SHORT_HOURS)));
+  const { p0, price } = start(data.candles);
   return (
     <table className="sr">
       <caption>What if: price after each step and the money you get</caption>

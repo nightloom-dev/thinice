@@ -1010,10 +1010,12 @@ textarea {
 .plot .fan.on.lead { stroke-width: 2; stroke-dasharray: 1.5 5; }
 .plot .end { cursor: pointer; }
 .plot .end .pill { fill: var(--ahead); }
-.plot .end.on .pill { fill: color-mix(in srgb, var(--line-now) 16%, var(--ahead)); }
+.plot .end.on .pill { fill: color-mix(in srgb, var(--line-now) 8%, var(--ahead)); }
 .plot .end:focus { outline: 0; }
 .plot .end:focus-visible .pill { stroke: var(--firm); stroke-width: 2.5; }
 .plot .cash { font-size: 16px; font-weight: 700; }
+/* Узкая колонка подписей: граница та же, что у ширины колонки в компоненте, а не у окна. */
+.plot .cash.thin { font-size: 13px; }
 .plot .end:hover .cash { text-decoration: underline; text-underline-offset: 4px; }
 .plot .end .name { fill: var(--mute); }
 .plot .end.on .name { fill: var(--ink); font-weight: 600; }
@@ -1022,7 +1024,6 @@ textarea {
 @media (max-width: 640px) {
   .plot { height: 340px; }
   .plot text { font-size: 13px; }
-  .plot .cash { font-size: 13px; }
   .plot .letter.thin { font-size: 9px; }
 }
 
