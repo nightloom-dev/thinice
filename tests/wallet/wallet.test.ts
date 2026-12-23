@@ -83,7 +83,7 @@ test('отчёт на записанной истории: тонкий лёд �
   expect(own[1]!.costUsd).toBeCloseTo(amountUsd / 2, 6);
   expect(report.diagnoses.filter((d) => d.kind === 'thin_ice')).toHaveLength(1);
   const others = report.diagnoses.filter((d) => d.digest !== DIGEST);
-  expect(report.mistakesUsd).toBeCloseTo(amountUsd / 2 + others.reduce((s, d) => s + d.costUsd, 0), 6);
+  expect(report.mistakesUsd).toBeCloseTo(amountUsd / 2 + others.reduce((s, d) => s + d.costUsd!, 0), 6);
   expect(report).toMatchObject({ address: recorded.address, thinIceNotMeasured: 6, pricesMissing: 5, positions: [], paperUsd: 0 });
   expect(report.unpriced).toHaveLength(balances.response.data.address.balances.nodes.length);
 });
