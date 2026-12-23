@@ -3,7 +3,7 @@
 import type { Page, Request } from "@playwright/test";
 import type {
   ClusterReport, CurveResponse, ExplainResponse, ResolveResult, RightsReport, SimulateResponse, Stamp,
-  Status, StressResponse, TokenResponse, WalletReport,
+  Status, StressResponse, TokenResponse, TradeReport, WalletReport,
 } from "../src/contracts/index";
 
 export const LOFI = "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI";
@@ -87,6 +87,13 @@ const wallet: WalletReport = {
   mistakesUsd: 420, thinIceNotMeasured: 0, pricesMissing: 0, stamp,
 };
 
+export const TRADE_DIGEST = "2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d";
+const trade: TradeReport = {
+  digest: TRADE_DIGEST, sender: WALLET, at, swap: { symbol: "LOFI", side: "buy", usd: 10_000 },
+  diagnoses: [{ kind: "fomo", digest: TRADE_DIGEST, at, symbol: "LOFI", costUsd: 335, estimate: false }],
+  unchecked: [], stamp,
+};
+
 export const CLAIMS = [
   { quote: "going to 10x this week", type: "price_target" },
   { quote: "no one can mint more", type: "safety" },
@@ -111,7 +118,7 @@ export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
   const answers: Record<string, unknown> = {
     "/api/resolve": o.resolve ?? { kind: "token", coinType: LOFI, amountUsd: 1_000 },
     "/api/token": token(o.mint), "/api/curve": curve, "/api/clusters": clusters, "/api/stress": stress,
-    "/api/simulate": simulation, "/api/wallet": wallet, "/api/explain": explanation(o.ai ?? "ai"),
+    "/api/simulate": simulation, "/api/wallet": wallet, "/api/trade": trade, "/api/explain": explanation(o.ai ?? "ai"),
   };
   await page.route("**/api/**", (route) => {
     requests.push(route.request());

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockApi, tokenUrl, WALLET } from "./mocks";
+import { mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -29,4 +29,19 @@ test("AC-10: /agents шлёт POST /api/v1/check только по кнопке 
   // Мока ответа нет: экрану достаточно показать, что запрос вернулся.
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Error: no mock");
   expect(checks()).toEqual(["POST"]);
+});
+
+test("AC-10: на 375 px разбор сделки идёт одной колонкой, а не по букве в столбик", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page);
+  await page.goto(`/w/tx/${TRADE_DIGEST}`);
+  const receipt = page.getByRole("region", { name: "Trade" });
+  const amount = receipt.locator(".big b");
+  await expect(amount).toBeVisible();
+  expect((await amount.boundingBox())!.height).toBeLessThan(100);
+  const rows = [amount, receipt.getByText("View transaction").locator(".."), receipt.getByText("Sender:"),
+    receipt.getByRole("heading", { name: "What went wrong" })];
+  const left = await Promise.all(rows.map(async (row) => Math.round((await row.boundingBox())!.x)));
+  expect(new Set(left).size, String(left)).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
