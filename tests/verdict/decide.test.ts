@@ -40,6 +40,10 @@ test.each(['mint', 'freeze', 'upgrade', 'sellable'] as const)('%s danger — bro
   expect(decide(input({}, { [id]: 'danger' }))).toMatchObject({ level: 'broken', reason: { checkId: id, lossUsd: 1000 } });
 });
 
+test('продать нельзя и права danger — главная sellable (ADR-0027: No way out)', () => {
+  expect(decide(input({}, { mint: 'danger', sellable: 'danger' })).reason).toMatchObject({ checkId: 'sellable', lossUsd: 1000 });
+});
+
 test('вход на пике — cracking; комиссия пула и warn в правах цвет не меняют', () => {
   expect(decide(input({}, { entry: 'warn' }))).toMatchObject({ level: 'cracking', reason: { checkId: 'entry' } });
   expect(decide(input({}, { entry: 'unknown', mint: 'warn', pool_fee: 'warn' })).level).toBe('solid');

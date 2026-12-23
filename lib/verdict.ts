@@ -10,11 +10,12 @@ type Reason = Verdict["reason"];
 type Finding = Reason & { level: "cracking" | "broken" };
 
 // Права и продаваемость: что говорим при danger и что именно не проверили при unknown.
+// sellable — первой: при равных потерях главная — первая, а «продать нельзя» даёт No way out (ADR-0027).
 const REQUIRED = [
+  ["sellable", "Selling this token failed", "that this token can be sold"],
   ["mint", "The supply can be increased", "mint rights"],
   ["freeze", "Your tokens can be frozen", "freeze rights"],
   ["upgrade", "The token contract can be changed", "upgrade rights"],
-  ["sellable", "Selling this token failed", "that this token can be sold"],
 ] as const;
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
