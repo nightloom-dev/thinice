@@ -80,7 +80,8 @@ function atRisk(curve: CurveResponse, { usd: each, steps }: PlanOption): string 
   const back = returnedUsd(curve, each);
   return back === null ? null : usdSmall(Math.max(0, steps * (each - back)));
 }
-const Risk = ({ sum }: { sum: string | null }) => (sum === null ? 'Not checked' : <Pen size="value">{sum}</Pen>);
+const Risk = ({ sum, size = 'value', after }: { sum: string | null; size?: 'value' | 'small'; after?: string }) =>
+  (sum === null ? 'Not checked' : <Pen size={size}>{sum}{after}</Pen>);
 
 const Row = ({ name, long, children }: { name: string; long?: boolean; children: ReactNode }) => (
   <div><dt>{name}</dt><dd className={long ? 'long' : undefined}>{children}</dd></div>
@@ -309,7 +310,7 @@ function Sizes({ curve, amountUsd, choice, blocked, locked, onChoose, onAnyway }
             <button type="button" className="text" aria-pressed={o.id === chosen?.id} disabled={locked} onClick={() => onChoose?.(o.id)}>
               {blocked && o.id === 'safe' ? 'Smaller size' : PLAN_NAMES[o.id](o)} {usd(o.usd)}
             </button>{' '}
-            <Pen size="small">{atRisk(curve, o) ?? 'unknown'} at risk</Pen>
+            <Risk sum={atRisk(curve, o)} size="small" after=" at risk" />
           </span>
         ))}
         {skip && <button type="button" className="text" disabled={locked} onClick={() => onAnyway?.(false)}>Don’t buy</button>}
@@ -352,11 +353,12 @@ export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & 
   }, [open]);
   const curve = quotable(plan);
   const skip = curve !== null && !locked && dontBuy(curve, blocked, anyway);
+  // Нажатая «Buy anyway» или «Don’t buy» исчезнет вместе со своим видом: фокус — на заголовок.
+  const insist = (on: boolean) => { heading.current?.focus(); onAnyway?.(on); };
   let body = <PlanBody {...plan} />;
   if (error !== undefined) body = <p role="status">{errorKind !== 'unknown' && 'Source error: '}{error}</p>;
   else if (plan.curve && !curve) body = <p role="status">No quotes for this token, so there is no plan.</p>;
-  // Нажатая кнопка исчезнет вместе с этим видом: фокус — на заголовок.
-  else if (skip) body = <DontBuy {...plan} curve={curve} onAnyway={(on) => { heading.current?.focus(); onAnyway?.(on); }} />;
+  else if (skip) body = <DontBuy {...plan} curve={curve} onAnyway={insist} />;
   return (
     // Класс fix держит место панели на странице, пока та на globals.css.
     <aside className="fix slip" aria-label="Order" hidden={!open}>
@@ -368,7 +370,7 @@ export function SwapPlan({ children, done, open = true, ...plan }: OrderProps & 
       {children}
       {curve && !skip && !done && (
         <>
-          <Sizes {...plan} curve={curve} />
+          <Sizes {...plan} curve={curve} onAnyway={insist} />
           <p>
             <b>If it goes wrong.</b> The shield cancels the whole trade if the price moves more than {limits.slippagePct}%, a pool fee
             is above {limits.maxPoolFeePct}% or {SWAP_DEADLINE_MS / 1000} seconds pass. Your money stays in your wallet, only the

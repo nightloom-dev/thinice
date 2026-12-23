@@ -334,3 +334,41 @@ test('ошибка подключения кошелька — внутри вы
   const depths = shown.match(/<\/?div\b/g)!.map((tag) => (depth += tag === '<div' ? 1 : -1));
   expect(depths.indexOf(0)).toBe(depths.length - 1);
 });
+
+test('кривая не отвечает на сумму размера: «Not checked», а не «unknown at risk»', () => {
+  // Сетка продажи кончается раньше, чем $20 000 покупки: риск своей суммы не посчитан.
+  const short = { ...CURVE, sell: CURVE.sell.slice(0, 8) };
+  const shown = plan(20_000, short);
+  expect(shown).toContain('Your size $20,000 Not checked');
+  expect(shown).not.toMatch(/unknown/i);
+});
+
+test('«Don’t buy» и «Buy anyway» переводят фокус на заголовок до того, как кнопка исчезнет', () => {
+  const calls: unknown[] = [];
+  const press = (anyway: boolean, label: string) => {
+    let click: (() => void) | undefined;
+    let ref: { current: unknown } | undefined;
+    const visit = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!isValidElement<{ children?: ReactNode; onClick?: () => void; ref?: { current: unknown } }>(node)) return;
+      if (node.type === 'h2') ref = node.props.ref;
+      if (typeof node.type === 'function') return visit((node.type as (props: object) => ReactNode)(node.props));
+      if (node.type === 'button' && node.props.children === label) click = node.props.onClick;
+      visit(node.props.children);
+    };
+    function Probe() {
+      const tree = SwapPlan({
+        curve: CURVE, amountUsd: 3_000, token: TOKEN, limits: DEFAULT_LIMITS, blocked: { reason: 'r' }, anyway,
+        onAnyway: (on) => calls.push(on),
+      });
+      visit(tree);
+      return tree;
+    }
+    html(<Probe />);
+    ref!.current = { focus: () => calls.push('focus') };
+    click!();
+  };
+  press(true, 'Don’t buy');
+  press(false, 'Buy anyway, with limits');
+  expect(calls).toEqual(['focus', false, 'focus', true]);
+});
