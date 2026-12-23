@@ -82,8 +82,7 @@ test("карта: на 375 px нет горизонтальной прокрут
   expect(await width(), "нажатый кошелёк, открытые адреса").toBeLessThanOrEqual(375);
 });
 
-// Ссылка лежит в строке Holders нового вида (components/facts), на экран токена её ставит thinice-vbw.15.
-test.fixme("карта: «Open the map» на экране токена открывает её с той же суммой", async ({ page }) => {
+test("карта: «Open the map» на экране токена открывает её с той же суммой", async ({ page }) => {
   await mockApi(page);
   await page.goto(tokenUrl(2_500));
   await page.getByRole("button", { name: /^Holders/ }).click();
