@@ -1,27 +1,11 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AmountRuler, STOPS, stopsOf } from '../../components/ink/ruler.tsx';
 import { TimeRuler, TimeTags, type TimeTag } from '../../components/ink/time.tsx';
+import { elements } from './elements';
 import { text } from './text';
 
-// Живые элементы без DOM: серверный рендер выполняет хуки, обработчики берём из дерева.
-function elements(make: () => ReactNode): ReactElement<ComponentProps<'button'>>[] {
-  const found: ReactElement<ComponentProps<'button'>>[] = [];
-  const visit = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!node || typeof node !== 'object' || !('props' in node)) return;
-    found.push(node as typeof found[number]);
-    visit((node as typeof found[number]).props.children);
-  };
-  function Probe() {
-    const tree = make();
-    visit(tree);
-    return tree;
-  }
-  html(<Probe />);
-  return found;
-}
 const attr = (markup: string, name: string) => [...markup.matchAll(new RegExp(` ${name}="([^"]*)"`, 'g'))].map((m) => m[1]!);
 
 describe('линейка суммы', () => {
@@ -180,6 +164,24 @@ describe('метки времени', () => {
       for (const b of boxes.slice(i + 1)) {
         expect(a.left + a.width <= b.left || b.left + b.width <= a.left || Math.abs(a.top - b.top) >= 34).toBe(true);
       }
+    }
+  });
+
+  test.each([640, 343])('остриё под своей меткой на всех шагах, а кнопка «снять» рядом и в линейке: %i px', (width) => {
+    const step = (width - 32) / 12;
+    for (let at = 0; at < 12; at++) {
+      const markup = html(<TimeTags tags={[{ id: 'g1', label: '6 linked wallets', at }]} onMove={() => {}} onDrop={() => {}}
+        axis={88} x={(i) => 16 + (i + 1) * step} step={step} max={11} width={width} marks={[]} />);
+      const [tag, drop] = attr(markup, 'style').filter((style) => style.includes('z-index')).map((style) => (name: string) =>
+        Number(style.match(new RegExp(`(?:^|;)${name}:(-?[\\d.]+)`))?.[1]));
+      const [left, own, point] = [tag!('left'), tag!('width'), tag!('--point')];
+      expect(point).toBeGreaterThan(0);
+      expect(point).toBeLessThan(own);
+      expect(left + point).toBeCloseTo(16 + (at + 1) * step);
+      const button = drop!('left');
+      expect(button).toBeGreaterThanOrEqual(0);
+      expect(button + 34).toBeLessThanOrEqual(width);
+      expect(button >= left + own || button + 34 <= left).toBe(true);
     }
   });
 });
