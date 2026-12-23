@@ -3,7 +3,7 @@ import { z } from "zod";
 import { peek, type Store } from "../../../lib/cache.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { QUEUE_PRESETS_PCT } from "../../../lib/thresholds.ts";
-import { USDC } from "../../../lib/wallet.ts";
+import { USDC } from "../../../src/contracts/network.ts";
 import type { QueueSource, StressResponse } from "../../../src/contracts/api.ts";
 import type { Cluster, ClusterReport } from "../../../src/contracts/clusters.ts";
 import type { Quoter } from "../../../src/contracts/market.ts";

@@ -2,6 +2,7 @@
 // Всё, что не удалось проверить, — unknown, никогда не ok (SPEC §1.5).
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { Check, Status } from "../src/contracts/common.ts";
+import { USDC } from "../src/contracts/network.ts";
 import type { RightsReport } from "../src/contracts/rights.ts";
 import type { SuiReader } from "../src/contracts/sui.ts";
 import { SUPPLY_SEARCH_OBJECTS, SUPPLY_SEARCH_PATHS } from "./thresholds.ts";
@@ -11,7 +12,7 @@ const SOURCE = "Sui GraphQL";
 /** Регулируемые монеты, которым заморозка положена эмитентом (A-24). У каждой строки — источник. */
 const KNOWN_REGULATED = [
   // USDC, Circle: https://developers.circle.com/stablecoins/usdc-contract-addresses
-  "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+  USDC.type,
   // USDY, Ondo: https://docs.ondo.finance/addresses
   "0x960b531667636f39e85867775f52f6b1f220a058c4de786905bdf761e06a56bb::usdy::USDY",
   // FDUSD, First Digital: https://firstdigitallabs.com/news-and-insights/native-fdusd-now-live-on-sui

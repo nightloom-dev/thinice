@@ -3,16 +3,14 @@ import type { AggregatorClient, RouterDataV3 } from '@cetusprotocol/aggregator-s
 import { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import type { Quoter } from '../../src/contracts/market.ts';
+import { CETUS_CLMM, USDC } from '../../src/contracts/network.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import type { SwapInput, SwapResult } from '../../src/contracts/swap.ts';
 import { MAX_POOL_FEE_PCT, QUOTE_STALE_MS, SLIPPAGE_PCT, SWAP_DEADLINE_MS } from '../thresholds.ts';
 import { appendSwap, routePools } from './route.ts';
 
-// Монета оплаты (A-28).
-const USDC = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
-// originalId пакета Cetus CLMM (из типа пула); `pool::fee_rate` отдаёт миллионные доли. Вызывать надо ту версию,
+// `pool::fee_rate` отдаёт миллионные доли. Вызывать надо ту версию пакета Cetus CLMM,
 // с которой слинкован адаптер агрегатора, иначе сеть отвергает транзакцию: «unable to determine linkage».
-const CETUS_CLMM = '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb';
 const LINKAGE = 'query ($address: SuiAddress!) { package(address: $address) { linkage { originalId upgradedId } } }';
 const CLOCK = '0x6';
 // Коды отказа guard, которые должен увидеть пользователь (contracts/guard.md).
@@ -40,11 +38,11 @@ export async function buildSwap(
   { sui, quoter, aggregator, guardPackageId }: SwapDeps,
   { sender, coinType, amountUsd, slippagePct = SLIPPAGE_PCT, maxPoolFeePct = MAX_POOL_FEE_PCT }: SwapInput,
 ): Promise<SwapResult> {
-  const amountIn = BigInt(Math.round(amountUsd * 1e6)); // у USDC 6 знаков
+  const amountIn = BigInt(Math.round(amountUsd * 10 ** USDC.decimals));
   if (amountIn <= 0n) return refuse('Amount must be greater than zero');
-  if (normalizeStructTag(coinType) === normalizeStructTag(USDC)) return refuse('Cannot buy USDC with USDC');
+  if (normalizeStructTag(coinType) === USDC.type) return refuse('Cannot buy USDC with USDC');
 
-  const quoteRoute = () => quoter.quote(USDC, coinType, amountIn);
+  const quoteRoute = () => quoter.quote(USDC.type, coinType, amountIn);
   let quote = await quoteRoute();
   if (quote && isStale(quote.at)) quote = await quoteRoute();
   if (!quote) return refuse('No route found');

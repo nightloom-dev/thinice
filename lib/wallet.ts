@@ -1,14 +1,13 @@
 // Отчёт по кошельку: портфель и разбор сделок. SPEC §11.1, §11.2; contracts/wallet.md.
 import type { EntryTimingFn } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../src/contracts/market.ts';
+import { USDC } from '../src/contracts/network.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import type { Diagnosis, TradeReport, WalletReport } from '../src/contracts/wallet.ts';
 import { CANDLES_MAX, HOUR_MS, WALLET_PRICES_BUDGET_MS } from './thresholds.ts';
 import { closedBlind, feeGap, feeUnknown, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
 import { readTrades, readTransaction, SUI, type Trade } from './wallet/history.ts';
-import { readPortfolio, USDC } from './wallet/portfolio.ts';
-
-export { USDC }; // нужен и маршрутам: чужое берут из публичного файла модуля
+import { readPortfolio } from './wallet/portfolio.ts';
 
 /**
  * Свечи и пулы для разбора. Окно свечей переиспользуется для соседних сделок той же монеты.

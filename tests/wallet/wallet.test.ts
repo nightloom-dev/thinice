@@ -3,7 +3,7 @@ import { entryTiming } from '../../lib/liquidity.ts';
 import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
 import { readWallet } from '../../lib/wallet.ts';
-import { USDC } from '../../lib/wallet/portfolio.ts';
+import { USDC } from '../../src/contracts/network.ts';
 import { CANDLES_MAX } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';

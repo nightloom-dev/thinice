@@ -1,13 +1,11 @@
 // Продаваемость: купить и сразу продать одной симуляцией маршрутом агрегатора (SPEC §5.2, ADR-0014).
 import type { AggregatorClient, RouterDataV3 } from "@cetusprotocol/aggregator-sdk";
 import { Transaction } from "@mysten/sui/transactions";
-import { MIST_PER_SUI, normalizeStructTag, normalizeSuiAddress, SUI_TYPE_ARG } from "@mysten/sui/utils";
+import { MIST_PER_SUI, normalizeStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
 import type { Check, Status } from "../../src/contracts/common.ts";
 import type { Quote, Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-
-/** Отправитель без баланса: SUI на покупку берётся из GasCoin (SPEC §1.2). */
-const SENDER = normalizeSuiAddress("0x7417");
+import { SENDER } from "./dex.ts";
 
 /** Купить на пробу и продать всё купленное. */
 async function roundTrip(aggregator: AggregatorClient, buy: Quote, sell: Quote): Promise<Transaction> {

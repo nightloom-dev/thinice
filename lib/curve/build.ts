@@ -1,10 +1,8 @@
 // Samples B(usd) and S(q) from the router: SPEC §6.1, ADR-0006. The Quoter limits the concurrency.
 import type { Curves } from '../../src/contracts/curve.ts';
 import type { Quote, Quoter } from '../../src/contracts/market.ts';
+import { USDC } from '../../src/contracts/network.ts';
 import { CURVE_RISE_MAX_PCT, GRID_MAX_USD, GRID_MIN_USD, GRID_POINTS } from '../thresholds.ts';
-
-// A-28: both curves are measured in USDC.
-const USDC = { decimals: 6, type: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC' };
 
 // x is what goes in, in whole units (raw is the same in minimal units); y is what comes out.
 type Input = { x: number; raw: bigint };

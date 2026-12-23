@@ -1,12 +1,12 @@
 // История кошелька в сделки с ценой пула до и после (SPEC §11.2). Цена — только из CLMM-пулов Cetus.
+import { CETUS_CLMM, USDC } from "../../src/contracts/network.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import {
   GAS_NOISE_SUI, GRAPHQL_PAGE, HISTORY_DAYS, HISTORY_DETAILS_BATCH, HISTORY_MAX_TRANSACTIONS, METADATA_BATCH,
 } from "../thresholds.ts";
-import { USDC } from "./portfolio.ts";
 
 export const SUI = `0x${"2".padStart(64, "0")}::sui::SUI`;
-const CETUS_POOL = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<";
+const CETUS_POOL = `${CETUS_CLMM}::pool::Pool<`;
 
 interface Leg { coinType: string; symbol: string; decimals: number; amount: bigint }
 
