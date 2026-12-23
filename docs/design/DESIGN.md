@@ -104,7 +104,7 @@ Buying <span class="pick"><b>LOFI</b>…</span> for <span class="pick sum"><b>$2
 ```
 
 - Сумма — выбранный исход. Сначала это «Linked wallets dump first», нет группы — «You sell first». `worst case` —
-  наименьший из посчитанных исходов, кнопка выбирает его; если выбран он сам — `<small class="worst">this is the worst case</small>`.
+  наименьший из посчитанных исходов, кнопка выбирает его; если выбран он сам или суммы на экране равны — `<small class="worst">this is the worst case</small>`.
 - Слова: `solid` Safe, `cracking` Thin ice, `broken` Danger, нельзя продать или нет рынка — No way out. Уровень даёт
   `decide()` по начальному исходу и не меняется от сценария. Главная причина `verdict.reason` — в `.why`.
 - Заголовок причин: No way out — «Why it’s a trap»; есть `bad` — «Why it’s risky»; есть `warn` или `unknown` — «What to

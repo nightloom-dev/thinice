@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Risks } from '../../components/answer';
+import { Answer, Risks } from '../../components/answer';
 import { Phrase } from '../../components/phrase';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
@@ -667,6 +667,16 @@ describe('ответ и причины', () => {
     expect(answer({ clusters: { data: NONE } })).not.toContain('worst case');
     // Пока кластеры считаются, худший случай не называем.
     expect(answer({ clusters: {} })).not.toContain('worst case');
+  });
+
+  test('суммы после округления равны — кнопки «worst case» нет', () => {
+    const big = (sumUsd: number, usd: number) => text(html(
+      <Answer verdict={model(state()).verdict} dead={false} amountUsd={1_000} checking={false} noMarket={false} onOutcome={() => {}}
+        answer={{ ...model(state()).answer, sumUsd, worst: { outcome: 'all', usd } }} />,
+    ));
+    expect(big(9.88, 9.8)).toContain('this is the worst case');
+    expect(big(9.88, 9.8)).not.toContain('worst case $');
+    expect(big(704, 264)).toContain('worst case $264');
   });
 
   test('не больше пяти причин, сначала худшие; заголовок по самой тяжёлой', () => {
