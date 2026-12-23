@@ -9,6 +9,7 @@ export class El extends EventTarget {
   parentNode: El | null = null;
   attrs: Record<string, string> = {};
   data = '';
+  options: El[] = [];   // react-dom ищет их у <select>
   vars: Record<string, string> = {};
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }

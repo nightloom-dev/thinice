@@ -131,11 +131,12 @@ doing now» (`netChange24h`). Оси «почём» нет: цены покуп�
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенные — «Not checked».
 - How it trades: 7 или 30 дней, пером — сумма ошибок, четыре ошибки с иконками (`Mistake`), журнал сделок с ошибками.
   «No mistakes found» — если ничего нет; «not measured» — если тонкий лёд не посчитан.
-- Watching: монеты из `localStorage` этого браузера, снимок против новой проверки.
+- Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
+  «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы.
 
 ### Past trade `/w/tx/[digest]`
 
-Чек «As it went» и «What we see»: что куплено, сколько, цена ошибки, пункты `unchecked`. Свечи прошлого дня — LATER.
+Сверху вкладки кошелька этой сделки. Чек «As it went» и «What we see»: что куплено, сколько, цена ошибки, пункты `unchecked`. Свечи прошлого дня — LATER.
 
 ### X post `/post`
 

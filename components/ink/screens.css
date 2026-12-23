@@ -309,12 +309,13 @@ main > .check .print-lead[role] { min-height: 3.1em; }
 .receipt td.ti-pen, .receipt tr:last-child td.ti-pen { font-size: 38px; font-weight: 400; padding-top: 5px; }
 .receipt thead :is(th, td) { border-top: 0; font-weight: 700; } .receipt thead th.ti-pen { font-size: 36px; font-weight: 400; }
 .receipt td .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .4em; }
-/* The footer waits below the fold while the trade is read; the way back keeps its line. */
+/* The footer waits below the fold while the trade is read. */
 .trade { min-height: 80dvh; } .trade:focus { outline: 0; }
-.trade-back { min-height: var(--control); }
 .trade > :is(.two, .btns) { margin-top: var(--space-4); }
 .receipt caption { font-weight: 700; } .trade .receipt td { padding-right: 0; white-space: normal; }
 .seen { display: grid; gap: var(--space-3); } .seen > p b { margin-right: var(--space-2); }
+/* The same tabs as over the wallet. Whose they are comes with the answer: until then only their place is kept. */
+.trade-tabs { margin-bottom: var(--space-4); } .trade-tabs.is-empty { visibility: hidden; }
 
 /* for bots */
 .agents .print-lead { max-width: 42em; margin: var(--space-3) 0 var(--space-5); }
@@ -583,6 +584,9 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .w-tabs .tabs .pen-small { margin-left: 8px; font-style: normal; line-height: .6; }
 .log.is-list th small { display: block; margin-top: 4px; } .log.is-list th a { color: inherit; text-underline-offset: 5px; text-decoration-thickness: 1px; }
 .log-more { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+/* Two lines under the name: what we found, then the address, which has no place to break. */
+.watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { font: inherit; } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
+.watching:focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
 
 /* a past trade, told the way the log tells it */
 .log.is-receipt tbody .went { width: 380px; font-size: 26px; } .log.is-receipt .pair { display: inline-flex; align-items: center; gap: 22px; } .log.is-receipt .went .ti-pen { width: auto; font-size: 46px; line-height: .8; }

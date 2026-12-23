@@ -18,7 +18,10 @@ import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
 import { BADGES, NO_QUEUE_QUOTE, outcomeText, StampLabel } from '../ui';
 import { useMove } from '../use-move';
-import { answerFor, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState } from './model';
+import { Since, Watch } from '../watch';
+import { addPurchase } from '../watch/checks';
+import { useCoins } from '../watch/store';
+import { answerFor, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
@@ -112,8 +115,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     onOutcome(id as OutcomeId);
   };
 
-  // При переключении на руках столько, сколько купили бы на эту сумму.
-  const bought = m.curves && m.decimals !== null ? buy(m.curves, state.amountUsd) : null;
+  // При переключении на руках столько, сколько купили в этом браузере, а без покупки — сколько купили бы на эту сумму.
+  const kept = useCoins()?.find((coin) => coin.coinType === coinType);
+  const bought = m.curves && m.decimals !== null ? (kept?.boughtAt && kept.tokens) || buy(m.curves, state.amountUsd) : null;
   const symbol = m.info?.symbol || coinType.split('::').at(-1)!;
   const long = !buying || symbol.length > 7;
   const coin = (
@@ -126,6 +130,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     </>
   );
   const title = <>{coin}<br />{buying ? 'for' : 'worth'}</>;
+  const watch = (usd: number, tokens?: number) => <Watch coinType={coinType} symbol={symbol} amountUsd={usd} tokens={tokens} reports={state} />;
   // У монет на руках сумма — их цена: другая сумма — другое число монет. При открытом плане сумму не правят.
   const edit = planOpen ? undefined : buying ? move : amountUsd ? (value: number) => onHolding((holding * value) / amountUsd) : undefined;
 
@@ -228,7 +233,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           <FixTrade curve={m.curves} error={curve.error?.message} errorKind={m.noMarket ? 'unknown' : 'error'} blocked={m.refused}
             amountUsd={state.fixUsd} limits={limits} onLimits={setLimits}
             token={{ symbol: m.info?.symbol || 'tokens', decimals: m.decimals }}
-            open={planOpen} onClose={onClose} old={old} onRecheck={onRetry} />
+            open={planOpen} onClose={onClose} old={old} onRecheck={onRetry} after={watch(state.amountUsd)}
+            onBought={(paidUsd, got) => addPurchase({
+              coinType, symbol, amountUsd: paidUsd, tokens: got !== undefined && m.decimals !== null ? toTokens(got, m.decimals) : undefined,
+            }, state)} />
         )}
         <div className="wide beside" ref={chart}>
           <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
@@ -249,9 +257,16 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                         // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
                         onClick={(event) => { event.currentTarget.focus(); onFix(); }}>{gesture === 'holds' ? 'Buy safely' : 'Fix this trade'}</Button>
                     )}
+                  {watch(state.amountUsd)}
                 </TokenCard>
               </div>
             </div>
+          </div>
+        )}
+        {!buying && (
+          <div className="wide after">
+            {kept && <Since coin={kept} />}
+            <div className="btns">{watch(amountUsd ?? state.amountUsd, holding)}</div>
           </div>
         )}
         {post && (post.text || post.truncated || post.claims.length > 0) && (

@@ -5,6 +5,7 @@ import { Tabs } from '../ink/forms';
 import { Wordmark } from '../ink/marks';
 import { SmartInput } from '../smart-input';
 import { WalletButton } from '../swap';
+import { News } from '../watch';
 import './old.css'; // панель на страницах старого вида: уйдёт вместе с app/globals.css (ADR-0031)
 
 const SECTIONS = [
@@ -18,15 +19,19 @@ const SECTION_OF: Record<string, string> = { '': 'trade', t: 'trade', v: 'trade'
 
 /** `search={false}` — на главной: там своё поле, и на странице оно ровно одно. */
 export function TopBar({ search = true }: { search?: boolean }) {
-  const section = SECTION_OF[usePathname().split('/')[1] ?? ''] ?? '';
+  const page = usePathname().split('/')[1] ?? '';
   return (
-    <header className="ti-topbar print-base">
-      <div className="ti-topbar-in">
-        <Wordmark href="/" />
-        <Tabs items={SECTIONS} value={section} label="Sections" />
-        {search && <SmartInput bar />}
-        <WalletButton />
-      </div>
-    </header>
+    <>
+      <header className="ti-topbar print-base">
+        <div className="ti-topbar-in">
+          <Wordmark href="/" />
+          <Tabs items={SECTIONS} value={SECTION_OF[page] ?? ''} label="Sections" />
+          {search && <SmartInput bar />}
+          <WalletButton />
+        </div>
+      </header>
+      {/* Карточка /v/… ещё в старом виде: стилей строки там нет. */}
+      {page !== 'v' && <News />}
+    </>
   );
 }

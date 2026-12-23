@@ -3,7 +3,7 @@
 import { createDAppKit, useCurrentAccount, useWalletConnection, useWallets } from '@mysten/dapp-kit-react';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { shortAddress } from '../ink/pen.ts';
@@ -69,10 +69,12 @@ export function WalletButton() {
 interface SwapBlockProps {
   input: SwapInput; token: Token; pending: boolean;
   onFreeze: (input: SwapInput | null, done?: boolean) => void;   // done — ушло в сеть или показан итог
+  onBought?: (amountUsd: number, got?: string) => void;          // покупка прошла; got — монет пришло, как их отдаёт сеть
+  after?: ReactNode;
 }
 
 // Монтируется с key из входа свопа: другой адрес или сумма — новая котировка с нуля.
-function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
+function Swap({ input, token, pending, after, onFreeze, onBought }: SwapBlockProps) {
   const [state, setState] = useState<SwapState>({ status: 'building' });
   const [first] = useState(input);
   const requote = useCallback(() => {
@@ -84,6 +86,7 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   const update = (next: SwapState) => {
     onFreeze(frozenInput(next, first), ['sending', 'sent', 'failed', 'unknown'].includes(next.status));
     setState(next);
+    if (next.status === 'sent') onBought?.(first.amountUsd, next.got);
   };
 
   async function sign() {
@@ -100,13 +103,13 @@ function Swap({ input, token, pending, onFreeze }: SwapBlockProps) {
   };
 
   return (
-    <SwapStep state={state} token={token} amountUsd={first.amountUsd} pending={pending}
+    <SwapStep state={state} token={token} amountUsd={first.amountUsd} pending={pending} after={after}
       limits={{ slippagePct: first.slippagePct!, maxPoolFeePct: first.maxPoolFeePct! }}
       onSign={() => void sign()} onRetry={retry} />
   );
 }
 
-export function FixTrade({ token, limits, onLimits, onRecheck, ...plan }: PlanProps & {
+export function FixTrade({ token, limits, onLimits, onRecheck, onBought, after, ...plan }: PlanProps & Pick<SwapBlockProps, 'onBought' | 'after'> & {
   token: Token; limits: Limits; onLimits: (limits: Limits) => void;
 }) {
   const { amountUsd, blocked } = plan;
@@ -141,6 +144,8 @@ export function FixTrade({ token, limits, onLimits, onRecheck, ...plan }: PlanPr
           input={input}
           // Пределы ещё меняют: на экране уже новый предел, а котировка со старым — не подписываем.
           pending={limits !== settled}
+          after={after}
+          onBought={onBought}
           onFreeze={(held, shown = false) => {
             setFrozen(held);
             setDone(shown);

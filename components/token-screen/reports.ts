@@ -2,8 +2,9 @@
 // Отчёты о монете: token, curve и clusters — параллельно, каждый блок показывается по мере прихода. Общие у экрана токена и карты.
 import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { CurveResponse, TokenResponse } from '../../src/contracts';
-import { load, loadClusters } from '../load';
+import type { CurveResponse } from '../../src/contracts';
+import { askReports, load } from '../load';
+import { remember } from '../watch/checks';
 import { model, type ScreenState } from './model';
 
 export function useReports(coinType: string, amountUsd: number) {
@@ -14,12 +15,14 @@ export function useReports(coinType: string, amountUsd: number) {
   useEffect(() => {
     let current = true;                 // ответ прошлой попытки новую не затирает
     const put = (part: Partial<ScreenState>) => current && setState((s) => ({ ...s, ...part }));
-    const token = load<TokenResponse>(`/api/token${query}`);
-    void token.then((token) => put({ token }));
-    void load<CurveResponse>(`/api/curve${query}`).then((curve) => put({ curve }));
-    void loadClusters(`/api/clusters${query}`, token).then((clusters) => put({ clusters }));
+    const asked = askReports(coinType);
+    void asked.token.then((token) => put({ token }));
+    void asked.curve.then((curve) => put({ curve }));
+    void asked.clusters.then((clusters) => put({ clusters }));
+    // Открыли экран — это и есть новая проверка монеты из списка Watching.
+    void asked.all.then((reports) => { if (current) remember(coinType, reports); });
     return () => { current = false; };
-  }, [query, attempt]);
+  }, [coinType, attempt]);
 
   // Такой монеты нет — страница «ничего не нашли». Только по /api/token: кривая тем же кодом отвечает и на монету без decimals.
   if (['TOKEN_NOT_FOUND', 'INVALID_INPUT'].includes(state.token.error?.code ?? '')) notFound();

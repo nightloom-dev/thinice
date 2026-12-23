@@ -29,16 +29,23 @@ describe('разбор сделки', () => {
     expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. -\$420/);
     expect(out).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
     expect(out).not.toContain('Not checked');
-    expect(markup()).toMatch(/href="\/w\/0xa1"[^>]*>Back to this wallet/);
+    expect(out).toMatch(/^In hand now How it trades Wallet 0xa1…0xa1 Bought/);
+    expect(markup()).toMatch(/<a href="\/w\/0xa1">In hand now<.*<a aria-current="page" href="\/w\/0xa1\?tab=trades">How it trades</);
     expect(markup()).toContain('href="https://suiscan.xyz/mainnet/tx/9xYz"');
   });
 
   test('свой кошелёк — «your, you», чужой — «this, it»', () => {
     const tilt = { diagnoses: [FOMO, { ...FOMO, kind: 'tilt' as const, costUsd: null }] };
     const own = screen(tilt, true);
-    expect(own).toMatch(/Back to your wallet.*Your wallet 0xa1.*You bought near.*at a loss you bought again/);
+    expect(own).toMatch(/How it trades Watching Wallet 0xa1.*Your wallet 0xa1.*You bought near.*at a loss you bought again/);
     expect(own).not.toMatch(/this wallet|\bit bought/i);
     expect(screen(tilt)).not.toMatch(/\byour?\b/i);
+  });
+
+  test('ответа нет — чей кошелёк, неизвестно: вкладок не видно, место под них занято', () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
+    for (const out of [html(<Trade />), html(<Trade error={error} />)]) expect(out).toMatch(/<div class="trade-tabs is-empty"><div class="ti-tabs-line/);
+    expect(markup()).not.toContain('is-empty');
   });
 
   test('проверено всё, диагнозов нет', () => {
