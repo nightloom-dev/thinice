@@ -2,29 +2,15 @@
 // Исходы плитками, график «что если» и «Customize scenario» (DESIGN.md «Исходы», «График», «Сценарий»).
 // Только показывает: суммы и продавцов считает components/token-screen/model.
 import { useState, type ReactNode } from 'react';
-import {
-  BROKEN_QUEUE_LOSS_PCT, CHART_SHORT_HOURS, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT, WEEK_HOURS,
-} from '../../lib/thresholds';
-import type { ClusterReport, Curves, LiquidityReport, Verdict } from '../../src/contracts';
-import { lossLevel } from '../ink/pen.ts';
+import { CHART_SHORT_HOURS, QUEUE_PRESETS_PCT, WEEK_HOURS } from '../../lib/thresholds';
+import type { ClusterReport, Curves, LiquidityReport } from '../../src/contracts';
+import { lossLevel, queueLevel } from '../ink/pen.ts';
 import type { model, OutcomeId } from '../token-screen/model';
 import { Notice, Skeleton, StampLabel, usd, utc } from '../ui';
 import { WhatIf } from '../what-if';
 
 type Outcomes = ReturnType<typeof model>['outcomes'];
 interface Shared { outcomes: Outcomes; shown: OutcomeId; onOutcome: (outcome: OutcomeId) => void }
-
-const LEVELS: Verdict['level'][] = ['solid', 'cracking', 'broken'];
-
-/**
- * Цвет линии исхода с чужими продажами: пороги очереди, но не мягче уровня собственного выхода (`own`).
- * Одна шкала на все исходы — меньшая потеря не краснее большей.
- */
-function queueLevel(amountUsd: number, back: number, own: Verdict['level']): Verdict['level'] {
-  const lossPct = (1 - back / amountUsd) * 100;
-  const queue = lossPct >= BROKEN_QUEUE_LOSS_PCT ? 'broken' : lossPct >= CRACKING_QUEUE_LOSS_PCT ? 'cracking' : 'solid';
-  return LEVELS[Math.max(LEVELS.indexOf(queue), LEVELS.indexOf(own))]!;
-}
 
 /** Исходы для графика, с цветом линии. */
 export function chartOutcomes(amountUsd: number, outcomes: Outcomes) {

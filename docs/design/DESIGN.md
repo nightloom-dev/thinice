@@ -18,6 +18,9 @@
   «ушло» или «нельзя».
 - **Галочка только при вердикте `solid`.** Вердикт хуже (право выпуска, непроверенная заморозка) — `blocked`: даже при малой
   потере сумма перечёркнута одной чертой, а причина написана рядом. Нет суммы назад — жеста нет, стоит «Not checked».
+- Жест показывает потерю показанного исхода по тем же порогам, что и вердикт. «Продаёшь первым» — 3 и 15 %, `lossLevel`;
+  сначала продают другие — 15 и 50 %, `queueLevel(amount, back, свой уровень)`. Второй случай рисуй так:
+  `<Struck state={iceOf(level, verdict.level !== 'solid')}>`.
 - Зачёркнутая сумма всегда стоит рядом с новой, и обе — текст. Штрихи `aria-hidden`. Смысл не держится на одном жесте.
 
 ## Слова
@@ -42,7 +45,7 @@
 | Раскладка экранов: `check`, `facts`, `slip`, `coins`, `receipt`… | `components/ink/screens.css` |
 | Вход | `components/ink/ink.css` — его импортирует страница нового вида |
 | Штрихи: `Struck`, `Pen`, `Tick`, `Over`, `Wordmark`, измерение ширины | `components/ink/marks.tsx` |
-| Чистое, годится и серверу: `iceState`, `lossLevel`, `usd`, `pct`, `penText`, `STROKE`, `ringAt`, `crossAt`, `curvePath` | `components/ink/pen.ts` |
+| Чистое, годится и серверу: `iceState`, `iceOf`, `lossLevel`, `queueLevel`, `usd`, `pct`, `penText`, `STROKE`, `ringAt`, `crossAt`, `curvePath` | `components/ink/pen.ts` |
 | Анимация пера: обёртка `Writing` | `components/ink/writing.tsx` |
 | Остальные части | `components/ink/<text, forms, ruler, time, lists, wallets, mistake>.tsx` |
 
