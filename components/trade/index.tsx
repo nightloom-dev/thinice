@@ -1,12 +1,12 @@
 'use client';
 // Разбор одной сделки (SPEC §11.4). Нет ни report, ни error — идёт загрузка.
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import type { ApiError, TradeReport } from '../../src/contracts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { ApiError, Diagnosis, TradeReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
-import { Card, Notice, Skeleton, usd, utc } from '../ui';
-import { DIAGNOSES, DiagnosisList } from '../wallet';
+import { IceIcon, Notice, Skeleton, StampLabel, usd, utc } from '../ui';
+import { DIAGNOSES } from '../wallet';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 
@@ -15,47 +15,127 @@ export async function loadTrade(digest: string, request: typeof fetch = fetch): 
   return data ? { report: data } : { error };
 }
 
+const WHY: Record<Diagnosis['kind'], string> = {
+  thin_ice: 'Your buy was large for this pool and pushed the price against you.',
+  fomo: 'You bought near a price peak, and the price fell within the next 24 hours.',
+  tilt: 'Soon after selling at a loss you bought again, with at least as much money.',
+  overpaid_pool: 'A pool of the same pair charges a lower fee (compared with today’s fees).',
+};
+
+function Receipt({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <section className="desk receipt" aria-label="Trade">
+      <div className="say"><h1>{title}</h1></div>
+      {children}
+    </section>
+  );
+}
+
 export function Trade({ report, error }: Answer) {
   if (error) {
     return (
-      <Card title="Trade">
-        <Notice kind={UNKNOWN.includes(error.code) ? 'unknown' : 'error'} reason={error.message} />
-      </Card>
+      <Receipt title="Trade">
+        <div className="body"><Notice kind={UNKNOWN.includes(error.code) ? 'unknown' : 'error'} reason={error.message} /></div>
+      </Receipt>
     );
   }
-  if (!report) return <Card title="Trade"><Skeleton label="trade" /></Card>;
+  if (!report) return <Receipt title="Trade"><div className="body"><Skeleton label="trade" /></div></Receipt>;
 
-  const { sender, at, swap, diagnoses, unchecked, stamp } = report;
+  const { digest, sender, at, swap, diagnoses, unchecked, stamp } = report;
+  const amount = swap?.usd ?? null;
+  const buy = swap?.side === 'buy';
+  // Цена ошибки — самый дорогой диагноз, не сумма (contracts/wallet.md).
+  const costs = diagnoses.flatMap((d) => (d.costUsd === null ? [] : [d]));
+  const worst = costs.sort((a, b) => b.costUsd! - a.costUsd!)[0];
+  const cost = worst?.costUsd ?? null;
+  const estimate = worst?.estimate ? ' (estimate)' : '';
+  // Есть непосчитанный диагноз — известная цена лишь нижняя граница: остаток и сравнение не считаем.
+  const exact = costs.length === diagnoses.length ? cost : null;
   return (
-    <>
-      <Card title="Trade" stamp={stamp}>
-        {swap ? (
-          <p>
-            {swap.side === 'buy' ? 'Bought' : 'Sold'} {swap.symbol} · {swap.usd === null ? 'value unknown' : usd(swap.usd)}
-          </p>
-        ) : (
-          <p>This transaction is not a swap. There is nothing to check.</p>
-        )}
-        <p>{utc(at)}</p>
-        <p>
-          Sender: <Link href={`/w/${encodeURIComponent(sender)}`}><code>{sender}</code></Link>
-        </p>
-      </Card>
-
-      {swap && (
-        <Card title="Mistakes" stamp={stamp}>
-          {diagnoses.length > 0 && <DiagnosisList diagnoses={diagnoses} />}
-          {unchecked.length > 0 ? (
-            <p>
-              Not checked: {unchecked.map((kind) => DIAGNOSES[kind]).join(', ')}. There may be mistakes we did not see:
-              the pool is not on Cetus, the trade is under 24 hours old, or price data was missing.
-            </p>
-          ) : diagnoses.length === 0 && (
-            <p>No mistakes found in this trade.</p>
+    <Receipt
+      title={swap ? `${buy ? 'Bought' : 'Sold'} ${swap.symbol}${amount === null ? '' : ` for ${usd(amount)}`}` : 'Not a swap'}
+    >
+      <div className="canvas">
+        <div className="then">
+          <div className="answer">
+            {buy && amount !== null && exact !== null && (
+              <div className="verdict">
+                <p className="big">
+                  <b>{usd(amount - exact)}</b>
+                  <span>left of it <strong>−{Math.round((exact / amount) * 100)}%</strong></span>
+                </p>
+                <p className="why">The amount minus what the mistake cost{estimate}.</p>
+              </div>
+            )}
+            {swap && amount === null && <p>Value unknown.</p>}
+            {!swap && <p>This transaction is not a swap. There is nothing to check.</p>}
+            <p className="fine">{utc(at)} · <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">View transaction</a></p>
+            <p className="fine">Sender: <Link href={`/w/${encodeURIComponent(sender)}`}><code>{sender}</code></Link></p>
+            <p className="fine"><StampLabel stamp={stamp} /></p>
+          </div>
+          {swap && (
+            <section className="risks" aria-label="Mistakes">
+              <h2>What went wrong</h2>
+              {diagnoses.length > 0 && (
+                <ul>
+                  {diagnoses.map((d) => (
+                    <li key={d.kind}><IceIcon tone="broken" /><b>{DIAGNOSES[d.kind]}</b></li>
+                  ))}
+                </ul>
+              )}
+              {unchecked.length > 0 ? (
+                <p>
+                  <IceIcon tone="unknown" /> Not checked: {unchecked.map((kind) => DIAGNOSES[kind]).join(', ')}. There may be
+                  mistakes we did not see.
+                </p>
+              ) : diagnoses.length === 0 && (
+                <p>No mistakes found in this trade.</p>
+              )}
+            </section>
           )}
-        </Card>
+        </div>
+      </div>
+
+      {diagnoses.length > 0 && (
+        <div className="act2">
+          <div>
+            {diagnoses.map((d) => <p key={d.kind}>{WHY[d.kind]}</p>)}
+            <p className="cost">
+              {cost === null ? (
+                'The cost of this mistake is not counted: it depends on later sales.'
+              ) : (
+                <>The mistake cost {exact === null && 'at least '}<b>{usd(cost)}</b>{estimate}</>
+              )}
+            </p>
+          </div>
+          {exact !== null && (
+            <div>
+              <table className="pair">
+                <tbody>
+                  <tr><th /><th scope="col">As it went</th><th scope="col">With THINICE</th></tr>
+                  {buy && amount !== null && <Row name="You paid" went={amount} instead={amount} />}
+                  <Row name="Lost to the mistake" went={exact} instead={0} />
+                  {amount !== null && (buy
+                    ? <Row name="Left of it" went={amount - exact} instead={amount} on />
+                    : <Row name="You got" went={amount} instead={amount + exact} on />)}
+                </tbody>
+              </table>
+              <p className="fine">“With THINICE” is the same trade without the mistake. It is not a promise.</p>
+            </div>
+          )}
+        </div>
       )}
-    </>
+    </Receipt>
+  );
+}
+
+function Row({ name, went, instead, on }: { name: string; went: number; instead: number; on?: boolean }) {
+  return (
+    <tr className={on ? 'on' : undefined}>
+      <th scope="row">{name}</th>
+      <td>{usd(went)}</td>
+      <td>{usd(instead)}</td>
+    </tr>
   );
 }
 
