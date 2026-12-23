@@ -32,6 +32,37 @@ test("AC-10: на 375 px без кошелька доступно всё, кро
   await expect(page.getByRole("button", { name: /^(Sign|Buy)/ })).toHaveCount(0);
 });
 
+for (const width of [375, 1200]) {
+  test(`AC-10: на ${width} px открытая панель «Order» не шире экрана — и план, и «don’t buy it»`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const order = page.getByRole("complementary", { name: "Order" });
+    const fits = async (state: string) =>
+      expect(await page.evaluate(() => document.fonts.ready.then(() => document.documentElement.scrollWidth)), state).toBeLessThanOrEqual(width);
+    // Самые длинные строки — у разбиения: рядом с зачёркнутой суммой стоит «5 x $4,000».
+    const split = async (state: string) => {
+      await order.getByRole("button", { name: "Five buys of $4,000" }).click();
+      await expect(order).toContainText(/Pay\s*\$20,000\s*5 x \$4,000\s*At risk\s*\$[\d,]+/);
+      await fits(state);
+    };
+
+    await mockApi(page);
+    await page.goto(tokenUrl(20_000));
+    await page.getByRole("button", { name: "Fix this trade" }).click();
+    await expect(order).toContainText(/Pay\s*\$20,000\s*\$928\s*At risk\s*\$[\d,]+/);
+    await fits("план: безопасная сумма");
+    await split("план: пять частей");
+
+    await mockApi(page, { mint: "danger" });
+    await page.goto(tokenUrl(20_000));
+    await page.getByRole("button", { name: "Fix this trade" }).click();
+    await expect(order).toContainText(/Comes back\s*\$[\d,]+\s*don’t buy it/);
+    await fits("don’t buy it");
+    // Здесь в ряду размеров на одну кнопку больше.
+    await order.getByRole("button", { name: "Buy anyway, with limits" }).click();
+    await split("план после «Buy anyway»");
+  });
+}
+
 test("AC-10: /agents шлёт POST /api/v1/check только по кнопке и один раз", async ({ page }) => {
   const requests = await mockApi(page);
   const checks = () => requests.filter((r) => new URL(r.url()).pathname === "/api/v1/check").map((r) => r.method());
