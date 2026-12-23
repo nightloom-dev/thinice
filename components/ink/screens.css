@@ -183,7 +183,6 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .post-from { margin-bottom: var(--space-3); }
 .tw { display: grid; grid-template-columns: fit-content(66%) minmax(0, 1fr); column-gap: 44px; align-items: center; padding: 14px 0 16px; }
 .tw-line { font-size: clamp(30px, 4.3vw, 62px); font-weight: 800; letter-spacing: -.025em; line-height: 1.15; }
-.tw-claim { white-space: nowrap; } .tw-claim.is-wrap, .tw-claim.is-wrap .ti-struck { white-space: normal; }
 .tw-pen { font-size: clamp(36px, 4.4vw, 64px); line-height: .8; transform: rotate(-2deg); transform-origin: left; }
 .tw-why { grid-column: 1 / -1; margin-top: 6px; }
 .post blockquote { max-width: 24em; margin-bottom: var(--space-4); }
@@ -194,6 +193,17 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .claims .pen-total { font-weight: 400; width: 38%; }
 .post-end { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-4); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .post-end .pen-amount { font-size: 120px; line-height: .7; }
+.post-ask.find .ti-input { height: auto; overflow-y: auto; }
+.post-ask + .post { margin-top: var(--space-5); }
+.post-from { min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
+.tw-line { white-space: pre-line; overflow-wrap: anywhere; }
+.tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+/* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
+.tw .ti-struck { max-width: 100%; white-space: break-spaces; }
+.post-sum { flex: 1 1 320px; min-width: 0; min-height: 320px; }
+.post-sum code { font: inherit; overflow-wrap: anywhere; }
+/* $10,000 and more still fit a phone. */
+@media (max-width: 420px) { .post-end .ti-amount .pen-amount { font-size: 21vw; } }
 
 /* wallet */
 .coins { width: 100%; margin-top: var(--space-4); border-collapse: collapse; text-align: left; }

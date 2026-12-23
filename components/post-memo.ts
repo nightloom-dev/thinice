@@ -1,5 +1,9 @@
 // Пост и его обещания: с главной на экран токена их несёт sessionStorage, не URL (ADR-0016) — текст недоверенный и длинный.
+import { AI_MAX_CHARS } from '../lib/thresholds.ts';
 import type { ParsedInput } from '../src/contracts';
+
+/** Строка об обрезанном посте: AI читает только начало. */
+export const POST_CUT = `The post is longer than ${AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.`;
 
 export interface Post { claims: ParsedInput['claims']; truncated?: boolean; text?: string }
 

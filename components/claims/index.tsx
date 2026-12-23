@@ -1,7 +1,6 @@
 // Пост из X: цитата над сценой и блок «Claims in the post» под ней (SPEC §8.2, AC-6, DESIGN «Доказательства»).
-import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { Explanation, ParsedInput } from '../../src/contracts';
-import type { Post } from '../post-memo';
+import { type Post, POST_CUT } from '../post-memo';
 import { Badge, Notice, Skeleton } from '../ui';
 
 type Claim = ParsedInput['claims'][number];
@@ -13,7 +12,7 @@ const KIND = { supported: 'ok', contradicted: 'danger', 'not checkable': 'unknow
 // Что стоит за словом: какие проверки отвечают за тему обещания (ADR-0012).
 const words = (supported: string, contradicted: string, unchecked: string): Record<ClaimStatus, string> =>
   ({ supported, contradicted, 'not checkable': unchecked });
-const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
+export const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
   safety: words(
     'The mint, freeze, upgrade and sell checks found no problem.',
     'At least one of the mint, freeze, upgrade or sell checks raised a flag.',
@@ -46,15 +45,13 @@ export function Tweet({ post: { text, claims, truncated } }: { post: Post }) {
       {text && <p tabIndex={0}>{parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</p>}
       <footer>
         {text && 'The post you pasted. '}
-        {truncated && (
-          <span role="status">The post is longer than {AI_MAX_CHARS.toLocaleString('en-US')} characters. Only its beginning was read.</span>
-        )}
+        {truncated && <span role="status">{POST_CUT}</span>}
       </footer>
     </div>
   );
 }
 
-const headline = (data: Explanation['claims']) => {
+export const headline = (data: Explanation['claims']) => {
   const wrong = data.filter(({ status }) => status === 'contradicted').length;
   if (wrong === 0) return 'No claim is contradicted by the checks';
   return `${wrong} of ${data.length} claims ${wrong === 1 ? 'doesn’t' : 'don’t'} match the chain`;

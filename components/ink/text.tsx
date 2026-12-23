@@ -58,7 +58,7 @@ function Said({ busy, children }: { busy?: boolean; children: string }) {
 }
 
 /** Безубыток. Целые проценты, меньше одного — с десятой; нуля и бесконечности не пишем: null, и `Verdict` не рисует пустой блок. */
-function evenLine(by: number) {
+export function evenLine(by: number) {
   const size = Math.abs(by);
   const shown = size < 1 ? Number(size.toFixed(1)) : Math.round(size);
   if (!shown || !Number.isFinite(shown)) return null;
