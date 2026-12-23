@@ -204,6 +204,10 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .post-sum code { font: inherit; overflow-wrap: anywhere; }
 /* $10,000 and more still fit a phone. */
 @media (max-width: 420px) { .post-end .ti-amount .pen-amount { font-size: 21vw; } }
+/* As wide as its words: the pen opens the box from left to right, and an empty tail would eat its time. */
+.tw-pen { justify-self: start; }
+/* On a phone the answer takes two lines: they are kept from the start, so nothing jumps when it comes. */
+@media (max-width: 620px) { .tw-why { min-height: 2lh; } .post-from { min-height: 60px; } }
 
 /* wallet */
 .coins { width: 100%; margin-top: var(--space-4); border-collapse: collapse; text-align: left; }
@@ -464,7 +468,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-more { margin-top: var(--space-2); }
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }
-.map-group > .pen-note { margin: 10px 0 0; white-space: pre-line; }
+.map-group > .pen-note { width: fit-content; margin: 10px 0 0; white-space: pre-line; }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
 .holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .holders .ti-scenario { font-weight: 400; } .map-wait { min-height: 420px; }
 .holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }

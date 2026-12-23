@@ -106,13 +106,15 @@ function lay(groups: WalletGroup[], width: number, reach: number) {
 }
 type Field = ReturnType<typeof lay>['fields'][number];
 
-const Circles = ({ field: { group, w, h, dots, label, ring }, width = w, sold }: { field: Field; width?: number; sold?: ReadonlySet<string> }) => (
+type Sold = ReadonlySet<string>;
+/** `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется. */
+const Circles = ({ field: { group, w, h, dots, label, ring }, width = w, sold, written }: { field: Field; width?: number; sold?: Sold; written?: Sold | null }) => (
   <svg viewBox={`0 0 ${width} ${h}`} role="img" aria-label={label}>
     {dots.map(({ address, x, y, r }) => <circle key={address} className={group.linked ? 'ti-wallet-linked' : 'ti-wallet'} cx={x} cy={y} r={r} />)}
     {dots.filter(({ address }) => sold?.has(address)).map(({ address, x, y, r }) => (
-      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} />
+      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} pathLength={1} data-ink={written?.has(address) ? undefined : 'strike'} />
     ))}
-    {ring && <path className="ti-stroke ti-stroke-pen" d={ring} />}
+    {ring && <path className="ti-stroke ti-stroke-pen" d={ring} pathLength={1} data-ink={written === null ? 'ring' : undefined} />}
   </svg>
 );
 
@@ -129,8 +131,11 @@ export function LinkedWallets({ group }: { group: WalletGroup }) {
   );
 }
 
-/** Карта: нажатие на круг отдаёт адрес, что с ним делать — решает экран; без `onPress` — только рисунок. `sold` — кто продаёт раньше пользователя. */
-export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; sold: ReadonlySet<string>; onPress?: (address: string) => void }) {
+/**
+ * Карта: нажатие на круг отдаёт адрес, что с ним делать — решает экран; без `onPress` — только рисунок. `sold` — кто продаёт
+ * раньше пользователя. Внутри `Writing` перо пишет только новое: `written` — кто уже вычеркнут, `null` — ещё ничего не написано.
+ */
+export function WalletMap({ groups, sold, written = null, onPress }: { groups: WalletGroup[]; sold: Sold; written?: Sold | null; onPress?: (address: string) => void }) {
   const [box, width] = useSize<HTMLDivElement>(phone);
   const [look, setLook] = useState<string | null>(null);
   const reach = onPress ? target : 0;
@@ -142,7 +147,7 @@ export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; so
         {fields.map((field) => (
           <div key={field.group.id} className="map-group">
             <div className="map-in" style={{ width: field.w, height: field.h }}>
-              <Circles field={field} sold={sold} />
+              <Circles field={field} sold={sold} written={written} />
               {onPress && field.dots.map(({ address, owns, x, y, r }) => {
                 const size = Math.max(target, r * 2);
                 return (
@@ -154,7 +159,7 @@ export function WalletMap({ groups, sold, onPress }: { groups: WalletGroup[]; so
                 );
               })}
             </div>
-            {field.group.note && <Pen as="p">{field.group.note}</Pen>}
+            {field.group.note && <Pen as="p" ink={!written}>{field.group.note}</Pen>}
           </div>
         ))}
       </div>

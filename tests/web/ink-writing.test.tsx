@@ -3,75 +3,16 @@ import { type ComponentProps, StrictMode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Over, Pen, Struck, Tick } from '../../components/ink/marks.tsx';
 import { Writing } from '../../components/ink/writing.tsx';
+import { browser, type El } from './dom.ts';
 
-// Библиотеки с DOM в проекте нет, а серверный рендер не запускает эффекты. Здесь ровно столько DOM, сколько нужно
-// настоящему react-dom: монтирование, обновление и размонтирование — его, не наши.
-class El extends EventTarget {
-  nodeType = 1;
-  namespaceURI = 'http://www.w3.org/1999/xhtml';
-  childNodes: El[] = [];
-  parentNode: El | null = null;
-  attrs: Record<string, string> = {};
-  data = '';
-  vars: Record<string, string> = {};
-  style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
-  constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
-  get tagName() { return this.nodeName; }
-  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
-  get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
-  set textContent(text: string) { this.childNodes = []; this.data = text; }
-  setAttribute(name: string, value: unknown) { this.attrs[name] = String(value); }
-  removeAttribute(name: string) { delete this.attrs[name]; }
-  appendChild(child: El) { return this.insertBefore(child, null); }
-  insertBefore(child: El, next: El | null) {
-    child.parentNode?.removeChild(child);
-    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
-    child.parentNode = this;
-    return child;
-  }
-  removeChild(child: El) {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-    return child;
-  }
-  querySelectorAll(selector: string): El[] {
-    const [, name] = selector.match(/^\[(data-ink(?:-live)?)\]$/)!;
-    return this.childNodes.flatMap((c) => [...(name! in c.attrs ? [c] : []), ...c.querySelectorAll(selector)]);
-  }
-  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
-}
-class Doc extends EventTarget {
-  nodeType = 9;
-  defaultView: unknown;
-  createElement(name: string) { return new El(name.toUpperCase(), this); }
-  createElementNS(_: string, name: string) { return new El(name, this); }
-  createTextNode(text: string) { return Object.assign(new El('#text', this), { nodeType: 3, data: text }); }
-}
+const tab = browser();
 
-let doc: Doc;
-let reduced: boolean;
-beforeEach(() => {
-  vi.useFakeTimers();
-  reduced = false;
-  doc = new Doc();
-  const window = { document: doc, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: reduced }) };
-  doc.defaultView = window;
-  vi.stubGlobal('window', window);
-  vi.stubGlobal('document', doc);
-});
-afterEach(async () => {
-  vi.useRealTimers();
-  // Планировщик React взял настоящий setImmediate при импорте: пусть доработает, пока window на месте.
-  await new Promise(setImmediate);
-  vi.unstubAllGlobals();
-});
-
-type Props = Partial<ComponentProps<typeof Writing>> & { answer: string };
+type Props = Partial<ComponentProps<typeof Writing>> & { answer: string | null };
 function mount(first: Props, strict = false) {
-  const box = doc.createElement('div');
+  const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
   const show = ({ children = <><Struck amountUsd={2000} state="cracks" /> <Pen>$707 back</Pen></>, ...props }: Props) => {
     const ui = <Writing {...props}>{children}</Writing>;
@@ -207,7 +148,7 @@ test('still: вид сменился ещё раз — штрих рисуетс
 });
 
 test('still и reduced motion: новый вид штриха сразу готов', () => {
-  reduced = true;
+  tab.reduced = true;
   const w = mount(step(1000, 'holds'));
   w.show(step(1100, 'cracks'));
   expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual([undefined, [], 0]);
@@ -217,8 +158,8 @@ test.each(['pointerdown', 'keydown'])('%s дописывает остально�
   const w = mount({ answer: type });
   const event = new Event(type, { cancelable: true });
   const page = vi.fn();
-  doc.addEventListener(type, page);
-  doc.dispatchEvent(event);
+  tab.doc.addEventListener(type, page);
+  tab.doc.dispatchEvent(event);
   expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
   expect([event.defaultPrevented, page.mock.calls.length]).toEqual([false, 1]);
 });
@@ -229,8 +170,42 @@ test('budgetMs сжимает штрихи и паузы в одной проп�
   expect(mount({ answer: 'loose', budgetMs: 5000 }).times()).toEqual([['0ms', '200ms'], ['280ms', '315ms']]);
 });
 
+test('data-ink-whole — один жест по частям: время одного штриха на всех, паузы только вокруг', () => {
+  const quote = <span data-ink-whole="">{['no', 'one', 'can', 'mint'].map((word) => <Struck key={word} state="cracks">{word}</Struck>)}</span>;
+  const w = mount({ answer: 'whole', children: <><Pen>ok</Pen>{quote}<Tick /></> });
+  expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '50ms'], ['330ms', '50ms'], ['380ms', '50ms'], ['430ms', '50ms'], ['560ms', '200ms']]);
+});
+
+test('answer={null} — ответа ждём: не пишем, а показанный раньше ответ потом сразу на месте', () => {
+  const w = mount({ answer: null });
+  expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
+  w.show({ answer: 'awaited' });
+  expect(w.state()).toBe('on');
+  w.show({ answer: null });
+  expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
+  w.show({ answer: 'awaited' });
+  expect(w.state()).toBeUndefined();
+});
+
+test('onDone: один раз — в конце, по нажатию или сразу, если писать нечего', () => {
+  const onDone = vi.fn();
+  const w = mount({ answer: 'end', onDone });
+  vi.advanceTimersByTime(594);
+  expect(onDone).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(onDone).toHaveBeenCalledTimes(1);
+  w.show({ answer: 'pressed', onDone });
+  tab.doc.dispatchEvent(new Event('pointerdown'));
+  expect(onDone).toHaveBeenCalledTimes(2);
+  w.show({ answer: 'print only', onDone, children: 'print' });
+  expect([w.state(), onDone.mock.calls.length, vi.getTimerCount()]).toEqual([undefined, 3, 0]);
+  // Не дописали и ушли — не конец.
+  mount({ answer: 'left', onDone }).unmount();
+  expect(onDone).toHaveBeenCalledTimes(3);
+});
+
 test('reduced motion — сразу готово', () => {
-  reduced = true;
+  tab.reduced = true;
   const w = mount({ answer: 'reduced' });
   expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
   const css = readFileSync(new URL('../../components/ink/motion.css', import.meta.url), 'utf8');
@@ -254,7 +229,7 @@ test('whenSeen: ряд ждёт показа, наблюдатель один н
   const { seen, targets } = observers[0]!;
   seen(a.el, false);
   // Нажатие (с него начинается и прокрутка пальцем) ждущий ряд не трогает.
-  doc.dispatchEvent(new Event('pointerdown'));
+  tab.doc.dispatchEvent(new Event('pointerdown'));
   expect([a.state(), b.state(), vi.getTimerCount()]).toEqual(['wait', 'wait', 0]);
   seen(a.el, true);
   expect([a.state(), b.state()]).toEqual(['on', 'wait']);

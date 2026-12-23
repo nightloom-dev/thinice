@@ -8,6 +8,7 @@ import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Pen, Struck, Tick } from '../ink/marks.tsx';
 import { cx, type Ice, iceOf } from '../ink/pen.ts';
 import { Amount, evenLine } from '../ink/text.tsx';
+import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
 import { chartOutcomes } from '../outcomes';
 import { POST_CUT } from '../post-memo';
@@ -65,16 +66,16 @@ export function splitPost(text: string, quotes: string[]) {
 // «Not checkable» — без жеста и печатью: этого мы не проверяли.
 const GESTURE = { supported: 'holds', contradicted: 'cracks', 'not checkable': undefined } as const satisfies Record<Status, Ice | undefined>;
 
-/** Штрих на каждом слове: на две строки один штрих прошёл бы между ними. `after` от последнего слова не отрывается. */
+/** Штрих на каждом слове: на две строки один штрих прошёл бы между ними. Пишутся они одним жестом. `after` от последнего слова не отрывается. */
 function Marked({ quote, after, state }: { quote: string; after: string; state?: Ice }) {
   if (!state) return quote + after;
   const words = quote.match(/\s*\S+\s*/g) ?? [quote];
   const last = words.pop();
   return (
-    <>
+    <span data-ink-whole="">
       {words.map((word, i) => <Struck key={i} state={state}>{word}</Struck>)}
       <span className={after.length < 4 ? 'ti-nowrap' : undefined}><Struck state={state}>{last}</Struck>{after}</span>
-    </>
+    </span>
   );
 }
 
@@ -84,7 +85,7 @@ function Found({ status, why, waiting }: { status?: Status; why?: string; waitin
     <>
       {waiting || (status && GESTURE[status])
         ? <Pen as="p" className="tw-pen">{status ?? BLANK}{status === 'supported' && <Tick />}</Pen>
-        : <p className="tw-none print-lead">{status ?? NOT_CHECKED}</p>}
+        : <p className="print-lead">{status ?? NOT_CHECKED}</p>}
       <p className="tw-why fine">{why ?? BLANK}</p>
     </>
   );
@@ -146,31 +147,33 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status"><Summary checked={checked} onRetry={onRetry} /></div>
-        <ul>
-          {lines.map(({ claim, before, after }) => {
-            const { quote, ...answer } = found(claim);
-            return (
-              <li key={claim} className="tw">
-                <p className={size}>{before}<Marked quote={quote} after={after} state={answer.status && GESTURE[answer.status]} /></p>
-                <Found {...answer} />
-              </li>
-            );
-          })}
-        </ul>
-        {rest && <p className={size}>{rest}</p>}
-        {lost.length > 0 && (
+        <Writing answer={explain?.data ? `post ${JSON.stringify([text, explain.data.claims])}` : null} budgetMs={2_000}>
           <ul>
-            {lost.map((claim) => {
+            {lines.map(({ claim, before, after }) => {
               const { quote, ...answer } = found(claim);
               return (
                 <li key={claim} className="tw">
-                  <p className="print-lead"><q>{quote}</q>{!text.includes(quote) && <small> These exact words are not in the post.</small>}</p>
+                  <p className={size}>{before}<Marked quote={quote} after={after} state={answer.status && GESTURE[answer.status]} /></p>
                   <Found {...answer} />
                 </li>
               );
             })}
           </ul>
-        )}
+          {rest && <p className={size}>{rest}</p>}
+          {lost.length > 0 && (
+            <ul>
+              {lost.map((claim) => {
+                const { quote, ...answer } = found(claim);
+                return (
+                  <li key={claim} className="tw">
+                    <p className="print-lead"><q>{quote}</q>{!text.includes(quote) && <small> These exact words are not in the post.</small>}</p>
+                    <Found {...answer} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Writing>
         {checked.text.length > AI_MAX_CHARS && <p className="fine">{POST_CUT}</p>}
         {/* Времени этих проверок в ответе нет (ADR-0029) — не пишем. */}
         {explain?.data && <p className="fine">Statuses come from the checks we ran for this post.</p>}

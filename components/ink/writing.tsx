@@ -2,6 +2,7 @@
 // Анимация пера (docs/design/MOTION.md). Обёртка раздаёт штрихам внутри себя очередь, рисует их motion.css.
 // Штрих — элемент с `data-ink`. У `<path>` нужен `pathLength={1}`, а с классом `ti-stroke` — ещё и масштаб SVG 1:1:
 // из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем.
+// Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line';
@@ -15,16 +16,21 @@ const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length 
 function plan(root: HTMLElement, budgetMs: number) {
   const marks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')].map((el) => {
     const ink = el.dataset.ink as Ink;
-    return { el, order: Number(el.dataset.inkOrder) || 0, ms: ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink] };
+    const whole = el.closest('[data-ink-whole]');
+    const ms = ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink];
+    return { el, whole, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: whole ? ms / whole.querySelectorAll('[data-ink]').length : ms };
   });
   marks.sort((a, b) => a.order - b.order);
-  const total = marks.reduce((sum, { ms }) => sum + ms, pause * Math.max(0, marks.length - 1));
+  let total = 0;
+  marks.forEach((mark, i) => {
+    if (i && !(mark.whole && mark.whole === marks[i - 1]!.whole)) total += pause;
+    mark.at = total;
+    total += mark.ms;
+  });
   const scale = Math.min(1, budgetMs / total);
-  let at = 0;
-  for (const { el, ms } of marks) {
+  for (const { el, at, ms } of marks) {
     el.style.setProperty('--ink-at', `${Math.round(at * scale)}ms`);
     el.style.setProperty('--ink-for', `${Math.round(ms * scale)}ms`);
-    at += ms + pause;
   }
   return total * scale;
 }
@@ -96,15 +102,17 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
 
-export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, className, children }: {
+export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, onDone, className, children }: {
   as?: 'div' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
-  /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. */
-  answer: string;
+  /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. `null` — ответ ещё в пути. */
+  answer: string | null;
   /** Человек тянет: анимаций нет. Кроме одной — у `<Struck live>` сменился вид штриха. */
   still?: boolean;
   budgetMs?: number;
   /** Начать, когда обёртка попала на экран. */
   whenSeen?: boolean;
+  /** Всё на месте: дописано, дописано нажатием или писать не пришлось. */
+  onDone?: () => void;
   className?: string; children: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
@@ -112,15 +120,24 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   const live = useRef<{ kind?: string; stop?: () => void }>({});
   // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
   useLayoutEffect(() => {
+    // После ожидания ответ — как при монтировании: уже показанный второй раз не пишем.
+    if (answer === null) return void (run.current = null);
     const before = run.current;
     // Недописанное тем же экземпляром пишем снова: StrictMode снимает и ставит эффект сразу после монтирования.
     const fresh = before ? before.answer !== answer || !before.done : !shown.has(answer);
-    const instant = still || reducedMotion() || (whenSeen && typeof IntersectionObserver === 'undefined');
+    const instant = still || reducedMotion() || (whenSeen && typeof IntersectionObserver === 'undefined') || !root.current!.querySelector('[data-ink]');
     const now = run.current = { answer, done: !fresh || instant };
-    if (now.done) return void shown.add(answer);
+    const finish = () => {
+      now.done = true;
+      onDone?.();
+    };
+    if (now.done) {
+      shown.add(answer);
+      return finish();
+    }
     live.current.stop?.();
-    return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: () => { now.done = true; } });
-    // budgetMs и whenSeen читаются на старте: сами по себе они ничего не переписывают.
+    return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
+    // budgetMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
   }, [answer, still]);
   // После каждого рендера и без снятия: следующий шаг пальца с тем же видом штриха начатое не обрывает.
   useLayoutEffect(() => {
