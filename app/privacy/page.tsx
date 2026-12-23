@@ -14,6 +14,7 @@ export default function PrivacyPage() {
         <p>Text you paste may be sent to Anthropic to be read by its AI model. Anthropic keeps it for 30 days.</p>
         <p>A verdict card is stored for 90 days.</p>
         <p>A wallet address you enter is looked up on the public Sui network.</p>
+        <p>Coins you watch, and what you paid for coins you bought here, are kept only in this browser.</p>
         <p>There are no accounts, and we never ask for private keys.</p>
         <p>We use your IP address only to limit request rates and keep it for 60 seconds.</p>
         <p>Our pages load Slush wallet data from the Slush server (api.slush.app), so Slush sees your IP address.</p>

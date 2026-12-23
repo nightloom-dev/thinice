@@ -124,6 +124,7 @@ interface SwapProps {
   state: SwapState; token: Token; amountUsd: number;
   limits: Limits;                          // с которыми собрана котировка: их называет отказ сети
   pending?: boolean;                       // новые пределы ещё не дошли до котировки
+  after?: ReactNode;                       // что предложить, когда покупка прошла
   onSign: () => void; onRetry: () => void;
 }
 
@@ -150,7 +151,7 @@ function Outcome({ token, amountUsd, stamp, mark, rows, children }: Pick<SwapPro
 }
 
 // Без общей обёртки: раскладка .slip рассчитана на прямых детей панели.
-export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onRetry }: SwapProps) {
+export function SwapStep({ state, token, amountUsd, limits, pending, after, onSign, onRetry }: SwapProps) {
   const requote = <Button onClick={onRetry}>Get a new quote</Button>;
   const back = <Button onClick={onRetry}>Back to the order</Button>;
   const order = { token, amountUsd };
@@ -205,6 +206,7 @@ export function SwapStep({ state, token, amountUsd, limits, pending, onSign, onR
         }>
           <p role="status">Both limits held. What happens next depends on who sells before you.</p>
           <p><TxLink digest={state.digest} /></p>
+          {after}
           {back}
         </Outcome>
       );

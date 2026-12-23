@@ -1,0 +1,107 @@
+// Снимок монеты из трёх ответов, «было — стало» и новая проверка списка. Без React.
+import { returnedUsd, sell } from '../../lib/curve.ts';
+import type { Check, ClusterReport, CurveResponse, TokenResponse } from '../../src/contracts';
+import { REASON_NAMES } from '../figures';
+import { lossLevel, sharePct } from '../ink/pen.ts';
+import { askReports, type Remote, room } from '../load';
+import { linkedPct, OUT_OF_RANGE } from '../token-screen/model';
+import { BADGES } from '../ui';
+import { addCheck, type Coin, findCoin, put, RIGHTS, type Snapshot } from './store';
+
+export interface Reports { token: Remote<TokenResponse>; curve: Remote<CurveResponse>; clusters: Remote<ClusterReport> }
+
+const answered = ({ data, error }: Remote<unknown>) => !!(data || error);
+export const settled = ({ token, curve, clusters }: Reports) => [token, curve, clusters].every(answered);
+
+/** Сумма — из кривой, та же, что у «You sell first»: купили или держат — продажа этих монет, иначе покупка на сумму и сразу выход. */
+export function snapshot({ token, curve, clusters }: Reports, { amountUsd, tokens, boughtAt }: Pick<Coin, 'amountUsd' | 'tokens' | 'boughtAt'>): Snapshot {
+  const checks = token.data ? [token.data.sellable, ...token.data.rights.checks] : [];
+  const status = (id: Check['id']) => checks.find((check) => check.id === id)?.status ?? 'unknown';
+  const uncounted = boughtAt !== undefined && tokens === undefined;   // сеть не сказала, сколько монет пришло
+  let backUsd: number | null = null;
+  if (status('sellable') === 'danger' || curve.error?.code === 'NO_MARKET') backUsd = 0;
+  else if (curve.data && !uncounted) backUsd = tokens === undefined ? returnedUsd(curve.data, amountUsd) : sell(curve.data, tokens);
+  const held = clusters.data ? linkedPct(clusters.data) : null;
+  const why = [
+    backUsd === null && (curve.error?.message ?? (uncounted ? 'The network did not say how many coins you got.' : OUT_OF_RANGE)),
+    token.error?.message, clusters.error?.message,
+    held === null && clusters.data?.check.detail,
+    checks.find((check) => check.status === 'unknown')?.detail,
+  ].find((text) => typeof text === 'string');
+  return {
+    backUsd,
+    linkedPct: held,
+    rights: { sellable: status('sellable'), mint: status('mint'), freeze: status('freeze'), upgrade: status('upgrade') },
+    stamp: curve.data?.stamp ?? { source: '/api/curve', at: new Date().toISOString() },
+    why,
+  };
+}
+
+/** `gaps` — чего сравнить не с чем: пока они есть, «ничего не изменилось» сказать нельзя. `sum` — сумма стала другой. */
+export interface Difference { changes: string[]; gaps: string[]; sum?: { amount: number; back: number } }
+
+/** Стало другим, а не дрогнуло: граница та же, что у «держит», в обе стороны. */
+const moved = (a: number, b: number) => a !== b && lossLevel(Math.max(a, b), Math.min(a, b)) !== 'solid';
+
+export function compare(was: Snapshot, now: Snapshot): Difference {
+  const result: Difference = { changes: [], gaps: [] };
+  if (was.linkedPct === null || now.linkedPct === null) result.gaps.push('linked wallets');
+  // Не «продали»: монеты могли уйти и на другой адрес, а доля — это то, что мы посчитали.
+  else if (moved(was.linkedPct, now.linkedPct)) {
+    result.changes.push(`Linked wallets now hold ${sharePct(now.linkedPct)} of supply, not ${sharePct(was.linkedPct)}.`);
+  }
+  for (const id of RIGHTS) {
+    const [before, after] = [was.rights[id], now.rights[id]];
+    if (before === 'unknown' || after === 'unknown') result.gaps.push(REASON_NAMES[id].toLowerCase());
+    else if (before !== after) result.changes.push(`${REASON_NAMES[id]}: ${BADGES[after].word} now, it was ${BADGES[before].word}.`);
+  }
+  if (was.backUsd === null || now.backUsd === null) result.gaps.push('what comes back');
+  else if (moved(was.backUsd, now.backUsd)) {
+    result.changes.push(now.backUsd < was.backUsd ? 'Less comes back.' : 'More comes back.');
+    result.sum = { amount: was.backUsd, back: now.backUsd };
+  }
+  return result;
+}
+
+/** Словами для строки: что изменилось, и чего сравнить не смогли. */
+export const inWords = ({ changes, gaps }: Difference, why?: string) => [
+  ...changes, ...(gaps.length ? [`Could not compare: ${gaps.join(', ')}.`, why] : changes.length ? [] : ['Nothing changed.']),
+].filter(Boolean).join(' ');
+
+/** Новость: монета из списка изменилась с тех пор, как прошлую новость закрыли. */
+export function newsOf({ on, was, now, seen }: Coin): Difference | undefined {
+  const found = on && now ? compare(seen ?? was, now) : undefined;
+  return found?.changes.length ? found : undefined;
+}
+
+/** Пришёл новый ответ о монете: если она в списке или куплена здесь, это её новая проверка. */
+export function remember(coinType: string, reports: Reports) {
+  const coin = findCoin(coinType);
+  if (coin) addCheck(coinType, snapshot(reports, coin));
+}
+
+/** Покупка в этом браузере. Докупили — суммы складываются, а сравниваем с последней покупкой. */
+export function addPurchase(paid: Pick<Coin, 'coinType' | 'symbol' | 'amountUsd' | 'tokens'>, reports: Reports) {
+  const known = findCoin(paid.coinType);
+  const before = known?.boughtAt ? known : { amountUsd: 0, tokens: 0 };
+  const coin = {
+    ...paid,
+    amountUsd: before.amountUsd + paid.amountUsd,
+    tokens: before.tokens === undefined || paid.tokens === undefined ? undefined : before.tokens + paid.tokens,
+    boughtAt: new Date().toISOString(),
+  };
+  return put({ ...coin, on: known?.on ?? false, was: snapshot(reports, coin) });
+}
+
+/** Проверка списка: монеты по одной, и только когда в минутном пределе сервера есть место на все её запросы. */
+export async function checkCoins(coins: Pick<Coin, 'coinType'>[], { signal, onStep, request }: {
+  signal: AbortSignal; onStep: (index: number) => void; request?: typeof fetch;
+}) {
+  for (const [index, { coinType }] of coins.entries()) {
+    if (signal.aborted) return;
+    onStep(index);
+    await room(4);                                               // три отчёта и повтор связанных кошельков
+    if (signal.aborted) return;
+    remember(coinType, await askReports(coinType, request).all);
+  }
+}

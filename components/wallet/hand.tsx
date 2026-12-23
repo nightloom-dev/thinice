@@ -6,9 +6,7 @@ import { iceState } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { WalletCard } from '../snapshot/dialog';
 import { StampLabel, tokenHref } from '../ui';
-
-/** Свой кошелёк или чужой: чужой своим не называем. */
-export const whose = (own: boolean) => (own ? 'Your wallet' : 'This wallet');
+import { whose } from './tabs';
 
 function why({ note, paperUsd, handUsd }: Position, own: boolean): string | undefined {
   if (note === 'This wallet is the market') return `${whose(own)} is the market`;

@@ -87,7 +87,10 @@ export function browser() {
     vi.useFakeTimers();
     page.reduced = false;
     const doc = page.doc = new Doc();
-    const window = { document: doc, location: { origin: 'https://thinice.example' }, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }) };
+    const window = {
+      document: doc, location: { origin: 'https://thinice.example' }, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }),
+      addEventListener() {}, removeEventListener() {},   // «storage» из соседней вкладки здесь не приходит
+    };
     doc.defaultView = window;
     vi.stubGlobal('window', window);
     vi.stubGlobal('document', doc);

@@ -114,7 +114,7 @@ describe('кошелёк', () => {
     expect(at(view(REPORT))).toEqual([`In hand now* /w/${ADDRESS}`, `How it trades /w/${ADDRESS}?tab=trades`]);
     expect(at(view(REPORT, { own: true, home: true, tab: 'trades' }))).toEqual(['In hand now /w', 'How it trades* /w?tab=trades', 'Watching /w?tab=watching']);
     for (const tab of ['nope', 'watching', ['trades', 'hand']]) expect(at(view(REPORT, { tab }))[0]).toContain('In hand now*');
-    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toContain('This browser is not watching any coins.');
+    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toMatch(/Watching Wallet 0xa1a1…a1a1 Watching reading the list$/);
     expect(view(REPORT)).not.toContain('aria-label="Mistakes"');
     expect(view(REPORT, { tab: 'trades' })).toContain('aria-label="Mistakes"');
   });
@@ -302,7 +302,9 @@ describe('кошелёк', () => {
     const none = html(<WalletHome />);
     expect(text(none)).toContain('In hand now needs your wallet');
     expect(text(none)).toContain('Connect wallet Or paste a wallet address Check');
-    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching needs your wallet');
+    // Список Watching лежит в браузере: кошелёк ему не нужен.
+    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching reading the list');
+    expect(text(html(<WalletHome tab="trades" />))).toContain('How it trades needs your wallet');
     const pattern = new RegExp(`^(?:${none.match(/pattern="([^"]*)"/)![1]})$`);
     expect([ADDRESS, ` ${ADDRESS} `, '0xa1', 'LOFI', `${ADDRESS}::a::A`].map((value) => pattern.test(value))).toEqual([true, true, false, false, false]);
 

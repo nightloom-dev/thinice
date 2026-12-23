@@ -5,13 +5,14 @@ import type { ApiError, TradeReport } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
-import { iceState, shortAddress, usdSmall } from '../ink/pen.ts';
+import { cx, iceState, shortAddress, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { StampLabel, utc } from '../ui';
 import { DIAGNOSES, WHY } from '../wallet/diagnoses';
+import { WalletTabs } from '../wallet/tabs';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 
@@ -52,9 +53,13 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 /** `mine` — сделка подключённого кошелька: тогда «Your wallet, you bought». */
 export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
-  const screen = (content: ReactNode, back?: ReactNode) => (
+  const wallet = report?.sender;
+  const screen = (content: ReactNode) => (
     <section className="trade" aria-label="Trade" ref={region} tabIndex={-1}>
-      <p className="trade-back">{back}</p>
+      {/* Чей кошелёк, скажет только ответ: до него вкладок не видно, но место под них занято. */}
+      <div className={cx('trade-tabs', !wallet && 'is-empty')}>
+        <WalletTabs value="trades" own={mine} base={`/w/${encodeURIComponent(wallet ?? '')}`} address={wallet ?? '\u00a0'} />
+      </div>
       {content}
     </section>
   );
@@ -116,7 +121,6 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
         </div>
       </div>
     </>,
-    <Button variant="text" href={`/w/${encodeURIComponent(sender)}`} prefetch={false}>{mine ? 'Back to your wallet' : 'Back to this wallet'}</Button>,
   );
 }
 

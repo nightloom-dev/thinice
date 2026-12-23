@@ -6,13 +6,14 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from
 import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
 import type { ApiError, WalletReport } from '../../src/contracts';
 import { Button, Field, Tabs } from '../ink/forms';
-import { shortAddress } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { Connect, useAccount } from '../swap';
+import { Watching } from '../watch';
 import { Habits } from './habits';
-import { Hand, whose } from './hand';
+import { Hand } from './hand';
+import { type Tab, TABS, WalletTabs, whose } from './tabs';
 
 type Answer = { report?: WalletReport; error?: ApiError['error'] };
 
@@ -55,42 +56,36 @@ interface WalletProps extends Answer {
 export function Wallet({ address, own, tab, home, connect, report, error, onRetry }: WalletProps) {
   const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[0]);
   const base = home || !address ? '/w' : `/w/${encodeURIComponent(address)}`;
-  const items = [
-    { id: 'hand', label: 'In hand now', href: base },
-    { id: 'trades', label: 'How it trades', href: `${base}?tab=trades` },
-    ...(own ? [{ id: 'watching', label: 'Watching', href: `${base}?tab=watching` }] : []),
-  ];
-  const { id, label } = items.find((item) => item.id === tab) ?? items[0]!;
+  const id: Tab = tab === 'trades' || (own && tab === 'watching') ? tab : 'hand';
   const unknown = error && UNKNOWN.includes(error.code);
 
   return (
     <div className="wallet">
-      <Tabs items={items} value={id} label={whose(own)} line>
-        {address && !unknown && <span title={address}>Wallet {shortAddress(address)}</span>}
+      <WalletTabs value={id} own={own} base={base} address={unknown ? undefined : address}>
         {id === 'trades' && !connect && !error && (
           <Tabs items={WALLET_PERIODS_DAYS.map((period) => ({ id: `${period}`, label: `${period} days` }))} value={`${days}`}
             onChange={(period) => setDays(Number(period))} label="Period" />
         )}
-      </Tabs>
-      {connect ? (
+      </WalletTabs>
+      {/* Список лежит в браузере: ему не нужны ни кошелёк, ни отчёт о нём. */}
+      {id === 'watching' ? <Watching /> : connect ? (
         <>
-          <Verdict title={label} say="needs your wallet" reason="Connect it to see how much of it comes back, and what its mistakes cost." />
+          <Verdict title={TABS[id]} say="needs your wallet" reason="Connect it to see how much of it comes back, and what its mistakes cost." />
           <div className="btns"><div className="connect">{connect}</div></div>
           <AddressForm />
         </>
-      ) : id === 'watching' ? <Verdict title={label} say="nothing yet" reason="This browser is not watching any coins." />
-        : unknown ? (
-          <>
-            <Verdict title="This address" say="nothing to check" reason={error.message} />
-            <AddressForm />
-          </>
-        ) : error ? (
-          <>
-            <Verdict title={whose(own)} say="not checked"
-              reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
-            <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
-          </>
-        ) : id === 'hand' ? <Hand report={report} own={own} /> : <Habits report={report} days={days} own={own} />}
+      ) : unknown ? (
+        <>
+          <Verdict title="This address" say="nothing to check" reason={error.message} />
+          <AddressForm />
+        </>
+      ) : error ? (
+        <>
+          <Verdict title={whose(own)} say="not checked"
+            reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
+          <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
+        </>
+      ) : id === 'hand' ? <Hand report={report} own={own} /> : <Habits report={report} days={days} own={own} />}
     </div>
   );
 }

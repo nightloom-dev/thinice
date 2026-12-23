@@ -81,6 +81,10 @@ function rows(
 export const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
 const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
 
+/** Доля выпуска у связанных кошельков; null — проверить не удалось. */
+export const linkedPct = ({ check, clusters }: ClusterReport) => (check.status === 'unknown' ? null
+  : clusters.filter((c) => c.kind === 'linked').reduce((sum, c) => sum + c.supplyPct, 0));
+
 /** Крупнейший держатель, если его нет ни в одной группе. */
 function outsideHolder(report: ClusterReport) {
   const holder = report.largestHolder;
@@ -189,8 +193,7 @@ export function model(s: ScreenState) {
   const coins = (raw: string) => (decimals === null ? NaN : toTokens(raw, decimals));
   const linked = largestLinked(counted);
   const clusterTokens = linked ? coins(linked.tokens) : null;
-  const clustersSupplyPct = counted && counted.check.status !== 'unknown'
-    ? counted.clusters.filter((c) => c.kind === 'linked').reduce((sum, c) => sum + c.supplyPct, 0) : null;
+  const clustersSupplyPct = counted ? linkedPct(counted) : null;
 
   // Исходы, у которых есть продавцы: группы нет — её исхода нет; держатель внутри группы — его исхода нет.
   const found: OutcomeId[] = [
