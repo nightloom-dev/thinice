@@ -39,7 +39,7 @@ describe('страница', () => {
     expect(seen).toContain('Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
     expect(markup).not.toContain('class="card');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
-    expect(seen).toContain(`Ice holds up to $928 ${stamp}`);
+    expect(seen).toContain(`Ice holds up to $928 If you sell first ${stamp}`);
     expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
     expect(seen).toContain(`You keep if linked wallets exit first $812 ${stamp}`);
     expect(seen).not.toContain('Preliminary');
@@ -51,6 +51,18 @@ describe('страница', () => {
     const image = text(html(<SnapshotImage card={card} colors={{}} />));
     expect(image).toContain('$149');
     expect(image).not.toContain('$150');
+  });
+
+  test.each([
+    ['solid', CARD.iceHoldsUsd, false],
+    ['cracking', CARD.iceHoldsUsd, true],
+    ['broken', CARD.iceHoldsUsd, true],
+    ['broken', null, false],
+  ] as const)('«If you sell first» у порога: %s, порог %s', (level, iceHoldsUsd, shown) => {
+    const card = { ...CARD, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
+    for (const seen of [text(page(card)), text(html(<SnapshotImage card={card} colors={{}} />))]) {
+      expect(seen.includes('If you sell first')).toBe(shown);
+    }
   });
 
   test('дата, чекпоинт и время цен', () => {

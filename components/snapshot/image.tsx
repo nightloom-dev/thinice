@@ -55,6 +55,7 @@ export function SnapshotImage({ card, colors, site }: { card: CardSnapshot; colo
         <div style={{ ...column, flex: 1, gap: 16 }}>
           <Tile label="Ice holds up to" dead={dead}>
             <Value>{card.iceHoldsUsd === null ? "Doesn't hold" : usdFloor(card.iceHoldsUsd)}</Value>
+            {level !== 'solid' && card.iceHoldsUsd !== null && <div style={{ color: 'var(--haze)', fontSize: 20 }}>If you sell first</div>}
           </Tile>
           <Tile label="You keep if price returns" dead={dead}>
             <Value>{usd(card.returnedUsd)}</Value>
