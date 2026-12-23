@@ -2,7 +2,9 @@
 // Исходы плитками, график «что если» и «Customize scenario» (DESIGN.md «Исходы», «График», «Сценарий»).
 // Только показывает: суммы и продавцов считает components/token-screen/model.
 import { useState, type ReactNode } from 'react';
-import { CHART_SHORT_HOURS, QUEUE_PRESETS_PCT, SLIPPAGE_PCT, WEEK_HOURS } from '../../lib/thresholds';
+import {
+  BROKEN_QUEUE_LOSS_PCT, CHART_SHORT_HOURS, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT, SLIPPAGE_PCT, WEEK_HOURS,
+} from '../../lib/thresholds';
 import type { ClusterReport, Curves, LiquidityReport, Verdict } from '../../src/contracts';
 import { lossLevel } from '../slider';
 import type { model, OutcomeId } from '../token-screen/model';
@@ -12,7 +14,25 @@ import { WhatIf } from '../what-if';
 type Outcomes = ReturnType<typeof model>['outcomes'];
 interface Shared { outcomes: Outcomes; shown: OutcomeId; onOutcome: (outcome: OutcomeId) => void }
 
-export function Ways({ outcomes, shown, loading, onOutcome }: Shared & { loading: boolean }) {
+const LEVELS: Verdict['level'][] = ['solid', 'cracking', 'broken'];
+
+/**
+ * Цвет линии исхода с чужими продажами: пороги очереди, но не мягче уровня собственного выхода (`own`).
+ * Одна шкала на все исходы — меньшая потеря не краснее большей.
+ */
+function queueLevel(amountUsd: number, back: number, own: Verdict['level']): Verdict['level'] {
+  const lossPct = (1 - back / amountUsd) * 100;
+  const queue = lossPct >= BROKEN_QUEUE_LOSS_PCT ? 'broken' : lossPct >= CRACKING_QUEUE_LOSS_PCT ? 'cracking' : 'solid';
+  return LEVELS[Math.max(LEVELS.indexOf(queue), LEVELS.indexOf(own))]!;
+}
+
+interface WaysProps extends Shared {
+  pricing: boolean;                       // кривая ещё в пути: сумм нет ни у кого
+  loading: boolean;                       // продавцы ещё в пути
+}
+
+export function Ways({ outcomes, shown, pricing, loading, onOutcome }: WaysProps) {
+  if (pricing) return <div className="ways" role="group" aria-label="Outcomes"><Skeleton label="outcomes" /></div>;
   return (
     <div className="ways" role="group" aria-label="Outcomes">
       {/* Доля выпуска — только в «Customize scenario» и на графике. */}
@@ -33,12 +53,10 @@ interface ChartProps extends Shared {
   noMarket: boolean;
   liquidity?: LiquidityReport;            // свечи
   amountUsd: number;
-  initial: OutcomeId;                     // этот исход красится вердиктом
-  level?: Verdict['level'];
   planOpen: boolean;
 }
 
-export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, initial, level, planOpen, onOutcome }: ChartProps) {
+export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes, shown, planOpen, onOutcome }: ChartProps) {
   const [hours, setHours] = useState<number>(CHART_SHORT_HOURS);
   if (error !== undefined || !curves) {
     return (
@@ -48,6 +66,9 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
     );
   }
   const chosen = outcomes.find((o) => o.id === shown)!;
+  const quoted = outcomes.filter((o) => o.quoted);
+  const back = outcomes.find((o) => o.id === 'you')!.usd;
+  const own = back === null ? 'solid' : lossLevel(amountUsd, back);
   return (
     <>
       <div className="now">
@@ -58,6 +79,8 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
         </div>
         <p className="fine">
           {liquidity?.candles && <>Candles <StampLabel stamp={liquidity.stamp} /> · </>}Curve <StampLabel stamp={curves.stamp} />
+          {/* Котированные суммы — не из кривой: у них своё время. */}
+          {quoted.map((o) => <span key={o.id}> · {o.name} <StampLabel stamp={o.stamp!} /></span>)}
         </p>
       </div>
       <WhatIf
@@ -67,9 +90,10 @@ export function Chart({ curves, error, noMarket, liquidity, amountUsd, outcomes,
         amountUsd={amountUsd}
         outcomes={outcomes.map((o) => ({
           name: o.name,
-          tokens: o.tokens,
+          // NaN — продавцы есть, а сколько у них монет, неизвестно: для графика это null.
+          tokens: Number.isFinite(o.tokens) ? o.tokens : null,
           usd: o.usd,
-          level: o.id === initial ? level : o.usd === null ? undefined : lossLevel(amountUsd, o.usd),
+          level: o.usd === null ? undefined : o.id === 'you' ? own : queueLevel(amountUsd, o.usd, own),
         }))}
         chosen={chosen.name}
         shieldPct={planOpen ? SLIPPAGE_PCT : undefined}

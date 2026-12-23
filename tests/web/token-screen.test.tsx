@@ -211,6 +211,60 @@ describe('четыре исхода (ADR-0027)', () => {
     expect(dueQuote(state({ clusters, settled: 1_000 }))!.x).toEqual({ source: 'holder' });
   });
 
+  test('кривая ещё в пути — загрузка, а не unknown; ошибка кривой — ни загрузки, ни сумм', () => {
+    const ways = (part: Partial<ScreenState>) => text(render(part).match(/aria-label="Outcomes">.*?(?=class="plot")/)![0]);
+    for (const part of [{ curve: {} }, { curve: {}, token: {} }]) {
+      expect(ways(part)).toContain('Loading outcomes');
+      expect(ways(part)).not.toMatch(/unknown|\$/);
+    }
+    expect(ways({ curve: down })).not.toContain('Loading');
+    expect(ways({ curve: down })).not.toContain('$');
+  });
+
+  test('сколько монет у продавцов, неизвестно — заявки пула не съедены', () => {
+    const supplyless = token();
+    supplyless.rights.token.supply = null;
+    for (const part of [{ token: { data: noDecimals() } }, { token: down }, { token: { data: supplyless }, outcome: 1 as const }]) {
+      expect(render(part)).toContain('class="order"');
+      expect(render(part)).not.toContain('order hit');
+    }
+    expect(render()).toContain('order hit');
+  });
+
+  test('цвет линий — одна шкала: меньшая потеря не краснее большей, и не мягче собственного выхода', () => {
+    const rank = { solid: 0, crack: 1, broken: 2 };
+    for (const [amountUsd, group, held] of [[2_000, 8_000_000, 4_000_000], [500, 1_000_000, 500_000]] as const) {
+      const clusters = { data: { ...report(coins(group)), largestHolder: { ...holder, tokens: coins(held) } } };
+      const lines = (['you', 'linked', 'holder', 'all'] as const).map((outcome) => {
+        const part = { clusters, amountUsd, outcome, wider: { data: curve } };
+        const level = render(part).match(/class="fan on (\w+)"/)![1] as keyof typeof rank;
+        return { usd: sumOf(model(state(part)), outcome)!, rank: rank[level] };
+      });
+      const sorted = [...lines].sort((a, b) => b.usd - a.usd).map((l) => l.rank);
+      expect(sorted).toEqual([...sorted].sort((a, b) => a - b));
+      expect(Math.min(...sorted)).toBe(lines[0]!.rank);
+    }
+  });
+
+  test('у котированного исхода на графике своё время', () => {
+    const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
+    const x = { source: 'cluster', clusterId: 'g1' } as const;
+    const base = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp } };
+    const now = (part: Partial<ScreenState>) => text(render(part).match(/class="fine">.*?(?=class="plot")/)![0]);
+    expect(now({ clusters: { data: both }, base, outcome: 'all' }))
+      .toContain('You sell first Cetus Aggregator · 2026-12-22 19:00 UTC · Linked wallets dump first Cetus Aggregator');
+    expect(now({})).not.toContain('Cetus Aggregator');
+  });
+
+  test('держатель без полного обхода — «among analysed wallets» и в симуляции', () => {
+    const seller = (scannedAt?: string) => text(render({
+      clusters: { data: { ...both, largestHolder: { ...holder, scannedAt } } }, outcome: 'holder',
+      proof: { amountUsd: 1_000, x: { source: 'holder' }, data: { ...simulation, at } },
+    }).match(/aria-label="Live simulation">.*?<\/section>/)![0]);
+    expect(seller()).toContain('the largest holder among analysed wallets sold first');
+    expect(seller('2026-12-21T09:15:40Z')).toContain('with the largest holder sold first');
+  });
+
   test('/api/curve повторяем по сумме всех продавцов, а не по крупнейшей группе', () => {
     const room = curve.sell.at(-1)!.tokens - curve.buy.at(-1)!.tokens;
     const part = coins(Math.ceil(room * 0.6));

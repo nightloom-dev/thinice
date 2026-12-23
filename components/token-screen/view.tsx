@@ -64,9 +64,9 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
           </Answer>
           <Risks risks={m.risks} dead={m.dead} level={m.verdict?.level} />
         </div>
-        <Ways outcomes={m.outcomes} shown={m.answer.shown} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
+        <Ways outcomes={m.outcomes} shown={m.answer.shown} pricing={!m.curves && !curve.error} loading={!m.counted && !clusters.error} onOutcome={onOutcome} />
         <Chart curves={m.curves} error={curve.error?.message} noMarket={m.noMarket} liquidity={token.data?.liquidity}
-          amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown} initial={m.initial} level={m.verdict?.level}
+          amountUsd={amountUsd} outcomes={m.outcomes} shown={m.answer.shown}
           planOpen={state.fixUsd !== undefined} onOutcome={onOutcome} />
         <AmountSlider {...m.slider} amountUsd={amountUsd} onMove={move} />
         <Scenario outcomes={m.outcomes} shown={m.answer.shown} report={m.counted} onOutcome={onOutcome}>
@@ -85,7 +85,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onOutcome, onC
           asked={proof !== undefined}
           waiting={!m.queueReady}
           amountUsd={amountUsd}
-          seller={m.x.source === 'cluster' ? 'the linked wallets' : m.x.source === 'holder' ? 'the largest holder' : `${m.x.supplyPct}% of supply`}
+          seller={m.x.source === 'cluster' ? 'the linked wallets' : m.x.source === 'holder' ? (clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets') : `${m.x.supplyPct}% of supply`}
           data={proof?.data}
           error={proof?.error?.message}
           onCheck={onCheck}

@@ -279,7 +279,7 @@ export function model(s: ScreenState) {
     answer, dead, safety,
     risks: risks(s, curves, counted, failedClusters,
       linkedQueueUsd === null ? null : (1 - linkedQueueUsd / amountUsd) * 100),
-    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, initial, verdict, counted, report, noMarket,
+    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, outcomes, verdict, counted, report, noMarket,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     // Всё, что ползунок показывает о сумме: те же уровень и проверки, что наверху.
