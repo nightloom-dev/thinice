@@ -23,6 +23,7 @@ export interface ScreenState {
   outcome?: Outcome;                        // исход в главной сумме; нет — linked, без группы — you
   settled?: number;                         // сумма, на которой ползунок остановили
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
+  fixClosed?: boolean;                      // панель закрыта: скрыта, сумма плана не обновляется
   stress?: Asked<StressResponse>;           // котировка очереди preset / holder
   linked?: Asked<StressResponse>;           // котировка за крупнейшим linked: по ней вердикт при любом выборе
   proof?: Asked<SimulateResponse & { at: string }>;
@@ -190,7 +191,7 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
     explain: undefined,
     // Остановка на другой сумме забыта; на той же — котировка, ждущая кластеров, не теряется.
     ...(s.amountUsd !== amountUsd && { settled: undefined }),
-    ...(s.fixUsd !== undefined && { fixUsd: amountUsd }),
+    ...(s.fixUsd !== undefined && !s.fixClosed && { fixUsd: amountUsd }),
   };
 }
 

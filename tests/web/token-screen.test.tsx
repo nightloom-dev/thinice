@@ -23,7 +23,7 @@ const state = (part: Partial<ScreenState> = {}): ScreenState => ({
   token: { data: token() }, curve: { data: curve }, clusters: { data: report(coins(1_000_000)) }, amountUsd: 1_000, ...part,
 });
 const render = (part: Partial<ScreenState> = {}) =>
-  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onShare={() => {}} onExplain={() => {}} />);
+  html(<TokenView coinType={LOFI} state={state(part)} onAmount={() => {}} onSettled={() => {}} onSource={() => {}} onOutcome={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onShare={() => {}} onExplain={() => {}} />);
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const noDecimals = (): TokenResponse => {
   const t = token();
@@ -95,7 +95,7 @@ describe('суммы в строках', () => {
 });
 
 describe('«Fix this trade»', () => {
-  const block = (markup: string) => text(markup.match(/<section[^>]*aria-label="Fix this trade">.*?<\/section>/)?.[0] ?? '');
+  const block = (markup: string) => text(markup.match(/<aside[^>]*aria-label="Buy plan".*?<\/aside>/)?.[0] ?? '');
 
   test('кнопка открывает блок; сумма — та, на которой открыли или остановили', () => {
     expect(block(render())).toBe('');
@@ -103,6 +103,13 @@ describe('«Fix this trade»', () => {
     const seen = block(render({ fixUsd: 500, amountUsd: 3_000 }));
     expect(seen).toContain('Your $500 fits');
     expect(seen).toContain('Connect wallet');
+  });
+
+  test('закрытая панель скрыта, но не размонтирована, и за суммой не идёт', () => {
+    const closed = { fixUsd: 500, fixClosed: true, amountUsd: 500 };
+    expect(render(closed)).toMatch(/<aside[^>]*aria-label="Buy plan"[^>]*hidden=""/);
+    expect(render(closed)).toMatch(/aria-expanded="false"[^>]*>Fix this trade</);
+    expect(reopened(state(closed), 1_000).fixUsd).toBe(500);
   });
 
   test('отказ маршрута показан причиной; нет рынка — unknown; пока грузится — скелет', () => {

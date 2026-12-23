@@ -1,22 +1,56 @@
-// Разметка «Fix this trade» (SPEC §7.1, §7.2, §12): только аргументы, без сети и кошелька.
-import type { ReactNode } from 'react';
+// Боковая панель «Buy plan» (SPEC §7.1, §7.2; DESIGN.md «План покупки»): только аргументы, без сети и кошелька.
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { CurveResponse } from '../../src/contracts';
-import { splitPlan } from '../../lib/curve';
-import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT } from '../../lib/thresholds';
-import { Badge, Button, Card, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor } from '../ui';
+import { returnedUsd, splitPlan } from '../../lib/curve';
+import { MAX_POOL_FEE_PCT, SLIPPAGE_PCT, SWAP_DEADLINE_MS } from '../../lib/thresholds';
+import { Badge, Button, Notice, Skeleton, StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Quote, SwapState } from './send';
 
 export interface Token { symbol: string; decimals: number | null }
 
-/** Сколько подписывать за раз: A, а при A > N — один шаг, но не больше N. null: безопасной суммы нет. */
+const floorCents = (n: number) => Math.floor(n * 100) / 100;
+
+/** Сколько подписывать по умолчанию: A, а при A > N — один шаг, но не больше N. null: безопасной суммы нет. */
 export function swapAmountUsd(curve: CurveResponse, amountUsd: number): number | null {
   const ice = curve.iceHoldsUsd;
   if (ice === null) return null;
   const step = splitPlan(curve, amountUsd)?.stepUsd ?? amountUsd;
-  return Math.floor(Math.min(step, ice) * 100) / 100;
+  return floorCents(Math.min(step, ice));
 }
 
-function Plan({ curve, amountUsd }: { curve: CurveResponse; amountUsd: number }) {
+export type PlanId = 'yours' | 'safe' | 'split';
+export interface PlanOption { id: PlanId; usd: number; steps: number }   // usd — сумма одной подписи
+
+/** Варианты размера. Пусто: лёд не держит даже малый вход, сумму не предлагаем. */
+export function planOptions(curve: CurveResponse, amountUsd: number): PlanOption[] {
+  const ice = curve.iceHoldsUsd;
+  if (ice === null) return [];
+  const options: PlanOption[] = [{ id: 'yours', usd: floorCents(amountUsd), steps: 1 }];
+  if (amountUsd > ice) options.push({ id: 'safe', usd: floorCents(ice), steps: 1 });
+  const split = splitPlan(curve, amountUsd);
+  if (split) options.push({ id: 'split', usd: floorCents(split.stepUsd), steps: split.steps });
+  return options;
+}
+
+/** Выбор пользователя, пока такой вариант есть; иначе вариант с суммой по умолчанию. */
+export function chosenPlan(curve: CurveResponse, amountUsd: number, choice?: PlanId): PlanOption | undefined {
+  const options = planOptions(curve, amountUsd);
+  const usdByDefault = swapAmountUsd(curve, amountUsd);
+  return options.find((o) => o.id === choice)
+    // С конца: при равных суммах (шаг = N) это разбиение.
+    ?? [...options].reverse().find((o) => o.usd === usdByDefault);
+}
+
+const STEP_WORDS: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five' };
+const PLAN_NAMES: Record<PlanId, (o: PlanOption) => string> = {
+  yours: () => 'Your size',
+  safe: () => 'Safe size',
+  split: (o) => `${STEP_WORDS[o.steps]} buys of`,
+};
+
+interface PlansProps { curve: CurveResponse; amountUsd: number; choice?: PlanId; locked?: boolean; onChoose?: (id: PlanId) => void }
+
+function Plans({ curve, amountUsd, choice, locked, onChoose }: PlansProps) {
   const ice = curve.iceHoldsUsd;
   if (ice === null) {
     return (
@@ -26,21 +60,35 @@ function Plan({ curve, amountUsd }: { curve: CurveResponse; amountUsd: number })
       </div>
     );
   }
-  const plan = splitPlan(curve, amountUsd);
+  const split = splitPlan(curve, amountUsd);
+  const chosen = chosenPlan(curve, amountUsd, choice);
   return (
-    <div className="notice">
-      <Badge kind={amountUsd > ice ? 'cracking' : 'solid'} />
-      <p><strong>Ice holds up to {usdFloor(ice)}</strong></p>
-      {plan ? (
-        <p>
-          Split {usd(amountUsd)} into {plan.steps} steps of {usd(plan.stepUsd)}: you save about{' '}
-          {usd(plan.savingUsd)} if price recovers between steps.
-          {plan.stepUsd > ice && ' Each step is still above what the ice holds.'}
-        </p>
-      ) : (
-        amountUsd <= ice && <p>Your {usd(amountUsd)} fits: no split needed.</p>
-      )}
-    </div>
+    <>
+      <p className="lead"><Badge kind={amountUsd > ice ? 'cracking' : 'solid'} /> <strong>Ice holds up to {usdFloor(ice)}</strong></p>
+      <fieldset className="plans" disabled={locked}>
+        <legend className="sr">Size</legend>
+        {planOptions(curve, amountUsd).map((o) => {
+          const each = returnedUsd(curve, o.usd);
+          return (
+            <label key={o.id} className={o.id === chosen?.id ? 'on' : undefined}>
+              <input type="radio" name="plan" checked={o.id === chosen?.id} onChange={() => onChoose?.(o.id)} />
+              <span>
+                <b>{PLAN_NAMES[o.id](o)} {usd(o.usd)}</b>
+                {o.id === 'split' && split && (
+                  <small>
+                    You save about {usd(split.savingUsd)} if price recovers between steps.
+                    {split.stepUsd > ice && ' Each step is still above what the ice holds.'}
+                  </small>
+                )}
+              </span>
+              <em>{each === null ? 'unknown' : `−${usdSmall(Math.max(0, o.steps * (o.usd - each)))}`}<small> at risk</small></em>
+            </label>
+          );
+        })}
+      </fieldset>
+      {!split && amountUsd <= ice && <p>Your {usd(amountUsd)} fits: no split needed.</p>}
+      <p className="fine">At risk: what you don’t get back if price returns to where it was before you bought.</p>
+    </>
   );
 }
 
@@ -52,8 +100,12 @@ function tokens(raw: string, { symbol, decimals }: Token) {
 function QuoteDetails({ quote, token }: { quote: Quote; token: Token }) {
   return (
     <>
+      <p className="fine">Cancels if you’d get less than {tokens(quote.minOut, token)}.</p>
       <p>You get about {tokens(quote.expectedOut, token)}, at least {tokens(quote.minOut, token)}.</p>
-      <p>Route: {quote.route.map((hop) => `${hop.dex} (pool fee ${hop.feePct}%)`).join(', ')}</p>
+      <p className="route">
+        <span>Route</span>
+        <span>{quote.route.map((hop) => `${hop.dex} (pool fee ${hop.feePct}%)`).join(', ')}</span>
+      </p>
       <StampLabel stamp={{ source: 'Swap simulation', at: quote.quotedAt }} />
     </>
   );
@@ -65,6 +117,15 @@ function TxLink({ digest }: { digest: string }) {
       {digest}
     </a>
   );
+}
+
+/** Что вышло за предел и каким он был: больше сеть в отказе не сообщает. */
+function heldText({ limit, minOut }: NonNullable<Extract<SwapState, { status: 'failed' }>['held']>, token: Token) {
+  if (limit === 'price') {
+    return `The price moved more than ${SLIPPAGE_PCT}%: you would have got less than ${tokens(minOut, token)}.`;
+  }
+  if (limit === 'fee') return `A pool fee was above your limit of ${MAX_POOL_FEE_PCT}%.`;
+  return `The trade did not run within ${SWAP_DEADLINE_MS / 1000} seconds.`;
 }
 
 interface SwapProps { state: SwapState; token: Token; amountUsd: number; onSign: () => void; onRetry: () => void }
@@ -92,14 +153,16 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
             <p role="status">The quote was older than 15 seconds. Check the new numbers and sign again.</p>
           )}
           <QuoteDetails quote={state.quote} token={token} />
-          <Button primary disabled={state.status === 'signing'} onClick={onSign}>Sign swap of {usd(amountUsd)}</Button>
+          <button type="button" className="fill" disabled={state.status === 'signing'} onClick={onSign}>
+            Buy for {usd(amountUsd)} with a shield
+          </button>
         </div>
       );
     case 'sent':
       return (
         <div className="notice" role="status">
-          <Badge kind="ok" />
-          <p>Swap sent. Transaction: <TxLink digest={state.digest} /></p>
+          <header className="win"><h2>Trade went through</h2></header>
+          <p>Transaction: <TxLink digest={state.digest} /></p>
           {retry}
         </div>
       );
@@ -113,6 +176,16 @@ export function SwapStep({ state, token, amountUsd, onSign, onRetry }: SwapProps
         </div>
       );
     case 'failed':
+      if (state.held) {
+        return (
+          <div className="notice" role="status">
+            <header className="guard"><h2>The shield held</h2></header>
+            <p>{heldText(state.held, token)} Only the network fee was charged.</p>
+            {state.digest && <p>Transaction: <TxLink digest={state.digest} /></p>}
+            {retry}
+          </div>
+        );
+      }
       return (
         <div className="notice" role="status">
           <Badge kind="danger" />
@@ -129,9 +202,13 @@ export interface PlanProps {
   error?: string;                      // источник не ответил
   errorKind?: 'error' | 'unknown';     // unknown — рынка нет
   amountUsd: number;                   // для свопа — после остановки ползунка (AC-4): каждое значение — POST /api/swap
+  open?: boolean;                      // закрытая панель скрыта, но живёт: в ней digest
+  onClose?: () => void;
 }
 
-function PlanBody({ curve, error, errorKind = 'error', amountUsd }: PlanProps) {
+type ChoiceProps = Pick<PlansProps, 'choice' | 'locked' | 'onChoose'>;
+
+function PlanBody({ curve, error, errorKind = 'error', ...plans }: PlanProps & ChoiceProps) {
   if (error !== undefined) return <Notice kind={errorKind} reason={error} />;
   if (!curve) return <Skeleton label="trade plan" />;
   if (curve.buy.length === 0 || curve.sell.length === 0) {
@@ -139,20 +216,53 @@ function PlanBody({ curve, error, errorKind = 'error', amountUsd }: PlanProps) {
   }
   return (
     <>
-      <Plan curve={curve} amountUsd={amountUsd} />
-      <p>Slippage: {SLIPPAGE_PCT}% · Pool fee cap: {MAX_POOL_FEE_PCT}%</p>
+      <Plans curve={curve} {...plans} />
+      <p className="fine"><StampLabel stamp={curve.stamp} /></p>
+      <fieldset className="guards">
+        <legend>Shield</legend>
+        <p>Price can move at most <b>{SLIPPAGE_PCT}%</b></p>
+        <p>Pool fee can be at most <b>{MAX_POOL_FEE_PCT}%</b></p>
+      </fieldset>
     </>
   );
 }
 
+/** Открытая панель: фокус на заголовок, Escape закрывает; после закрытия фокус — на кнопку, которая открыла. */
+export function openSheet(doc: Document, heading: HTMLElement, close: () => void): () => void {
+  const opener = doc.activeElement as HTMLElement | null;
+  const onKey = (event: KeyboardEvent) => {
+    // Открытый <dialog> закрывается по Escape сам.
+    if (event.key === 'Escape' && !doc.querySelector('dialog[open]')) close();
+  };
+  doc.addEventListener('keydown', onKey);
+  heading.focus();
+  return () => {
+    doc.removeEventListener('keydown', onKey);
+    opener?.focus();
+  };
+}
+
 /** `children` — кошелёк и подпись: всё выше них видно без кошелька. */
-export function SwapPlan({ curve, error, errorKind, amountUsd, children }: PlanProps & { children?: ReactNode }) {
+export function SwapPlan({ children, open = true, onClose, ...body }: PlanProps & ChoiceProps & { children?: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    if (open) return openSheet(document, heading.current!, () => close.current?.());
+  }, [open]);
   return (
-    <Card title="Fix this trade" stamp={error === undefined ? curve?.stamp : undefined}>
-      <PlanBody curve={curve} error={error} errorKind={errorKind} amountUsd={amountUsd} />
+    <aside className="fix" aria-label="Buy plan" hidden={!open}>
+      <header>
+        <h2 ref={heading} tabIndex={-1}>Buy plan</h2>
+        <button type="button" className="x" aria-label="Close" onClick={onClose}>×</button>
+      </header>
+      <PlanBody {...body} />
       {/* Место children одно во всех состояниях: иначе React размонтирует своп вместе с digest. */}
       {children}
-    </Card>
+      <p className="fine">The shield works at the moment you buy. It won’t protect you from people who sell later.</p>
+    </aside>
   );
 }
 

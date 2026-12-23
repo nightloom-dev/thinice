@@ -735,6 +735,45 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
   .rights li > div { grid-column: 1 / 3; }
 }
 
+/* План покупки (DESIGN.md «План покупки»): колонка справа, уже 1080 px — лист снизу. */
+.fix { padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--bg); overflow: auto; }
+.fix > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.fix h2:focus { outline: 0; }
+.fix header.guard, .fix header.win { margin: 0 -20px; padding: 22px 20px; color: var(--foam); background: var(--water); }
+.fix header.guard h2, .fix header.win h2 { font-size: 30px; font-weight: 800; }
+.fix .x { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 24px; cursor: pointer; }
+.fix .x:hover { background: var(--wash); }
+/* Маршрут и плашки итога лежат в .notice: им нужна вся ширина панели, значку и кнопке — нет. */
+.fix .notice { justify-items: stretch; }
+.fix .notice > .badge, .fix .notice > .button { justify-self: start; }
+.fix .lead { font-size: 18px; margin-bottom: 14px; }
+.fix .fill { width: 100%; min-height: 48px; margin-top: 10px; white-space: normal; }
+.plans, .guards { display: grid; margin: 0; padding: 0; border: 0; }
+.plans { gap: 8px; }
+.plans label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line); cursor: pointer; }
+.plans label.on { box-shadow: inset 0 0 0 2.5px var(--firm); }
+.plans label:focus-within { outline: 3px solid var(--firm); outline-offset: 2px; }
+.plans input { position: absolute; opacity: 0; pointer-events: none; }
+.plans b { font-weight: 650; }
+.plans small { display: block; line-height: 1.35; margin-top: 2px; }
+.plans em { font-style: normal; font-weight: 700; font-size: 19px; text-align: right; }
+.plans em small { font-weight: 400; }
+.guards { margin-top: 16px; }
+.guards legend { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.guards p b { float: right; }
+.route { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
+.fix .fine { margin-top: 10px; }
+@media (min-width: 1080px) {
+  .desk:has(> .fix:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 392px; align-items: start; }
+  .desk > .fix { position: sticky; top: 61px; height: calc(100dvh - 61px); }
+  .desk:has(> .fix:not([hidden])) .do .fill, .desk:has(> .fix:not([hidden])) .side .ghost { display: none; }
+  .desk:has(> .fix:not([hidden])) .then { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .desk:has(> .fix:not([hidden])) .risks { padding-left: var(--pad); }
+}
+@media (max-width: 1079px) {
+  .fix { position: fixed; z-index: 25; right: 0; bottom: 0; width: min(440px, 100%); max-height: 74dvh; border: 0; border-radius: 12px 12px 0 0; box-shadow: 0 -12px 50px var(--shade); }
+}
+
 dialog { width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: var(--shade); }
 dialog p, dialog form { margin-top: 12px; }
