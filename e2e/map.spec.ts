@@ -3,7 +3,9 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { LOFI, mapUrl, mockApi, tokenUrl } from "./mocks";
 
 const REPORTS = ["/api/clusters", "/api/curve", "/api/token"];
-const paths = (requests: Request[]) => requests.map((r) => new URL(r.url()).pathname).sort();
+// Кошелёк Slush из dapp-kit на любой странице сам спрашивает свой сервер: к карте этот запрос не относится.
+const asked = (requests: Request[]) => requests.map((r) => new URL(r.url())).filter(({ host }) => host !== "api.slush.app");
+const paths = (requests: Request[]) => asked(requests).map(({ pathname }) => pathname).sort();
 const phrase = (page: Page) => page.getByRole("heading", { level: 1 });
 const wallets = (page: Page) => page.getByRole("button", { name: /one of 3 wallets/ });
 
@@ -20,7 +22,7 @@ test("карта: три отчёта по одному разу, пока ко�
   await expect(page.getByRole("main")).toContainText("of your $1,000");
   await expect(wallets(page)).toHaveCount(3);
   expect(paths(requests)).toEqual(REPORTS);
-  expect(requests.map((r) => new URL(r.url()).searchParams.get("type"))).toEqual([LOFI, LOFI, LOFI]);
+  expect(asked(requests).map(({ searchParams }) => searchParams.get("type"))).toEqual([LOFI, LOFI, LOFI]);
 });
 
 test("карта: нажатый кошелёк продаёт раньше, сумма меняется без новых запросов", async ({ page }) => {
