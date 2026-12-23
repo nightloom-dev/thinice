@@ -60,7 +60,7 @@ test("с AI значения в метки подставляет сервер",
   expect(status).toBe(200);
   expect(body.by).toBe("ai");
   expect(body).toMatchObject({ level: "cracking", pricesAt: "2026-12-22T00:00:00Z" }); // время кривой, а не ответа
-  expect(body.text).toContain(`you keep ${EXIT}.`);
+  expect(body.text).toContain(`you would keep ${EXIT}.`);
 });
 
 test("без ключа — шаблон с теми же числами", async () => {
@@ -112,7 +112,7 @@ test("кластеры из кэша: очередь в фактах, обеща
 test("нет рынка — объяснение всё равно есть, без цифр выхода", async () => {
   const { status, body } = await handle({ ai: noKey, quoter: { quote: async () => null } })();
   expect(status).toBe(200);
-  expect(body.text).toContain("Broken");
+  expect(body.text).toContain("No way out: ");
   expect(body.text).not.toContain("You keep if price returns");
   expect(body.pricesAt).toBeNull();
 });

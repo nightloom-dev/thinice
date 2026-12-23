@@ -1,11 +1,15 @@
 // Текст без AI (SPEC §1.4, §8.3) и статусы обещаний: всё считает код.
 import type { CheckId, ExplainInput, Explanation, Verdict } from "../../src/contracts/index.ts";
 
-const HEADLINE: Record<Verdict["level"], string> = {
-  solid: "Solid: the checks we ran found no serious risk.",
-  cracking: "Cracking: read the risks before you buy.",
-  broken: "Broken: this purchase carries a serious risk.",
+// Слова вердикта — как на экране (ADR-0027).
+const HEADLINE: Record<Verdict["level"], [word: string, text: string]> = {
+  solid: ["Safe", "the checks we ran found no serious risk."],
+  cracking: ["Thin ice", "read the risks before you buy."],
+  broken: ["Danger", "this purchase carries a serious risk."],
 };
+
+export const verdictWord = ({ level, reason }: Verdict) =>
+  level === "broken" && reason.checkId === "sellable" ? "No way out" : HEADLINE[level][0];
 
 type Claim = ExplainInput["claims"][number];
 
@@ -32,7 +36,7 @@ export function claimStatuses({ claims, checks = [] }: ExplainInput): Explanatio
 export function template(input: ExplainInput): Explanation {
   const { verdict, facts } = input;
   const text = [
-    HEADLINE[verdict.level],
+    `${verdictWord(verdict)}: ${HEADLINE[verdict.level][1]}`,
     verdict.reason.text,
     ...facts.map((fact) => `${fact.about}: ${fact.value}.`),
     ...(verdict.preliminary ? ["Preliminary: still checking linked wallets."] : []),
