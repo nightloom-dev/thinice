@@ -1,8 +1,8 @@
 'use client';
 // Умная строка главной (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { load } from '../load';
@@ -98,6 +98,7 @@ export function ResolveAnswer({ answer }: { answer: Answer }) {
 /** Строка старта; `bar` — строка верхней панели: без примеров и кнопки. Ответ в обеих выпадает под полем. */
 export function SmartInput({ bar = false }: { bar?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const loading = answer?.status === 'loading';
@@ -108,6 +109,9 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     pending.current?.abort();
     setAnswer(null);
   }
+
+  // Ушли с экрана (размонтирование) или сменился путь под той же панелью — то же самое.
+  useEffect(() => dismiss, [pathname]);
 
   async function submit(value: string) {
     if (loading || !value.trim()) return;

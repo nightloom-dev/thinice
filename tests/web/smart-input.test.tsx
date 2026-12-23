@@ -6,7 +6,7 @@ import type { ErrorCode, ResolveResult } from '../../src/contracts';
 import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 
 const COIN = '0xabc::lofi::LOFI';
 const stamp = { source: 'GeckoTerminal', at: '2026-12-22T12:00:00.000Z' };
