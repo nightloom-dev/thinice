@@ -1,7 +1,8 @@
 /* Движется только перо (docs/design/MOTION.md). Очередь раздаёт Writing: --ink-at — когда, --ink-for — сколько.
+   data-ink-now — один штрих под пальцем: у суммы на линейке сменился вид.
    Заливка backwards: до своей очереди штриха не видно, после конца не остаётся ни clip-path, ни пунктира. */
 @media screen and (prefers-reduced-motion: no-preference) {
-  [data-writing] [data-ink] { animation: ti-write var(--ink-for, 0s) linear var(--ink-at, 0s) backwards; }
+  [data-writing] [data-ink], [data-ink-now] { animation: ti-write var(--ink-for, 0s) linear var(--ink-at, 0s) backwards; }
   [data-writing] path[data-ink] { animation-name: ti-draw; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
 }

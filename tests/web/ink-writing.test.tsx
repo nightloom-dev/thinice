@@ -20,7 +20,7 @@ class El extends EventTarget {
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
   get tagName() { return this.nodeName; }
-  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'] }; }
+  get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkLive: this.attrs['data-ink-live'] }; }
   get textContent(): string { return this.data + this.childNodes.map((c) => c.textContent).join(''); }
   set textContent(text: string) { this.childNodes = []; this.data = text; }
   setAttribute(name: string, value: unknown) { this.attrs[name] = String(value); }
@@ -38,9 +38,10 @@ class El extends EventTarget {
     return child;
   }
   querySelectorAll(selector: string): El[] {
-    expect(selector).toBe('[data-ink]');
-    return this.childNodes.flatMap((c) => [...('data-ink' in c.attrs ? [c] : []), ...c.querySelectorAll(selector)]);
+    const [, name] = selector.match(/^\[(data-ink(?:-live)?)\]$/)!;
+    return this.childNodes.flatMap((c) => [...(name! in c.attrs ? [c] : []), ...c.querySelectorAll(selector)]);
   }
+  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
 }
 class Doc extends EventTarget {
   nodeType = 9;
@@ -149,6 +150,67 @@ test('still сразу дописывает; ответ, показанный з
   expect(w.state()).toBeUndefined();
   w.show({ answer: 'drag-3' });
   expect(w.state()).toBe('on');
+});
+
+// Шаг ползунка: чужой жест, сумма на линейке, слово и линия графика.
+type Kind = ComponentProps<typeof Struck>['state'];
+const step = (amountUsd: number, state: Kind, other: Kind = state): Props => ({
+  answer: `ruler-${amountUsd}`, still: true,
+  children: <><Struck state={other!}>row</Struck><Struck live amountUsd={amountUsd} state={state!} /><Pen>$707 back</Pen><path data-ink="line" /></>,
+});
+/** Что рисуется под пальцем: место среди [data-ink], задержка, длительность. */
+const drawn = (w: ReturnType<typeof mount>) => w.el.querySelectorAll('[data-ink]')
+  .flatMap((c, i) => ('data-ink-now' in c.attrs ? [[i, c.vars['--ink-at'], c.vars['--ink-for']]] : []));
+
+test('still: сменился вид штриха у суммы на линейке — рисуется он один, сразу и 0,2 с', () => {
+  const w = mount(step(1000, 'holds'));
+  expect(drawn(w)).toEqual([]);
+  w.show(step(1100, 'cracks'));
+  expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual([undefined, [[1, '0ms', '200ms']], 1]);
+  vi.advanceTimersByTime(199);
+  expect(drawn(w)).toHaveLength(1);
+  vi.runAllTimers();
+  expect(drawn(w)).toEqual([]);
+  const css = readFileSync(new URL('../../components/ink/motion.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\[data-ink-now\] \{ animation: ti-write/);
+});
+
+test('still: вид прежний или сменился у другого штриха — анимации нет', () => {
+  const w = mount(step(1000, 'cracks'));
+  w.show(step(1100, 'cracks'));
+  w.show(step(1200, 'cracks', 'through'));
+  expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual([undefined, [], 0]);
+});
+
+test('still: следующий шаг и отпускание с тем же видом не обрывают штрих и не начинают его заново', () => {
+  const w = mount(step(1000, 'holds'));
+  w.show(step(1100, 'cracks'));
+  const set = vi.spyOn(w.el.querySelector('[data-ink-live]')!, 'setAttribute');
+  vi.advanceTimersByTime(100);
+  w.show(step(1200, 'cracks'));
+  w.show({ ...step(1200, 'cracks'), still: false });
+  expect([drawn(w).length, set.mock.calls.filter(([name]) => name === 'data-ink-now').length]).toEqual([1, 0]);
+  // Конец — от первого шага, а не от последнего.
+  vi.advanceTimersByTime(200);
+  expect([w.state(), drawn(w)]).toEqual([undefined, []]);
+});
+
+test('still: вид сменился ещё раз — штрих рисуется с начала; новый ответ после отпускания пишет всё', () => {
+  const w = mount(step(1000, 'holds'));
+  w.show(step(1100, 'cracks'));
+  vi.advanceTimersByTime(150);
+  w.show(step(1200, 'through'));
+  vi.advanceTimersByTime(199);
+  expect([drawn(w).length, vi.getTimerCount()]).toEqual([1, 1]);
+  w.show({ ...step(1300, 'through'), still: false });
+  expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual(['on', [], 1]);
+});
+
+test('still и reduced motion: новый вид штриха сразу готов', () => {
+  reduced = true;
+  const w = mount(step(1000, 'holds'));
+  w.show(step(1100, 'cracks'));
+  expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual([undefined, [], 0]);
 });
 
 test.each(['pointerdown', 'keydown'])('%s дописывает остальное и сам не отменяется', (type) => {

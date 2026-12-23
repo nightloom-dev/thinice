@@ -5,8 +5,8 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { cx, type Ice, iceState, penText, STROKE, usd } from './pen.ts';
 
 /** Штрих поверх текста. Для чтения с экрана его нет: новое число всегда написано рядом. */
-export const Over = ({ d, ring, width }: { d: string; ring?: boolean; width?: string }) => (
-  <svg className="ti-mark" data-ink={ring ? 'ring' : 'strike'} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+export const Over = ({ d, ring, width, live }: { d: string; ring?: boolean; width?: string; live?: string }) => (
+  <svg className="ti-mark" data-ink={ring ? 'ring' : 'strike'} data-ink-live={live} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <path className={cx('ti-stroke', ring && 'ti-stroke-ring')} d={d} style={width ? { strokeWidth: width } : undefined} />
   </svg>
 );
@@ -65,13 +65,16 @@ export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, classNam
 type StruckBy =
   | { amountUsd: number; backUsd: number; blocked?: boolean; state?: undefined }
   | { state: Ice | 'ring' | 'old'; amountUsd?: number; backUsd?: undefined; blocked?: undefined };
-/** Сумма или слова, зачёркнутые по тому, сколько из них осталось. Новое число — всегда текстом рядом. */
-export function Struck({ amountUsd, backUsd, state, blocked, small, children }: StruckBy & { small?: boolean; children?: ReactNode }) {
+/**
+ * Сумма или слова, зачёркнутые по тому, сколько из них осталось. Новое число — всегда текстом рядом.
+ * `live` — сумма на линейке, одна на `Writing`: сменился вид штриха — он рисуется и пока человек тянет.
+ */
+export function Struck({ amountUsd, backUsd, state, blocked, small, live, children }: StruckBy & { small?: boolean; live?: boolean; children?: ReactNode }) {
   const how = state ?? iceState(amountUsd, backUsd, blocked);
   return (
     <span className="ti-struck">
       {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
-      <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} />
+      <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} live={live ? how : undefined} />
     </span>
   );
 }

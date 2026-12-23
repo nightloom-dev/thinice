@@ -78,13 +78,29 @@ function write(root: HTMLElement, { budgetMs, whenSeen, onStart, onDone }: {
   return stop;
 }
 
+/** Рисует один штрих сразу, остальное стоит на месте. Возвращает «дописать мгновенно». */
+function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
+  el.style.setProperty('--ink-at', '0ms');
+  el.style.setProperty('--ink-for', `${strokeMs.strike}ms`);
+  // Как в write: вид сменился дважды подряд — второй раз рисуем на том же элементе с начала.
+  void root.offsetWidth;
+  el.setAttribute('data-ink-now', '');
+  const stop = () => {
+    clearTimeout(timer);
+    el.removeAttribute('data-ink-now');
+  };
+  const timer = setTimeout(stop, strokeMs.strike + 100);
+  return stop;
+}
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
 
 export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, whenSeen = false, className, children }: {
   as?: 'div' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
   /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. */
   answer: string;
-  /** Человек тянет: анимаций нет. */
+  /** Человек тянет: анимаций нет. Кроме одной — у `<Struck live>` сменился вид штриха. */
   still?: boolean;
   budgetMs?: number;
   /** Начать, когда обёртка попала на экран. */
@@ -93,17 +109,27 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
 }) {
   const root = useRef<HTMLElement>(null);
   const run = useRef<{ answer: string; done: boolean }>(null);
+  const live = useRef<{ kind?: string; stop?: () => void }>({});
   // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
   useLayoutEffect(() => {
     const before = run.current;
     // Недописанное тем же экземпляром пишем снова: StrictMode снимает и ставит эффект сразу после монтирования.
     const fresh = before ? before.answer !== answer || !before.done : !shown.has(answer);
-    const instant = still || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      || (whenSeen && typeof IntersectionObserver === 'undefined');
+    const instant = still || reducedMotion() || (whenSeen && typeof IntersectionObserver === 'undefined');
     const now = run.current = { answer, done: !fresh || instant };
     if (now.done) return void shown.add(answer);
+    live.current.stop?.();
     return write(root.current!, { budgetMs, whenSeen, onStart: () => shown.add(answer), onDone: () => { now.done = true; } });
     // budgetMs и whenSeen читаются на старте: сами по себе они ничего не переписывают.
   }, [answer, still]);
+  // После каждого рендера и без снятия: следующий шаг пальца с тем же видом штриха начатое не обрывает.
+  useLayoutEffect(() => {
+    const el = root.current!.querySelector<SVGElement>('[data-ink-live]');
+    const { kind: before, stop } = live.current;
+    const kind = live.current.kind = el?.dataset.inkLive;
+    if (!el || !before || kind === before) return;
+    stop?.();
+    if (still && !reducedMotion()) live.current.stop = redraw(root.current!, el);
+  });
   return <As ref={(el: HTMLElement | null) => { root.current = el; }} className={className}>{children}</As>;
 }
