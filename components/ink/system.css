@@ -9,7 +9,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 /* the pen */
 .ti-pen { font-family: var(--font-pen); font-weight: 400; letter-spacing: 0; color: var(--pen); }
 .ti-pen-tilt { display: inline-block; transform: rotate(-3deg); }
-.ti-back { font-size: .62em; margin-left: .22em; }
+/* .22em from the sum: .28em is the space written before the word */
+.ti-back { font-size: .62em; margin-left: -.06em; }
 .ti-struck { position: relative; display: inline-block; white-space: nowrap; }
 .ti-mark { position: absolute; left: -4%; top: 0; width: 108%; height: 100%; overflow: visible; pointer-events: none; }
 .ti-stroke { fill: none; stroke: var(--pen); stroke-width: var(--stroke-strike); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -107,8 +108,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 /* amount */
 .ti-amount { display: inline-flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .ti-amount p { margin: 0; }
-.ti-amount-line { display: flex; align-items: center; gap: 24px; }
-.ti-amount-line .ti-tick { width: 74px; height: 86px; margin: 0; }
+/* on a phone the sum shrinks to the screen, with a tick beside it a little more */
+.ti-amount-line { display: flex; align-items: center; gap: .28em; font-size: min(86px, 21vw); }
+.ti-amount-line:has(.ti-tick) { font-size: min(86px, 17vw); }
+.ti-amount-line .ti-tick { width: .86em; height: 1em; margin: 0; }
 .ti-amount .pen-amount { white-space: nowrap; }
 
 /* scenarios */
