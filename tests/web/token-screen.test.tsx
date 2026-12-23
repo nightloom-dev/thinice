@@ -538,6 +538,7 @@ describe('ответ и причины', () => {
       const late = text(render({ ...part, token: { data: t } }));
       expect(late).toContain(`No amount is safe here. Your $${part.amountUsd.toLocaleString('en-US')} would buy near the 24h high after a sharp rise.`);
       expect(late).not.toContain('Safe up to');
+      expect(render({ ...part, token: { data: t } })).not.toContain('class="notch"');
     }
     expect(text(render({ amountUsd: 2_000 }))).toContain('Safe up to $928 , and yours is 2.2× that.');
     // Точная котировка отказала: это не «безопасной суммы нет» и не «продай первым».
