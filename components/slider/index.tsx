@@ -46,10 +46,10 @@ function track(curves: CurveResponse): string {
 }
 
 /**
- * Движение суммы: `onAmount` сразу, `onSettled` — один раз, когда сумма простояла EXACT_QUOTE_DELAY_MS.
+ * Движение ползунка (сумма, пределы щита): `onAmount` сразу, `onSettled` — один раз, когда значение простояло EXACT_QUOTE_DELAY_MS.
  * Таймер один на ползунок и поле суммы во фразе.
  */
-export function useMove(onAmount: (amountUsd: number) => void, onSettled: (amountUsd: number) => void) {
+export function useMove<T = number>(onAmount: (value: T) => void, onSettled: (value: T) => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // За время паузы экран мог перерисоваться (пришли кластеры) — зовём свежий обработчик.
   const settled = useRef(onSettled);
@@ -57,10 +57,10 @@ export function useMove(onAmount: (amountUsd: number) => void, onSettled: (amoun
     settled.current = onSettled;
   });
   useEffect(() => () => clearTimeout(timer.current), []);
-  return (amountUsd: number) => {
-    onAmount(amountUsd);
+  return (value: T) => {
+    onAmount(value);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => settled.current(amountUsd), EXACT_QUOTE_DELAY_MS);
+    timer.current = setTimeout(() => settled.current(value), EXACT_QUOTE_DELAY_MS);
   };
 }
 
