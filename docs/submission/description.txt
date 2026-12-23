@@ -1,4 +1,4 @@
-THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet or an X post, and see in dollars what comes back from your own position size before you buy.
+THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet, a transaction or an X post, and see in dollars what comes back from your own position size before you buy.
 
 It checks the token's rights, whether it can be sold, groups of linked wallets and pool depth. Then it stress-tests your trade: how much the ice holds, and what is left if a linked group sells before you. That exit queue is replayed on live chain state in one simulated transaction, with its checkpoint number.
 
