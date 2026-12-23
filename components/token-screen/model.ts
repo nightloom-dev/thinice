@@ -223,9 +223,11 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
 export function model(s: ScreenState) {
   const { token, clusters, holding } = s;
   const curve = s.wider?.data ? s.wider : s.curve;
-  // От чего считается потеря: сумма покупки, а в «Holding» — монеты по цене первой точки кривой.
-  const spot = curve.data?.sell[0];
-  const amountUsd = holding === undefined ? s.amountUsd : spot ? (holding * spot.usd) / spot.tokens : 0;
+  // От чего считается потеря: сумма покупки, а в «Holding» — монеты по середине между ценой покупки и продажи (A-46).
+  const bid = curve.data?.sell[0];
+  const ask = curve.data?.buy[0];
+  const amountUsd = holding === undefined ? s.amountUsd
+    : bid && ask ? holding * Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : 0;
   const recurve = needsWiderCurve(s);
   const info = token.data?.rights.token;
   const decimals = info?.decimals ?? null;

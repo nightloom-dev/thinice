@@ -72,7 +72,7 @@ export function Answer({ verdict, dead, answer, amountUsd, checking, error, noMa
       <dialog ref={how} aria-label="How it’s calculated">
         <h2>How it’s calculated</h2>
         <p>We ask a swap router what buying and selling would give at twelve sizes, and read the sums between them off that curve.</p>
-        <p><b>You sell first:</b> {holding ? 'you sell everything you hold now. The loss is against these coins at the current price.'
+        <p><b>You sell first:</b> {holding ? 'you sell everything you hold now. The loss is against these coins at the middle between the buy and the sell price.'
           : 'you buy, the price returns to where it was, you sell everything you bought.'}</p>
         <p><b>Linked wallets dump first:</b> the largest linked group sells all it holds, then you sell.</p>
         <p><b>Largest holder dumps first:</b> the same for the largest holder {analysedOnly && 'among analysed wallets '}outside the groups.</p>
