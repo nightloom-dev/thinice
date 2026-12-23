@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import AgentsPage from '../../app/agents/page';
 import { schema } from '../../app/api/v1/check/handler';
-import { askCheck, checkBody, Exchange } from '../../components/agents';
+import { Agents, askCheck, checkBody, Exchange } from '../../components/agents';
 import { text } from './text';
 
 // Загрузку держит состояние компонента, а DOM в тестах нет: первое булево useState подменяем.
@@ -30,7 +31,7 @@ describe('страница /agents', () => {
     for (const part of ['/api/v1/check', '/api/mcp', 'check_token']) expect(page).toContain(part);
   });
 
-  test('на время запроса поля readonly, а не disabled: фокус после Enter остаётся', () => {
+  test('на время запроса поля readonly и кнопка aria-disabled, а не disabled: фокус остаётся', () => {
     busy.on = true;
     const page = html(<AgentsPage />);
     busy.on = false;
@@ -41,7 +42,33 @@ describe('страница /agents', () => {
       expect(input).toMatch(/readonly=""/i);
       expect(input).not.toContain('disabled');
     }
-    expect(form).toMatch(/<button[^>]*disabled=""/);
+    const button = form.match(/<button[^>]*>/)![0];
+    expect(button).toContain('aria-disabled="true"');
+    expect(button).not.toContain(' disabled');
+    expect(readFileSync('app/globals.css', 'utf8')).toContain(".fill[aria-disabled='true'],");
+  });
+
+  test('пока идёт запрос, повторная отправка формы ничего не шлёт', async () => {
+    const request = reply(200, { verdict: 'solid' });
+    vi.stubGlobal('fetch', request);
+    let submit!: (event: { preventDefault: () => void }) => Promise<void>;
+    // Обработчик берём из дерева элементов: DOM в тестах нет.
+    const Probe = () => {
+      const page = Agents();
+      const [column] = page.props.children;
+      submit = column.props.children.find((child: ReactElement) => child.type === 'form').props.onSubmit;
+      return page;
+    };
+    const send = async (loading: boolean) => {
+      busy.on = loading;
+      html(<Probe />);
+      busy.on = false;
+      await submit({ preventDefault: () => {} });
+    };
+    await send(true);
+    expect(request).not.toHaveBeenCalled();
+    await send(false);
+    expect(request).toHaveBeenCalledOnce();
   });
 
   test('code в «How to connect» — шрифт макета', () => {
