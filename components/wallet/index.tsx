@@ -6,7 +6,7 @@ import { DEFAULT_AMOUNT_USD, HOUR_MS, WALLET_PERIODS_DAYS } from '../../lib/thre
 import type { ApiError, Diagnosis, Position, Stamp, WalletReport } from '../../src/contracts';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
-import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd } from '../ui';
+import { Card, IceIcon, Notice, Skeleton, StampLabel, tokenHref, usd, usdSmall } from '../ui';
 
 export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
   thin_ice: 'Thin ice',
@@ -25,26 +25,6 @@ type Answer = { report?: WalletReport; error?: ApiError['error'] };
 export async function loadWallet(address: string, request: typeof fetch = fetch): Promise<Answer> {
   const { data, error } = await load<WalletReport>(`/api/wallet?address=${encodeURIComponent(address)}`, undefined, request);
   return data ? { report: data } : { error };
-}
-
-/** Список диагнозов: тот же на экране разбора сделки. */
-export function DiagnosisList({ diagnoses }: { diagnoses: Diagnosis[] }) {
-  return (
-    <ul className="list">
-      {diagnoses.map((diagnosis) => (
-        <li key={`${diagnosis.digest}:${diagnosis.kind}`}>
-          <h3>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</h3>
-          <p>Cost: {diagnosis.costUsd === null ? 'not counted, it depends on later sales' : usd(diagnosis.costUsd)}{diagnosis.estimate && ' (estimate)'}</p>
-          <p>
-            {diagnosis.at.slice(0, 10)} ·{' '}
-            <a href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(diagnosis.digest)}`} target="_blank" rel="noreferrer">
-              View transaction
-            </a>
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Ширина полосы в процентах; делить не на что — 0. */
@@ -122,7 +102,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
   return (
     <section className="habits" aria-label="Mistakes">
       <div className="say">
-        <h2>{unchecked ? `Mistakes in ${days} days: not fully checked` : `Mistakes cost ${usd(cost(recent))} in ${days} days`}</h2>
+        <h2>{unchecked ? `Mistakes in ${days} days: not fully checked` : `Mistakes cost ${usdSmall(cost(recent))} in ${days} days`}</h2>
         <div className="seg" role="group" aria-label="Period">
           {WALLET_PERIODS_DAYS.map((period) => (
             <button key={period} type="button" aria-pressed={period === days} onClick={() => onDays(period)}>{period} days</button>
@@ -147,7 +127,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
             {kinds.map((group) => (
               <button key={group.id} type="button" aria-pressed={group.id === chosen} onClick={() => onKind(group.id === chosen ? null : group.id)}>
                 <b>{DIAGNOSES[group.id]}</b>
-                <span>{usd(group.usd)}</span>
+                <span>{usdSmall(group.usd)}</span>
                 <i className="bar" aria-hidden="true"><i style={share(group.usd, top)} /></i>
                 <small>{trades(group.count)}</small>
               </button>
@@ -162,7 +142,7 @@ export function Habits({ report, days, kind, onDays, onKind }: {
                     <b>{DIAGNOSES[diagnosis.kind]} · {diagnosis.symbol}</b>
                     {diagnosis.estimate && <small>estimate</small>}
                   </span>
-                  <span className="cost">{diagnosis.costUsd === null ? 'not counted' : usd(diagnosis.costUsd)}</span>
+                  <span className="cost">{diagnosis.costUsd === null ? 'not counted' : usdSmall(diagnosis.costUsd)}</span>
                 </Link>
               </li>
             ))}

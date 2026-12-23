@@ -6,9 +6,7 @@ export default async function TradePage({ params }: { params: Promise<{ digest: 
   return (
     <>
       <TopBar />
-      <main className="page">
-        <h1>Trade</h1>
-        <code>{digest}</code>
+      <main>
         <TradeScreen key={digest} digest={digest} />
       </main>
     </>
