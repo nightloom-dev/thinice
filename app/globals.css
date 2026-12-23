@@ -742,6 +742,9 @@ button.worst { cursor: pointer; text-decoration: underline; text-decoration-colo
 .fix header.guard h2, .fix header.win h2 { font-size: 30px; font-weight: 800; }
 .fix .x { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 24px; cursor: pointer; }
 .fix .x:hover { background: var(--wash); }
+/* Маршрут и плашки итога лежат в .notice: им нужна вся ширина панели, значку и кнопке — нет. */
+.fix .notice { justify-items: stretch; }
+.fix .notice > .badge, .fix .notice > .button { justify-self: start; }
 .fix .lead { font-size: 18px; margin-bottom: 14px; }
 .fix .fill { width: 100%; min-height: 48px; margin-top: 10px; white-space: normal; }
 .plans, .guards { display: grid; margin: 0; padding: 0; border: 0; }
