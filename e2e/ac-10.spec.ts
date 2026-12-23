@@ -14,6 +14,6 @@ test("AC-10: на 375 px без кошелька доступно всё, кро
   await expect(page.getByRole("button", { name: "Share" })).toBeEnabled();
   await page.getByRole("button", { name: "Fix this trade" }).click();
   await expect(page.getByText("if price recovers between steps")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Connect wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign/ })).toHaveCount(0);
 });

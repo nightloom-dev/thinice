@@ -18,18 +18,29 @@ export const BADGES: Record<BadgeKind, { tone: Tone; word: string }> = {
   error: { tone: 'unknown', word: 'Source error' },
 };
 
-// Льдина целая, с трещиной, расколотая; нет данных — пунктир без льдины.
-const ICONS: Record<Tone, ReactNode> = {
-  solid: <path d="M8 1.5 14 5v6l-6 3.5L2 11V5zM5 8l2 2 4-4" />,
-  cracking: <path d="M8 1.5 14 5v6l-6 3.5L2 11V5zM8 1.5 6.5 5.5 9.5 8 7 10.5" />,
-  broken: <path d="M6 2.5 2 5v6l4 2.5L5 10l2-2-2-2zM10 2.5 14 5v6l-4 2.5L9 10l2-2-2-2z" />,
-  unknown: (
-    <>
-      <circle cx="8" cy="8" r="6.5" strokeDasharray="2.5 2" />
-      <path d="M6 6.5a2 2 0 1 1 2.8 1.8c-.5.3-.8.6-.8 1.2M8 11.5v.1" />
-    </>
-  ),
+// Льдина целая, с трещиной, расколотая — залиты цветом; нет данных — пунктир без льдины.
+const ICE = {
+  solid: { name: 'solid', path: 'M8 1.5 14 5v6l-6 3.5L2 11V5z' },
+  cracking: { name: 'crack', path: 'M7 2.1 8 1.5 14 5v6l-6 3.5L2 11V5l4-2.3L5.5 7l3 2L7 12.5 10 8.5 7 6.5z' },
+  broken: { name: 'broken', path: 'M6 2.7 2 5v6l4 2.3L5 10l2-2-2-2zM10 2.7 14 5v6l-4 2.3L9 10l2-2-2-2z' },
 };
+
+/** Значок льда: цвет даёт класс `.ic`; next/og классов не видит и берёт цвет текста. */
+export function IceIcon({ tone }: { tone: Tone }) {
+  if (tone === 'unknown') {
+    return (
+      <svg className="ic" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5" strokeDasharray="2.5 2" />
+        <path d="M6 6.5a2 2 0 1 1 2.8 1.8c-.5.3-.8.6-.8 1.2M8 11.5v.1" />
+      </svg>
+    );
+  }
+  return (
+    <svg className={`ic ${ICE[tone].name}`} width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d={ICE[tone].path} />
+    </svg>
+  );
+}
 
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -52,9 +63,7 @@ export function Badge({ kind, word }: { kind: BadgeKind; word?: Explanation['cla
   return (
     // Отступ и размер иконки — здесь, в em: next/og классов не видит, а значок на картинке карточки тот же.
     <span className={`badge tone-${tone}`} style={{ alignItems: 'center', gap: '0.25em' }}>
-      <svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {ICONS[tone]}
-      </svg>
+      <IceIcon tone={tone} />
       {word ?? fallback}
     </span>
   );
@@ -128,8 +137,8 @@ export function ButtonLink({ primary = false, ...props }: Omit<ComponentProps<'a
 
 export function Footer() {
   return (
-    <footer className="footer">
-      Not an official Lofi product. Not financial advice. <Link href="/privacy">Privacy</Link>
+    <footer className="foot">
+      <p>Not an official Lofi product. Not financial advice. <Link href="/privacy">Privacy</Link></p>
       <div>Market data by <a href="https://www.geckoterminal.com">GeckoTerminal</a></div>
     </footer>
   );

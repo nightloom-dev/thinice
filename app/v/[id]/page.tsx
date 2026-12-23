@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { cache } from 'react';
 import { Snapshot, summary, symbolOf } from '../../../components/snapshot';
 import { readCard } from '../../../lib/card.ts';
+import { TopBar } from '../../../components/top-bar';
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -33,8 +34,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CardPage({ params }: Props) {
   const { id } = await params;
   return (
-    <main className="page">
-      <Snapshot {...await load(id)} url={`${await origin()}/v/${id}`} />
-    </main>
+    <>
+      <TopBar />
+      <main className="page">
+        <Snapshot {...await load(id)} url={`${await origin()}/v/${id}`} />
+      </main>
+    </>
   );
 }

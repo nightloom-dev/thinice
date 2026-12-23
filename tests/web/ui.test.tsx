@@ -1,11 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import HomePage from '../../app/page';
 import RootLayout from '../../app/layout';
 import PrivacyPage from '../../app/privacy/page';
+import { cardColors, SnapshotImage } from '../../components/snapshot/image';
+import { TopBar } from '../../components/top-bar';
 import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
-import type { Stamp } from '../../src/contracts';
+import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
+
+// Только роутер: вне приложения Next его нет, а проверяем разметку.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 
@@ -91,10 +97,29 @@ test('политика приватности называет сроки хра
   expect(page).toContain('60 seconds');
 });
 
+describe('верхняя панель', () => {
+  test('логотип ведёт домой, поиск, ссылка для агентов и кошелёк', () => {
+    const bar = html(<TopBar />);
+    expect(bar).toMatch(/<a [^>]*aria-label="THINICE, home"[^>]*href="\/"/);
+    expect(bar).toContain('role="search"');
+    expect(bar.match(/<input/g)).toHaveLength(1);
+    expect(bar).toContain('href="/agents"');
+    expect(text(bar)).toContain('Connect wallet');
+  });
+
+  test('на главной строки в панели нет: поле на странице одно', () => {
+    expect(html(<TopBar search={false} />)).not.toContain('<input');
+    expect(html(<HomePage />).match(/<input/g)).toHaveLength(1);
+  });
+});
+
 describe('globals.css', () => {
   const css = readFileSync('app/globals.css', 'utf8');
-  const colors = Object.fromEntries([...css.matchAll(/--([\w-]+): (#[\da-f]{6});/g)].map(([, name, hex]) => [name, hex as string]));
-  const color = (name: string) => colors[name] ?? expect.unreachable(`нет переменной --${name}`);
+  const root = css.match(/:root \{[^}]*\}/)![0];
+  // Значение — `light-dark(светлый, тёмный)` или один цвет на обе темы.
+  const declared = [...root.matchAll(/--([\w-]+): (?:light-dark\((#[\da-f]{6}), (#[\da-f]{6})\)|(#[\da-f]{6}));/g)];
+  const theme = (side: 2 | 3) => Object.fromEntries(declared.map((m) => [m[1], (m[side] ?? m[4]) as string]));
+  const themes = { light: theme(2), dark: theme(3) };
 
   // WCAG 2.2, relative luminance.
   const luminance = (hex: string) => {
@@ -108,33 +133,58 @@ describe('globals.css', () => {
     return (light + 0.05) / (dark + 0.05);
   };
 
-  const TONES = ['solid', 'cracking', 'broken', 'unknown'];
   const pairs = [
-    ...['text', 'muted', 'accent', ...TONES].flatMap((fg) => ['bg', 'surface', 'surface-raised'].map((bg) => [fg, bg] as const)),
-    ...TONES.flatMap((tone) => [[tone, `${tone}-bg`], ['text', `${tone}-bg`]] as const),
-    ['bg', 'accent'] as const,
-  ];
+    ...['ink', 'mute', 'good', 'warn', 'bad', 'unknown'].flatMap((fg) => ['bg', 'wash', 'ahead'].map((bg) => [fg, bg] as const)),
+    ['bg', 'ink'],
+    ['foam', 'water'],
+    ['haze', 'water'],
+    ['edge', 'water'],
+    ['them', 'water'],
+    ['on-seller', 'seller'],
+  ] as const;
+  // Линии, заливки, свечи и значки: текста этим цветом нет.
+  const GRAPHICS = ['line', 'up', 'down', 'firm', 'crack', 'break', 'next-up', 'next-rim', 'next-down'];
 
   test('формула: чёрный на белом — 21', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 
-  test.each(pairs)('контраст %s на %s ≥ 4.5', (fg, bg) => {
-    expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
+  describe.each(['light', 'dark'] as const)('тема %s', (name) => {
+    const color = (token: string) => themes[name][token] ?? expect.unreachable(`нет переменной --${token}`);
+
+    test.each(pairs)('контраст %s на %s ≥ 4.5', (fg, bg) => {
+      expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('unknown отличается от ok цветом', () => {
+      expect(color('unknown')).not.toBe(color('good'));
+    });
   });
 
-  test('каждый цвет проверен, кроме декоративной линии', () => {
-    expect(new Set(pairs.flat())).toEqual(new Set(Object.keys(colors).filter((name) => name !== 'line')));
+  test('каждый цвет проверен, кроме графики', () => {
+    expect(new Set([...pairs.flat(), ...GRAPHICS])).toEqual(new Set(Object.keys(themes.light)));
+  });
+
+  test('картинка карточки берёт цвета из :root, тёмную пару', () => {
+    const colors = cardColors(css);
+    expect(colors['--bg']).toBe(themes.dark.bg);
+    expect(colors['--foam']).toBe(themes.dark.foam);
+    const card: CardSnapshot = {
+      id: 'x', coinType: '0x1::a::A', symbol: 'A', amountUsd: 1, checkpoint: 1, createdAt: STAMP.at, pricesAt: STAMP.at,
+      verdict: { level: 'broken', preliminary: false, reason: { checkId: 'queue', text: 't', lossUsd: 1 } },
+      iceHoldsUsd: null, returnedUsd: 1, queueUsd: null,
+    };
+    for (const level of ['solid', 'cracking', 'broken'] as const) {
+      const image = html(<SnapshotImage card={{ ...card, verdict: { ...card.verdict, level } }} colors={colors} />);
+      const used = [...image.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]!);
+      expect(used.length).toBeGreaterThan(0);
+      expect(used.filter((token) => !colors[token])).toEqual([]);
+    }
   });
 
   test('цвета заданы только переменными', () => {
-    const rules = css.replace(/:root \{[^}]*\}/, '');
+    const rules = css.replace(root, '');
     expect(rules).not.toMatch(/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/i);
-  });
-
-  test('unknown отличается от ok цветом', () => {
-    expect(color('unknown')).not.toBe(color('solid'));
-    expect(color('unknown-bg')).not.toBe(color('solid-bg'));
   });
 
   test('при prefers-reduced-motion анимаций нет', () => {

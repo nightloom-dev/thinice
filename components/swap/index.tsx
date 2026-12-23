@@ -22,13 +22,13 @@ const signer: Signer = {
   },
 };
 
-function Connect() {
+function Connect({ primary = true, className = 'notice' }: { primary?: boolean; className?: string }) {
   const wallets = useWallets({ dAppKit });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <div className="notice">
-      <Button primary aria-expanded={open} onClick={() => setOpen(!open)}>Connect wallet</Button>
+    <div className={className}>
+      <Button primary={primary} aria-expanded={open} onClick={() => setOpen(!open)}>Connect wallet</Button>
       {open && (
         <div className="examples">
           {wallets.map((wallet) => (
@@ -45,6 +45,13 @@ function Connect() {
       {error && <Notice kind="error" reason={error} />}
     </div>
   );
+}
+
+/** Кошелёк в верхней панели: тот же dAppKit, что у свопа. */
+export function WalletButton() {
+  const account = useCurrentAccount({ dAppKit });
+  if (!account) return <Connect primary={false} className="connect" />;
+  return <code title={account.address}>{`${account.address.slice(0, 6)}…${account.address.slice(-4)}`}</code>;
 }
 
 interface SwapBlockProps { input: SwapInput; token: Token; onFreeze: (input: SwapInput | null) => void }
