@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, reopened, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
+import { queueUsd } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
 import { text } from './text';
@@ -61,6 +62,35 @@ describe('строки доказательств', () => {
       expect(seen[row]).toContain('Source error: Data source is unavailable');
       expect(seen[row]).not.toMatch(/ OK$/);
     }
+  });
+});
+
+describe('суммы в строках', () => {
+  const two = (): ClusterReport => {
+    const base = report(coins(4_000_000));
+    const big = { ...base.clusters[0]!, supplyPct: 4 };
+    return { ...base, clusters: [big, { ...big, id: 'g2', tokens: coins(3_000_000), supplyPct: 3 }] };
+  };
+  const back = (n: number) => `$${Math.round(queueUsd(curve, 1_000, n)!).toLocaleString('en-US')}`;
+
+  test('две linked-группы: процент и сумма — про крупнейшую', () => {
+    const { rows } = model(state({ clusters: { data: two() } }));
+    expect(rows.holders.answer).toBe(`The largest linked group holds 4.0%. If it sells first, ${back(4_000_000)} of your $1,000 comes back`);
+  });
+
+  test('в списке продавцов у каждого сумма «если первыми», у крупнейшего держателя тоже', () => {
+    const data = { ...two(), largestHolder: { address: '0xbig', tokens: coins(2_000_000), supplyPct: 2 } };
+    const shown = text(render({ clusters: { data } }));
+    for (const n of [4_000_000, 3_000_000]) expect(shown).toContain(`If they sell first, ${back(n)} of your $1,000 comes back`);
+    expect(shown).toContain(`If this holder sells first, ${back(2_000_000)} of your $1,000 comes back`);
+    expect(text(render({ clusters: { data }, token: { data: noDecimals() } }))).toContain('If they sell first: unknown');
+  });
+
+  test('значок денег не по глубине — причина названа в ответе', () => {
+    const volume = { id: 'volume', status: 'danger', title: 'Volume', detail: 'One wallet makes most trades', source: 'Sui GraphQL' } as const;
+    const { rows } = model(state({ token: { data: { ...token(), volume } } }));
+    expect(rows.money.tone).toBe('bad');
+    expect(rows.money.answer).toMatch(/holds a 10% drop\. Volume: One wallet makes most trades$/);
   });
 });
 

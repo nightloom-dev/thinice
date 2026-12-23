@@ -111,7 +111,7 @@ export function TokenView({ coinType, state, onAmount, onSettled, onSource, onOu
         <Row {...row('holders')} {...m.rows.holders} question="Who can sell before you">
           <div className="two">
             <ClusterList report={m.report} error={clusters.error?.message} decimals={m.decimals} valueLoading={m.valueLoading}
-              valueStamp={m.curves?.stamp} />
+              valueStamp={m.curves?.stamp} sellers={m.sellers} />
             <ClusterGraph report={clusters.data} error={clusters.error?.message} />
           </div>
         </Row>
