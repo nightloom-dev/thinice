@@ -1,5 +1,4 @@
 'use client';
-import '../components/ink/ink.css';
 import { Button } from '../components/ink/forms';
 import { Verdict } from '../components/ink/text';
 import { TopBar } from '../components/top-bar';

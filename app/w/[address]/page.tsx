@@ -1,4 +1,3 @@
-import '../../../components/ink/ink.css';
 import { isValidSuiAddress } from '@mysten/sui/utils';
 import { notFound } from 'next/navigation';
 import { TopBar } from '../../../components/top-bar';

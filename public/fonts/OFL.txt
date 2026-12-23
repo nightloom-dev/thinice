@@ -1,4 +1,3 @@
-Geologica: Copyright 2020 The Geologisk Project Authors (https://github.com/monokromskriftforlag/geologisk)
 Besley: Copyright 2020 The Besley Project Authors (https://github.com/indestructible-type/Besley)
 Nanum Pen Script: Copyright (c) 2010 NHN Corporation. Font designed by Sandoll Communications Inc.
 

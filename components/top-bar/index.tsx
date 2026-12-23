@@ -6,7 +6,6 @@ import { Wordmark } from '../ink/marks';
 import { SmartInput } from '../smart-input';
 import { WalletButton } from '../swap';
 import { News } from '../watch';
-import './old.css'; // панель на страницах старого вида: уйдёт вместе с app/globals.css (ADR-0031)
 
 const SECTIONS = [
   { id: 'trade', label: 'Trade', href: '/' },

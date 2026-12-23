@@ -8,7 +8,7 @@ import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
 import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
-import { Badge, Button, Card, Footer, Notice, Skeleton } from '../../components/ui';
+import { Footer, StampLabel } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
@@ -18,71 +18,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePa
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 
-describe('бейдж', () => {
-  test.each([
-    ['ok', 'OK'],
-    ['warn', 'Warning'],
-    ['danger', 'Danger'],
-    ['unknown', 'Unknown'],
-    ['solid', 'Safe'],
-    ['cracking', 'Thin ice'],
-    ['broken', 'Danger'],
-    ['error', 'Source error'],
-  ] as const)('%s — слово «%s» и иконка', (kind, word) => {
-    const badge = html(<Badge kind={kind} />);
-    expect(text(badge)).toBe(word);
-    expect(badge).toContain('<svg');
-  });
-
-  test.each(['unknown', 'error'] as const)('%s не выглядит как ok: другие слово, иконка и цвет', (kind) => {
-    const parts = (markup: string) => ({
-      word: text(markup),
-      icon: markup.match(/<svg.*<\/svg>/)?.[0],
-      tone: markup.match(/tone-\w+/)?.[0],
-    });
-    const ok = parts(html(<Badge kind="ok" />));
-    const other = parts(html(<Badge kind={kind} />));
-    expect(other.word).not.toBe(ok.word);
-    expect(other.icon).not.toBe(ok.icon);
-    expect(other.tone).toBe('tone-unknown');
-    expect(ok.tone).toBe('tone-solid');
-  });
-});
-
-describe('блок', () => {
-  test('рядом с заголовком источник и время в UTC', () => {
-    const card = html(<Card title="Pools" stamp={STAMP}>body</Card>);
-    expect(card).toContain('<h2>Pools</h2>');
-    expect(text(card)).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
-    expect(card).toContain('dateTime="2026-12-22T14:32:05Z"');
-  });
-
-  test('без данных метки нет', () => {
-    expect(html(<Card title="Pools"><Skeleton label="pools" /></Card>)).not.toContain('UTC');
-  });
-
-  test('чужой текст выводится текстом', () => {
-    const evil = '<img src=x onerror=alert(1)>';
-    const card = html(<Card title={evil} stamp={{ ...STAMP, source: evil }}><Notice kind="unknown" reason={evil} /></Card>);
-    expect(card).not.toContain('<img');
-    expect(card.match(/&lt;img/g)?.length).toBeGreaterThanOrEqual(3);
-  });
-});
-
-test('загрузка названа словами', () => {
-  const loading = html(<Skeleton label="pools" />);
-  expect(loading).toContain('role="status"');
-  expect(text(loading)).toBe('Loading pools…');
-});
-
-test.each([['unknown', 'Unknown'], ['error', 'Source error']] as const)('%s показывает причину и действие', (kind, word) => {
-  const notice = html(<Notice kind={kind} reason="GraphQL timed out"><Button>Retry</Button></Notice>);
-  expect(text(notice)).toBe(`${word}GraphQL timed outRetry`);
-});
-
-test('кнопка не отправляет форму, пока не попросили', () => {
-  expect(html(<Button primary disabled>Fix this trade</Button>)).toBe('<button type="button" disabled="" class="button button-primary">Fix this trade</button>');
-  expect(html(<Button type="submit">Check</Button>)).toContain('type="submit"');
+test('метка источника: время в UTC, чужое имя источника — текстом', () => {
+  const label = html(<StampLabel stamp={{ ...STAMP, source: '<img src=x onerror=alert(1)>' }} />);
+  expect(text(label)).toContain('· 2026-12-22 14:32 UTC');
+  expect(label).toContain('dateTime="2026-12-22T14:32:05Z"');
+  expect(label).not.toContain('<img');
 });
 
 test('подвал дословно, layout даёт его каждой странице', () => {
@@ -138,13 +78,9 @@ describe('верхняя панель', () => {
   });
 });
 
-describe('globals.css', () => {
-  const css = readFileSync('app/globals.css', 'utf8');
-  const root = css.match(/:root \{[^}]*\}/)![0];
-  // Значение — `light-dark(светлый, тёмный)` или один цвет на обе темы.
-  const declared = [...root.matchAll(/--([\w-]+): (?:light-dark\((#[\da-f]{6}), (#[\da-f]{6})\)|(#[\da-f]{6}));/g)];
-  const theme = (side: 2 | 3) => Object.fromEntries(declared.map((m) => [m[1], (m[side] ?? m[4]) as string]));
-  const themes = { light: theme(2), dark: theme(3) };
+describe('цвета', () => {
+  const tokens = readFileSync('components/ink/tokens.css', 'utf8');
+  const colors = cardColors(tokens);
 
   // WCAG 2.2, relative luminance.
   const luminance = (hex: string) => {
@@ -158,59 +94,20 @@ describe('globals.css', () => {
     return (light + 0.05) / (dark + 0.05);
   };
 
-  const pairs = [
-    ...['ink', 'mute', 'good', 'warn', 'bad', 'unknown'].flatMap((fg) => ['bg', 'wash', 'ahead'].map((bg) => [fg, bg] as const)),
-    ['bg', 'ink'],
-    ['foam', 'water'],
-    ['foam', 'snap'],
-    ['haze', 'snap'],
-    ['haze', 'water'],
-    ['edge', 'water'],
-    ['them', 'water'],
-    ['on-seller', 'seller'],
-    ['ink', 'mark'],
-  ] as const;
-  // Линии, заливки, свечи и значки: текста этим цветом нет.
-  const GRAPHICS = ['line', 'up', 'down', 'firm', 'crack', 'break', 'next-up', 'next-rim', 'next-down'];
-
-  // `.who` носят и блок сценария (.canvas), и список кластеров (.row): общее правило ломает оба.
-  test('правила .who разведены по родителю', () => {
-    const selectors = css.match(/^[^{}\n]*\.who\b[^{}\n]*(?=\{)/gm)!.flatMap((s) => s.split(','));
-    for (const s of selectors.filter((s) => s.includes('.who'))) expect(s.trim()).toMatch(/^(\.canvas > |\.row )\.who\b/);
-  });
-
   test('формула: чёрный на белом — 21', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 
-  describe.each(['light', 'dark'] as const)('тема %s', (name) => {
-    const color = (token: string) => themes[name][token] ?? expect.unreachable(`нет переменной --${token}`);
-
-    test.each(pairs)('контраст %s на %s ≥ 4.5', (fg, bg) => {
-      expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
-    });
-
-    test.each(['ink', 'good', 'warn', 'bad'])('выбранная сумма графика: %s на своей подложке ≥ 4.5', (token) => {
-      const share = Number(css.match(/\.end\.on \.pill \{ fill: color-mix\(in srgb, var\(--line-now\) (\d+)%, var\(--ahead\)\)/)![1]) / 100;
-      const [text, under] = [color(token), color('ahead')];
-      const mix = [1, 3, 5]
-        .map((i) => Math.round(parseInt(text.slice(i, i + 2), 16) * share + parseInt(under.slice(i, i + 2), 16) * (1 - share)))
-        .map((c) => c.toString(16).padStart(2, '0'))
-        .join('');
-      expect(contrast(text, `#${mix}`)).toBeGreaterThanOrEqual(4.5);
-    });
-
-    test('unknown отличается от ok цветом', () => {
-      expect(color('unknown')).not.toBe(color('good'));
-    });
+  test.each(['--ink', '--pen', '--ink-soft'])('контраст %s на бумаге ≥ 4.5', (name) => {
+    expect(contrast(colors[name]!, colors['--paper']!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test('каждый цвет проверен, кроме графики', () => {
-    expect(new Set([...pairs.flat(), ...GRAPHICS])).toEqual(new Set(Object.keys(themes.light)));
+  test.each(['system', 'screens', 'motion'])('%s.css берёт цвета только из tokens.css', (name) => {
+    const css = readFileSync(`components/ink/${name}.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|\b(rgb|hsl|oklch)a?\(/i);
   });
 
   test('картинка карточки берёт цвета из components/ink/tokens.css', () => {
-    const colors = cardColors(readFileSync('components/ink/tokens.css', 'utf8'));
     expect(colors['--paper']).toBe('#ffffff');
     expect(colors['--pen']).toMatch(/^#[\da-f]{6}$/);
     const card: CardSnapshot = {
@@ -224,14 +121,5 @@ describe('globals.css', () => {
       expect(used.length).toBeGreaterThan(0);
       expect(used.filter((token) => !colors[token])).toEqual([]);
     }
-  });
-
-  test('цвета заданы только переменными', () => {
-    const rules = css.replace(root, '');
-    expect(rules).not.toMatch(/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/i);
-  });
-
-  test('при prefers-reduced-motion анимаций нет', () => {
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*animation: none !important;[^@]*transition: none !important;/);
   });
 });

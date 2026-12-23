@@ -9,9 +9,6 @@ import { memoryStore, type Store } from '../../lib/cache';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
 import { text } from './text';
 
-// PNG рисуется по-настоящему: на занятой машине 5 с не хватает.
-vi.setConfig({ testTimeout: 30_000 });
-
 // Вне запроса next/headers не отвечает; адрес сайта картинка берёт из него.
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'thinice.example' }) }));
 // Строка поиска в верхней панели зовёт роутер.

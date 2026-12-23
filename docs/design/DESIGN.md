@@ -43,16 +43,12 @@
 | Токены, `@font-face`, `print-*`, `pen-*` | `components/ink/tokens.css` |
 | Части системы, классы `ti-*` | `components/ink/system.css` |
 | Раскладка экранов: `check`, `facts`, `slip`, `coins`, `receipt`… | `components/ink/screens.css` |
-| Вход | `components/ink/ink.css` — его импортирует страница нового вида |
+| Вход | `components/ink/ink.css` — его импортирует `app/layout.tsx`, страницы — нет |
 | Штрихи: `Struck`, `Pen`, `Tick`, `Over`, `Wordmark`, измерение ширины | `components/ink/marks.tsx` |
 | Чистое, годится и серверу: `iceState`, `iceOf`, `lossLevel`, `queueLevel`, `usd`, `pct`, `penText`, `STROKE`, `ringAt`, `crossAt`, `curvePath` | `components/ink/pen.ts` |
 | Анимация пера: обёртка `Writing` и её CSS | `components/ink/writing.tsx`, `components/ink/motion.css` |
 | Остальные части | `components/ink/<text, forms, ruler, time, chart, lists, wallets, mistake>.tsx` |
 
-- **Переход.** Старая страница первой строкой импортирует `app/globals.css`. Задача, которая переносит экран, меняет эту
-  строку на `components/ink/ink.css`. Новых правил в `globals.css` не пишем. Последняя задача удаляет его.
-- Пока живы оба вида, переход по ссылке со старой страницы оставляет её CSS: новый экран смотри с прямой загрузкой адреса.
-  Сайта в сети ещё нет, поэтому отдельного механизма на это не заводим.
 - Классы бери из трёх файлов выше. Правила, которого там нет, дописывай в конец раздела своего экрана в `screens.css`.
 - У части бывают две версии: `.ti-pick` в `system.css` и `.pick` в `screens.css` (так же `tabs`, `text`, `tag`, `own-row`, `fact`,
   `log`, `strip`). Части `components/ink/` берут `ti-*`. Версию без `ti-` берёт экран, если в макете на этом месте стоит она.

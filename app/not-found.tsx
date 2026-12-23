@@ -1,4 +1,3 @@
-import '../components/ink/ink.css';
 import { Lost } from '../components/lost';
 import { TopBar } from '../components/top-bar';
 

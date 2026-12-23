@@ -1,4 +1,3 @@
-import '../../components/ink/ink.css';
 import { TopBar } from '../../components/top-bar';
 import { WalletHome } from '../../components/wallet';
 

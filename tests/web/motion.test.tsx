@@ -17,9 +17,6 @@ import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Cluster, ClusterReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
-// Экраны монтируются целиком: на занятой машине 5 с не хватает.
-vi.setConfig({ testTimeout: 30_000 });
-
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 const address = vi.hoisted(() => ({ search: '' }));

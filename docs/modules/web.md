@@ -1,7 +1,7 @@
 # Модуль web
 
 - Владелец: artem (см. OWNERS)
-- Пути: `app/page.tsx`, `app/globals.css` (старый вид, уйдёт), `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
+- Пути: `app/page.tsx`, `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
 - Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031, ADR-0033
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
@@ -20,7 +20,7 @@
 
 ## Заметки для воркера
 
-- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`. Новая страница импортирует `components/ink/ink.css` и кладёт панель и `main` в `div.ti-page.frame`; на старой панель стоит прямо в `body`, её вид — `components/top-bar/old.css` (уйдёт с `app/globals.css`).
+- Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`. Страница кладёт панель и `main` в `div.ti-page.frame`; весь CSS (`components/ink/ink.css`) подключает `app/layout.tsx`.
 - Экран токена (`token-screen/view.tsx`) сверху вниз: фраза с суммой и вердиктом, рядом исходы (`ScenarioList`), график `WhatIfChart`, линейка `AmountRuler` с кнопками, пост и обещания — `claims`, факты — `facts`. Исход и событие мира — одно и то же: набор id событий до продажи, их считает `runScenario`. «Make your own» открывает на месте исходов список событий (`EventList`) и чёрные метки под графиком. План покупки, пределы и отправка — панель «Order», `swap`: открыта — исходы и линейка прячутся, график уходит под фразу. «At risk» и «Comes back» считаются по сценарию фразы (`PlanScenario`), выбор суммы и частей — нет. «sending» пишется, когда подпись уже есть (`onSending`); пока кошелёк спрашивает, слова нет.
 - Перо на экране токена — три `Writing` рядом: фраза, исходы, график. Ключ ответа — монета, сумма и сценарий; у фразы ещё и сколько вернётся, поэтому котировка с той же суммой ничего не пишет. Тянут линейку или метку — `still` до остановки. Ждём ответ — `answer={null}`, черту под «reading the pool» двигает только число пришедших ответов (`done` у `Verdict`). Штрих графика, который появляется вместе с линией, помечают `data-ink-on` (доля линии, 0–1), а не местом в очереди.
 - Раздел X post — `components/post/`: `index.tsx` спрашивает маршруты, `view.tsx` раскладывает текст по цитатам и показывает статусы. Слово трогаем, только если `claims[].quote` дословно есть в тексте. Сумма — `model()`, та же, с которой откроется экран токена. Она же — у суммы из поста (`splitPost` ищет запись, равную `amountUsd`, вне цитат). Пока нет статусов или этой суммы, `Writing` получает `answer={null}` и не пишет.
