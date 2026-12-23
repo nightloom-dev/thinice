@@ -12,10 +12,13 @@ interface WalletReport {
   mistakesUsd: number;                   // у сделки с несколькими диагнозами — самый дорогой
   thinIceNotMeasured: number;            // сделок не в пулах Cetus
   pricesMissing: number;                 // сделок, проверенных не полностью (нет свечей или пулов): mistakesUsd — нижняя граница (ADR-0019)
+  trades?: { digest: string; at: string; symbol: string; side: "buy" | "sell";
+             usd: number | null }[];     // все прочитанные обмены, новые впереди; null — цену не запрашивали (ADR-0032)
   stamp: Stamp;
 }
 interface Position { coinType: string; symbol: string; amount: string;
   paperUsd: number; handUsd: number;
+  supplyPct?: number | null; volume24hUsd?: number | null;   // null — неизвестно (ADR-0032)
   note: "no exit market" | "This wallet is the market" | null }
 interface Diagnosis { kind: "thin_ice" | "fomo" | "tilt" | "overpaid_pool";
   digest: string; at: string; symbol: string; estimate: boolean;
@@ -26,6 +29,13 @@ interface TradeReport {                  // P1, ADR-0010
   swap: { symbol: string; side: "buy" | "sell"; usd: number | null } | null;   // null — не обмен
   diagnoses: Diagnosis[];
   unchecked: Diagnosis["kind"][];        // что проверить не удалось; пусто и diagnoses пуст — ошибок нет (ADR-0028)
+  detail?: {                             // нет — не обмен или цена неизвестна (ADR-0032)
+    tokens: number;                      // целые токены
+    priceUsd: number;                    // средняя цена исполнения
+    movedPct: number | null;             // сдвиг цены этой сделкой; null — пул не Cetus
+    poolFeePct: number | null;           // сегодняшняя комиссия пула сделки
+    candles: Candle[];                   // часовые, сутки до и сутки после, старые впереди
+  };
   stamp: Stamp;
 }
 

@@ -13,6 +13,8 @@ export interface Cluster {
   supplyPct: number;
   netChange24h: string;                 // минус — распродажа
   valueUsd: number | null;              // api отдаёт null, экран считает по кривой S (ADR-0015)
+  members?: { address: string; tokens: string;       // состав wallets, по времени первой покупки (ADR-0032)
+              boughtAt: string | null }[];           // null — не из ранних покупателей
 }
 export interface ClusterReport {
   check: Check;                         // id = "clusters"; лаунчпад — unknown (SPEC §5.3, шаг 1)
