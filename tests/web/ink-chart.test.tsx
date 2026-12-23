@@ -15,9 +15,6 @@ import type { ClusterReport, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { text } from './text';
 
-// Графики считаются по-настоящему: на занятой машине 5 с не хватает.
-vi.setConfig({ testTimeout: 30_000 });
-
 // Живой ответ маршрутов по LOFI. Снимок перезаписывают: ожидания считаем из него же, чисел не пишем.
 const { token, curve, clusters, amountUsd } = recorded as unknown as Snapshot;
 const raw = (coins: number) => String(BigInt(coins) * 10n ** BigInt(token.rights.token.decimals!));

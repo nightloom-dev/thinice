@@ -14,9 +14,6 @@ import { curve, LOFI, token } from '../../e2e/mocks';
 import type { ClusterReport, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
-// Экран монтируется целиком: на занятой машине 5 с не хватает.
-vi.setConfig({ testTimeout: 30_000 });
-
 /** Настоящий: в тестах таймеры фейковые, а разбор ответа и планировщик React — нет. */
 const turn = setImmediate;
 let search = '';
