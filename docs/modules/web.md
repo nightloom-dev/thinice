@@ -3,7 +3,7 @@
 - Владелец: artem (см. OWNERS)
 - Пути: `app/page.tsx`, `app/globals.css` (старый вид, уйдёт), `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031
+- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031, ADR-0033
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Страницы `/`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `app/not-found.tsx` («ничего не нашли», `components/lost/`), `app/error.tsx` и картинки 1200×675: карточки `/v/[id]/opengraph-image`, кошелька `/w/[address]/card` (`?hide` — без адреса).
+Страницы `/`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `app/not-found.tsx` («ничего не нашли», `components/lost/`), `app/error.tsx` и картинка карточки 1200×675 `/v/[id]/opengraph-image`.
 
 ## Зависит от
 
@@ -38,6 +38,6 @@
 - Без кошелька работает всё, кроме отправки. Адрес gRPC в браузере — A-14.
 - Кошелёк может сам заблокировать сделку, которая отменится: демонстрацию отмены делает `tools` (SPEC §7.4).
 - Пример на старте — `components/demo/`: считает `model()` по `snapshot.json`. Снимок обновляет `node components/demo/record.mjs <адрес сайта>`, руками числа не правим.
-- Карточка — `components/snapshot/`: `index.tsx` — страница `/v/[id]`, `dialog.tsx` — окно «Card for X» (`TokenCard` — кнопка Share и под постом, `WalletCard` — кошелёк), `image.tsx` — один рисунок на всё для `next/og`: только flex и inline-стили, цвета из `components/ink/tokens.css`, шрифты — TTF из `public/fonts/`. Окно ничего не рисует и не считает: PNG и текст поста (заголовок `x-card-text`) берёт с адреса картинки. Новая карточка — ещё одна функция, которая возвращает `Drawing`.
+- Карточка — `components/snapshot/`: `index.tsx` — страница `/v/[id]`, `dialog.tsx` — окно «Card for X» (`TokenCard` — кнопка Share и под постом, `WalletCard` — кошелёк), `image.tsx` — один рисунок на всё для `next/og`: только flex и inline-стили, цвета из `components/ink/tokens.css`, шрифты — TTF из `public/fonts/`. Окно ничего не рисует и не считает: PNG и текст поста (заголовок `x-card-text`) берёт с адреса картинки: у монеты — `/v/[id]/opengraph-image`, у кошелька — маршрут `api` `/api/wallet/card` (ADR-0033). Новая карточка — ещё одна функция, которая возвращает `Drawing`.
 - Логотип и персонажа Lofi не использовать. Подвал: «Not an official Lofi product. Not financial advice.» и политика приватности (SPEC §8).
 - Карту кошельков урезаем третьей: строка Holders должна работать без неё.

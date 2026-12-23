@@ -131,14 +131,14 @@ describe('карточка монеты', () => {
 test('кошелёк: «Hide the address» сразу убирает прежнюю картинку и текст, адреса нет и в ссылке поста', async () => {
   const page = mount(<WalletCard address="0xabc" />);
   page.click(page.find('BUTTON', 'Card for X')!);
-  expect(waiting[0]!.url).toBe('/w/0xabc/card');
+  expect(waiting[0]!.url).toBe('/api/wallet/card?address=0xabc');
   waiting[0]!.answer(picture('Wallet 0xabc'));
   await until(() => expect(page.find('IMG')).toBeDefined());
   expect(page.postUrl().searchParams.get('url')).toBe('https://thinice.example/w/0xabc');
 
   const box = page.find('INPUT')!;
   page.click(Object.assign(box, { checked: true }));
-  expect(waiting[1]!.url).toBe('/w/0xabc/card?hide');
+  expect(waiting[1]!.url).toBe('/api/wallet/card?address=0xabc&hide=1');
   expect(page.find('IMG')).toBeUndefined();
   expect(page.find('DIALOG')!.textContent).not.toContain('0xabc');
   waiting[1]!.answer(picture('This wallet'));

@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Image from '../../app/v/[id]/opengraph-image';
 import Loading from '../../app/v/[id]/loading';
 import { Snapshot, summary } from '../../components/snapshot';
-import { GET } from '../../app/w/[address]/card/route';
 import { CardImage, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
 import { memoryStore, type Store } from '../../lib/cache';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
@@ -222,41 +221,13 @@ describe('картинка кошелька', () => {
     stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
   };
   const seen = (hide: boolean) => text(html(<CardImage drawing={walletDrawing(report, hide)} colors={{}} site="thinice.example" />));
-  const real = globalThis.fetch;
-  const asked: string[] = [];
-  /** Отвечает только /api/wallet; свой wasm next/og грузит через `data:`. */
-  const ask = async (body: unknown, status = 200, query = '') => {
-    asked.length = 0;
-    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-      const target = input instanceof Request ? input.url : String(input);
-      if (!/^https?:/i.test(target)) return real(input, init);
-      asked.push(target);
-      return Response.json(body, { status });
-    });
-    return GET(new Request(`https://thinice.example/w/${address}/card${query}`), { params: Promise.resolve({ address }) });
-  };
-  afterEach(() => { vi.unstubAllGlobals(); });
 
   test('обе суммы, условие, время и оговорки; адрес короткий, а спрятанного нет ни на картинке, ни в тексте', () => {
     expect(seen(false)).toContain('This wallet shows $5,300 $3,378 back −36% if everything is sold right now. 1 coin not checked and not in these sums.');
     expect(seen(false)).toContain('Wallet 0xab12…ab12 Each coin is priced as if sold on its own. LP positions, staking and lending are not counted. Checked 2026-12-22 14:32 UTC');
     expect(seen(true)).toContain('Address hidden.');
     expect(seen(true) + walletDrawing(report, true).reply).not.toContain('ab12');
-  });
-
-  test('числа — из /api/wallet, текст поста — в заголовке, общим кэшам не отдаём', async () => {
-    const response = await ask(report, 200, '?hide&paperUsd=9');
-    expect(asked).toEqual([`https://thinice.example/api/wallet?address=${address}`]);
-    expect(response.headers.get('content-type')).toBe('image/png');
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(new URLSearchParams(response.headers.get('x-card-text')!).get('text'))
+    expect(walletDrawing(report, true).reply)
       .toBe('This wallet shows $5,300. What it can take out right now: $3,378. 1 coin not checked and not in these sums.');
-    expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
-  });
-
-  test('отчёта нет — 502 с причиной, продавать нечего — 404', async () => {
-    const down = await ask({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Sui GraphQL is down' } }, 503);
-    expect([down.status, await down.text()]).toEqual([502, 'Sui GraphQL is down']);
-    expect((await ask({ ...report, positions: [] })).status).toBe(404);
   });
 });
