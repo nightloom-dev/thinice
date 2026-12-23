@@ -3,7 +3,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
 import { build, frozenInput, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
-import { swapAmountUsd, SwapPlan, SwapStep } from '../../components/swap/view';
+import { swapAmountUsd, SwapPlan, SwapStep, WalletList } from '../../components/swap/view';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { text } from './text';
 
@@ -149,4 +149,13 @@ describe('подпись', () => {
       expect(html(<SwapPlan amountUsd={500} {...props}><i>swap block</i></SwapPlan>)).toContain('swap block');
     }
   });
+});
+
+test('ошибка подключения кошелька — внутри выпадающего списка, а не под ним', () => {
+  const shown = html(<WalletList names={['Slush']} error="User rejected the request" onPick={() => {}} />);
+  expect(shown).toMatch(/^<div class="examples">.*Slush.*User rejected the request/);
+  // Глубина div возвращается к нулю только на последнем теге: блок ошибки лежит внутри списка, а не рядом.
+  let depth = 0;
+  const depths = shown.match(/<\/?div\b/g)!.map((tag) => (depth += tag === '<div' ? 1 : -1));
+  expect(depths.indexOf(0)).toBe(depths.length - 1);
 });
