@@ -50,6 +50,11 @@ describe('кошелёк', () => {
     expect(text(out)).toContain('No price or no exit quote right now. Not included in the totals. WHO 0x3::who::WHO');
   });
 
+  test('на руки больше, чем на бумаге, — полоса не шире рамки', () => {
+    const positions = [{ ...REPORT.positions[0]!, handUsd: 4_200 }];
+    expect(view({ ...REPORT, positions })).toContain('<i class="full" style="width:100%"><i style="width:100%">');
+  });
+
   test('период по дате сделки: сумма, карточки видов и ссылки на разбор', () => {
     const month = habits(REPORT, 30);
     expect(text(month)).toContain('Mistakes cost $432 in 30 days');
