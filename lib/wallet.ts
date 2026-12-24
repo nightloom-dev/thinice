@@ -195,26 +195,39 @@ async function diagnoseTrades(
     };
   }
 
+  /** Свечи монеты сделки и курс второй монеты пула — всё, что нужно FOMO после оценки покупки. */
+  async function fomoData(trade: Trade, valued: Valued) {
+    const { price, token, at } = trade;
+    const pool = price?.pool ?? (await source.mainPool(token.coinType));
+    const quoteRate = await poolRate(trade, valued);
+    const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, Date.parse(at)) : [];
+    return { quoteRate, candles };
+  }
+
+  /** Не больше MAX_CONCURRENT_QUOTES чтений сразу; каждое чтение держит в пути один запрос. */
+  async function atOnce(reads: (() => Promise<unknown>)[]) {
+    const queue = reads.values();
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_QUOTES }, async () => {
+      for (const read of queue) await read();
+    }));
+  }
+
   /**
-   * Всё, что понадобится разбору, заранее и по несколько сразу: по одному 18 запросов идут 6 с (замер 2026-12-24).
-   * Первая сделка — раньше остальных: лимит не должен кончиться до тонкого льда. Пулы — последними, как и сам разбор.
+   * Всё, что понадобится разбору, заранее и по несколько сразу: по одному 18 запросов идут 9 с (замер 2026-12-24).
+   * Первая сделка — раньше остальных: лимит не должен кончиться до тонкого льда. Дальше очереди в порядке самого
+   * разбора (покупки, тильт, пулы), следующая — после предыдущей: при лимите жертвуется то же, что и раньше.
    * ponytail: сразу — столько же, сколько котировок; свой порог, если лимиты разойдутся.
    */
   async function readAhead(targets: Trade[], tilted: Set<string>) {
     const settled = (t: Trade) => Date.parse(t.at) + 24 * HOUR_MS <= now;
     const buys = targets.filter((t) => t.side === 'buy' && (settled(t) || movedThePrice(t)));
     if (buys[0]) await value(buys[0]);
-    const queue = [
-      ...buys.map((t) => async () => {
-        const at = Date.parse(t.at);
-        await Promise.all([value(t), t.price && settled(t) && source.candles(t.price.pool, t.token.coinType, at)]);
-      }),
-      ...trades.filter((t) => tilted.has(t.token.coinType)).reverse().map((t) => () => value(t)),
-      ...targets.filter((t) => t.price).map((t) => () => source.pools(t.token.coinType)),
-    ].values();
-    await Promise.all(Array.from({ length: MAX_CONCURRENT_QUOTES }, async () => {
-      for (const read of queue) await read();
+    await atOnce(buys.map((t) => async () => {
+      const valued = await value(t);
+      if (valued && settled(t)) await fomoData(t, valued);
     }));
+    await atOnce(trades.filter((t) => tilted.has(t.token.coinType)).reverse().map((t) => () => value(t)));
+    await atOnce(targets.filter((t) => t.price).map((t) => () => source.pools(t.token.coinType)));
   }
 
   /**
@@ -237,7 +250,7 @@ async function diagnoseTrades(
   const coins = tiltTokens(only ? trades.filter((t) => t.side === 'sell' || t.digest === only) : trades);
   await readAhead(targets, coins);
   for (const trade of targets) {
-    const { side, price, token } = trade;
+    const { side, price } = trade;
     const at = Date.parse(trade.at);
     // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
     if (side !== 'buy') continue;
@@ -258,9 +271,7 @@ async function diagnoseTrades(
     if (ice) diagnoses.push(ice);
 
     if (tooFresh) continue;
-    const pool = price?.pool ?? (await source.mainPool(token.coinType));
-    const quoteRate = await poolRate(trade, valued);
-    const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, at) : [];
+    const { quoteRate, candles } = await fomoData(trade, valued);
     if (candles.length === 0) {
       skip(trade, 'fomo');
       unpriced.add(trade.digest);
