@@ -34,5 +34,6 @@ test("лендинг: прокрутка доводит падение до по
   // Низ падения — на 70 % окна: конец линии (52 %) уже прошёл последний слив, а сумма под ним ещё на экране.
   await page.evaluate(() => scrollBy(0, document.querySelector(".fall")!.getBoundingClientRect().bottom - innerHeight * 0.7));
   await expect(sum).toHaveText(`${last}back`);
-  await expect(sum).toBeInViewport({ ratio: 1 });
+  // Не ровно 1: на дробных координатах браузер отдаёт 1 − 2⁻²⁴ и для целиком видимой суммы. 1 % её высоты — меньше пикселя на телефоне.
+  await expect(sum).toBeInViewport({ ratio: 0.99 });
 });
