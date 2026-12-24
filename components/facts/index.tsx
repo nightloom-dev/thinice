@@ -5,6 +5,7 @@ import type { Check } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { FactList, type FactRow } from '../ink/lists.tsx';
 import { cx } from '../ink/pen.ts';
+import type { ScreenState } from '../token-screen/model';
 import { CoinType } from '../ui';
 import { Contract, contractAnswer } from './contract.tsx';
 import { Explanation } from './explanation.tsx';
@@ -27,6 +28,17 @@ interface Props extends FactProps {
 }
 
 const unknown = (checks: Check[]) => checks.some(({ status }) => status === 'unknown');
+
+/**
+ * Есть ли в строке Pool «Not checked», которому повтор может помочь. Не поможет он в двух случаях: LP проверяем только
+ * у Cetus, а комиссию главного пула источник не сообщает. Остальные причины по ответу не различить — кнопка остаётся.
+ */
+function poolUnsure(state: ScreenState) {
+  const report = state.token.data?.liquidity;
+  const main = report?.pools.find(({ address }) => address === report.mainPool);
+  const final = (id: Check['id']) => !!main && ((id === 'lp' && main.dex !== 'cetus') || (id === 'pool_fee' && main.feePct === null));
+  return unknown(poolChecks(state).filter(({ id }) => !final(id)));
+}
 
 /** Повтор внутри строки, где есть «Not checked». Нажали — место под кнопкой остаётся, пока строка открыта: страница не прыгает. */
 function Retry({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
@@ -67,7 +79,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
       // Источник отказал — «Not reported»: ноль был бы неправдой, а зачёркивать тут нечего.
       plain: !pools.length, says: pools.length ? short(token.data!.liquidity.tvlUsd) : asking ? BLANK : 'Not reported',
       who: 'Trackers show',
-      detail: withRetry(<Pool state={state} m={m} />, !!token.error || unknown(poolChecks(state)) || (!!(curves || curve.error) && !pool.truth)),
+      detail: withRetry(<Pool state={state} m={m} />, !!token.error || poolUnsure(state) || (!!(curves || curve.error) && !pool.truth)),
     },
     {
       id: 'contract', name: 'Contract', waiting: asking, ...contractAnswer(token.data),
