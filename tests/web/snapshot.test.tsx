@@ -23,10 +23,10 @@ const CARD: CardSnapshot = {
     level: 'cracking', preliminary: false,
     reason: { checkId: 'queue', text: 'If linked wallets sell first, you lose $188 of your $1,000', lossUsd: 188 },
   },
-  iceHoldsUsd: 928, returnedUsd: 967.74, queueUsd: 812, checkpoint: 123456789,
+  iceHoldsUsd: 928, safe: 'none', returnedUsd: 967.74, queueUsd: 812, checkpoint: 123456789,
   createdAt: '2026-12-22T14:32:05Z', pricesAt: '2026-12-22T09:10:00Z',
 };
-const NO_FIGURES: CardSnapshot = { ...CARD, iceHoldsUsd: null, queueUsd: null };
+const NO_FIGURES: CardSnapshot = { ...CARD, safe: undefined, iceHoldsUsd: null, queueUsd: null };
 const url = `https://thinice.example/v/${CARD.id}`;
 const page = (card: CardSnapshot | null = CARD, error?: string) => html(<Snapshot card={card} error={error} url={url} />);
 /** Текст картинки: та же разметка, что уходит в next/og. */
@@ -50,23 +50,27 @@ describe('страница', () => {
   });
 
   test('«Ice holds up to» на странице и картинке округляется вниз', () => {
-    const card: CardSnapshot = { ...CARD, iceHoldsUsd: 149.6, verdict: { ...CARD.verdict, level: 'solid' } };
+    const card: CardSnapshot = { ...CARD, safe: undefined, iceHoldsUsd: 149.6, verdict: { ...CARD.verdict, level: 'solid' } };
     expect(text(page(card))).toContain('Ice holds up to $149 ');
     expect(drawn(card)).toContain('Ice holds up to $149 ');
     expect(drawn(card)).not.toContain('$150');
   });
 
+  // Продать нельзя — «Can’t be sold»: тест «продать нельзя» ниже.
   test.each([
-    ['solid', CARD.iceHoldsUsd, '$928'],
-    ['cracking', CARD.iceHoldsUsd, 'No amount is safe'],
-    ['broken', CARD.iceHoldsUsd, 'No amount is safe'],
-    ['broken', null, 'No amount is safe Even the smallest entry loses too much if price returns.'],
-  ] as const)('порог называем, только когда вердикт solid: %s, порог %s', (level, iceHoldsUsd, shown) => {
-    const card = { ...CARD, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
-    for (const seen of [text(page(card)), drawn(card)]) {
-      expect(seen).toContain(`Ice holds up to ${shown} `);
-      expect(seen.includes('$928')).toBe(shown === '$928');
-    }
+    ['none', 'cracking', 928, 'No amount is safe'],
+    ['none', 'broken', null, 'No amount is safe'],
+    ['unknown', 'cracking', 928, 'Not checked'],
+    ['unknown', 'broken', null, 'Not checked'],
+    [undefined, 'broken', null, 'Ice doesn’t hold Even the smallest entry loses too much if price returns.'],
+    [undefined, 'solid', 928, '$928'],
+    [undefined, 'cracking', 928, '$928 If you sell first'],
+    [undefined, 'broken', 928, '$928 If you sell first'],
+  ] as const)('предел входа — по полю safe, а не по вердикту: safe %s, %s, порог %s', (safe, level, iceHoldsUsd, shown) => {
+    const card: CardSnapshot = { ...CARD, safe, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
+    // Дальше на странице источник, на картинке — следующая цифра: лишней сноски между ними нет.
+    expect(text(page(card))).toContain(`Ice holds up to ${shown} Cetus Aggregator`);
+    expect(drawn(card)).toContain(`Ice holds up to ${shown} You keep if price returns`);
   });
 
   test('дата, чекпоинт и время цен', () => {
@@ -86,9 +90,9 @@ describe('страница', () => {
     expect(hrefOf(markup, 'Check again')).toBe(`/t/${encodeURIComponent(CARD.coinType)}?amount=1000`);
   });
 
-  test('null вместо цифры: безопасной суммы нет, очередь unknown с причиной', () => {
+  test('null вместо цифры: лёд не держит, очередь unknown с причиной', () => {
     const seen = text(page(NO_FIGURES));
-    expect(seen).toContain('No amount is safe Even the smallest entry');
+    expect(seen).toContain('Ice doesn’t hold Even the smallest entry');
     expect(seen).toContain('exit first Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
     expect(seen).not.toContain('$0');
   });
@@ -178,7 +182,7 @@ describe('картинка', () => {
       expect(seen).toContain(part);
     }
     const none = drawn(NO_FIGURES);
-    expect(none).toContain('No amount is safe Even the smallest entry');
+    expect(none).toContain('Ice doesn’t hold Even the smallest entry');
     expect(none).toContain('Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
   });
 
