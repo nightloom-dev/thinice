@@ -76,7 +76,7 @@ interface TabsProps {
 }
 export function Tabs({ items, value, onChange, label, line, children }: TabsProps) {
   const tabs = items.map(({ id, label: name, href, news }) => {
-    const inner = <>{name}{news ? <> <Pen as="em" size="small"><span>{`${news} `}</span>new</Pen></> : null}</>;
+    const inner = <>{name}{news ? <> <Pen as="em" size="small">{`${news} new`}</Pen></> : null}</>;
     return href === undefined
       ? <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange?.(id)}>{inner}</button>
       : <Link key={id} href={href} aria-current={id === value ? 'page' : undefined}>{inner}</Link>;

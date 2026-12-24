@@ -291,11 +291,10 @@ a.ti-strip:hover > span:not(.ti-pen) { text-decoration: underline; text-decorati
 .ti-post-foot { position: absolute; left: 58px; bottom: 48px; margin: 0; font-size: 27px; line-height: 1.35; white-space: pre-line; }
 .ti-post .ti-wordmark { position: absolute; right: 56px; bottom: 52px; font-size: 54px; }
 
-/* wallet tabs on a phone: the pen note moves above its tab */
+/* wallet tabs on a phone: no room beside the word, so the pen note sits right on top of it */
 @container (max-width: 680px) {
   .ti-tabs-in { border: 0; } .ti-tabs-in > :not(.ti-tabs) { order: -1; flex-basis: 100%; }
   .ti-tabs-in > .ti-tabs { flex: 1 0 100%; justify-content: space-between; gap: 0 10px; font-size: 17px; border-bottom: var(--stroke-line) solid var(--line); }
-  .ti-tabs-line .pen-small span { display: none; }
-  .ti-tabs-line .pen-small { position: absolute; right: 0; top: -12px; margin: 0; font-size: 27px; }
+  .ti-tabs-line .pen-small { position: absolute; right: 0; top: -2px; margin: 0; font-size: 27px; }
 }
 @container (max-width: 345px) { .ti-tabs-in > .ti-tabs { font-size: 16px; gap: 0 6px; } }

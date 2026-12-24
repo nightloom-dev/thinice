@@ -25,7 +25,7 @@ export function snapshot({ token, curve, clusters }: Reports, { amountUsd, token
   const why = [
     backUsd === null && (curve.error?.message ?? (uncounted ? 'The network did not say how many coins you got.' : OUT_OF_RANGE)),
     token.error?.message, clusters.error?.message,
-    held === null && clusters.data?.check.detail,
+    held === null && clusters.data && 'Linked wallets were not fully checked.',   // служебный текст проверки — в «Holders» экрана монеты
     checks.find((check) => check.status === 'unknown')?.detail,
   ].find((text) => typeof text === 'string');
   return {

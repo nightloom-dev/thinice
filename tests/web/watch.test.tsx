@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SwapState } from '../../components/swap/send';
 import { DEFAULT_LIMITS, SwapStep } from '../../components/swap/view';
 import { TokenView } from '../../components/token-screen/view';
+import { WalletTabs } from '../../components/wallet/tabs';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
 import { BADGES } from '../../components/ui';
@@ -17,7 +19,8 @@ import type { ClusterReport, CurveResponse } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 import { text } from './text';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
+const place = vi.hoisted(() => ({ path: '/' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => place.path }));
 
 const START = '2026-12-22T12:00:00.000Z';
 const page = browser();
@@ -25,6 +28,7 @@ let kept: Map<string, string>;
 const opened: (() => void)[] = [];
 beforeEach(() => {
   vi.setSystemTime(START);
+  place.path = '/';
   kept = new Map();
   vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
   vi.stubGlobal('self', globalThis);                             // ссылка Next ждёт простоя браузера через self
@@ -48,6 +52,8 @@ const press = (box: El, name: string) => {
 const SNAPSHOT: Snapshot = {
   backUsd: 400, linkedPct: 30, rights: { sellable: 'ok', mint: 'ok', freeze: 'ok', upgrade: 'warn' }, stamp: { source: 'Cetus aggregator', at: START },
 };
+/** Полный тип монеты в строке не помещается: в тексте — короткий, целиком он в `title`. */
+const SHORT = '0xf22d…7503::LOFI::LOFI';
 const COIN = { coinType: LOFI, symbol: 'LOFI', amountUsd: 500, was: SNAPSHOT };
 const coin = (now?: Partial<Snapshot>, rest: Partial<Coin> = {}): Coin => ({ ...COIN, on: true, ...(now && { now: { ...SNAPSHOT, ...now } }), ...rest });
 const clusters = (supplyPct: number, status: 'ok' | 'unknown' = 'ok'): ClusterReport => ({
@@ -142,7 +148,7 @@ describe('было — стало', () => {
     expect(snapshot(reports({ token: { data: blocked } }), COIN).backUsd).toBe(0);
     expect(snapshot(reports({ curve: { error: { code: 'NO_MARKET', message: 'No pool' } } }), COIN).backUsd).toBe(0);
     expect(snapshot(reports({ curve: down }), COIN)).toMatchObject({ backUsd: null, why: 'Data source is unavailable' });
-    expect(snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN)).toMatchObject({ linkedPct: null, why: 'Holders were not read' });
+    expect(snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN)).toMatchObject({ linkedPct: null, why: 'Linked wallets were not fully checked.' });
     // Купили, но сеть не сказала сколько: сумма новой покупки за старую не сойдёт.
     expect(snapshot(reports(), { amountUsd: 500, boughtAt: START })).toMatchObject({ backUsd: null, why: 'The network did not say how many coins you got.' });
   });
@@ -175,10 +181,37 @@ describe('вкладка Watching', () => {
   const list = (...coins: Coin[]) => html(<WatchingList coins={coins} />);
   test('изменилось: старая сумма зачёркнута, новая пером, и сказано что', () => {
     const markup = list(coin({ backUsd: 103 }), coin({}, { coinType: '0x2::b::B', symbol: 'B' }));
-    expect(text(markup)).toContain('Watching 2 coins, 1 changed $297 less comes back than at first.');
-    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${LOFI} $400 $103 Stop`);
+    expect(text(markup)).toContain('Watching 2 coins, less comes back from 1 $297 less comes back than at first.');
+    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 Stop`);
     expect(markup).toMatch(/ti-struck[^>]*>\$400<svg/);
     expect(text(markup)).toContain('If you buy for $500. Nothing changed. 0x2::b::B $400 Stop');
+  });
+
+  test('заголовок говорит, что изменилось: меньше, больше, а сумма прежняя — сколько монет', () => {
+    const say = (...backs: number[]) => text(list(...backs.map((backUsd, i) => coin({ backUsd }, { coinType: `0x${i}::a::A` }))));
+    expect(say(103, 200, 400)).toContain('Watching 3 coins, less comes back from 2 $497 less comes back than at first.');
+    expect(say(600, 400)).toContain('Watching 2 coins, more comes back from 1 $200 more comes back than at first.');
+    // И те и другие: потеря названа, итог по всем с ней не спорит.
+    expect(say(300, 900)).toContain('Watching 2 coins, less comes back from 1 $400 more comes back in total than at first.');
+    expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed The list is kept');
+  });
+
+  test('в строке — короткий тип и короткая причина: ни полного адреса, ни служебного текста проверки', () => {
+    const now = snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN);
+    const markup = list(coin(now));
+    expect(text(markup)).toContain(`Linked wallets were not fully checked. ${SHORT} `);
+    expect(text(markup)).not.toContain('Holders were not read');
+    expect(text(markup)).not.toContain(LOFI);
+    expect(markup).toContain(`<code title="${LOFI}">`);
+  });
+
+  test('на узком экране заголовков колонок нет: у суммы своя подпись, у вкладки — число', () => {
+    const [screens, system] = ['screens', 'system'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')) as [string, string];
+    expect(system).toMatch(/@container \(max-width: 820px\) \{\s*\.ti-log thead \{ display: none; \}/);
+    expect(screens).toMatch(/@container \(max-width: 820px\) \{[^@]*\.watching \.ti-log tbody th \+ td::after \{ content: "comes back if you sell first";/);
+    expect(system).not.toMatch(/\.ti-tabs-line \.pen-small[^{]*\{ display: none/);
+    put(coin({ backUsd: 103 }));
+    expect(mount(<WalletTabs value="hand" own base="/w" />).textContent).toContain('Watching 1 new');
   });
 
   test('«all quiet» — только когда всё сравнили и ничего не изменилось', () => {
@@ -192,7 +225,8 @@ describe('вкладка Watching', () => {
   });
 
   test('пусто, ещё не прочитали, идёт проверка', () => {
-    expect(text(list())).toBe('Watching nothing yet This browser is not watching any coins. Open a coin and press Watch.');
+    expect(text(list())).toBe('Watching nothing yet This browser is not watching any coins. Open a coin and press Watch. Check a coin');
+    expect(list()).toMatch(/<a [^>]*href="\/check"[^>]*>Check a coin<\/a>/);
     expect(text(html(<WatchingList />))).toBe('Watching reading the list');
     const busy = html(<WatchingList coins={[coin()]} progress={{ done: 0, all: 1 }} />);
     expect(text(busy)).toContain('checking them now');
@@ -271,6 +305,23 @@ describe('новость под шапкой', () => {
     expect(box.textContent).toBe('');
     flushSync(() => remember(LOFI, reports({ curve: { data: thinner }, clusters: { data: clusters(5) } })));
     expect(box.textContent).toContain('LOFI: Linked wallets now hold 5% of supply, not 12%.');
+  });
+
+  test('у сумм — условие «if you sell first»; без сумм условия нет', () => {
+    put(coin({ backUsd: 103 }));
+    expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $400 $103 back if you sell first.');
+    put(coin({ linkedPct: 12 }));
+    expect(mount(<News />).textContent).not.toContain('sell first');
+  });
+
+  test.each([
+    [`/t/${encodeURIComponent(LOFI)}`, false], [`/t/${LOFI}`, false], [`/t/${encodeURIComponent('0x2::b::B')}`, true],
+    [`/t/${encodeURIComponent(LOFI)}/map`, true], ['/w', true],
+  ])('%s: «See it» есть — %s; «Close» есть всегда', (path, shown) => {
+    place.path = path;
+    put(coin({ backUsd: 103 }));
+    const names = all(mount(<News />)).filter((el) => ['A', 'BUTTON'].includes(el.tagName)).map((el) => el.textContent);
+    expect(names).toEqual(shown ? ['See it', 'Close'] : ['Close']);
   });
 
   /** Событие страницы: указатель или фокус. `to` — куда ушёл фокус. */
@@ -437,7 +488,7 @@ describe('после покупки', () => {
     expect(markup).not.toContain('No new check yet');
     const list = text(html(<WatchingList coins={readCoins()} />));
     expect(list).toContain('Watching 1 coin, no new check yet');
-    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${LOFI} Not checked Stop`);
+    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${SHORT} Not checked Stop`);
     vi.setSystemTime(LATER);
     vi.stubGlobal('fetch', server(at(LATER)));
     const box = mount(<Watching />);
