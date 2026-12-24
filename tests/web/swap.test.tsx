@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { isValidElement, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
@@ -45,6 +46,13 @@ test('пределы ещё не дошли до котировки — кноп
     limits={DEFAULT_LIMITS} pending={pending} onSign={() => {}} onRetry={() => {}} />).match(/<button[^>]*>/)![0];
   expect(button(true)).toContain('disabled');
   expect(button(false)).not.toContain('disabled');
+});
+
+test('дата и время под планом и под котировкой не рвутся: они в <time> внутри .stamp, и размер слова пером к ним не относится', () => {
+  const label = (source: string) => `<span class="stamp">${source} · <time dateTime="2026-12-22T12:00:00Z">2026-12-22 12:00 UTC</time></span>`;
+  expect(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} curve={CURVE} amountUsd={500} token={TOKEN} />)).toContain(label('Cetus aggregator'));
+  expect(step({ status: 'ready', quote: QUOTE })).toContain(label('Swap simulation'));
+  expect(readFileSync('components/ink/screens.css', 'utf8')).not.toMatch(/\.slip \.stamp\b/);
 });
 
 describe('план без кошелька', () => {

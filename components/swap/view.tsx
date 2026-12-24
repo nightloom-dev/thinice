@@ -11,7 +11,7 @@ import { cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
 import type { noSafeAmount } from '../safe';
 import { exitUsd, outcomeLevel } from '../token-screen/model';
-import { usdCents as usd, usdFloor, usdSmall, utc } from '../ui';
+import { StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Held, SwapState } from './send';
 
 export interface Token { symbol: string; decimals: number | null }
@@ -205,7 +205,7 @@ export function SwapStep({ state, token, amountUsd, limits, pending, after, onSi
             <Row name="At least" long>{quote ? tokens(quote.minOut, token) : '…'}</Row>
             <Row name="Through" long>{quote?.route.map((hop) => `${hop.dex}, fee ${hop.feePct}%`).join('; ') ?? '…'}</Row>
           </dl>
-          <p className="fine">{quote ? `Swap simulation · ${utc(quote.quotedAt)}` : 'Loading swap quote…'}</p>
+          <p className="fine">{quote ? <StampLabel stamp={{ source: 'Swap simulation', at: quote.quotedAt }} /> : 'Loading swap quote…'}</p>
           <Button variant="primary" disabled={pending || state.status !== 'ready'} onClick={onSign}>Buy for {usd(amountUsd)}</Button>
         </>
       );
@@ -432,7 +432,7 @@ export function SwapPlan({ children, done, open = true, scenario = SELL_FIRST, .
       )}
       {curve && !done && (
         <p className="fine">
-          {skip ? 'Comes back: what you get' : 'At risk: what you don’t get back'} {(scenario ?? SELL_FIRST).story}. {curve.stamp.source} · {utc(curve.stamp.at)}
+          {skip ? 'Comes back: what you get' : 'At risk: what you don’t get back'} {(scenario ?? SELL_FIRST).story}. <StampLabel stamp={curve.stamp} />
         </p>
       )}
     </aside>
