@@ -3,11 +3,11 @@ import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Cluster } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { cx, inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { events } from '../token-screen/scenario.ts';
 import { mapHref, StampLabel } from '../ui';
 import { change24h, LINK_WORDS } from './links.ts';
-import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, Source } from './parts.tsx';
+import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, Source, useHeld } from './parts.tsx';
 
 /**
  * «One owner» — только если деньги и пересылки соединяют всю группу. Чекпоинт и размер покупки этого не доказывают:
@@ -56,11 +56,18 @@ interface Props extends FactProps {
   onToggle: (id: string) => void;      // id — как у events()
 }
 
-export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, onToggle }: Props) {
+/** Спросили заново — место держит прежний отчёт вместе со своими суммами. */
+export function HeldHolders(props: Props) {
+  const { m, state } = props;
+  const { data = m, held } = useHeld({ data: m.report && m, error: state.clusters.error });
+  return <Holders {...props} m={data} held={held} />;
+}
+
+/** `held` — отчёт прежний, ждём нового: видно только «Checking linked wallets…», кнопки не нажимаются. */
+export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, onToggle, held }: Props & { held?: false | string }) {
   const { report } = m;
-  if (!report) {
-    return <div className="detail"><p role="status">{clusters.error ? `${NOT_CHECKED}. ${clusters.error.message}` : 'Checking linked wallets…'}</p></div>;
-  }
+  const status = <p role="status">{clusters.error ? `${NOT_CHECKED}. ${clusters.error.message}` : 'Checking linked wallets…'}</p>;
+  if (!report) return <div className="detail">{status}</div>;
   const { check, largestHolder } = report;
   // Те же продавцы, id и имена, что на графике. Группы, которые уже всё продали, сюда не попадают.
   const sellers = events({ report }).map(({ id, pen }) => ({ id, name: capital(pen), group: report.clusters.find((c) => c.id === id) }));
@@ -72,7 +79,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
     return (
       <>
         {!m.valueLoading && back === null ? <span>{NOT_CHECKED}</span> : <Pen size="value">{m.valueLoading ? BLANK : inPen(back!)}</Pen>}
-        <Button size="sm" disabled={m.valueLoading || back === null} onClick={() => onToggle(id)}>{on ? 'Take off the chart' : 'Put on the chart'}</Button>
+        <Button size="sm" disabled={!!held || m.valueLoading || back === null} onClick={() => onToggle(id)}>{on ? 'Take off the chart' : 'Put on the chart'}</Button>
       </>
     );
   };
@@ -81,8 +88,11 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
 
   return (
     <div className="detail">
-      <p>{check.status === 'unknown' ? [NOT_CHECKED, ...reasons(check.detail)].join('. ') : check.detail}</p>
-      <div className="two">
+      <div className="pools-at">
+        {held && status}
+        <p className={held || undefined}>{check.status === 'unknown' ? [NOT_CHECKED, ...reasons(check.detail)].join('. ') : check.detail}</p>
+      </div>
+      <div className={cx('two', held)}>
         {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}
         {sellers.length > 0 && (
           <div>

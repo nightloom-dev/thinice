@@ -9,7 +9,7 @@ import type { ScreenState } from '../token-screen/model';
 import { CoinType } from '../ui';
 import { Contract, contractAnswer } from './contract.tsx';
 import { Explanation } from './explanation.tsx';
-import { Holders, holdersAnswer } from './holders.tsx';
+import { HeldHolders, holdersAnswer } from './holders.tsx';
 import { BLANK, type FactProps, short } from './parts.tsx';
 import { Pool, poolAnswer, poolChecks } from './pool.tsx';
 import { Simulation, simulationFact } from './simulation.tsx';
@@ -71,7 +71,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
       id: 'holders', name: 'Holders', waiting: counting, ...holdersAnswer(m, clusters.error?.message),
       // Счёт наш, а не трекера: черта читалась бы как «посчитали неверно». Проверить не удалось — причина справа.
       plain: true, small: true, says: checked ? `${counted.analysedWallets} wallets checked` : counting ? BLANK : '',
-      detail: withRetry(<Holders {...{ coinType, state, m, shown, onToggle }} />, !counting && !checked),
+      detail: withRetry(<HeldHolders {...{ coinType, state, m, shown, onToggle }} />, !counting && !checked),
     },
     {
       // Без ответа о монете нет ни TVL, ни проверок: перо зачеркнуло бы пустое место.

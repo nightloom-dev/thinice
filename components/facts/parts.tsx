@@ -6,6 +6,7 @@ import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
 import { cx, STROKE } from '../ink/pen.ts';
+import type { Remote } from '../load';
 import type { model, ScreenState, Tone } from '../token-screen/model';
 import { BADGES, StampLabel } from '../ui';
 
@@ -16,10 +17,10 @@ export const BLANK = '\u00a0';
 export interface FactProps { state: ScreenState; m: ReturnType<typeof model> }
 
 /**
- * Ответ о монете для раскрытой строки. Спросили заново — прежний невидимо (`held` — класс) держит место до нового:
+ * Ответ для раскрытой строки. Спросили заново — прежний невидимо (`held` — класс) держит место до нового:
  * страница не прыгает. Источник отказал — прежнего больше нет.
  */
-export function useHeld({ data, error }: ScreenState['token']) {
+export function useHeld<T extends object>({ data, error }: Remote<T>) {
   const [last, setLast] = useState(data);
   if ((data || error) && last !== data) setLast(data);
   const kept = data ?? last;
