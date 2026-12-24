@@ -338,6 +338,23 @@ test('две сделки в разных пулах TOK/SUI — свечи SUI 
   expect(asked).toEqual(['main']);
 });
 
+test('пул с нечисловым оборотом не мешает выбрать главный', async () => {
+  const source = market(() => SUI_USD);
+  const asked: string[] = [];
+  await costs(bought([USDC.type, 220], 100, [1, 1.01]), {
+    ...source,
+    pools: async () => [
+      { address: 'dash', tvlUsd: 1_000, volume24hUsd: NaN }, // прочерк вместо числа в ответе источника
+      { address: 'main', tvlUsd: 100, volume24hUsd: 5 },
+    ] as Pool[],
+    candles: (pool, o) => {
+      if (o.coinType === SUI) asked.push(pool);
+      return source.candles(pool, o);
+    },
+  });
+  expect(asked).toEqual(['main']);
+});
+
 test('второй проход не оценивает сделку заново — старое окно свечей не заставляет запрашивать новое повторно', async () => {
   // Две покупки за SUI, между ними больше окна свечей: окно старой вытесняет окно новой.
   const reader = bought([SUI, 10], 40, [0.25, 0.2525], 2);
