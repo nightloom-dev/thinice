@@ -40,7 +40,8 @@ export function News() {
   if (!coin) return null;
   const { changes, sum } = newsOf(coin)!;
   const line = {
-    title: `${coin.symbol}: ${changes.join(' ')}`,
+    // Две суммы рядом уже говорят, стало меньше или больше: на телефоне место этих слов занимает «за что».
+    title: sum ? <>{[`${coin.symbol}:`, ...changes.slice(0, -1)].join(' ')} <span className="is-told">{changes.at(-1)}</span></> : `${coin.symbol}: ${changes.join(' ')}`,
     actions: <>
       {/* `::` в адресе бывает и закодированным, и нет. */}
       {decodeURIComponent(path) !== `/t/${coin.coinType}` && <Button size="sm" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>See it</Button>}
@@ -48,9 +49,9 @@ export function News() {
     </>,
   };
   return (
-    <Writing answer={['news', coin.coinType, line.title, sum && inPen(sum.amount), sum && inPen(sum.back)].join(' ')} budgetMs={900}>
+    <Writing answer={['news', coin.coinType, coin.symbol, ...changes, sum && inPen(sum.amount), sum && inPen(sum.back)].join(' ')} budgetMs={900}>
       {/* Второй блок сжимается, пока строка выезжает: у самой строки — отступы. */}
-      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum}>if you sell first.</Notice> : <Notice {...line} />}</div></div>
+      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum}>for {coin.boughtAt ? 'what you bought' : usd(coin.amountUsd)}, if you sell first.</Notice> : <Notice {...line} />}</div></div>
     </Writing>
   );
 }
@@ -108,14 +109,20 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
   const difference = Math.round(moves.reduce((all, by) => all + by, 0));
   const less = moves.filter((by) => by < 0).length;
   const more = moves.length - less;
-  // Есть и те и другие: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
-  const say = less ? `less comes back from ${less}` : more ? `more comes back from ${more}` : changed ? `${changed} changed`
+  const worse = rows.filter(({ found }) => found?.worse).length;
+  // Новостей столько же, сколько на вкладке. Они встают на место слов о списке: фраза не длиннее, и кнопка под ней не прыгает.
+  const news = rows.filter(({ coin }) => newsOf(coin));
+  const lessNew = news.filter(({ found }) => found?.sum && found.sum.back < found.sum.amount).length;
+  const told = !news.length ? 'The list is kept only in this browser.'
+    : `News on ${count(news.length, 'coin')}${lessNew ? `, less from ${news.length === 1 ? 'it' : `${lessNew} of them`}` : ''}.`;
+  // Права важнее суммы. Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
+  const say = worse ? `rights got worse on ${worse}` : less ? `less comes back from ${less}` : more ? `more comes back from ${more}` : changed ? `${changed} changed`
     : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet';
   return (
     <>
       <Verdict title={`Watching ${count(coins.length, 'coin')},`} say={say} busy={!changed && !quiet && !!progress}
-        reason={difference === 0 ? 'The list is kept only in this browser.'
-          : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. The list is kept only in this browser.</>} />
+        reason={difference === 0 ? told
+          : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. {told}</>} />
       <div className="btns"><Button variant="primary" disabled={!!progress} onClick={onCheck}>Check now</Button></div>
       <p className="fine" role="status">{progress ? `Checking ${progress.done + 1} of ${progress.all}.` : 'We check when you open this page.'}</p>
       <Log head={['Last check', 'Coin', 'Comes back if you sell first']} rows={rows.map(({ coin, last, found }) => {
@@ -123,9 +130,10 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
         return {
           id: coinType, when: last && utc(last.stamp.at), what: symbol, href: tokenHref(coinType, amountUsd),
           note: <>
+            {!!found?.rights.length && <span className="print-row">{found.rights.join(' ')}</span>}
             <span>
               {boughtAt ? 'You paid' : tokens === undefined ? 'If you buy for' : 'You hold'} {usd(amountUsd)}.{' '}
-              {found ? inWords(found, last?.why) : last ? 'No new check yet.' : `${unchecked(coin)}.`}
+              {found ? inWords(found, last?.why, found.changes.filter((change) => !found.rights.includes(change))) : last ? 'No new check yet.' : `${unchecked(coin)}.`}
             </span>
             {boughtAt && <span>{COUNTED}</span>}
             <CoinType>{coinType}</CoinType>

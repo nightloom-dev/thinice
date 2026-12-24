@@ -37,14 +37,17 @@ export function snapshot({ token, curve, clusters }: Reports, { amountUsd, token
   };
 }
 
-/** `gaps` — чего сравнить не с чем: пока они есть, «ничего не изменилось» сказать нельзя. `sum` — сумма стала другой. */
-export interface Difference { changes: string[]; gaps: string[]; sum?: { amount: number; back: number } }
+/**
+ * `gaps` — чего сравнить не с чем: пока они есть, «ничего не изменилось» сказать нельзя. `sum` — сумма стала другой, слова о ней —
+ * последние в `changes`. `rights` — те из `changes`, что о правах, `worse` — хоть одно право стало хуже.
+ */
+export interface Difference { changes: string[]; gaps: string[]; rights: string[]; worse: boolean; sum?: { amount: number; back: number } }
 
 /** Стало другим, а не дрогнуло: граница та же, что у «держит», в обе стороны. */
 const moved = (a: number, b: number) => a !== b && lossLevel(Math.max(a, b), Math.min(a, b)) !== 'solid';
 
 export function compare(was: Snapshot, now: Snapshot): Difference {
-  const result: Difference = { changes: [], gaps: [] };
+  const result: Difference = { changes: [], gaps: [], rights: [], worse: false };
   if (was.linkedPct === null || now.linkedPct === null) result.gaps.push('linked wallets');
   else {
     // Не «продали»: монеты могли уйти и на другой адрес, а доля — это то, что мы посчитали.
@@ -55,8 +58,12 @@ export function compare(was: Snapshot, now: Snapshot): Difference {
   for (const id of RIGHTS) {
     const [before, after] = [was.rights[id], now.rights[id]];
     if (before === 'unknown' || after === 'unknown') result.gaps.push(REASON_NAMES[id].toLowerCase());
-    else if (before !== after) result.changes.push(`${REASON_NAMES[id]}: ${BADGES[after].word} now, it was ${BADGES[before].word}.`);
+    else if (before !== after) {
+      result.rights.push(`${REASON_NAMES[id]}: ${BADGES[after].word} now, it was ${BADGES[before].word}.`);
+      result.worse ||= before === 'ok' || after === 'danger';
+    }
   }
+  result.changes.push(...result.rights);
   if (was.backUsd === null || now.backUsd === null) result.gaps.push('what comes back');
   else if (moved(was.backUsd, now.backUsd)) {
     result.changes.push(now.backUsd < was.backUsd ? 'Less comes back.' : 'More comes back.');
@@ -65,10 +72,11 @@ export function compare(was: Snapshot, now: Snapshot): Difference {
   return result;
 }
 
-/** Словами для строки: что изменилось, и чего сравнить не смогли. */
-export const inWords = ({ changes, gaps }: Difference, why?: string) => [
-  ...changes, ...(gaps.length ? [`Could not compare: ${gaps.join(', ')}.`, why] : changes.length ? [] : ['Nothing changed.']),
-].filter(Boolean).join(' ');
+/** Словами для строки: что изменилось, и чего сравнить не смогли. Что назвала сама причина, второй раз не пишем. `shown` — перемены, о которых ещё не сказано. */
+export function inWords({ changes, gaps }: Difference, why?: string, shown = changes) {
+  const unnamed = gaps.filter((gap) => !why?.toLowerCase().startsWith(gap));
+  return [...shown, unnamed.length && `Could not compare: ${unnamed.join(', ')}.`, gaps.length ? why : !changes.length && 'Nothing changed.'].filter(Boolean).join(' ');
+}
 
 /** Новость: монета из списка изменилась с тех пор, как прошлую новость закрыли. */
 export function newsOf({ on, was, now, seen }: Coin): Difference | undefined {
