@@ -119,6 +119,25 @@ test.each([["ok", true], ["unknown", false]])("проверка кластеро
   if (!shown) expect(body.text).not.toContain("Supply held by linked wallets");
 });
 
+test.each([
+  ["заметные доли", 10, 54.44, "ok", ["linked wallets: 10%", "the creator: 54.44%"]],
+  ["доли округляются до нуля", 0.004, 0.001, "ok", []],
+  ["проверка не закончена", 10, 54.44, "unknown", []],
+])("доли в фактах (%s)", async (_name, linkedPct, creatorPct, status, shown) => {
+  const store = memoryStore();
+  const group = (kind: string, supplyPct: number) => ({ kind, tokens: String(1_000_000n * 10n ** 9n), supplyPct });
+  await store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({
+    value: {
+      check: { id: "clusters", status, title: "Linked wallets", detail: "", source: "Sui GraphQL" },
+      clusters: [group("linked", linkedPct), group("creator", creatorPct)],
+      largestHolder: null, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
+    },
+    at: new Date().toISOString(),
+  }), 600);
+  const { body } = await handle({ ai: noKey }, store)();
+  expect([...body.text.matchAll(/Supply held by ([^:]+: [\d.]+%)/g)].map((match) => match[1])).toEqual(shown);
+});
+
 test("лимит AI исчерпан — шаблон, а не RATE_LIMITED", async () => {
   const ai = vi.fn(withKey);
   const post = handle({ ai });
