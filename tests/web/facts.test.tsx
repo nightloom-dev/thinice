@@ -481,7 +481,7 @@ describe('Holders внутри', () => {
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'checkpoint' as const }, { from: wallet(1), to: wallet(2), type: 'size' as const }] };
     const inside = shown({ clusters: { data: report({ clusters: [weak, { ...LINKED, id: 'c', kind: 'creator' }] }) }, wider: { data: curve } }, 'holders');
     expect(inside).toContain('3 linked wallets: what links them Bought at the same moment Bought almost equal amounts');
-    expect(inside).toContain('The creator’s group, 3 wallets Funded from the same source');
+    expect(inside).toContain('The creator’s 3 wallets Funded from the same source');
     expect(inside).not.toContain('one owner');
   });
 

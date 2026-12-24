@@ -89,8 +89,7 @@ export function whoSells(sellers: MapSeller[], sold: ReadonlySet<string>): { wor
   else {
     const all = one.wallets.length;
     if (one.group.kind === 'linked') words = `${wallets === all ? all : `${wallets} of ${all}`} linked wallets ${verb} first,`;
-    else if (wallets < all) words = `${wallets} of the creator’s group ${verb} first,`;
-    else words = all === 1 ? 'The creator sells first,' : 'The creator’s group sells first,';
+    else words = wallets < all ? `${wallets} of ${one.pen} ${verb} first,` : `${one.title} first,`;
   }
   return { words, wallets };
 }

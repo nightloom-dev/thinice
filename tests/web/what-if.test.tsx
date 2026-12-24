@@ -24,7 +24,7 @@ const candles: Candle[] = Array.from({ length: 168 }, (_, i) => ({
 const seller = (id: string, title: string, pen: string, tokens: number): ScenarioEvent => ({ id, kind: 'sell', title, pen, tokens });
 const linked = seller('linked-1', '14 linked wallets sell', '14 linked wallets', 67_000);
 const holder = seller('holder', 'The largest holder sells', 'the largest holder', 50_000);
-const creator = seller('creator', 'The creator’s group, 10 wallets, sells', 'the creator’s group, 10 wallets', 33_000);
+const creator = seller('creator', 'The creator’s 10 wallets sell', 'the creator’s 10 wallets', 33_000);
 /** Готовые исходы: кто продаёт до тебя. */
 const outcomes = { you: [], group: [linked], holder: [holder], all: [linked, holder, creator] };
 
@@ -250,6 +250,6 @@ test('группа создателя: метка — «creator», подпис�
   const at = inTurn([creator.id], lastStep);
   const liquidity = { entry: {}, stamp: curves.stamp, candles } as unknown as Parameters<typeof Chart>[0]['liquidity'];
   const markup = html(<Chart liquidity={liquidity} curves={curves} scenario={run({ before: [creator] })} events={[creator]} at={at} sellAt={lastStep} width={1200} onMove={() => {}} />);
-  expect(markup).toMatch(/class="ti-tag" aria-label="When: The creator’s group, 10 wallets, sells"[^>]*>(?:<[^>]+>)*creator</);
-  expect(wordsOf(markup).replaceAll('\n', ' ')).toContain('the creator’s group, 10 wallets');
+  expect(markup).toMatch(/class="ti-tag" aria-label="When: The creator’s 10 wallets sell"[^>]*>(?:<[^>]+>)*creator</);
+  expect(wordsOf(markup).replaceAll('\n', ' ')).toContain('the creator’s 10 wallets');
 });

@@ -91,7 +91,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const offered = all.filter((e) => e.id !== 'blocked' && !(e.x?.source === 'preset' && Number.isNaN(e.tokens)));
   // Адрес называет событие, которого у монеты нет: пока отчёты едут — ждём их, потом пропускаем.
   const known = own && { ...own, at: Object.fromEntries(Object.entries(own.at).filter(([id]) => offered.some((e) => e.id === id))) };
-  const waiting = !!own && !dead && !(m.tokenSettled && (m.counted || clusters.error)) && !same(Object.keys(own.at), Object.keys(known!.at));
+  const sellersIn = m.tokenSettled && !!(m.counted || clusters.error);
+  const waiting = !!own && !dead && !sellersIn && !same(Object.keys(own.at), Object.keys(known!.at));
   // Отчёт отказал, и событие из ссылки проверить нечем: сумма без него была бы чужой, поэтому её нет.
   const gone = own && !dead && !waiting ? Object.keys(own.at).filter((id) => !(id in known!.at)) : [];
   const lost = clusters.error && gone.some((id) => !FROM_TOKEN.test(id)) ? 'Linked wallets from this link were not checked.'
@@ -210,20 +211,22 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     );
   }
 
-  /** Почему у исхода «Not checked». Место под списком занято под две причины и «Try again» (screens.css, `.outs-why`). */
+  /** Почему у исхода «Not checked». Запас внизу блока — под две причины и «Try again» (screens.css, `.outs`). */
   const whyNot = (id: string | number) => {
     if (token.error && id !== 'you') return 'The coin was not checked.';
     if (clusters.error && (id === 'linked' || id === 'holder' || id === 'all')) return 'Wallets were not checked.';
     if (m.partial && (id === 'linked' || id === 'all')) return 'Not all wallets were checked.';
     const { tokens, quoted = false } = world.find((e) => e.id === id) as { tokens: number; quoted?: boolean } | undefined ?? m.outcome(id as OutcomeId);
     if (Number.isNaN(tokens)) return m.decimals === null ? 'Token decimals are unknown.' : 'The supply is unknown.';
-    return quoted ? NO_QUEUE_QUOTE : 'Sales this big are not measured.';
+    return quoted ? NO_QUEUE_QUOTE : 'We have no quote for a sale this big.';
   };
   // Пул не ответил — причина и повтор уже во фразе. Сумму не назвала сама фраза — причина тоже там, второй раз её не пишем.
   const reasons = noAnswer || busy ? [] : [...new Set(outcomes.filter((o) => o.back === null).map((o) => whyNot(o.id)))];
   // Три разные причины на это место не помещаются.
   const causes = !gesture ? undefined : reasons.length > 2 ? 'Not enough data for these.' : reasons.join(' ');
   const again = reasons.length > 0 && (token.error || clusters.error || m.partial);   // остальное повтор не изменит
+  // Строки и причины ещё придут — ссылки под ними сдвинулись бы: до ответа их не видно, а место занято.
+  const unseen = busy || !sellersIn ? { visibility: 'hidden' } as const : undefined;
 
   // Ответ — это монета, сумма и исход. Во фразе ещё и сколько вернётся: точная котировка с той же суммой ничего не переписывает.
   const key = busy ? null : [coinType, buying ? 'buying' : 'holding', amountUsd === null ? '' : usd(amountUsd), planText(plan)].join(' ');
@@ -319,13 +322,15 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               <Writing answer={key && `outcome ${coinType} ${value}`} still={still} budgetMs={penMs.change}>
                 <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
               </Writing>
-              <p className="fine outs-why">
-                {causes}{' '}
-                {again ? <Button variant="text" onClick={() => { outs.current?.focus({ preventScroll: true }); onRetry(); }}>Try again</Button> : '\u00a0'}
-              </p>
+              {(causes || again) && (
+                <p className="fine outs-why">
+                  {causes}{' '}
+                  {again && <Button variant="text" onClick={() => { outs.current?.focus({ preventScroll: true }); onRetry(); }}>Try again</Button>}
+                </p>
+              )}
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
-              {!noAnswer && <Button variant="text" className="own-open" disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
-              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} wallets{m.partial && ' we found'}</Button>
+              {!noAnswer && <Button variant="text" className="own-open" style={unseen} disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
+              {group ? <Button variant="text" className="map-open" style={unseen} href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} wallets{m.partial && ' we found'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>

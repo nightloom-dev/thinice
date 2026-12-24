@@ -125,11 +125,10 @@ main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 @media (max-width: 532px), (min-width: 861px) and (max-width: 887px) { .under { min-height: 6.1lh; } }
 @media (max-width: 381px) { .under { min-height: 7.1lh; } }
 @media (max-width: 374px) { .under { min-height: 8.1lh; } }
-/* The outcomes: six rows while the sellers are on their way. A holder inside a group or no group at all means fewer, in the same place. */
-main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
-/* Under them: why some are not checked, up to two reasons and “Try again” (token-screen.test.tsx counts the lines). */
-.outs-why { min-height: 2lh; }
-@media (max-width: 364px), (min-width: 861px) and (max-width: 1100px) { .outs-why { min-height: 3lh; } }
+/* The outcomes: six rows while the sellers are on their way, then up to two reasons with “Try again” and two links with their
+   margins, 12 + 18 + 24. Fewer rows or no reasons leave the spare room in one place, below the links (token-screen.test.tsx counts the lines). */
+main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54px + 4lh); }
+@media (max-width: 364px), (min-width: 861px) and (max-width: 1100px) { main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54px + 5lh); } }
 /* The width is not measured until the page is alive: everything placed by it is hidden, in the same place and height. */
 .unsized { visibility: hidden; overflow: clip; }
 @media (max-width: 663px) { .unsized > .ti-chart { margin-bottom: -50px; } }
@@ -189,7 +188,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 /* «Try again» under the proof; pressed, it leaves its place empty. So do the wallets and the pool table: the last ones lie unseen under «Checking linked wallets…» and «Reading the pools…». */
 .detail + .after { margin-top: calc(-1 * var(--space-2)); } .ti-fact .is-empty { visibility: hidden; }
 .pools-at { display: grid; grid-template-columns: minmax(0, 1fr); } .pools-at > * { grid-area: 1 / 1; }
-.explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; margin-top: var(--space-4); }
+.explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 172px; margin-top: var(--space-4); padding-bottom: 0; }
 /* The pen opens the answer from left to right, so its box is as wide as its words. */
 .ti-fact-row > .pen-total { justify-self: start; }
 /* A line unfolds in .18s; cut only on the way, so rings and focus lines keep their ends. */
@@ -491,6 +490,8 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .check { grid-template-columns: minmax(0, 1fr) 300px; }
   .tools { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .tools .btns { padding-top: 0; }
+  /* One column: the line under “Share” that waits for “Making the card…” is already a part of the gap. */
+  .wide:not([hidden]):has(> .tools) + .facts { margin-top: var(--space-3); }
   .fact > button { grid-template-columns: 120px 310px minmax(0, 1fr) 22px; }
   .is-ask .fact > button { grid-template-columns: 430px minmax(0, 1fr) 22px; }
   .says { font-size: 38px; }

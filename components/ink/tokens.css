@@ -33,7 +33,7 @@
 .print-field { font-family: var(--font-print); font-size: 28px; line-height: 1.35; font-weight: 800; }
 .print-says { font-family: var(--font-print); font-size: 48px; line-height: 1.1; font-weight: 800; letter-spacing: -0.025em; }
 .print-event { font-family: var(--font-print); font-size: 26px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; }
-.print-lead { font-family: var(--font-print); font-size: 22px; line-height: 1.35; font-weight: 400; }
+.print-lead { font-family: var(--font-print); font-size: 22px; line-height: 1.35; font-weight: 400; text-wrap: pretty; }
 .print-row { font-family: var(--font-print); font-size: 19px; line-height: 1.35; font-weight: 400; }
 .print-text { font-family: var(--font-print); font-size: 18px; line-height: 1.35; font-weight: 400; }
 .print-base { font-family: var(--font-print); font-size: 16px; line-height: 1.35; font-weight: 400; }
