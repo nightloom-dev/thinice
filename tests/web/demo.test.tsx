@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { Demo, type Snapshot } from '../../components/demo';
@@ -34,6 +35,13 @@ describe('пример на старте', () => {
 
   test('вердикт не solid — галочки нет ни у одной суммы', () => {
     expect(html(<Demo />)).not.toContain('ti-tick');
+  });
+
+  test('внизу блока — подчёркнутые слова, и ссылка по-прежнему одна', () => {
+    const markup = html(<Demo />);
+    expect(markup).toMatch(/<span class="ti-text print-base">Open this check<\/span><\/a>$/);
+    expect(markup.match(/<(a|button)\b/g)).toHaveLength(1);
+    expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/\.ti-text \{[^}]*text-decoration: underline/);
   });
 
   // Next в production сам запрашивает маршрут видимой ссылки; в тестах и next dev этого не видно.

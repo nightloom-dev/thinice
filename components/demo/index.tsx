@@ -41,6 +41,8 @@ export function Demo({ snapshot = (recorded as unknown as Snapshot[])[0] }: { sn
         ))}
       </div>
       <p className="fine">Example, data from {day(curve.stamp.at)}</p>
+      {/* Ссылка — весь блок, а видно это по подчёркнутым словам. */}
+      <span className="ti-text print-base">Open this check</span>
     </Link>
   );
 }

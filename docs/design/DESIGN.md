@@ -98,7 +98,7 @@
 ### Start `/check`
 
 Вопрос «How much comes back if you buy now?» печатью, большое поле, примеры-ссылки, ниже снимок настоящих проверок с датой
-(`components/demo`): сумма зачёркнута, рядом пером — сколько вернётся.
+(`components/demo`): сумма зачёркнута, рядом пером — сколько вернётся. Блок — одна ссылка, внизу подчёркнуто «Open this check».
 
 ### Trade `/t/[coinType]?amount=`
 
@@ -168,8 +168,9 @@ exit market», причина и «No way out», графика и линейк�
 
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
   от двух — одна раскрывающаяся строка «8 coins not checked».
-  В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («45 days to sell», условие — одной сноской под таблицей), если он
-  больше дня, и доля выпуска от 1 %. У «is the market» сразу сказано, что своя же продажа уронит цену.
+  В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («45 days to sell at 5% of daily volume»), если он
+  больше дня, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто.
+  У «is the market» сразу сказано, что своя же продажа уронит цену.
 - How it trades: 30 дней, можно 7; число сделок и пером — сумма ошибок. Найденная ошибка — рисунок (`Mistake`), цена «$420 lost» и
   её сделки; остальные из четырёх — печатью: название с пояснением (`MEANS`) и ответ, одинаковый — один на всех. Итог складываем из
   округлённых сумм строк. Под заголовком две фразы, у каждой свой срок: «In the last 30 days: …» и «Over 90 days: …» —
@@ -178,14 +179,15 @@ exit market», причина и «No way out», графика и линейк�
   (ADR-0034). Проверено не всё или поля нет (старый кэш) — без знака.
   «No mistakes found» — если ничего нет; «not measured» — если тонкий лёд не посчитан.
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
-  «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы.
+  «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы, кроме самой
+  вкладки Watching: там это уже стоит в списке.
   Пером в заголовке — первое, что подходит: «rights got worse on 1», «less comes back from 2», «more comes back from 1»,
-  «2 changed». Фраза под ним — на сколько изменилась сумма и число новостей: «News on 2 coins, less from 1 of them.»;
+  «2 changed». Фраза под ним — на сколько изменилась сумма и число новостей: «2 coins changed: less comes back from 1.»;
   новости закрыты — вместо числа «The list is kept only in this browser.»
   У сумм в новости — «for what you bought, if you sell first.», не покупали здесь — «for $2,000, if you sell first.»;
   на странице этой же монеты «See it» нет.
   Купили здесь — сравниваем с первой проверкой после покупки: сама покупка сдвигает цену. До неё — «Not checked since you
-  bought». Под суммой — «Counts every buy made here, not what you hold now», рядом ссылка «Forget this purchase».
+  bought». Под суммой — «Only buys made on this site. Sales are not subtracted.», рядом ссылка «Forget this purchase».
 
 ### Past trade `/w/tx/[digest]`
 

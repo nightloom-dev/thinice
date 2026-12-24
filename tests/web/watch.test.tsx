@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SwapState } from '../../components/swap/send';
 import { DEFAULT_LIMITS, SwapStep } from '../../components/swap/view';
 import { TokenView } from '../../components/token-screen/view';
+import { Wallet } from '../../components/wallet';
 import { WalletTabs } from '../../components/wallet/tabs';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
@@ -73,7 +74,7 @@ const pool = (usd: number, tokens: number, at: string): CurveResponse =>
   ({ ...curve, sell: curve.sell.map((point) => ({ ...point, usd: (usd * point.tokens) / (tokens + point.tokens) })), stamp: { ...curve.stamp, at } });
 const [LATER, LATEST] = ['2026-12-22T12:30:00.000Z', '2026-12-22T13:00:00.000Z'];
 const at = (time: string, data = curve) => reports({ curve: { data: { ...data, stamp: { ...data.stamp, at: time } } } });
-const COUNTED = 'Counts every buy made here, not what you hold now.';
+const COUNTED = 'Only buys made on this site. Sales are not subtracted.';
 /** Сервер без сети: отвечает на маршруты готовыми отчётами. */
 const server = (answers = reports()) => vi.fn(async (url: RequestInfo | URL) => {
   const { data, error } = answers[/api\/(token|curve|clusters)/.exec(String(url))![1] as keyof Reports];
@@ -204,7 +205,7 @@ describe('вкладка Watching', () => {
     expect(say(600, 400)).toContain('Watching 2 coins, more comes back from 1 $200 more comes back than at first.');
     // И те и другие: потеря названа, итог по всем с ней не спорит.
     expect(say(300, 900)).toContain('Watching 2 coins, less comes back from 1 $400 more comes back in total than at first.');
-    expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed News on 1 coin.');
+    expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed 1 coin changed. Check now');
   });
 
   test('право стало хуже — заголовок об этом, деньги во фразе; в строке право отдельно и печатью, не серым', () => {
@@ -228,11 +229,11 @@ describe('вкладка Watching', () => {
     const said = () => [mount(<WalletTabs value="watching" own base="/w" />).textContent, text(list(...readCoins()))];
     let [tab, phrase] = said();
     expect(tab).toContain('Watching 2 new');
-    expect(phrase).toContain('$297 less comes back than at first. News on 2 coins, less from 1 of them.');
+    expect(phrase).toContain('$297 less comes back than at first. 2 coins changed: less comes back from 1.');
     closeNews('0x2::b::B');
     [tab, phrase] = said();
     expect(tab).toContain('Watching 1 new');
-    expect(phrase).toContain('$297 less comes back than at first. News on 1 coin, less from it.');
+    expect(phrase).toContain('$297 less comes back than at first. 1 coin changed: less comes back.');
     closeNews(LOFI);
     [tab, phrase] = said();
     expect(tab).not.toContain('new');
@@ -246,14 +247,14 @@ describe('вкладка Watching', () => {
     addCheck(LOFI, { ...SNAPSHOT, backUsd: 200 });
     let [line, phrase] = said();
     expect(line).toContain('LOFI: More comes back.');
-    expect(phrase).toContain('$200 less comes back than at first. News on 1 coin.');
+    expect(phrase).toContain('$200 less comes back than at first. 1 coin changed. Check now');
     // И наоборот: больше, чем в первый раз, но меньше, чем в закрытой новости.
     addCheck(LOFI, { ...SNAPSHOT, backUsd: 900 });
     closeNews(LOFI);
     addCheck(LOFI, { ...SNAPSHOT, backUsd: 600 });
     [line, phrase] = said();
     expect(line).toContain('LOFI: Less comes back.');
-    expect(phrase).toContain('$200 more comes back than at first. News on 1 coin, less from it.');
+    expect(phrase).toContain('$200 more comes back than at first. 1 coin changed: less comes back.');
   });
 
   test('в строке — короткий тип и короткая причина: ни полного адреса, ни служебного текста проверки', () => {
@@ -390,6 +391,24 @@ describe('новость под шапкой', () => {
     put(coin({ backUsd: 103 }));
     const names = all(mount(<News />)).filter((el) => ['A', 'BUTTON'].includes(el.tagName)).map((el) => el.textContent);
     expect(names).toEqual(shown ? ['See it', 'Close'] : ['Close']);
+  });
+
+  test('на вкладке Watching строки нет: она повторяла бы список; на остальных вкладках — есть', () => {
+    put(coin({ backUsd: 103 }));
+    const line = 'LOFI: Less comes back.';
+    const box = page.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    opened.push(() => flushSync(() => root.unmount()));
+    const open = (tab: string, own = true) => {
+      flushSync(() => root.render(<><News /><Wallet address={`0x${'a1'.repeat(32)}`} own={own} tab={tab} /></>));
+      return box.textContent;
+    };
+    expect(open('hand')).toContain(line);
+    expect(open('watching')).not.toContain(line);
+    expect(box.textContent).toContain('1 coin changed: less comes back.');
+    expect(open('trades')).toContain(line);
+    // Чужой кошелёк с тем же адресом страницы открывает «In hand now»: списка на экране нет, строка нужна.
+    expect(open('watching', false)).toContain(line);
   });
 
   /** Событие страницы: указатель или фокус. `to` — куда ушёл фокус. */
@@ -669,7 +688,7 @@ describe('после покупки', () => {
     };
     expect(text(shown({}))).toMatch(/2026-12-22 15:30 UTC You looked at \$500 \$400/);
     const bought = shown({ boughtAt: START });
-    expect(text(bought)).toMatch(/2026-12-22 12:00 UTC You paid \$500 Counts every buy made here, not what you hold now\. What comes back was first checked 2026-12-22 15:30 UTC ?\. \$400/);
+    expect(text(bought)).toMatch(/2026-12-22 12:00 UTC You paid \$500 Only buys made on this site\. Sales are not subtracted\. What comes back was first checked 2026-12-22 15:30 UTC ?\. \$400/);
     // Без <time> дата и время рвутся при переносе: запрет стоит на нём (screens.css).
     expect(bought).toContain('first checked <time dateTime="2026-12-22T15:30:00.000Z">2026-12-22 15:30 UTC</time>.');
     expect(text(html(<Since coin={coin({}, { boughtAt: START })} />))).not.toContain('first checked');
