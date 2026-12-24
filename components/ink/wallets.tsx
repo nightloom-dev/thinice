@@ -18,7 +18,8 @@ const visible = 60;                     // столько кругов чита�
 const timely = { phone: 40, wide: 100 };   // столько — на карте со временем покупки: на телефоне она делится надвое
 const target = 44;                      // место под палец
 const phone = 335;                      // до измерения: страница с сервера не шире телефона
-const least = 7;                        // на телефоне кружок не мельче 14 px
+const least = 7;                        // кружок не мельче 14 px: виден и под крестом
+const early = 3;                        // столько купивших у каждой группы видно всегда
 const comb = { row: 38.2, rows: 9 };    // соты из мест под палец: девять рядов с кольцом — 364 px, меньше ширины экрана
 const figure = 412;                     // ширина рисунка LinkedWallets
 const slack = 1.05;                     // кольцо от руки местами заходит внутрь эллипса на 5%
@@ -218,18 +219,28 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
       return group.wallets.map((wallet) => ({ ...wallet, group, share: wallet.supplyPct ?? equal }));
     })
     .sort((a, b) => b.share - a.share);
-  const shown = new Set(groups.flatMap((group) => all.find((wallet) => wallet.group === group) ?? []));
   const small = width < 620;
   const combed = small && byTime;
   const timed = byTime ? groups.filter(({ wallets }) => wallets.some(({ boughtAt }) => boughtAt !== undefined)) : [];
   const most = timed.length ? timely[small ? 'phone' : 'wide'] : visible;
+  const buyersOf = (group: WalletGroup) => (byTime ? all.filter((wallet) => wallet.group === group && wallet.boughtAt) : []);
+  const shown = new Set(groups.flatMap((group) => [...all.filter((wallet) => wallet.group === group).slice(0, 1), ...buyersOf(group).slice(0, early)]));
   for (const wallet of all) if (shown.size < most) shown.add(wallet);
+  // На телефоне мест мало, а крупнейшим монету часто переслали: купивших среди показанных не меньшая доля, чем в группе.
+  for (const group of combed ? timed : []) {
+    const [buyers, own] = [buyersOf(group), all.filter((wallet) => wallet.group === group && shown.has(wallet))];
+    const need = Math.ceil((own.length * buyers.length) / group.wallets.length) - own.filter(({ boughtAt }) => boughtAt).length;
+    if (need <= 0) continue;
+    for (const wallet of own.filter(({ boughtAt }) => !boughtAt).slice(-need)) shown.delete(wallet);
+    for (const wallet of buyers.filter((buyer) => !shown.has(buyer)).slice(0, need)) shown.add(wallet);
+  }
   const rest = all.filter((wallet) => !shown.has(wallet));
   // Много равных кошельков крупными кругами — это карта на три экрана: на карте со временем мельчают все вместе.
   const total = all.reduce((sum, wallet) => sum + (shown.has(wallet) ? wallet.share : 0), 0);
   const scale = Math.min((small ? 20 : 37) / Math.sqrt(all[0]?.share || 1), timed.length ? Math.sqrt((width * 75) / (total || 1)) : Infinity);
   type Own = (typeof all)[number];
-  const radius = ({ share }: Own) => Math.max(combed ? least : small ? 2.2 : 3, scale * Math.sqrt(share));
+  const floor = combed || reach ? least : small ? 2.2 : 3;
+  const radius = ({ share }: Own) => Math.max(floor, scale * Math.sqrt(share));
   const place = (wallet: Own) => Math.max(radius(wallet) + 2, reach / 2);
   const ringed = (group: WalletGroup) => group.linked && group.wallets.length > 1;
   const dot = (wallet: Own, x: number, y: number) => {
@@ -244,6 +255,14 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   const labelOf = (group: WalletGroup) => {
     const what = `${sharePct(group.supplyPct)} of supply`;
     return ringed(group) ? `${group.wallets.length} linked wallets circled as one group, ${what}` : `${count(group.wallets.length, 'wallet')}, ${what}`;
+  };
+  /** Сколько кошельков группы не нарисовано: без этого число в её подписи спорит с рисунком. */
+  const missing = (group: WalletGroup) => {
+    const own = rest.filter((wallet) => wallet.group === group);
+    const buyers = own.filter(({ boughtAt }) => boughtAt).length;
+    if (!own.length) return null;
+    if (!timed.includes(group)) return `Not drawn: ${count(own.length, 'wallet')}.`;
+    return `Not drawn: ${[buyers && count(buyers, 'buyer'), own.length > buyers && `${own.length - buyers} by transfer`].filter(Boolean).join(', ')}.`;
   };
   /** Кучка, где место круга ничего не значит. */
   const heap = (own: Own[], group: WalletGroup, room: number) => {
@@ -311,13 +330,13 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
       ...(sent.length ? [{ of: 'sent', d: hoop(dots.slice(bought.length), left + pile.w / 2, h - pile.h / 2, pile.w / 2, pile.h / 2) }] : []),
     ] : [];
     // У группы два кольца — правое без подписи читалось бы как ещё одна группа.
-    return { group, w: width, h, dots, label: labelOf(group), rings, twin: rings.length > 1, far: sent.length > 0 };
+    return { group, w: width, h, dots, label: labelOf(group), missing: missing(group), rings, twin: rings.length > 1, far: sent.length > 0 };
   });
   const others = groups.filter((group) => !timed.includes(group)).flatMap((group) => {
     const own = ownOf(group);
     if (!own.length) return [];
     const { w, h, dots } = heap(own, group, width);
-    return [{ group, w, h, dots, label: labelOf(group), twin: false, far: false, rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
+    return [{ group, w, h, dots, label: labelOf(group), missing: missing(group), twin: false, far: false, rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
   });
   const marks = timeMarks(
     line.rows.flatMap(({ circles }, i) => circles.map(({ x }, n) => ({ x, after: after(rows[i]!.bought[n]!) }))),
@@ -325,26 +344,26 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   );
   const sent = sentTo.length ? { text: sentText, width: width - right } : null;
   // «Меньше» — только если доля каждого скрытого известна; на карте со временем среди скрытых бывают и равные показанным.
-  const word = !timed.length && rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller wallet' : 'more wallet';
+  const word = !timed.length && rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller' : 'more';
+  const who = [rest.length, word, rest.every(({ group }) => group.linked) && 'linked', rest.length === 1 ? 'wallet is' : 'wallets are'].filter(Boolean).join(' ');
   // Мельчайшие нарисованы крупнее своей доли — подпись про площадь должна это сказать.
-  const raised = combed && all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
-  return { lanes, marks, sent, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
+  const raised = floor === least && all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
+  return { lanes, marks, sent, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `${who} not drawn.` : null };
 }
 type Field = ReturnType<typeof lay>['others'][number];
 const arrows: Record<string, readonly ['x' | 'y', 1 | -1]> = { ArrowLeft: ['x', -1], ArrowRight: ['x', 1], ArrowUp: ['y', -1], ArrowDown: ['y', 1] };
 
 type Sold = ReadonlySet<string>;
 /**
- * Кресты: у мелкого круга и штрих тоньше, поэтому крест с толщиной штриха остаётся внутри круга. Шире круга он только у точек
- * мельче 7 px на широкой карте: там до соседа и кольца далеко. Вместе с картой кресты последние, после всех колец и подписей,
- * и одним жестом: по одному с паузами заняли бы всё её время.
+ * Кресты: у мелкого круга и штрих тоньше, поэтому крест с толщиной штриха остаётся внутри круга. Вместе с картой кресты
+ * последние, после всех колец и подписей, и одним жестом: по одному с паузами заняли бы всё её время.
  */
 const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null }) => (
   <g data-ink-whole={written === null ? Math.min(1_000, dots.length * 200) : undefined}>
     {dots.map(({ address, x, y, r }) => {
-      const pen = Math.min(6, Math.max(least, r) * 0.4);
+      const pen = Math.min(6, r * 0.4);
       return (
-        <path key={address} className="ti-stroke" style={{ strokeWidth: pen }} d={crossAt(x, y, (Math.max(least, r) - pen / 2) * Math.SQRT1_2 - 0.9)} pathLength={1}
+        <path key={address} className="ti-stroke" style={{ strokeWidth: pen }} d={crossAt(x, y, (r - pen / 2) * Math.SQRT1_2 - 0.9)} pathLength={1}
           data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
       );
     })}
@@ -401,7 +420,6 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
     const next = order[order.findIndex(({ address }) => address === from) + way];
     if (next) event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('.w-dot')[dots.indexOf(next)]!.focus();
   };
-  const twice = lanes.findIndex(({ twin }) => twin);   // второе кольцо объясняем один раз на карту
   const seen = [...lanes, ...others].flatMap(({ dots }) => dots).find(({ address }) => address === look);
   /** `lane` — номер ряда на карте со временем. Шкала стоит под кружками первого: видно, к какой колонке относится каждое слово. */
   const draw = (field: Field, lane?: number) => {
@@ -422,15 +440,16 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
             );
           })}
         </div>
-        {lane !== undefined && (lane === 0 || lane === twice) && (
+        {(lane === 0 || field.twin) && (
           <div className="map-in map-when">
             {lane === 0 && marks.map(({ text, ...at }) => <p key={text} style={at}>{text}</p>)}
-            {sent && (lane === twice
+            {sent && (field.twin
               ? <Pen as="p" ink={!written} className="map-sent" style={{ width: sent.width }}>{second}</Pen>
               : <p className="map-sent" style={{ width: sent.width }}>{sent.text}</p>)}
           </div>
         )}
         {field.group.note && <Pen as="p" ink={!written} className="map-note">{field.group.note}</Pen>}
+        {field.missing && <p className="map-missing">{field.missing}</p>}
       </div>
     );
   };
@@ -440,10 +459,10 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
         {lanes.map(draw)}
         {others.map((field) => draw(field))}
       </div>
-      {rest && <p className="map-more">{rest}</p>}
       <p className="map-more">
         Each circle is a wallet, its area is its share of supply.{raised && ' The smallest are drawn larger, so you can see them.'}{marks[0]?.text === 'launch' && ' Left to right: when it first bought.'}
         {even && ' Where we know only the total of a group, each wallet without a known share counts as an equal part.'}
+        {rest && ` ${rest}`}
       </p>
       {onPress && (
         <p className="map-foot">

@@ -44,17 +44,17 @@ describe('граф кластеров', () => {
     big.links.push({ from: big.wallets[1]!, to: big.wallets[0]!, type: 'funding' }, { from: big.wallets[0]!, to: '0xnone', type: 'transfer' });
     const markup = render({ data: { ...REPORT, clusters: [big] } });
     expect(circles(markup)).toHaveLength(60);
-    expect(text(markup)).toContain('What links 120 wallets Similar buy size Shared funding source Direct token transfer Addresses (120)');
-    expect(text(markup)).toContain('and 60 more wallets');
+    expect(text(markup)).toContain('What links 120 wallets Bought almost equal amounts Funded from the same source They sent this coin to each other Addresses (120)');
+    expect(text(markup)).toContain('60 more linked wallets are not drawn.');
   });
 
   test('текстовая замена: подпись рисунка и группы словами, источник и время', () => {
     const markup = render();
     const shown = text(markup);
     expect(markup).toContain('role="toolbar" aria-label="10 linked wallets circled as one group, 3% of supply"');
-    expect(shown).toContain('Why 10 wallets are one owner Shared funding source');
-    expect(shown).toContain('What links 10 wallets Similar buy size');
-    expect(shown).toContain('What links 10 wallets in the creator’s group Direct token transfer');
+    expect(shown).toContain('Why 10 wallets are one owner Funded from the same source');
+    expect(shown).toContain('What links 10 wallets Bought almost equal amounts');
+    expect(shown).toContain('What links 10 wallets in the creator’s group They sent this coin to each other');
     expect(shown).toContain('One group holds 12% of supply');
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
   });

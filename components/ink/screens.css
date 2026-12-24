@@ -525,11 +525,11 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-more { margin-top: var(--space-2); }
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }
-.map-note { margin: 14px 0 0; white-space: pre-line; }
+.map-note { margin: 14px 0 0; white-space: pre-line; } .map-missing { margin-top: 6px; color: var(--ink-soft); }
 .map-when { min-height: 1lh; margin-top: 10px; } .map-when > p { text-align: center; }
 .map-when > .map-sent { position: static; min-width: min-content; margin-left: auto; white-space: pre-line; }
 /* On a phone the note is under both columns, not under the small ring on the left. */
-@media (max-width: 660px) { .map-far > .map-note { text-align: center; } }
+@media (max-width: 660px) { .map-far > :is(.map-note, .map-missing) { text-align: center; } }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
 .holders .main { min-height: min(29vw + 15px, 400px); overflow-wrap: anywhere; } .holders .outs { min-height: 180px; } .map-wait { min-height: 420px; }
 .holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }

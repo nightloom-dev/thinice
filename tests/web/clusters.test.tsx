@@ -40,7 +40,7 @@ describe('список кластеров', () => {
     const markup = render(REPORT);
     const shown = text(markup);
     expect(shown).toContain(`3 linked wallets 12.35% of supply In 24 h: down 1.5K tokens Worth: ${usd(sell(curve, 4_000_000)!)}`);
-    expect(shown).toContain('3 linked wallets: why one owner Shared funding source Direct token transfer Addresses (3)');
+    expect(shown).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(shown).toContain(`Largest among analysed wallets: ${BIG} holds 7.5% of supply.`);
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
     expect(shown).toContain('One group holds 12% of supply');

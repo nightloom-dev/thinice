@@ -311,7 +311,7 @@ describe('Holders внутри', () => {
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
     expect(inside).toContain('1 more group holds nothing now');
-    expect(inside).toContain('3 linked wallets: why one owner Shared funding source Direct token transfer Addresses (3)');
+    expect(inside).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
     expect(inside).toContain('Wallets analysed: 100');
     // Полный обход: держатель действительно крупнейший, время обхода названо.
@@ -348,8 +348,8 @@ describe('Holders внутри', () => {
   test('слабые связи и группа создателя одним владельцем не названы', () => {
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'checkpoint' as const }, { from: wallet(1), to: wallet(2), type: 'size' as const }] };
     const inside = shown({ clusters: { data: report({ clusters: [weak, { ...LINKED, id: 'c', kind: 'creator' }] }) }, wider: { data: curve } }, 'holders');
-    expect(inside).toContain('3 linked wallets: what links them Bought in the same checkpoint Similar buy size');
-    expect(inside).toContain('The creator’s group, 3 wallets Shared funding source');
+    expect(inside).toContain('3 linked wallets: what links them Bought at the same moment Bought almost equal amounts');
+    expect(inside).toContain('The creator’s group, 3 wallets Funded from the same source');
     expect(inside).not.toContain('one owner');
   });
 

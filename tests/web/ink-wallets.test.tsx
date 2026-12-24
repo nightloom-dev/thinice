@@ -119,13 +119,13 @@ describe('карта кошельков', () => {
     const markup = map([group({ shares }), group({ id: 'b', linked: false, shares: Array.from({ length: 10 }, () => 9), from: 390 })]);
     const drawn = count(markup, '<button');
     expect(count(markup, '<circle')).toBe(drawn);
-    expect(text(markup)).toContain(`and ${400 - drawn} smaller wallets`);
+    expect(text(markup)).toContain(`${400 - drawn} smaller linked wallets are not drawn.`);   // все скрытые — из связанной группы
     expect(markup).toContain('holds 3.9% of supply');  // крупнейший стоит последним во входе
     expect(markup).not.toContain('holds 0.01% of supply');
     // Доли неизвестны — «меньше» было бы догадкой.
-    expect(text(map([group({ shares: shares.map(() => null) })]))).toContain(`and ${390 - drawn} more wallets`);
-    expect(text(map([group({ shares: shares.slice(0, drawn + 1) })]))).toContain('and 1 smaller wallet ');
-    expect(map([group({ shares: [1, 2, 3] })])).not.toMatch(/smaller|more wallet/);
+    expect(text(map([group({ shares: shares.map(() => null) })]))).toContain(`${390 - drawn} more linked wallets are not drawn.`);
+    expect(text(map([group({ shares: shares.slice(0, drawn + 1) })]))).toContain('1 smaller linked wallet is not drawn.');
+    expect(map([group({ shares: [1, 2, 3] })])).not.toMatch(/smaller|not drawn|Not drawn/);
   });
 
   test('у каждой группы хотя бы один круг, даже если она мельче всех видимых; кругов не больше 60', () => {
@@ -136,7 +136,7 @@ describe('карта кошельков', () => {
     expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.01% of supply"');
     expect(markup).toContain('one of 8 wallets that hold 0.01% together');
     expect(text(markup)).toContain('the creator’s group, 8 wallets');
-    expect(text(markup)).toContain('and 338 more wallets');
+    expect(text(markup)).toContain('338 more linked wallets are not drawn.');
   });
 
   test('часть долей известна — остальным поровну остаток, а не средняя по группе', () => {
@@ -222,11 +222,12 @@ describe('карта по времени покупки', () => {
     expect(said([[4, 0], [3, 20], [2, null]], { id: 'holder', linked: false })).not.toContain(second);
   });
 
-  test('подпись второго кольца — одна на карту, под первой группой с двумя кольцами', () => {
+  test('подпись второго кольца — у каждой группы с двумя кольцами, шкала — одна', () => {
     const both: [number, number | null][] = [[4, 0], [3, 20], [2, null], [1, null]];
     const [, first, next] = map([timed(both, { note: 'first' }), timed(both, { id: 'creator', note: 'next' }, 10)]).split(/class="map-group(?=[ "])/);
     expect(text(first!)).toMatch(/launch.*same group, got coins by transfer first/);
-    expect(text(next!)).not.toMatch(/launch|transfer/);
+    expect(text(next!)).toMatch(/same group, got coins by transfer next/);
+    expect(text(next!)).not.toContain('launch');
     // Первая только купила: под её колонкой справа — печать, перо объясняет ту, у которой второе кольцо.
     const [, bought, two] = map([timed([[4, 0], [3, 20]]), timed(both, { id: 'creator' }, 10)]).split(/class="map-group(?=[ "])/);
     expect(text(bought!)).toMatch(/launch.*got it\s+by transfer/);
@@ -285,25 +286,72 @@ describe('карта по времени покупки', () => {
       for (const b of row.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(44 - 1e-6);
     }
     for (const [, left, width] of markup.matchAll(/<p style="left:([\d.]+)(?:px)?;width:([\d.]+)px"/g)) expect(Number(left) + Number(width)).toBeLessThanOrEqual(335);
-    expect(text(markup)).toContain('and 351 more wallets');
+    expect(text(markup)).toContain('351 more linked wallets are not drawn.');
   });
 
   test('телефон: поле не выше экрана в 375 px и кружок не мельче 14 px, сколько бы из 40 ни получили монету переводом', () => {
     for (let sent = 0; sent <= 40; sent++) {
-      // Все 40 видимых — крупнейшие; половина времён слиплась у запуска.
-      const markup = map([timed(Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i < sent ? null : i % 2 ? 0 : i * 60]))]);
+      // Все 40 видимых — крупнейшие: купивших больше, чем среди них, в группе нет. Половина времён слиплась у запуска.
+      const markup = map([timed(Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i < sent || i >= 40 ? null : i % 2 ? 0 : i * 60]))]);
       expect(Number(markup.match(/class="map-in" style="width:335px;height:([\d.]+)px"/)![1])).toBeLessThanOrEqual(375);
       const dots = circles(markup);
       expect(dots).toHaveLength(40);
       expect(Math.min(...dots.map(({ r }) => r))).toBeGreaterThanOrEqual(7);
       expect(narrowest(dots.map((dot) => ({ ...dot, r: 22 })))).toBeGreaterThanOrEqual(-1e-6);
       for (const { x } of dots) expect(Math.abs(x - 335 / 2)).toBeLessThanOrEqual(335 / 2 - 22);
-      expect(text(markup)).toContain('and 350 more wallets');
+      expect(text(markup)).toContain('350 more linked wallets are not drawn.');
       expect(text(markup)).toContain('The smallest are drawn larger, so you can see them.');
       expect([...markup.matchAll(/data-ink-order="(\d+)"/g)].map((m) => Number(m[1]))).toEqual(dots.map((_, i) => i));
       const bought = dots.slice(0, 40 - sent).map(({ x }) => x);
       expect(bought).toEqual([...bought].sort((a, b) => a - b));
     }
+  });
+
+  /** Как у LOFI: 66 из 390 купили за 108 секунд и почти всё продали, крупнейшим монету переслали. У создателя 5 из 8. */
+  const lofi = [
+    timed(Array.from({ length: 390 }, (_, i): [number, number | null] => (i < 324 ? [0.02, null] : [0.0001 * (i - 323), (i - 324) * 1.66])), { supplyPct: 6.69, note: '66 bought in 108 seconds' }),
+    timed([[0.004, null], [0.003, null], [0.002, null], [0.001, 0], [0.0009, 1], [0.0008, 1], [0.0007, 2], [0.0006, 3]], { id: 'creator', supplyPct: 0.0131, note: '5 bought in 3 seconds' }, 390),
+  ];
+  /** Ряды карты: кружки, из них купившие — их в разметке подписывает доля, — и слова под рядом. */
+  const lanes = (markup: string, groups: WalletGroup[]) => markup.split(/class="map-group(?=[ "])/).slice(1).map((part, i) => {
+    const own = [...part.matchAll(/<button[^>]*aria-label="0x\S+ holds (.*?) of supply/g)];
+    const [buyers, sent] = [true, false].map((bought) => groups[i]!.wallets.filter(({ boughtAt }) => !!boughtAt === bought).length) as [number, number];
+    const missing = part.match(/class="map-missing">Not drawn: (?:(\d+) buyers?)?(?:, )?(?:(\d+) by transfer)?\./);
+    return { dots: circles(part), buttons: own.length, buyers, sent, hidden: [Number(missing?.[1] ?? 0), Number(missing?.[2] ?? 0)] as const, said: text(part) };
+  });
+
+  test('телефон: купивших среди кружков не меньшая доля, чем в группе, и не меньше трёх; мельче 14 px нет', () => {
+    const markup = map(lofi);
+    const [big, creator] = lanes(markup, lofi);
+    for (const { dots, buttons, buyers, sent, hidden } of [big!, creator!]) {
+      const shown = buyers - hidden[0];
+      expect(dots.length).toBeGreaterThan(0);
+      expect(buttons).toBe(dots.length);
+      expect(shown + sent - hidden[1]).toBe(dots.length);      // подпись сходится с рисунком
+      expect(shown / dots.length).toBeGreaterThanOrEqual(buyers / (buyers + sent));
+      expect(shown).toBeGreaterThanOrEqual(3);
+      expect(Math.min(...dots.map(({ r }) => r))).toBeGreaterThanOrEqual(7);
+      for (const { x } of dots) expect(Math.abs(x - 335 / 2)).toBeLessThanOrEqual(335 / 2 - 22);
+    }
+    expect(big!.dots.length + creator!.dots.length).toBeLessThanOrEqual(40);
+    expect(big!.said).toMatch(/66 bought in 108 seconds Not drawn: \d+ buyers, \d+ by transfer\./);
+    // Меньше трёх купивших — видно всех; только купившие — вытеснять некого.
+    const few = [timed(Array.from({ length: 100 }, (_, i): [number, number | null] => [100 - i, i < 98 ? null : i]))];
+    expect(lanes(map(few), few)[0]!.hidden).toEqual([0, 60]);
+    const all = [timed(Array.from({ length: 100 }, (_, i): [number, number | null] => [100 - i, i]))];
+    expect(lanes(map(all), all)[0]).toMatchObject({ hidden: [60, 0] });
+    expect(text(map(all))).toContain('Not drawn: 60 buyers.');
+  });
+
+  test('скрытые — одной строкой в легенде; «linked» — только когда все они из связанных групп', () => {
+    const said = (groups: WalletGroup[]) => text(map(groups));
+    const legend = map(lofi).match(/<p class="map-more">(.*?)<\/p>/g)!;
+    expect(legend).toHaveLength(1);
+    expect(text(legend[0]!)).toMatch(/^Each circle is a wallet.* \d+ more linked wallets are not drawn\.$/);
+    const many = (from: number, linked: boolean) => timed(Array.from({ length: 60 }, (_, i): [number, number] => [1, i]), { id: `g${from}`, linked }, from);
+    expect(said([many(0, true), many(60, false)])).toMatch(/ \d+ more wallets are not drawn\./);
+    expect(said([many(0, true), many(60, true)])).toMatch(/ \d+ more linked wallets are not drawn\./);
+    expect(said([timed([[4, 0], [3, 20]])])).not.toMatch(/not drawn/i);
   });
 
   test('телефон, доли и время неизвестны: 60 кружков тоже не выше экрана', () => {
@@ -394,6 +442,47 @@ describe('петля на телефонной раскладке', () => {
       expect(over, `${sizes}`).toBeLessThanOrEqual(4);
       expect(gap, `${sizes}`).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('широкая карта', () => {
+  const tab = browser();
+
+  test('1200 px: мельчайший кошелёк виден и под крестом — круг не мельче 14 px, крест внутри него', () => {
+    tab.doc.width = 1200;
+    const one = group({ shares: Array.from({ length: 60 }, (_, i) => (i ? 0.0001 : 8)) });
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    flushSync(() => root.render(<WalletMap groups={[one]} sold={new Set(one.wallets.map((wallet) => wallet.address))} onPress={() => {}} />));
+    const drawn = box.querySelector('.map-in')!.childNodes[0]!;
+    const legend = box.querySelector('.map-more')!.textContent;
+    const dots = drawn.childNodes.filter(({ attrs }) => attrs.cx).map(({ attrs: { cx, cy, r } }) => ({ x: Number(cx), y: Number(cy), r: Number(r) }));
+    const crosses = drawn.childNodes.find(({ childNodes }) => childNodes.length)!.childNodes.map(({ attrs }) => attrs.d!.match(/-?[\d.]+/g)!.map(Number));
+    flushSync(() => root.unmount());
+    expect([dots.length, crosses.length]).toEqual([60, 60]);
+    expect(Math.min(...dots.map(({ r }) => r))).toBeGreaterThanOrEqual(7);
+    const outside = crosses.flatMap(([x, y, dx, dy, x2, y2, dx2, dy2], i) => ([[x!, y!], [x! + dx!, y! + dy!], [x2!, y2!], [x2! + dx2!, y2! + dy2!]] as const)
+      .filter(([tx, ty]) => Math.hypot(tx - dots[i]!.x, ty - dots[i]!.y) > dots[i]!.r - 1));
+    expect(outside).toEqual([]);
+    expect(legend).toContain('The smallest are drawn larger, so you can see them.');
+  });
+
+  test('1200 px: у мелкой группы видны трое купивших, второе кольцо подписано, остальные посчитаны', () => {
+    tab.doc.width = 1200;
+    const own = (shares: number[], from: number, bought: number) => group({ id: `g${from}`, shares, from }).wallets
+      .map((wallet, i) => ({ ...wallet, boughtAt: i < bought ? new Date(Date.UTC(2026, 11, 20, 0, 0, i)).toISOString() : null }));
+    const groups = [
+      { ...group({ shares: [] }), wallets: own(Array.from({ length: 390 }, () => 0.02), 0, 66) },
+      { ...group({ id: 'creator', shares: [], supplyPct: 0.0131, note: '5 bought in 5 seconds' }), wallets: own([0.001, 0.001, 0.001, 0.001, 0.001, 0.003, 0.002, 0.002], 390, 5) },
+    ];
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    flushSync(() => root.render(<WalletMap groups={groups} sold={none} onPress={() => {}} />));
+    const creator = box.querySelectorAll('.map-group')[1]!;
+    expect(creator.querySelectorAll('.w-dot')).toHaveLength(4);
+    expect(creator.querySelector('.map-when')!.textContent).toBe('same group, got coins by transfer');
+    expect(creator.querySelector('.map-missing')!.textContent).toBe('Not drawn: 2 buyers, 2 by transfer.');
+    flushSync(() => root.unmount());
   });
 });
 
@@ -515,6 +604,6 @@ test('LinkedWallets: рисунок группы без кнопок, с под�
   expect(markup).toMatch(/<figure class="ti-linked"><svg viewBox="0 0 412 /);
   expect(markup).not.toContain('<button');
   expect(count(markup, 'ti-stroke-pen')).toBe(1);
-  expect(text(markup)).toMatch(/and \d+ more wallets 390 wallets, one owner/);
+  expect(text(markup)).toMatch(/^330 more linked wallets are not drawn\. 390 wallets, one owner/);
   expect(html(<LinkedWallets group={group({ shares: [] })} />)).toBe('');
 });
