@@ -320,6 +320,32 @@ test('за сбор дочитано не больше ADDRESS_BATCH сдело�
   expect(data.dropped.truncated).toBe(2);
 });
 
+/** Сделка на 61 изменение и больше: `hidden` — на второй странице. */
+const long = (sender: string, hidden: Change[] = [], coin = COIN) =>
+  tx(sender, [...names('r', 60).map((a): Change => [a, 1, coin]), ...hidden]);
+const ten = (make: (i: number) => ReturnType<typeof tx>) => Array.from({ length: ADDRESS_BATCH }, (_, i) => make(i));
+const sold = (length: number) => Array.from({ length }, () => tx('0xseller', [['0xseller', -1]]));
+const purchase = tx('0xa', [['0xa', 100]]);
+
+test.each([
+  ['отправитель купил раньше на этой странице', [purchase, ...ten(() => long('0xa'))], 0, 1],
+  ['покупка сама за обрезом, следом его же сделки', [long('0xa', [['0xa', 100]]), ...ten(() => long('0xa'))], 1, 1],
+  ['окно ранних сделок кончилось', [purchase, ...sold(EARLY_TRANSACTIONS - 1), ...ten((i) => long(`0xl${i}`))], 0, 1],
+  ['покупателей уже предел', [purchase, ...names('b', EARLY_BUYERS_MAX - 1).map((a) => tx(a, [[a, 5]])), ...ten((i) => long(`0xl${i}`))], 0, EARLY_BUYERS_MAX],
+  // А эти ответ меняют: их читаем.
+  ['первая длинная без покупки, покупка во второй', [long('0xa'), long('0xa', [['0xa', 100]])], 2, 1],
+  ['дочитанная монету не двигала — окно не кончилось', [purchase, ...sold(EARLY_TRANSACTIONS - 2), long('0xbot', [], SUI), long('0xlate', [['0xlate', 5]])], 2, 2],
+])('предел дочитывания остаётся источнику денег: %s', async (_, pool, reads, buyers) => {
+  const { sui, rest } = network({
+    pool, received: { '0xa': [tx('0xf', [...names('r', 50).map((a): Change => [a, 1e9, SUI]), ['0xa', 1e9, SUI]], 1)] },
+  });
+  const data = await collectClusterData(sui, input);
+  expect(rest()).toHaveLength(reads + 1);   // ещё одна — пополнение 0xa: источник на 51-м изменении
+  expect(data.buyers).toHaveLength(buyers);
+  expect(data.funders).toEqual(new Map([['0xa', '0xf']]));
+  expect(data.dropped.truncated).toBe(0);
+});
+
 test.each(['0xc', '0xs0'])('источник денег %s — создатель или покупатель: связь есть при 50 и при 51 получателе монеты', async (funder) => {
   const snipers = names('s', 10);
   const linked = async (recipients: number) => {
@@ -395,29 +421,42 @@ test('источник виден раньше обрезанной транза
   expect(rest()).toEqual([]);
 });
 
-test('длинное имя монеты и создатель в полной пачке: нода принимает запросы, балансы всех 10 на месте', async () => {
-  const coin = `${COIN.split('::')[0]}::${'m'.repeat(29)}::${'M'.repeat(29)}`;
-  const address = (i: number) => `0x${String(i).padStart(64, '0')}`;
-  const creator = address(10);
-  const buyers = Array.from({ length: 9 }, (_, i) => address(i + 1));
-  vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
+const address = (i: number) => `0x${String(i).padStart(64, '0')}`;
+const named = (length: number) => `${COIN.split('::')[0]}::${'m'.repeat(length)}::${'M'.repeat(length)}`;
+/** Нода с пулом, где купили адреса 1…buyers: тело запроса длиннее 5000 байт она отклоняет. Баланс адреса — его номер. */
+function strictNode(coin: string, buyers: number) {
+  const fetch = vi.fn(async (_: unknown, init?: RequestInit) => {
     const body = String(init?.body);
     const reply = (json: unknown) => new Response(JSON.stringify(json));
-    // Как нода: тело запроса длиннее 5000 байт отклонено.
     if (Buffer.byteLength(body) > 5000) return reply({ errors: [{ message: 'Query payload too large' }] });
     const { query } = JSON.parse(body) as { query: string };
     if (query.includes('dynamicObjectField')) return reply({ data: { address: { dynamicObjectField: null } } });
     if (query.includes('commands(')) return reply({ data: { transactions: { nodes: [] } } });
     if (query.includes('$after')) {
       // Номер чекпоинта как в mainnet: он тоже входит в длину запроса.
-      const nodes = buyers.map((a) => tx(a, [[a, 100, coin]], 358_542_760));
+      const nodes = Array.from({ length: buyers }, (_, i) => tx(address(i + 1), [[address(i + 1), 100, coin]], 358_542_760));
       return reply({ data: { object: null, transactions: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } });
     }
     const found = [...query.matchAll(/(q\d+): address\(address:"(0x\d+)"\)/g)].map(([, alias, a]) =>
       [alias, { balance: { totalBalance: String(Number(a!.slice(2))) }, transactions: { nodes: [] } }]);
     return reply({ data: Object.fromEntries(found) });
   });
-  const sui = createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 });
+  vi.stubGlobal('fetch', fetch);
+  return { fetch, sui: createSuiReader({ url: 'https://graphql.invalid', pauseMs: 0 }) };
+}
+
+test('длинное имя монеты и создатель в полной пачке: нода принимает запросы, балансы всех 10 на месте', async () => {
+  const coin = named(29);
+  const { sui } = strictNode(coin, 9);
+  const data = await collectClusterData(sui, { coinType: coin, firstPool: '0xp', creator: address(10) });
+  expect(data.balances).toEqual(new Map(Array.from({ length: 10 }, (_, i) => [address(i + 1), BigInt(i + 1)])));
+});
+
+test.each([[null, 10], [address(31), 11]])('модуль и имя монеты по 28 символов, создатель %s: пачки по 10 адресов не делятся, запросов %d', async (creator, requests) => {
+  const coin = named(28);   // столько вмещала пачка до дочитывания длинных сделок
+  const { sui, fetch } = strictNode(coin, 30);
   const data = await collectClusterData(sui, { coinType: coin, firstPool: '0xp', creator });
-  expect(data.balances).toEqual(new Map([...buyers, creator].map((a, i) => [a, BigInt(i + 1)])));
+  expect(data.balances.size).toBe(creator ? 31 : 30);
+  // Лаунчпады — 2, пул — 2, источники денег — 3, балансы с пересылками — 3 и ещё пачка создателя.
+  expect(fetch).toHaveBeenCalledTimes(requests);
 });
