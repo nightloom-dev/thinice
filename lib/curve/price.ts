@@ -1,7 +1,8 @@
 // Marginal price along the curves: contracts/curve.md, ADR-0027. One walk over the grid serves the price change,
 // the depth and the bands.
 import type { Curves } from '../../src/contracts/curve.ts';
-import { interpolate, snapToTop } from './interpolate.ts';
+import { sell } from './formulas.ts';
+import { snapToTop } from './interpolate.ts';
 
 type Node = [x: number, price: number];
 
@@ -73,24 +74,20 @@ function tokensAtDrop(nodes: Node[], dropPct: number): number | null {
 export function depthUsd(c: Curves, dropPct: 2 | 10): number | null {
   const tokens = tokensAtDrop(sellNodes(c), dropPct);
   if (tokens === null) return null;
-  return tokens < c.sell[0]!.tokens ? 0 : interpolate(c.sell.map((p) => [p.tokens, p.usd]), tokens);
+  return tokens < c.sell[0]!.tokens ? 0 : sell(c, tokens);
 }
 
 // Dollars the pool pays while the price falls from fromPct to toPct. The last band ends at the last grid point.
 export function priceBands(c: Curves, stepPct: number): { fromPct: number; toPct: number; usd: number }[] {
   const nodes = sellNodes(c);
-  const first = c.sell[0];
   const last = c.sell.at(-1);
-  if (!first || !last) return [];
+  if (!last) return [];
   const end = priceDropPct(c, last.tokens)!;
-  // Below the first point every token sells at its price.
-  const usdAt = (tokens: number) =>
-    tokens < first.tokens ? (tokens * first.usd) / first.tokens : interpolate(c.sell.map((p) => [p.tokens, p.usd]), tokens)!;
   const bands = [];
   let paid = 0;
   for (let i = 0; i * stepPct < end; i++) {
     const toPct = Math.min((i + 1) * stepPct, end);
-    const total = toPct < end ? usdAt(tokensAtDrop(nodes, toPct)!) : last.usd;
+    const total = toPct < end ? sell(c, tokensAtDrop(nodes, toPct)!)! : last.usd;
     bands.push({ fromPct: i * stepPct, toPct, usd: total - paid });
     paid = total;
   }

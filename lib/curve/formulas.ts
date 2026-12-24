@@ -8,7 +8,11 @@ export function buy(c: Curves, usd: number): number | null {
   return interpolate(c.buy.map((p) => [p.usd, p.tokens]), usd);
 }
 
+// S(0) = 0 is known, so below the first point every token sells at that point's average price: no extrapolation.
+// B has no such rule: entries under its first point are not supported.
 export function sell(c: Curves, tokens: number): number | null {
+  const first = c.sell[0];
+  if (first && tokens > 0 && tokens < first.tokens) return first.usd * (tokens / first.tokens);
   return interpolate(c.sell.map((p) => [p.tokens, p.usd]), tokens);
 }
 
