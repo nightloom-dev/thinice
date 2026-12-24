@@ -134,7 +134,10 @@ doing now» (`netChange24h`). Оси «почём» нет: цены покуп�
 
 ### Past trade `/w/tx/[digest]`
 
-Сверху вкладки кошелька этой сделки. Чек «As it went» и «What we see»: что куплено, сколько, цена ошибки, пункты `unchecked`. Свечи прошлого дня — LATER.
+Сверху вкладки кошелька этой сделки. Есть `TradeReport.detail` — график `TradeChart` (часы за сутки до и после, час сделки в
+кольце, меньше двух свечей — без графика) и таблица `.log.is-receipt`: «You paid», «Your buy moved the price», «The pool took»,
+«24 hours later» — те же токены по цене через сутки, пером разница с заплаченным. Нет — чек «As it went». Ниже «What we see»:
+ошибки с ценой и пункты `unchecked`. Сколько вернулось и «что если» — L-10.
 
 ### X post `/post`
 

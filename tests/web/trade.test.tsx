@@ -1,8 +1,10 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { TradeDay } from '../../components/ink/chart.tsx';
+import { penWidth } from '../../components/ink/marks.tsx';
 import { STROKE } from '../../components/ink/pen.ts';
 import { loadTrade, Trade } from '../../components/trade';
-import type { Diagnosis, TradeReport } from '../../src/contracts';
+import type { Candle, Diagnosis, TradeReport } from '../../src/contracts';
 import { text } from './text';
 
 // Мок по контракту wallet.
@@ -144,6 +146,131 @@ describe('разбор сделки', () => {
     const again = () => {};
     expect(text(html(<Trade error={{ code: 'INVALID_INPUT', message: 'No such transaction' }} onRetry={again} />))).toContain('not checked No such transaction Try again');
     expect(text(html(<Trade error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} onRetry={again} />))).toContain('no answer Sui timed out Try again');
+  });
+});
+
+describe('подробности сделки (ADR-0032)', () => {
+  const at = '2026-12-01T10:20:00Z';
+  /** Час `shift` от часа сделки. */
+  const candle = (shift: number, open: number, close: number): Candle =>
+    ({ at: new Date(Date.UTC(2026, 11, 1, 10 + shift)).toISOString(), open, high: Math.max(open, close), low: Math.min(open, close), close });
+  // Сутки до и сутки после: цена растёт до часа сделки, потом падает, последний час закрылся на 0.03.
+  const candles = Array.from({ length: 48 }, (_, i) => i - 23).map((shift) =>
+    (shift === 24 ? candle(shift, 0.04, 0.03) : shift < 0 ? candle(shift, 0.05, 0.06) : candle(shift, 0.06, 0.05)));
+  const detail = { tokens: 15_000, priceUsd: 0.06, movedPct: 4.2, poolFeePct: 0.25, candles };
+  const patch = { at, detail };
+  const chart = (markup: string) => /<svg[^>]*role="img" aria-label="([^"]*)"/.exec(markup)?.[1];
+  const rows = (markup: string) => [...markup.matchAll(/<th scope="row">(.*?)<\/th><td class="went">(.*?)<\/td>/g)].map((m) => [text(m[1]!), text(m[2]!)]);
+
+  test('покупка: график с подписью, таблица вместо чека, ошибки на месте', () => {
+    const out = markup(patch);
+    expect(chart(out)).toBe('LOFI by the hour, 2026-11-30 11:00 UTC to 2026-12-02 10:00 UTC: price $0.05, then $0.03. bought, $900, 2026-12-01 10:20 UTC');
+    expect(out).toMatch(/ti-chart-note"[^>]*>bought, \$900</);
+    expect(rows(out)).toEqual([
+      ['It paid', '$900'],
+      ['Its buy moved the price', '4.2%'],
+      ['The pool took', '0.25%'],
+      // 15,000 × 0.03: цена закрытия часа через сутки, а не цена сделки.
+      ['24 hours later The same tokens at the price then, on paper.', '$450 -$450'],
+    ]);
+    expect(text(out)).toContain('When What happened As it went 2026-12-01 10:20 UTC It paid');
+    expect(out.match(/<table/g)).toHaveLength(1);
+    expect(text(out)).toMatch(/what we see FOMO .*-\$420/);
+    expect(text(out)).not.toMatch(/Came back|Result|Not (checked|measured)/);
+  });
+
+  test('продажа своего кошелька: «sold», сдвиг без знака, через сутки дороже — плюс', () => {
+    const sell = { ...patch, swap: { symbol: 'LOFI', side: 'sell' as const, usd: 300.4 }, detail: { ...detail, movedPct: -1.5 } };
+    const out = markup(sell, true);
+    expect(chart(out)).toContain('. you sold, $300, ');
+    expect(rows(out).map(([name, value]) => [name!.split(' The same')[0], value])).toEqual([
+      ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['The pool took', '0.25%'], ['24 hours later', '$450 +$150'],
+    ]);
+    expect(rows(markup(sell))[0]).toEqual(['It sold for', '$300']);
+    expect(chart(markup(patch, true))).toContain('. you bought, $900, ');
+    expect(screen(patch)).not.toMatch(/\byour?\b/i);
+  });
+
+  test('сдвиг не измерен, комиссия неизвестна — слова, а не 0%', () => {
+    const out = rows(markup({ ...patch, detail: { ...detail, movedPct: null, poolFeePct: null } }));
+    expect(out[1]).toEqual(['Its buy moved the price', 'Not measured']);
+    expect(out[2]).toEqual(['The pool took', 'Not checked']);
+  });
+
+  test('комиссия зачёркнута, только если за пул переплачено', () => {
+    const fee = (diagnoses: Diagnosis[]) => /The pool took<\/th>(.*?)<\/td>/.exec(markup({ ...patch, diagnoses }))![1]!;
+    expect(fee([FOMO])).not.toContain('<path');
+    const overpaid = fee([{ ...FOMO, kind: 'overpaid_pool', costUsd: 2 }]);
+    expect(overpaid).toContain(`d="${STROKE.cracks}"`);
+    expect(text(overpaid)).toBe('0.25% another takes less');
+  });
+
+  test('«24 hours later»: сутки не прошли или после сделки свечей нет — строки нет', () => {
+    const later = (more: Partial<TradeReport>) => screen({ ...patch, ...more }).includes('24 hours later');
+    const stamp = (time: string) => ({ stamp: { ...REPORT.stamp, at: time } });
+    expect(later(stamp('2026-12-02T10:20:00Z'))).toBe(true);
+    // Час 10:00 уже идёт и свеча его есть, а суток от 10:20 ещё нет.
+    expect(later(stamp('2026-12-02T10:19:59Z'))).toBe(false);
+    expect(later({ detail: { ...detail, candles: candles.slice(0, 24) } })).toBe(false);
+  });
+
+  test('последний час без сделок: цена — из последней свечи перед ним', () => {
+    expect(rows(markup({ ...patch, detail: { ...detail, candles: candles.slice(0, -1) } })).at(-1)![1]).toBe('$750 -$150');
+  });
+
+  test('свечей меньше двух — графика нет, таблица есть', () => {
+    for (const few of [[], candles.slice(0, 1)]) {
+      const out = markup({ ...patch, detail: { ...detail, candles: few } });
+      expect(out).not.toMatch(/ti-chart|c-day/);
+      expect(rows(out)).toHaveLength(3);
+    }
+  });
+
+  test('detail нет — экран прежний: чек без графика и новой таблицы', () => {
+    const out = markup({ at });
+    expect(out).not.toMatch(/ti-chart|is-receipt/);
+    expect(text(out)).toContain('As it went Buy LOFI When 2026-12-01 10:20 UTC Wallet This wallet');
+  });
+
+  test('кольцо — на часе сделки, и часы без сделок его не сдвигают; подпись не выходит за край', () => {
+    for (const width of [335, 760, 1344]) {
+      const draw = (list: Candle[]) => html(<TradeDay candles={list} at={at} symbol="LOFI" pen="you bought, $900" width={width} />);
+      const pitch = width / 48;
+      /** Центр кольца: середина между его крайними точками слева и справа. */
+      const ringX = (out: string) => {
+        const xs = [.../ti-stroke-ring" d="([^"]*)"/.exec(out)![1]!.matchAll(/([\d.-]+) [\d.-]+/g)].map((m) => Number(m[1]));
+        return (Math.min(...xs) + Math.max(...xs)) / 2;
+      };
+      for (const list of [candles, candles.filter((_, i) => i < 5 || i > 15), candles.filter((_, i) => i !== 23)]) {
+        const out = draw(list);
+        expect(out).not.toMatch(/NaN|Infinity|undefined/);
+        expect(out.match(/ti-stroke-ring/g)).toHaveLength(1);
+        // Сделка — 24-я из 48 часов.
+        expect(Math.abs(ringX(out) - 23 * pitch)).toBeLessThan(pitch);
+        const [, left, size] = /ti-chart-note" style="left:([\d.]+)(?:px)?;top:[\d.]+px;font-size:(\d+)px/.exec(out)!;
+        expect(Number(left) + penWidth('you bought, $900', Number(size))).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  test('сделка на дне между высокими свечами: подпись не на свечах, к кольцу от неё ведёт штрих', () => {
+    const pit = candles.map((_, i) => (i === 23 ? candle(0, 0.011, 0.01) : candle(i - 23, 0.09, 0.01)));
+    for (const width of [335, 760, 1344]) {
+      const out = html(<TradeDay candles={pit} at={at} symbol="LOFI" pen="you bought, $900" width={width} />);
+      const [left, top, size] = /ti-chart-note" style="left:([\d.]+)(?:px)?;top:([\d.]+)px;font-size:(\d+)px/.exec(out)!.slice(1).map(Number) as [number, number, number];
+      const right = left + penWidth('you bought, $900', size);
+      const bodies = [...out.matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)].map((m) => m.slice(1).map(Number) as [number, number, number, number]);
+      expect(bodies).toHaveLength(48);
+      expect(bodies.filter(([x, y, w, h]) => x < right && x + w > left && y < top + size * 0.8 && y + h > top)).toEqual([]);
+      expect(out).toMatch(/ti-stroke-hatch" d="M[\d.]+ [\d.]+Q/);
+    }
+  });
+
+  test('цена не менялась или сделка новее последней свечи — график рисуется', () => {
+    const flat = [candle(-3, 0.05, 0.05), candle(-2, 0.05, 0.05)];
+    const out = html(<TradeDay candles={flat} at={at} symbol="LOFI" pen="bought" width={760} />);
+    expect(out).not.toMatch(/NaN|Infinity|undefined/);
+    expect(out).toContain('10:20 UTC');
   });
 });
 
