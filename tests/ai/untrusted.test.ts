@@ -111,7 +111,7 @@ test('объяснение: значения подставляет код, мо
 
 test.each([
   ['exit', INPUT.verdict.reason.text, 'Danger', 'If price returns to where it was before you bought, you lose … of your …'],
-  ['clusters', 'Linked wallets hold 6.7% of supply, ahead of your $1,000', 'Danger', 'Linked wallets hold … of supply, ahead of your …'],
+  ['clusters', 'Linked wallets hold 6.69% of supply, ahead of your $1,000', 'Danger', 'Linked wallets hold … of supply, ahead of your …'],
   ['entry', 'Your $1,000 would buy near the 24h high after a sharp rise', 'Danger', 'Your … would buy near the 24h high after a sharp rise'],
   ['sellable', 'Selling this token failed: your $1,000.50 is at risk', 'No way out', 'Selling this token failed: your … is at risk'],
 ] as const)('модель видит слово с экрана и причину без сумм: %s', async (checkId, reason, verdict, seen) => {
