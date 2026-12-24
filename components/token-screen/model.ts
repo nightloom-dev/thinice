@@ -45,7 +45,7 @@ export const OUT_OF_RANGE = 'This amount is outside the measured range.';
 
 export const outcomeName = (id: OutcomeId) =>
   typeof id === 'number' ? `${id}% of supply dumps first`
-    : { you: 'You sell first', linked: 'Linked wallets dump first', holder: 'Largest holder dumps first', all: 'All of them dump first' }[id];
+    : { you: 'You sell first', linked: 'Linked wallets dump first', holder: 'Largest holder dumps first', all: 'All big sellers dump first' }[id];
 
 export type Tone = 'bad' | 'warn' | 'unknown' | 'ok';
 
@@ -119,7 +119,7 @@ export const answerFor = (s: ScreenState, amountUsd: number, x: QueueSource) =>
 
 /**
  * Базовый источник: крупнейший linked, без него держатель, иначе 1% выпуска (SPEC §6.3). По нему вердикт,
- * и он же уходит в /api/stress за «You sell first» и «All of them», у которых своего источника нет.
+ * и он же уходит в /api/stress за «You sell first» и «All big sellers», у которых своего источника нет.
  */
 function baseSource(report?: ClusterReport): QueueSource {
   const linked = largestLinked(report);
