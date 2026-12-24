@@ -1,10 +1,11 @@
 // Карточка /v/[id] и её картинка (SPEC §11.3, ADR-0023, ADR-0031).
+import { inflateSync } from 'node:zlib';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Image from '../../app/v/[id]/opengraph-image';
 import Loading from '../../app/v/[id]/loading';
 import { Snapshot, summary } from '../../components/snapshot';
-import { CardImage, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
+import { CardImage, cardPicture, type Drawing, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
 import { memoryStore, type Store } from '../../lib/cache';
 import { GRID_MAX_USD } from '../../lib/thresholds';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
@@ -41,11 +42,12 @@ describe('страница', () => {
     expect(seen).toContain(CARD.coinType);
     expect(seen).toMatch(/^Buying LOFI for \$1,000 \$812 back/);
     expect(seen).toContain('$812 back −19% if price returns to where it was before you bought and linked wallets sell first.');
-    expect(seen).toContain('Thin ice. Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
+    expect(seen).toContain('Thin ice. If linked wallets sell first, you lose $188 of your $1,000.');
+    expect(seen).not.toContain('Exit queue');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
     expect(seen).toContain(`Ice holds up to No amount is safe ${stamp}`);
     expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
-    expect(seen).toContain(`You keep if linked wallets exit first $812 ${stamp}`);
+    expect(seen).toContain(`You keep if linked wallets sell first $812 ${stamp}`);
     expect(seen).not.toContain('Preliminary');
   });
 
@@ -93,7 +95,7 @@ describe('страница', () => {
   test('null вместо цифры: лёд не держит, очередь unknown с причиной', () => {
     const seen = text(page(NO_FIGURES));
     expect(seen).toContain('Ice doesn’t hold Even the smallest entry');
-    expect(seen).toContain('exit first Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
+    expect(seen).toContain('You keep if linked wallets sell first Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
     expect(seen).not.toContain('$0');
   });
 
@@ -129,6 +131,63 @@ describe('страница', () => {
     expect(weight(summary(longest)) + ' '.length + 23).toBeLessThanOrEqual(280);
   });
 });
+
+/** Закрашенные точки PNG от next/og: 8 бит RGBA без чересстрочности. */
+async function inked(drawing: Drawing) {
+  const png = Buffer.from(await (await cardPicture(drawing)).arrayBuffer());
+  expect([...png.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const raw = inflateSync(Buffer.concat(parts));
+  const line = 1200 * 4;
+  const out = Buffer.alloc(line * 675);
+  for (let y = 0; y < 675; y++) {
+    const filter = raw[y * (line + 1)]!;
+    for (let x = 0; x < line; x++) {
+      const [a, b, c] = [x > 3 ? out[y * line + x - 4]! : 0, y ? out[(y - 1) * line + x]! : 0, x > 3 && y ? out[(y - 1) * line + x - 4]! : 0];
+      const [pa, pb, pc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+      const guess = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter]!;
+      out[y * line + x] = raw[y * (line + 1) + 1 + x]! + guess;
+    }
+  }
+  /** Есть ли краска в прямоугольнике: бумага белая. */
+  return (left: number, top: number, right: number, bottom: number) => {
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) if (out[y * line + x * 4]! < 250) return true;
+    return false;
+  };
+}
+
+/** Поля картинки чистые, а между заголовком и текстом под ним есть просвет. */
+async function fits(drawing: Drawing) {
+  const all = await inked(drawing);
+  expect([all(0, 0, 1200, 16), all(0, 655, 1200, 675), all(0, 0, 30, 675), all(1150, 0, 1200, 675)]).toEqual([false, false, false, false]);
+  // Тот же заголовок без текста: `why` из пробела оставляет его кегль прежним.
+  const title = await inked({ ...drawing, says: ' ', why: drawing.why && ' ', figures: drawing.figures && [], foot: [], stamps: [] });
+  let end = 540;
+  while (!title(0, end - 1, 1200, end)) end--;
+  expect(end).toBeGreaterThan(100);
+  expect(all(0, end, 1200, end + 12)).toBe(false);
+}
+
+/** Кегль каждой строки разметки. */
+const sizes = (markup: string) => {
+  const stack: number[] = [];
+  const found: { size: number; line: string }[] = [];
+  for (const [, close, attributes = '', line] of markup.matchAll(/<(\/?)\w+([^>]*)>([^<]*)/g)) {
+    if (close) stack.pop();
+    else stack.push(Number(/font-size:([\d.]+)px/.exec(attributes)?.[1] ?? stack.at(-1)));
+    if (line!.trim()) found.push({ size: stack.at(-1)!, line: line! });
+  }
+  return found;
+};
+/** В ленте телефона картинка втрое меньше: мельче 22 px — только тип монеты, время и чекпоинт, и те не мельче 16. */
+function readable(drawing: Drawing) {
+  const lines = sizes(html(<CardImage drawing={drawing} colors={{}} site="thinice.example" />));
+  expect(lines.length).toBeGreaterThan(5);
+  for (const { size, line } of lines) expect(size, line).toBeGreaterThanOrEqual(/^(0x|Checked )/.test(line) ? 16 : 22);
+}
 
 describe('картинка', () => {
   const shared = globalThis as { thiniceStore?: Store };
@@ -175,15 +234,35 @@ describe('картинка', () => {
 
   test('на картинке всё из §11.3', () => {
     const seen = drawn(CARD);
-    // Обе суммы, условие, вердикт с причиной, три цифры, тип монеты и времена.
+    // Обе суммы, условие, вердикт, три цифры, тип монеты и времена.
     for (const part of ['Buying LOFI for $1,000 $812 back', 'Thin ice. −19% if price returns to where it was before you bought and linked wallets sell first.',
-      'Exit queue: If linked wallets sell first, you lose $188 of your $1,000.', 'Ice holds up to No amount is safe', 'You keep if price returns $968',
-      'You keep if linked wallets exit first $812', CARD.coinType, 'Checked 2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', 'prices from 2026-12-22 09:10 UTC']) {
+      'Ice holds up to No amount is safe', 'You keep if price returns $968',
+      'You keep if linked wallets sell first $812', CARD.coinType, 'Checked 2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', 'prices from 2026-12-22 09:10 UTC']) {
       expect(seen).toContain(part);
     }
     const none = drawn(NO_FIGURES);
     expect(none).toContain('Ice doesn’t hold Even the smallest entry');
     expect(none).toContain('Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
+  });
+
+  const because = (checkId: CardSnapshot['verdict']['reason']['checkId'], reason: string, change: Partial<CardSnapshot> = {}, preliminary = false): CardSnapshot =>
+    ({ ...CARD, ...change, verdict: { level: 'cracking', preliminary, reason: { checkId, text: reason, lossUsd: null } } });
+  const EXIT = 'If price returns to where it was before you bought, you lose $32 of your $1,000';
+
+  test('причина о том же исходе, что фраза, не повторяется; о другом — стоит', () => {
+    expect(drawn(CARD)).not.toContain('you lose');
+    expect(drawn(because('exit', EXIT, { queueUsd: null }))).not.toContain('you lose');
+    expect(drawn(because('exit', EXIT))).toContain(`sell first. Exit price: ${EXIT}. Ice holds up to`);
+    expect(drawn(because('mint', 'The supply can be increased: your $1,000 is at risk'))).toContain('sell first. Mint rights: The supply can be increased: your $1,000 is at risk. Ice');
+    const unknown = 'Could not estimate what your $1,000 would return if linked wallets sell first';
+    expect(drawn(because('queue', unknown, { queueUsd: null }))).toContain(`you sell first. ${unknown}. Ice holds up to`);
+    // Повтор ушёл, оговорка про кошельки остаётся.
+    expect(drawn(because('exit', EXIT, { queueUsd: null }, true))).toContain('you sell first. Preliminary verdict: linked wallets were not checked. Ice');
+  });
+
+  test('весь текст читается в ленте телефона', () => {
+    readable(tokenDrawing(CARD));
+    readable(tokenDrawing(because('mint', 'The supply can be increased', NO_FIGURES, true)));
   });
 
   test('пером — очередь за связанными кошельками, без неё — «продаёшь первым»; внизу адрес сайта', () => {
@@ -193,7 +272,7 @@ describe('картинка', () => {
 
   test('продать нельзя — «No way out» на картинке, странице и в посте', () => {
     const card: CardSnapshot = { ...CARD, verdict: { level: 'broken', preliminary: false, reason: { checkId: 'sellable', text: 'Selling this token failed', lossUsd: 1000 } } };
-    expect(drawn(card)).toContain('$1,000 $0 back No way out. −100% because sales are blocked.');
+    expect(drawn(card)).toContain('$1,000 $0 back No way out. −100% because sales are blocked. Ice holds up to');
     expect(text(page(card))).toMatch(/^Buying LOFI for \$1,000 \$0 back −100% because sales are blocked\./);
     expect(text(page(card))).toContain('No way out. Selling: Selling this token failed');
     expect(summary(card)).toBe('LOFI, $1,000 in: No way out. $0 comes back.');
@@ -221,6 +300,14 @@ describe('картинка', () => {
     expect(drawn(card)).toContain(` back ${word}. −19%`);
   });
 
+  test.each([
+    ['самые длинные символ, тип и суммы', { ...CARD, symbol: 'W'.repeat(300), coinType: `0x1::${'m'.repeat(200)}::T`, amountUsd: GRID_MAX_USD, returnedUsd: GRID_MAX_USD, queueUsd: GRID_MAX_USD }],
+    ['сумма $20,000, причина о другом исходе', because('exit', EXIT.replace('$32', '$4,000').replace('$1,000', '$20,000'), { amountUsd: GRID_MAX_USD, queueUsd: 15_000 })],
+    ['крупный заголовок, причина и все сноски', because('entry', 'Your $200 would buy near the 24h high after a sharp rise', { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 })],
+    ['крупный заголовок, предварительный вердикт', because('clusters', 'Checking linked wallets for your $200', { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 }, true)],
+    ['крупный заголовок без причины, все сноски', because('exit', EXIT, { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 })],
+  ])('ничего не выходит за край и не наезжает: %s', async (_name, card) => fits(tokenDrawing(card)));
+
   test('карточки нет — 404; отказ хранилища — ошибка, а не «не найдена»', async () => {
     expect((await Image({ params: Promise.resolve({ id: 'none' }) })).status).toBe(404);
     shared.thiniceStore = { ...memoryStore(), get: () => Promise.reject(new Error('down')) };
@@ -246,5 +333,11 @@ describe('картинка кошелька', () => {
     expect(seen(true) + walletDrawing(report, true).reply).not.toContain('ab12');
     expect(walletDrawing(report, true).reply)
       .toBe('This wallet shows $5,300. What it can take out right now: $3,378. 1 coin not checked and not in these sums.');
+  });
+
+  test('текст читается в ленте телефона, ничего не выходит за край и не наезжает', async () => {
+    const long = walletDrawing({ ...report, paperUsd: 1_234_567, handUsd: 1_034_567, unpriced: Array(12).fill(report.unpriced[0]) }, false);
+    readable(long);
+    await fits(long);
   });
 });

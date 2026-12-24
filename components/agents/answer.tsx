@@ -92,7 +92,8 @@ export function noted(answer: CheckResult): Line[] {
   const notes: Record<string, string | undefined> = {
     'exit.expectedUsd': `out of ${usdCents(answer.amountUsd)}`,
     'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back' : undefined,
-    iceHoldsUsd: iceHoldsUsd > 0 ? `losing ${CRACKING_LOSS_PCT}% or less` : 'no size holds',
+    // Порог не знает о чужих продажах: без условия он спорил бы с «no amount is safe» на экране монеты.
+    iceHoldsUsd: iceHoldsUsd > 0 ? `if you sell first, losing ${CRACKING_LOSS_PCT}% or less` : 'no size holds',
     queue: queue ? undefined : noQueue(checks),
     'queue.source': queue?.source === 'cluster' ? 'linked wallets' : 'largest among analysed wallets',
     'queue.leftUsd': queue?.leftUsd === null ? 'not counted, not zero' : 'if they sell first',
