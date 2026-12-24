@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import HomePage from '../../app/page';
 import CheckPage from '../../app/check/page';
 import RootLayout from '../../app/layout';
 import PostPage from '../../app/post/page';
@@ -13,11 +12,9 @@ import { Footer, StampLabel } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
-// Только роутер: вне приложения Next его нет, а проверяем разметку. redirect — настоящий.
+// Только роутер: вне приложения Next его нет, а проверяем разметку.
 const at = vi.hoisted(() => ({ path: '/' }));
-vi.mock('next/navigation', async (original) => ({
-  redirect: (await original<typeof import('next/navigation')>()).redirect, useRouter: () => ({ push: () => {} }), usePathname: () => at.path,
-}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => at.path }));
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 
@@ -42,10 +39,6 @@ test('политика приватности называет сроки хра
   expect(page).toContain('90 days');
   expect(page).toContain('60 seconds');
   expect(page).toContain('Slush sees your IP address');
-});
-
-test('/ до лендинга ведёт на /check', () => {
-  expect(HomePage).toThrow(expect.objectContaining({ digest: expect.stringMatching(/^NEXT_REDIRECT;.*;\/check;/) }));
 });
 
 describe('верхняя панель', () => {

@@ -7,7 +7,7 @@ import type { ClusterReport, CurveResponse, TokenResponse } from '../../src/cont
 import { iceOf } from '../ink/pen';
 import { Amount } from '../ink/text';
 import { model, outcomeLevel } from '../token-screen/model';
-import { tokenHref, usd } from '../ui';
+import { day, tokenHref, usd } from '../ui';
 import recorded from './snapshot.json';
 
 /** Одна монета снимка: ответы маршрутов без свечей и адресов. */
@@ -18,9 +18,6 @@ export interface Snapshot {
   clusters: ClusterReport;
   sells: string[];              // ненулевые остатки крупнейшей связанной группы, по возрастанию
 }
-
-const day = (at: string) =>
-  new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export function Demo({ snapshot = (recorded as unknown as Snapshot[])[0] }: { snapshot?: Snapshot | null }) {
   if (!snapshot) return null;

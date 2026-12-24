@@ -13,6 +13,7 @@ export class El extends EventTarget {
   style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
   get clientWidth() { return (this.ownerDocument as Doc).width; }
+  getBoundingClientRect() { return { top: (this.ownerDocument as Doc).top }; }
   get tagName() { return this.nodeName; }
   get parentElement() { return this.parentNode; }
   get dataset() { return { ink: this.attrs['data-ink'], inkOrder: this.attrs['data-ink-order'], inkOn: this.attrs['data-ink-on'], inkLive: this.attrs['data-ink-live'] }; }
@@ -73,6 +74,7 @@ export class El extends EventTarget {
 class Doc extends EventTarget {
   nodeType = 9;
   width = 0;   // ширина любого блока, 0 — не измерена
+  top = 0;   // где на экране верх любого блока
   defaultView: unknown;
   activeElement: El | null = null;
   head = this.createElement('head');
@@ -100,7 +102,7 @@ export function browser() {
     page.reduced = false;
     const doc = page.doc = new Doc();
     const window = {
-      document: doc, location: { origin: 'https://thinice.example' }, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }),
+      document: doc, innerHeight: 800, location: { origin: 'https://thinice.example' }, HTMLIFrameElement: class {}, matchMedia: () => ({ matches: page.reduced }),
       addEventListener() {}, removeEventListener() {},   // «storage» из соседней вкладки здесь не приходит
     };
     doc.defaultView = window;
