@@ -23,8 +23,8 @@ export async function loadTrade(digest: string, request: typeof fetch = fetch): 
   return data ? { report: data } : { error };
 }
 
-/** Слова пером в заголовке и пояснение печатью: сколько стоила ошибка и чего мы не знаем. */
-function finding({ diagnoses, unchecked }: TradeReport): { say: string; note?: string; cost: number | null } {
+/** Слова пером в заголовке и пояснение печатью: сколько стоила ошибка и чего мы не знаем. `told` — цену «Too big» назвали оба, ниже её не повторяем. */
+function finding({ diagnoses, unchecked }: TradeReport, mine: boolean): { say: string; note?: string; cost: number | null; told?: boolean } {
   if (diagnoses.length === 0) {
     return unchecked.length > 0
       ? { say: 'not fully checked', note: 'There may be mistakes we did not see.', cost: null }
@@ -39,13 +39,16 @@ function finding({ diagnoses, unchecked }: TradeReport): { say: string; note?: s
     return { say: 'cost not checked', note: 'The cost of this mistake is not counted: it depends on later sales.', cost: null };
   }
   if (cost === 0) return { say: 'it cost nothing', note: 'This time the mistake did not cost money.', cost };
+  // Ниже стоит цена через сутки, и бывает, что она выше: без этой фразы «потеряно» ей противоречит.
+  const told = worst.kind === 'thin_ice';
   const notes = [
+    told && `${mine ? 'Your' : 'Its'} own buy moved the price. That cost ${usdSmall(cost)}, whatever the price did later.`,
     partial && 'The cost of tilt is not counted: it depends on later sales.',
     others.length > 0 && 'Only the costliest mistake is counted.',
     worst.estimate && 'This is an estimate.',
   ].filter(Boolean);
   const about = partial ? 'at least ' : worst.estimate && cost >= 1 ? 'about ' : '';
-  return { say: `${about}${usdSmall(cost)} lost to ${LOST_TO[worst.kind]}`, note: notes.join(' '), cost };
+  return { say: `${about}${usdSmall(cost)} lost to ${LOST_TO[worst.kind]}`, note: notes.join(' '), cost, told };
 }
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -75,14 +78,14 @@ function Went({ name, when, note, children }: { name: string; when?: ReactNode; 
 }
 
 /** Чек с подробностями (ADR-0032). Сделку закрытия мы не знаем: «Came back» и «Result» здесь нет (LATER.md, L-10). */
-function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail: Detail; buy: boolean; mine: boolean }) {
+function WentTable({ report, detail, buy, mine, told }: { report: TradeReport; detail: Detail; buy: boolean; mine: boolean; told?: boolean }) {
   const { at, swap, diagnoses } = report;
   const { movedPct, poolFeePct } = detail;
   const amount = swap?.usd ?? null;
   const later = dayLater(report, detail);
   // Разница — между теми же округлёнными суммами, что стоят на экране.
   const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
-  const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
+  const thinIce = !told && diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
   const fee = poolFeePct === null ? 'Not checked' : percent(poolFeePct);
   return (
     <table className="log is-receipt">
@@ -93,10 +96,10 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
         </Went>
         <Went name={`${mine ? 'Your' : 'Its'} ${buy ? 'buy' : 'sale'} moved the price`}>
           {movedPct === null ? 'Not measured' : percent(Math.abs(movedPct))}
-          {/* Во что обошёлся этот сдвиг: та же сумма, что у «Thin ice» в «what we see». */}
+          {/* Во что обошёлся этот сдвиг: та же сумма, что у «Too big» в «what we see». В заголовке она уже есть — здесь её нет. */}
           {movedPct !== null && thinIce ? <Pen>{`cost ${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
         </Went>
-        <Went name="The pool took">
+        <Went name="Pool fee">
           {poolFeePct !== null && diagnoses.some((d) => d.kind === 'overpaid_pool')
             ? <><Struck state="cracks" small>{fee}</Struck><Pen>another takes less</Pen></>
             : fee}
@@ -138,16 +141,16 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
 
   const { digest, sender, at, swap, diagnoses, unchecked, detail, stamp } = report;
   const who = mine ? 'you' : 'it';
-  const { say, note, cost } = finding(report);
+  const { say, note, cost, told } = finding(report, mine);
   const amount = swap?.usd ?? null;
   const buy = swap?.side === 'buy';
   const seen = swap && (
     <section className="seen" aria-label="Mistakes">
       <h2><Pen>what we see</Pen></h2>
-      {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={WHY[d.kind](who)} costUsd={d.costUsd} />)}
+      {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={WHY[d.kind](who)} costUsd={told && d.kind === 'thin_ice' ? undefined : d.costUsd} />)}
       {unchecked.length > 0 && (
         <dl className="unseen print-row">
-          {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind]}</dd></div>)}
+          {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind](amount !== null)}</dd></div>)}
         </dl>
       )}
       {unchecked.length > 0 && again}
@@ -175,7 +178,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
             <TradeChart candles={detail.candles} at={at} symbol={swap.symbol}
               pen={`${mine ? 'you ' : ''}${buy ? 'bought' : 'sold'}${amount === null ? '' : `, ${inPen(amount)}`}`} />
           )}
-          <WentTable {...{ report, detail, buy, mine }} />
+          <WentTable {...{ report, detail, buy, mine, told }} />
           {seen}
         </>
       ) : (

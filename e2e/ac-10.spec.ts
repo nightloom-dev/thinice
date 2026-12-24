@@ -108,7 +108,7 @@ test("AC-10: на 375 px сделка со свечами — график с к
   // Шапка таблицы с «As it went» на телефоне скрыта: таблицу узнаём по строкам.
   const table = receipt.getByRole("table");
   await expect(table).toBeVisible();
-  const rows = [/It paid\s*\$10,000/, /Its buy moved the price\s*36\.1%/, /The pool took\s*1%\s*another takes less/, /24 hours later.*\$9,429\s*\$571 less/];
+  const rows = [/It paid\s*\$10,000/, /Its buy moved the price\s*36\.1%/, /Pool fee\s*1%\s*another takes less/, /24 hours later.*\$9,429\s*\$571 less/];
   await expect(table.locator("tbody tr")).toHaveCount(rows.length);
   await expect(table.locator("tbody tr")).toContainText(rows);
 
@@ -128,7 +128,7 @@ test("AC-10: на 375 px вкладка «How it trades» не шире экра
   const mistakes = page.getByRole("region", { name: "Mistakes" });
   // У каждой ошибки своя строка: название и что это. Без переноса она шире экрана. Ответ у всех четырёх один.
   const names = mistakes.getByRole("term");
-  const four = ["Thin ice", "FOMO", "Tilt", "Overpaid pool"].map((name) => new RegExp(`^${name} [A-Z].*\\.$`));
+  const four = ["Too big", "FOMO", "Tilt", "Overpaid pool"].map((name) => new RegExp(`^${name} [A-Z].*\\.$`));
 
   await page.goto(`/w/${WALLET}?tab=trades`);
   await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("reading the trades");

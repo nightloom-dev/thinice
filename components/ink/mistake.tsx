@@ -20,15 +20,15 @@ const DRAWINGS: Record<Diagnosis['kind'], string> = {
 /** Потеря словами, без минуса: «$420 lost», меньше доллара — «under $1 lost», ноль — «cost nothing». */
 export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : `${inPen(costUsd)} lost`);
 
-/** Только найденная ошибка. `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028). */
-export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd: number | null }) {
+/** Только найденная ошибка. `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028); нет — сумма уже названа рядом. */
+export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd?: number | null }) {
   return (
     <div className="ti-mistake print-base">
       <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} /></svg>
       <p>
         <b>{DIAGNOSES[kind]}</b>
         {detail}
-        {costUsd === null ? <><br />Cost not checked</> : <Pen>{lossInPen(costUsd)}</Pen>}
+        {costUsd === null ? <><br />Cost not checked</> : costUsd !== undefined && <Pen>{lossInPen(costUsd)}</Pen>}
       </p>
     </div>
   );

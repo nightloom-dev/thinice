@@ -67,16 +67,16 @@ describe('разбор сделки', () => {
     const out = screen({ diagnoses: [], unchecked: ['thin_ice', 'fomo'], swap: { symbol: 'LOFI', side: 'buy', usd: null } });
     expect(out).toContain('Bought LOFI not fully checked There may be mistakes we did not see.');
     expect(out).toContain('Paid Not checked');
-    expect(out).toContain('Thin ice Not checked. The pool’s price or the trade’s dollar amount is missing. FOMO Not checked. Some of the hourly prices this check needs are missing.');
+    expect(out).toContain('Too big Not checked. The pool’s price or the trade’s dollar amount is missing. FOMO Not checked. Some of the hourly prices this check needs are missing.');
     expect(out).not.toMatch(/no mistakes|nothing went wrong|\$/i);
     expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*\$420 lost Overpaid pool Not checked/);
   });
 
   test('у каждой непроверенной ошибки — название и своё пояснение, чего не хватило, до 12 слов', () => {
-    const items = (unchecked: TradeReport['unchecked']) =>
-      [...markup({ diagnoses: [], unchecked }).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => [text(m[1]!), text(m[2]!)] as const);
+    const items = (unchecked: TradeReport['unchecked'], usd: number | null = null) =>
+      [...markup({ diagnoses: [], unchecked, swap: { symbol: 'LOFI', side: 'buy', usd } }).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => [text(m[1]!), text(m[2]!)] as const);
     const all = items(['thin_ice', 'fomo', 'tilt', 'overpaid_pool']);
-    expect(all.map(([name]) => name)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
+    expect(all.map(([name]) => name)).toEqual(['Too big', 'FOMO', 'Tilt', 'Overpaid pool']);
     expect(new Set(all.map(([, why]) => why)).size).toBe(4);
     for (const [, why] of all) {
       expect(why).toMatch(/^Not checked\. [A-Z][^.]* missing\.$/);
@@ -84,6 +84,10 @@ describe('разбор сделки', () => {
     }
     // Сделка бывает и в пуле Cetus: тогда не хватает суммы в долларах, и пояснение называет её тоже.
     for (const [, why] of [all[0]!, all[3]!]) expect(why).toMatch(/pool.* or the trade’s dollar amount/);
+    // Сумма стоит на экране — среди недостающего её нет.
+    expect(items(['thin_ice', 'overpaid_pool'], 346)).toEqual([
+      ['Too big', 'Not checked. The pool’s price is missing.'], ['Overpaid pool', 'Not checked. The pool’s fee is missing.'],
+    ]);
     expect(items([])).toEqual([]);
   });
 
@@ -121,7 +125,7 @@ describe('разбор сделки', () => {
   test('ошибок несколько: в заголовке самая дорогая, не сумма, и об этом сказано', () => {
     const out = screen({ diagnoses: [{ ...FOMO, kind: 'thin_ice', costUsd: 30 }, FOMO] });
     expect(out).toContain('Bought LOFI for $900 $420 lost to FOMO Only the costliest mistake is counted.');
-    expect(out).toMatch(/Thin ice .*\$30 lost FOMO .*\$420 lost/);
+    expect(out).toMatch(/Too big .*\$30 lost FOMO .*\$420 lost/);
     expect(out).not.toContain('$450');
   });
 
@@ -207,7 +211,7 @@ describe('подробности сделки (ADR-0032)', () => {
     expect(rows(out)).toEqual([
       ['It paid', '$900'],
       ['Its buy moved the price', '4.2%'],
-      ['The pool took', '0.25%'],
+      ['Pool fee', '0.25%'],
       // 15,000 × 0.03: цена закрытия часа через сутки, а не цена сделки.
       ['24 hours later The same tokens at the price then, on paper.', '$450 $450 less'],
     ]);
@@ -222,7 +226,7 @@ describe('подробности сделки (ADR-0032)', () => {
     const out = markup(sell, true);
     expect(chart(out)).toContain('. you sold, $300, ');
     expect(rows(out).map(([name, value]) => [name!.split(' The same')[0], value])).toEqual([
-      ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['The pool took', '0.25%'], ['24 hours later', '$450 $150 more'],
+      ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['Pool fee', '0.25%'], ['24 hours later', '$450 $150 more'],
     ]);
     expect(rows(markup(sell))[0]).toEqual(['It sold for', '$300']);
     expect(chart(markup(patch, true))).toContain('. you bought, $900, ');
@@ -232,23 +236,32 @@ describe('подробности сделки (ADR-0032)', () => {
   test('сдвиг не измерен, комиссия неизвестна — слова, а не 0%', () => {
     const out = rows(markup({ ...patch, detail: { ...detail, movedPct: null, poolFeePct: null } }));
     expect(out[1]).toEqual(['Its buy moved the price', 'Not measured']);
-    expect(out[2]).toEqual(['The pool took', 'Not checked']);
+    expect(out[2]).toEqual(['Pool fee', 'Not checked']);
   });
 
-  test('тонкий лёд: рядом со сдвигом цены — та же сумма, что в заголовке; у других ошибок её нет', () => {
+  test('слишком большая покупка: её цена — в заголовке и под ним, больше нигде; не самая дорогая — рядом со сдвигом цены', () => {
     const moved = (diagnoses: Diagnosis[], movedPct: number | null = 6.92) =>
       rows(markup({ ...patch, diagnoses, detail: { ...detail, movedPct } }))[1]![1];
     const thin = (costUsd: number): Diagnosis => ({ ...FOMO, kind: 'thin_ice', costUsd });
-    expect(moved([thin(11.4)])).toBe('6.92% cost about $11');
-    expect(text(headline({ diagnoses: [thin(11.4)] }))).toContain('$11 lost to a thin pool');
+    // Через сутки дороже: «потеряно» и «больше» рядом не спорят, потому что сказано, за что эти $11.
+    const swap = { symbol: 'LOFI', side: 'buy' as const, usd: 346 };
+    const out = screen({ ...patch, swap, diagnoses: [thin(11.4)] });
+    expect(out).toContain('$11 lost to a thin pool Its own buy moved the price. That cost $11, whatever the price did later.');
+    expect(out).toMatch(/24 hours later .*\$104 more/);
+    expect(out.match(/\$11\b/g)).toHaveLength(2);
+    expect(screen({ ...patch, swap, diagnoses: [thin(11.4)] }, true)).toContain('Your own buy moved the price. That cost $11, whatever');
+    expect(out).toMatch(/Too big The buy was large for this pool and pushed its own price up\./);
+    const both = screen({ ...patch, diagnoses: [FOMO, thin(30)] });
+    expect(both).not.toContain('own buy moved');
+    expect(both.match(/\$30\b/g)).toHaveLength(2);
     expect(moved([FOMO, thin(30)])).toBe('6.92% cost about $30');
-    expect(moved([thin(0.4)])).toBe('6.92% cost under $1');
-    for (const none of [[], [FOMO], [thin(0)]]) expect(moved(none)).toBe('6.92%');
+    expect(moved([FOMO, thin(0.4)])).toBe('6.92% cost under $1');
+    for (const none of [[], [FOMO], [thin(0)], [thin(11.4)]]) expect(moved(none)).toBe('6.92%');
     expect(moved([thin(11.4)], null)).toBe('Not measured');
   });
 
   test('комиссия зачёркнута, только если за пул переплачено', () => {
-    const fee = (diagnoses: Diagnosis[]) => /The pool took<\/th>(.*?)<\/td>/.exec(markup({ ...patch, diagnoses }))![1]!;
+    const fee = (diagnoses: Diagnosis[]) => /Pool fee<\/th>(.*?)<\/td>/.exec(markup({ ...patch, diagnoses }))![1]!;
     expect(fee([FOMO])).not.toContain('<path');
     const overpaid = fee([{ ...FOMO, kind: 'overpaid_pool', costUsd: 2 }]);
     expect(overpaid).toContain(`d="${STROKE.cracks}"`);
@@ -313,6 +326,28 @@ describe('подробности сделки (ADR-0032)', () => {
       expect(bodies).toHaveLength(48);
       expect(bodies.filter(([x, y, w, h]) => x < right && x + w > left && y < top + size * 0.8 && y + h > top)).toEqual([]);
       expect(out).toMatch(/ti-stroke-hatch" d="M[\d.]+ [\d.]+Q/);
+    }
+  });
+
+  test('подпись графика стоит вплотную к кольцу или соединена с ним штрихом, на какой час ни пришлась сделка', () => {
+    // Цена ходит волной: подпись встаёт и сверху, и снизу, и далеко от кольца.
+    const wave = candles.map((c, i) => ({ ...c, open: 0.05 + 0.012 * Math.sin((i - 23) / 5), close: 0.0505 + 0.012 * Math.sin((i - 23) / 5) }));
+    for (const width of [335, 1200]) {
+      for (let i = 0; i < wave.length; i++) {
+        const out = html(<TradeDay candles={wave} at={wave[i]!.at} symbol="LOFI" pen="bought, $346" width={width} />);
+        const [left, top, size] = /ti-chart-note" style="left:([\d.]+)(?:px)?;top:([\d.]+)px;font-size:(\d+)px/.exec(out)!.slice(1).map(Number) as [number, number, number];
+        const ring = [.../ti-stroke-ring" d="([^"]*)"/.exec(out)![1]!.matchAll(/([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+        const gap = Math.min(...ring.map(([x, y]) => Math.hypot(
+          Math.max(left - x, 0, x - left - penWidth('bought, $346', size)), Math.max(top - y, 0, y - top - size * 0.8 - 4))));
+        const line = /ti-stroke-hatch" d="M([\d.]+) ([\d.]+).* ([\d.]+) ([\d.]+)"/.exec(out)?.slice(1).map(Number);
+        if (!line) expect(gap, `${width} px, час ${i}`).toBeLessThan(20);
+        else {
+          // Штрих кончается у кольца, а не внутри него.
+          const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
+          const inside = line[2]! > Math.min(...xs) && line[2]! < Math.max(...xs) && line[3]! > Math.min(...ys) + 4 && line[3]! < Math.max(...ys) - 4;
+          expect(inside, `${width} px, час ${i}`).toBe(false);
+        }
+      }
     }
   });
 

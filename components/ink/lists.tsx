@@ -153,6 +153,8 @@ export interface LogRow {
   state?: 'old' | 'now' | 'next';
   /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка. */
   print?: string;
+  /** Вместо `print` глазами видно это, мелко; вслух читается `print`. */
+  small?: string;
   mark?: Ice | 'ring';
   ok?: boolean;
   action?: ReactNode;
@@ -160,14 +162,15 @@ export interface LogRow {
   stood?: boolean;
 }
 
-function LogValue({ pen, state, print, mark = 'cracks', ok, stood }: LogRow) {
+function LogValue({ pen, state, print, small, mark = 'cracks', ok, stood }: LogRow) {
   if (print !== undefined) {
+    const said = small ? <span className="print-base"><span aria-hidden="true">{small}</span><span className="ti-sr">{print}</span></span> : print;
     return (
       <td className="ti-log-print">
         <span className="ti-pair">
           {pen === undefined
-            ? <>{print}{ok && <Tick />}</>
-            : <><Struck state={mark} small>{print}</Struck><span className="ti-pen" data-ink="word">{inPen(pen)}</span></>}
+            ? <>{said}{ok && <Tick />}</>
+            : <><Struck state={mark} small>{said}</Struck><span className="ti-pen" data-ink="word">{inPen(pen)}</span></>}
         </span>
       </td>
     );

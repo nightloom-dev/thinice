@@ -2,7 +2,7 @@
 import type { Diagnosis } from '../../src/contracts';
 
 export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
-  thin_ice: 'Thin ice',
+  thin_ice: 'Too big',   // «Thin ice» — слова вердикта монеты (ADR-0027), ошибку так не зовём
   fomo: 'FOMO',
   tilt: 'Tilt',
   overpaid_pool: 'Overpaid pool',
@@ -42,15 +42,16 @@ export const NEXT_TIME: typeof WHY = {
 
 /**
  * Чего не хватило проверке из `TradeReport.unchecked`. Причину отчёт не называет (ADR-0028), поэтому фраза верна для каждого
- * случая, когда `diagnoseTrades` кладёт сюда проверку. «this check», а не «it»: «it» рядом — чужой кошелёк.
+ * случая, когда `diagnoseTrades` кладёт сюда проверку. Сумма сделки известна (`amountKnown`) — её среди недостающего нет.
+ * «this check», а не «it»: «it» рядом — чужой кошелёк.
  */
-export const NEEDS: Record<Diagnosis['kind'], string> = {
+export const NEEDS: Record<Diagnosis['kind'], (amountKnown: boolean) => string> = {
   // Пул не Cetus, или сделка сдвинула цену, а её суммы в долларах нет.
-  thin_ice: 'The pool’s price or the trade’s dollar amount is missing.',
+  thin_ice: (amountKnown) => (amountKnown ? 'The pool’s price is missing.' : 'The pool’s price or the trade’s dollar amount is missing.'),
   // Сутки не прошли, мало истории, или нет цены монеты, оплаты либо второй монеты пула.
-  fomo: 'Some of the hourly prices this check needs are missing.',
+  fomo: () => 'Some of the hourly prices this check needs are missing.',
   // Нет цены у сделки с одной из этих монет, или проданное куплено не в этой истории.
-  tilt: 'A dollar price or the cost of coins sold earlier is missing.',
+  tilt: () => 'A dollar price or the cost of coins sold earlier is missing.',
   // Пул не Cetus, нет списка пулов или комиссии, или пул дороже соседних, а суммы в долларах нет.
-  overpaid_pool: 'A pool fee or the trade’s dollar amount is missing.',
+  overpaid_pool: (amountKnown) => (amountKnown ? 'The pool’s fee is missing.' : 'A pool fee or the trade’s dollar amount is missing.'),
 };
