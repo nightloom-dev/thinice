@@ -168,3 +168,26 @@ test("Redis не сохранил — id не отдаём", async () => {
   store.set = (key, value, ttl) => (key.startsWith("card:") ? Promise.reject(new Error("down")) : set(key, value, ttl));
   expect(await send()).toMatchObject({ status: 503 });
 });
+
+test("кошельки проверены не до конца — суммы за найденной частью группы нет, вердикт не мягче", async () => {
+  const cardOf = async (status: string) => {
+    const { store, send } = await setup(lofi, { ...report, check: { ...report.check, status } });
+    return (await readCard((await send()).body.id, store))!;
+  };
+  const full = await cardOf("warn");
+  const partial = await cardOf("unknown");
+  expect(full.queueUsd).not.toBeNull();
+  expect(partial.queueUsd).toBeNull();
+  expect(partial.verdict.level).toBe(full.verdict.level);
+  // Потеря по очереди — главная причина: в ней тоже нет суммы за частью группы.
+  expect(full.verdict.reason).toMatchObject({ checkId: "queue", lossUsd: expect.any(Number) });
+  expect(partial.verdict.reason).toMatchObject({ checkId: "queue", lossUsd: null });
+  expect(partial.verdict.reason.text).not.toContain("$");
+});
+
+test("крупнейшая связанная группа всё продала — очереди за ней нет", async () => {
+  const { store, send } = await setup(lofi, { ...report, clusters: [cluster("a", 0, 0n)] });
+  const card = (await readCard((await send()).body.id, store))!;
+  expect(card.queueUsd).toBeNull();
+  expect(card.verdict.reason.checkId).not.toBe("queue");
+});
