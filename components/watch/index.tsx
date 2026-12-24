@@ -53,18 +53,19 @@ export function News() {
   if (!coin || hidden) return null;
   const { changes, sum } = newsOf(coin)!;
   const line = {
-    // Две суммы рядом уже говорят, стало меньше или больше: на телефоне место этих слов занимает «за что».
-    title: sum ? <>{[`${coin.symbol}:`, ...changes.slice(0, -1)].join(' ')} <span className="is-told">{changes.at(-1)}</span></> : `${coin.symbol}: ${changes.join(' ')}`,
+    title: `${coin.symbol}: ${changes.join(' ')}`,
     actions: <>
       {/* `::` в адресе бывает и закодированным, и нет. */}
       {decodeURIComponent(path) !== `/t/${coin.coinType}` && <Button size="sm" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>See it</Button>}
       <Button size="sm" onClick={() => closeNews(coin.coinType)}>Close</Button>
     </>,
   };
+  // Держит — это не сумма новой покупки: рядом на экране монеты «You sell first» показывает другую.
+  const what = coin.boughtAt || coin.tokens !== undefined ? 'the tokens you hold' : usd(coin.amountUsd);
   return (
     <Writing answer={['news', coin.coinType, coin.symbol, ...changes, sum && inPen(sum.amount), sum && inPen(sum.back)].join(' ')} budgetMs={900}>
       {/* Второй блок сжимается, пока строка выезжает: у самой строки — отступы. */}
-      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum}>for {coin.boughtAt ? 'what you bought' : usd(coin.amountUsd)}, if you sell first.</Notice> : <Notice {...line} />}</div></div>
+      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum}>for {what}, if you sell first.</Notice> : <Notice {...line} />}</div></div>
     </Writing>
   );
 }
@@ -155,7 +156,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
           </>,
           ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(last)),
           action: <>
-            <Button size="sm" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop</Button>
+            <Button variant="text" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop watching</Button>
             {/* Строки под шапкой на этой вкладке нет: новость закрывают здесь. */}
             {newsOf(coin) && <Button variant="text" aria-label={`Close news about ${symbol}`} onClick={() => onClose?.(coinType)}>Close news</Button>}
             {boughtAt && <Button variant="text" aria-label={`Forget this purchase of ${symbol}`} onClick={() => onForget?.(coinType)}>Forget this purchase</Button>}

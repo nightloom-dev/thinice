@@ -191,7 +191,8 @@ exit market», причина и «No way out», графика и линейк�
   Пером в заголовке — первое, что подходит: «rights got worse on 1», «less comes back from 2», «more comes back from 1»,
   «2 changed». Фраза под ним — на сколько изменилась сумма и число новостей: «2 coins changed: less comes back from 1.»;
   новости закрыты — вместо числа «The list is kept only in this browser.»
-  У сумм в новости — «for what you bought, if you sell first.», не покупали здесь — «for $2,000, if you sell first.»;
+  У сумм в новости — «for the tokens you hold, if you sell first.», монет на руках нет — «for $2,000, if you sell first.»;
+  о правах — «Mint rights got worse since your last check.» или «… look better…», без слов статуса;
   на странице этой же монеты «See it» нет.
   Купили здесь — сравниваем с первой проверкой после покупки: сама покупка сдвигает цену. До неё — «Not checked since you
   bought». Под суммой — «Only buys made on this site. Sales are not subtracted.», рядом ссылка «Forget this purchase».
@@ -218,7 +219,7 @@ lock.» и где видно её владельцев. Фраза без обе
 
 ### For agents `/agents`
 
-Запрос, ответ, пометки пером у полей. Пример — настоящий ответ `/api/v1/check` со снимком даты.
+Запрос — команда `curl`, её же копирует «Copy»; ответ, пометки пером у полей, под ним — какими словами экран зовёт `solid`, `cracking`, `broken`. Пример — настоящий ответ `/api/v1/check` со снимком даты.
 
 ### Card for X
 

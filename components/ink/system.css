@@ -258,7 +258,7 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
   .ti-log tbody th { grid-column: 1; font-size: 19px; }
   .ti-log tbody td.ti-pen { grid-column: 2; grid-row: 1 / 3; width: auto; font-size: 42px; }
   .ti-log .is-now { padding: 18px 0 20px; } .ti-log .is-now td.ti-pen { font-size: 64px; margin-right: 10px; }
-  .ti-log .ti-log-do { grid-column: 1 / -1; width: auto; margin-top: 18px; } .ti-log .ti-log-do .ti-btn { width: 100%; }
+  .ti-log .ti-log-do { grid-column: 1 / -1; width: auto; margin-top: 18px; }
   .ti-log tbody .ti-log-print { grid-column: 1; width: auto; margin-top: 4px; font-size: 22px; } .ti-pair { gap: 14px; } .ti-pair > .ti-pen { font-size: 38px; }
 }
 
@@ -270,7 +270,6 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-nowrap { white-space: nowrap; }
 @media (max-width: 720px) {
   .ti-notice .ti-row { width: 100%; } .ti-notice .ti-row > * { flex: 1; }
-  .ti-notice .is-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* small ticks keep their weight */

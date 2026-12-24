@@ -7,7 +7,7 @@ import { Button } from '../ink/forms';
 import { Over, Pen } from '../ink/marks';
 import { cx, STROKE } from '../ink/pen';
 import type { Remote } from '../load';
-import { typeParts, usdCents, utc } from '../ui';
+import { BADGES, typeParts, usdCents, utc } from '../ui';
 import recorded from './example.json';
 
 /**
@@ -162,6 +162,10 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
           </p>
         )}
       </Code>
+      {/* Не <p>: у абзацев .reply занято место под строку состояния. */}
+      <div className="fine">
+        On screen <code>solid</code> is “{BADGES.solid.word}”, <code>cracking</code> is “{BADGES.cracking.word}”, <code>broken</code> is “{BADGES.broken.word}”.
+      </div>
     </div>
   );
 }

@@ -11,12 +11,11 @@ import { Wallet } from '../../components/wallet';
 import { WalletTabs } from '../../components/wallet/tabs';
 import { News, Since, Watch, Watching, WatchingList } from '../../components/watch';
 import { addPurchase, checkCoins, compare, inWords, newsOf, remember, type Reports, snapshot } from '../../components/watch/checks';
-import { BADGES } from '../../components/ui';
 import { addCheck, closeNews, type Coin, forget, put, readCoins, type Snapshot, unwatch, watch } from '../../components/watch/store';
 import { returnedUsd, sell } from '../../lib/curve';
 import { RATE_CHECKS_PER_MIN, SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import type { ClusterReport, CurveResponse } from '../../src/contracts';
+import type { ClusterReport, CurveResponse, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 import { text } from './text';
 
@@ -157,10 +156,23 @@ describe('было — стало', () => {
   test('что изменилось — названо: группа, права, сумма; дрожь в пределах «держит» — не новость', () => {
     const now = { ...SNAPSHOT, backUsd: 103, linkedPct: 12, rights: { ...SNAPSHOT.rights, sellable: 'danger' as const } };
     const found = compare(SNAPSHOT, now);
-    expect(inWords(found)).toBe('Linked wallets now hold 12% of supply, not 30%. Selling: Danger now, it was OK. Less comes back.');
+    expect(inWords(found)).toBe('Linked wallets now hold 12% of supply, not 30%. Selling got worse since your last check. Less comes back.');
     expect(found.sum).toEqual({ amount: 400, back: 103 });
     expect(compare(SNAPSHOT, { ...SNAPSHOT, backUsd: 600 }).changes).toEqual(['More comes back.']);
     expect(inWords(compare(SNAPSHOT, { ...SNAPSHOT, backUsd: 392, linkedPct: 30.5 }))).toBe('Nothing changed.');
+  });
+
+  test('право изменилось — фразой, без слов статуса; куда — по порядку ok, warn, danger', () => {
+    const said = (id: 'mint' | 'sellable', before: Status, after: Status) => {
+      const [was, now] = [before, after].map((status) => ({ ...SNAPSHOT, rights: { ...SNAPSHOT.rights, [id]: status } })) as [Snapshot, Snapshot];
+      const { rights, worse } = compare(was, now);
+      return [...rights, worse];
+    };
+    for (const [low, high] of [['ok', 'warn'], ['ok', 'danger'], ['warn', 'danger']] as const) {
+      expect(said('mint', low, high)).toEqual(['Mint rights got worse since your last check.', true]);
+      expect(said('mint', high, low)).toEqual(['Mint rights look better since your last check.', false]);
+      expect(said('sellable', high, low)).toEqual(['Selling looks better since your last check.', false]);
+    }
   });
 
   test('мелкая доля: на экране то же число — не новость, другое — новость', () => {
@@ -194,9 +206,9 @@ describe('вкладка Watching', () => {
   test('изменилось: старая сумма зачёркнута, новая пером, и сказано что', () => {
     const markup = list(coin({ backUsd: 103 }), coin({}, { coinType: '0x2::b::B', symbol: 'B' }));
     expect(text(markup)).toContain('Watching 2 coins, less comes back from 1 $297 less comes back than at first.');
-    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 Stop`);
+    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 Stop watching`);
     expect(markup).toMatch(/ti-struck[^>]*>\$400<svg/);
-    expect(text(markup)).toContain('If you buy for $500. Nothing changed. 0x2::b::B $400 Stop');
+    expect(text(markup)).toContain('If you buy for $500. Nothing changed. 0x2::b::B $400 Stop watching');
   });
 
   test('заголовок говорит, что изменилось: меньше, больше, а сумма прежняя — сколько монет', () => {
@@ -212,14 +224,14 @@ describe('вкладка Watching', () => {
     const rights = (part: Partial<Snapshot['rights']>) => ({ rights: { ...SNAPSHOT.rights, ...part } });
     const markup = list(coin({ backUsd: 103 }), coin(rights({ mint: 'warn' }), { coinType: '0x2::b::B' }));
     expect(text(markup)).toContain('Watching 2 coins, rights got worse on 1 $297 less comes back than at first.');
-    expect(markup).toContain('<span class="print-row">Mint rights: Warning now, it was OK.</span>');
-    expect(text(markup)).toContain('Mint rights: Warning now, it was OK. If you buy for $500. 0x2::b::B $400 Stop');
+    expect(markup).toContain('<span class="print-row">Mint rights got worse since your last check.</span>');
+    expect(text(markup)).toContain('Mint rights got worse since your last check. If you buy for $500. 0x2::b::B $400 Stop watching');
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.watching .ti-log th .print-row { color: var(--ink); }');
     expect(text(list(coin(rights({ upgrade: 'danger' }))))).toContain('rights got worse on 1');
     // Стало лучше — не тревога, но в строке названо так же.
     const better = list(coin({ ...rights({ upgrade: 'ok' }), backUsd: 103 }));
     expect(text(better)).toContain('Watching 1 coin, less comes back from 1');
-    expect(better).toContain('<span class="print-row">Upgrade rights: OK now, it was Warning.</span>');
+    expect(better).toContain('<span class="print-row">Upgrade rights look better since your last check.</span>');
   });
 
   test('новостей во фразе столько же, сколько на вкладке, и сказано, у скольких меньше', () => {
@@ -307,7 +319,7 @@ describe('вкладка Watching', () => {
       expect(text(part)).toContain('not fully checked');
       expect(text(part)).not.toContain('all quiet');
     }
-    expect(text(list(coin({ backUsd: null })))).toContain('Not checked Stop');
+    expect(text(list(coin({ backUsd: null })))).toContain('Not checked Stop watching');
   });
 
   test('пусто, ещё не прочитали, идёт проверка', () => {
@@ -321,7 +333,7 @@ describe('вкладка Watching', () => {
     expect(text(list(coin()))).toContain('We check when you open this page.');
   });
 
-  test('открыли вкладку: проверено то, что устарело; «Check now» — всё, «Stop» убирает', async () => {
+  test('открыли вкладку: проверено то, что устарело; «Check now» — всё, «Stop watching» убирает', async () => {
     watch(COIN);
     vi.setSystemTime(Date.parse(START) + SCREEN_STALE_MS);
     watch({ ...COIN, coinType: '0x2::b::B', symbol: 'B', was: { ...SNAPSHOT, stamp: { source: 'x', at: new Date().toISOString() } } });
@@ -335,7 +347,7 @@ describe('вкладка Watching', () => {
     press(box, 'Check now');
     await flushSync(() => vi.advanceTimersByTimeAsync(1));
     expect(asked()).toEqual([LOFI, '0x2::b::B', LOFI]);
-    press(box, 'Stop');
+    press(box, 'Stop watching');
     expect(readCoins().map(({ symbol }) => symbol)).toEqual(['LOFI']);
     expect(page.doc.activeElement?.attrs['aria-label']).toBe('Watching');
   });
@@ -396,13 +408,11 @@ describe('новость под шапкой', () => {
   test('у сумм — за что они и условие «if you sell first»; без сумм условия нет', () => {
     put(coin({ backUsd: 103 }));
     expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $400 $103 back for $500, if you sell first.');
-    // Куплено здесь: сумма — за купленное, а не за новую покупку, как у «You sell first» на экране монеты.
-    put(coin({ backUsd: 103 }, { boughtAt: START }));
-    const bought = mount(<News />);
-    expect(bought.textContent).toContain('LOFI: Less comes back. $400 $103 back for what you bought, if you sell first.');
-    // На телефоне слова о сумме остаются только программе чтения с экрана: строка не выше прежней.
-    expect(bought.querySelector('.is-told')!.textContent).toBe('Less comes back.');
-    expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/@media \(max-width: 720px\) \{[^@]*\.ti-notice \.is-told \{ position: absolute;[^}]* white-space: nowrap; \}/);
+    // Куплено здесь или смотрели «Holding»: сумма — за монеты на руках, а не за новую покупку, как у «You sell first» на экране монеты.
+    for (const held of [{ boughtAt: START }, { tokens: 1_000 }]) {
+      put(coin({ backUsd: 103 }, held));
+      expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $400 $103 back for the tokens you hold, if you sell first.');
+    }
     put(coin({ linkedPct: 12 }));
     expect(mount(<News />).textContent).not.toContain('sell first');
   });
@@ -523,7 +533,7 @@ describe('новость под шапкой', () => {
     closeNews(LOFI);
     expect(news()).toBeUndefined();
     remember(LOFI, reports({ token: { data: blocked }, clusters: { data: clusters(12) } }));
-    expect(news()).toEqual([`Selling: Danger now, it was ${BADGES[was.rights.sellable].word}.`, 'Less comes back.']);
+    expect(news()).toEqual(['Selling got worse since your last check.', 'Less comes back.']);
     // Закрыли и эту, потом ещё одну неполную: сравниваем с последним, что видели, а не с первым снимком.
     closeNews(LOFI);
     remember(LOFI, reports({ token: down, curve: down, clusters: { data: clusters(5) } }));
@@ -599,7 +609,7 @@ describe('после покупки', () => {
     expect(markup).not.toContain('No new check yet');
     const list = text(html(<WatchingList coins={readCoins()} />));
     expect(list).toContain('Watching 1 coin, no new check yet');
-    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${SHORT} Not checked Stop`);
+    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${SHORT} Not checked Stop watching`);
     vi.setSystemTime(LATER);
     vi.stubGlobal('fetch', server(at(LATER)));
     const box = mount(<Watching />);

@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import type { Stamp, Status, Verdict } from '../../src/contracts';
 import { shortAddress, usd, usdSmall } from '../ink/pen.ts';
 
-/** Слова статусов и вердиктов: на экране и в сравнении проверок одни и те же. */
+/** Слова статусов и вердиктов: на всех экранах одни и те же. */
 export const BADGES: Record<Status | Verdict['level'], { word: string }> = {
   ok: { word: 'OK' },
   warn: { word: 'Warning' },

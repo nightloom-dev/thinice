@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import type { ComponentProps, ReactElement } from 'react';
 import { flushSync } from 'react-dom';
@@ -7,11 +8,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import AgentsPage from '../../app/agents/page';
 import { schema } from '../../app/api/v1/check/handler';
-import { Agents, askCheck, checkBody, coinName, ERRORS } from '../../components/agents';
+import { Agents, askCheck, checkBody, coinName, curlCheck, ERRORS } from '../../components/agents';
 import { Answer, breakable, Code, Copy, example, noted } from '../../components/agents/answer';
 import { Button, Field } from '../../components/ink/forms';
 import { Sum } from '../../components/ink/text';
 import { TOKENS } from '../../components/smart-input';
+import { BADGES } from '../../components/ui';
 import { ApiFailure, failure } from '../../lib/http';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
 import { browser, click, type El } from './dom';
@@ -61,6 +63,8 @@ const contract = z.strictObject({
 }) satisfies z.ZodType<CheckResult>;
 /** Пометка у первой строки с этим полем. */
 const note = (answer: CheckResult, field: string) => noted(answer).find((line) => line.text.includes(`"${field}":`))!.note;
+/** Что получит curl, если вставить команду в терминал: разбирает её настоящий sh, в сеть не идём. */
+const typed = (command: string) => execFileSync('sh', ['-c', `curl() { printf '%s\\0' "$@"; }\n${command}`], { encoding: 'utf8' }).split('\0').slice(0, -1);
 const requestLines = () => {
   live.next = 0;
   const block = elements(Agents).find((element) => (element.type as unknown) === Code)!;
@@ -355,7 +359,7 @@ describe('страница /agents', () => {
     expect(shown('0x5::lofi::LOFI')).toBe('0x5<wbr/>::lofi<wbr/>::LOFI');
     expect(shown('one can mint more')).toBe('one can mint more');
     // Запрос и «How to connect».
-    expect(html(<AgentsPage />).match(/\/v1<wbr\/>\/check</g)).toHaveLength(2);
+    expect(html(<AgentsPage />).match(/\/v1<wbr\/>\/check[< ]/g)).toHaveLength(2);
     expect(css.match(/\.json wbr \{[^}]*\}/g)).toEqual(['.json wbr { display: none; }', '.json wbr { display: inline; }']);
   });
 
@@ -374,11 +378,28 @@ describe('страница /agents', () => {
   });
 
   test('пример запроса по умолчанию проходит схему маршрута и показан как есть', () => {
-    const lines = requestLines();
-    const shown: unknown = JSON.parse(lines.slice(lines.indexOf('') + 1).join('\n'));
+    const shown: unknown = JSON.parse(typed(requestLines().join('\n')).at(-1)!);
     expect(schema.strict().parse(shown)).toEqual(shown);
     // Рядом стоит ответ ровно на этот запрос.
     expect(shown).toEqual({ coinType: example.coinType, amountUsd: example.amountUsd });
+  });
+
+  test('запрос — рабочая команда curl с тем же телом; кавычка в типе монеты её не ломает', () => {
+    expect(curlCheck('https://thinice.app', checkBody('0x2::sui::SUI', 500))).toBe([
+      'curl -X POST https://thinice.app/api/v1/check \\', "-H 'content-type: application/json' \\", "-d '{", '     "coinType": "0x2::sui::SUI",', '     "amountUsd": 500', "}'",
+    ].join('\n'));
+    for (const coinType of [example.coinType, "0x5::a::A'; echo $HOME `id` \"\\"]) {
+      const sent = checkBody(coinType, 700);
+      const [method, post, url, flag, header, data, value, ...rest] = typed(curlCheck('https://thinice.app', sent));
+      expect([method, post, url, flag, header, data, rest]).toEqual(['-X', 'POST', 'https://thinice.app/api/v1/check', '-H', 'content-type: application/json', '-d', []]);
+      expect(JSON.parse(value!)).toEqual(sent);
+    }
+  });
+
+  test('под ответом — какими словами экран зовёт три вердикта, и при ошибке тоже', () => {
+    for (const shown of [html(<Answer />), html(<Answer answer={{ error: { code: 'RATE_LIMITED', message: 'Wait' } }} />)]) {
+      expect(gluedText(shown)).toContain(`On screen solid is “${BADGES.solid.word}”, cracking is “${BADGES.cracking.word}”, broken is “${BADGES.broken.word}”.`);
+    }
   });
 
   test('пример ответа проходит контракт и подписан датой', () => {
