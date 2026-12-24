@@ -192,7 +192,7 @@ describe('отказ одного маршрута не ломает остал�
     expect(text(fact(markup, 'Holders'))).toContain('3 linked wallets');
   });
   test('график: пока ждём — пусто, «Not checked» — только после отказа', () => {
-    const chart = (part: Partial<ScreenState>) => render(part).match(/<div class="c-day".*?role="img" aria-label="([^"]*)"/)![1]!;
+    const chart = (part: Partial<ScreenState>) => render(part).match(/<div class="c-day[^"]*".*?role="img" aria-label="([^"]*)"/)![1]!;
     expect(chart({ token: {}, curve: {}, clusters: {} })).toBe('What if');
     expect(chart({ curve: {} })).not.toContain('The next 24 hours');
     expect(chart({ token: down })).toContain('Price history: Not checked');

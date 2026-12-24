@@ -14,10 +14,10 @@ export const Tick = () => (
   <svg className="ti-tick" data-ink="strike" viewBox="0 0 80 92" aria-hidden="true"><path className="ti-stroke" d={STROKE.tick} /></svg>
 );
 
-/** Ширина блока в пикселях; до первого измерения — `first`. */
+/** Ширина блока в пикселях; до первого измерения — `first`, и `unsized` прячет то, что стоит по этой ширине (screens.css). */
 export function useSize<T extends HTMLElement>(first: number) {
   const ref = useRef<T>(null);
-  const [width, setWidth] = useState(first);
+  const [width, setWidth] = useState<number>();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -27,7 +27,7 @@ export function useSize<T extends HTMLElement>(first: number) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [first]);
-  return [ref, width] as const;
+  return [ref, width ?? first, width === undefined && 'unsized'] as const;
 }
 
 let paper: CanvasRenderingContext2D | null = null;

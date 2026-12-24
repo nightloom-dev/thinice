@@ -17,7 +17,11 @@ export function useReports(coinType: string, amountUsd: number) {
     const put = (part: Partial<ScreenState>) => current && setState((s) => ({ ...s, ...part }));
     const asked = askReports(coinType);
     void asked.token.then((token) => put({ token }));
-    void asked.curve.then((curve) => put({ curve }));
+    void asked.curve.then(async (curve) => {
+      // «Нет такой монеты» от кривой — ещё не отказ пула: есть ли монета, знает только /api/token.
+      if (curve.error?.code === 'TOKEN_NOT_FOUND') await asked.token;
+      put({ curve });
+    });
     void asked.clusters.then((clusters) => put({ clusters }));
     // Открыли экран — это и есть новая проверка монеты из списка Watching.
     void asked.all.then((reports) => { if (current) remember(coinType, reports); });

@@ -139,6 +139,26 @@ describe('проверка устарела', () => {
   });
 });
 
+describe('кривая ответила «нет такой монеты»', () => {
+  const missing = fails('TOKEN_NOT_FOUND', 'Token not found');
+  test('ответа о монете ещё нет — ждём его: ни отказа, ни «Try again»', async () => {
+    const screen = await open({ curve: missing, token: waits });
+    expect(screen.part('ti-busy')).toBe('reading the pool');
+    expect(screen.says()).not.toContain('the pool didn’t answer');
+    expect(screen.buttons('Try again')).toEqual([]);
+  });
+
+  test('монеты нет — страница «не найдено», без отказа по дороге', async () => {
+    let answer!: (response: Response) => void;
+    const screen = await open({ curve: missing, token: () => new Promise((done) => { answer = done; }) });
+    expect(screen.part('ti-busy')).toBe('reading the pool');
+    answer(await missing());
+    await settle();
+    expect(screen.says()).toContain('We found nothing called');
+    expect(screen.says()).not.toContain('the pool didn’t answer');
+  });
+});
+
 describe('источник не ответил', () => {
   test('/api/curve: ни одной суммы, права на месте, «Try again» спрашивает снова', async () => {
     const screen = await open({ curve: down });
@@ -158,6 +178,7 @@ describe('источник не ответил', () => {
 
   test('только /api/clusters: «Not checked» в строке Holders, сумма есть', async () => {
     const screen = await open({ clusters: down });
+    expect(screen.part('map-open')).toBe('\u00a0');   // ссылки на карту не будет, но её место не схлопнулось
     expect(screen.row('Holders')).toContain('Not checked');
     expect(screen.row('Contract')).not.toContain('Not checked');
     expect(screen.part('main')).toContain(' back');
@@ -177,6 +198,8 @@ describe('ничего не нашли', () => {
   test('монета есть, а кривая её не знает (нет decimals) — экран остаётся', async () => {
     const screen = await open({ curve: fails('TOKEN_NOT_FOUND', 'No such coin on Sui') });
     expect(screen.says()).not.toContain('We found nothing');
+    expect(screen.part('main')).toContain('the pool didn’t answer');
+    expect(screen.buttons('Try again')).toHaveLength(1);
     expect(screen.row('Contract')).toContain('nothing dangerous');
   });
 

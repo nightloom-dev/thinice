@@ -20,6 +20,10 @@ export class El extends EventTarget {
   set textContent(text: string) { this.childNodes = []; this.data = text; }
   get firstChild(): El | null { return this.childNodes[0] ?? null; }
   get lastChild(): El | null { return this.childNodes.at(-1) ?? null; }
+  get nextSibling(): El | null { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
+  get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({ name, value })); }
+  getAttribute(name: string) { return this.attrs[name] ?? null; }
+  hasAttribute(name: string) { return name in this.attrs; }
   get nodeValue() { return this.data; }
   set nodeValue(text: string) { this.data = text; }
   setAttribute(name: string, value: unknown) { this.attrs[name] = String(value); }
