@@ -178,7 +178,7 @@ test('у каждой ошибки свой рисунок, название и 
   const kinds = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
   const drawings = kinds.map((kind) => {
     const shown = html(<Mistake kind={kind} detail="Two trades." costUsd={41} />);
-    expect(text(shown)).toBe(`${DIAGNOSES[kind]} Two trades. -$41`);
+    expect(text(shown)).toBe(`${DIAGNOSES[kind]} Two trades. $41 lost`);
     return /<path[^>]* d="([^"]+)"/.exec(shown)![1];
   });
   expect(kinds).toHaveLength(4);
@@ -187,7 +187,7 @@ test('у каждой ошибки свой рисунок, название и 
 
 test('ошибка: убыток не посчитан — словами, меньше доллара — не ноль', () => {
   expect(text(html(<Mistake kind="tilt" detail="Bought again." costUsd={null} />))).toBe('Tilt Bought again. Cost not checked');
-  expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0.4} />))).toBe('FOMO Bought high. under $1');
+  expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0.4} />))).toBe('FOMO Bought high. under $1 lost');
   expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0} />))).toBe('FOMO Bought high. cost nothing');
 });
 

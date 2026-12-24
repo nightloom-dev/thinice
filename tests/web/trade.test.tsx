@@ -28,7 +28,7 @@ describe('разбор сделки', () => {
     const out = screen();
     expect(out).toContain('Bought LOFI for $900 $420 lost');
     expect(out).toContain('As it went Buy LOFI When 2026-12-01 10:00 UTC Wallet This wallet 0xa1…0xa1 Paid $900');
-    expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. -\$420/);
+    expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. \$420 lost/);
     expect(out).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
     expect(out).not.toContain('Not checked');
     expect(out).toMatch(/^In hand now How it trades Wallet 0xa1…0xa1 Bought/);
@@ -67,7 +67,7 @@ describe('разбор сделки', () => {
     expect(out).toContain('Paid Not checked');
     expect(out).toMatch(/Thin ice Not checked\. This check needs [^.]*Cetus pool[^.]*\. FOMO Not checked\. This check needs [^.]*hourly dollar prices[^.]*\./);
     expect(out).not.toMatch(/no mistakes|nothing went wrong|\$/i);
-    expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*-\$420 Overpaid pool Not checked/);
+    expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*\$420 lost Overpaid pool Not checked/);
   });
 
   test('у каждой непроверенной ошибки — название и своё пояснение, что нужно проверке', () => {
@@ -102,13 +102,13 @@ describe('разбор сделки', () => {
   test('одна из цен не посчитана — «не меньше»', () => {
     const out = screen({ diagnoses: [FOMO, { ...FOMO, kind: 'tilt', costUsd: null }] });
     expect(out).toContain('at least $420 lost The cost of tilt is not counted: it depends on later sales.');
-    expect(out).toMatch(/-\$420.*Cost not checked/);
+    expect(out).toMatch(/\$420 lost.*Cost not checked/);
   });
 
   test('ошибок несколько: в заголовке самая дорогая, не сумма, и об этом сказано', () => {
     const out = screen({ diagnoses: [{ ...FOMO, kind: 'thin_ice', costUsd: 30 }, FOMO] });
     expect(out).toContain('Bought LOFI for $900 $420 lost Only the costliest mistake is counted.');
-    expect(out).toMatch(/Thin ice .*-\$30 FOMO .*-\$420/);
+    expect(out).toMatch(/Thin ice .*\$30 lost FOMO .*\$420 lost/);
     expect(out).not.toContain('$450');
   });
 
@@ -126,9 +126,10 @@ describe('разбор сделки', () => {
     const out = screen({ diagnoses: [small] });
     expect(out).toContain('$900 under $1 lost This is an estimate.');
     expect(out).not.toMatch(/\$0|about under/);
-    const both = screen({ diagnoses: [small, { ...small, kind: 'tilt', costUsd: null }] });
-    expect(both).toContain('is not counted');
-    expect(both).not.toMatch(/lost|at least (under|\$)/);
+    const both = { diagnoses: [small, { ...small, kind: 'tilt' as const, costUsd: null }] };
+    expect(screen(both)).toContain('cost not checked The cost of this mistake is not counted');
+    expect(text(headline(both))).not.toMatch(/lost|at least/);
+    expect(screen(both)).toMatch(/Overpaid pool [^$]* under \$1 lost Tilt .* Cost not checked/);
     // сделка меньше доллара — тоже не $0
     expect(screen({ diagnoses: [small], swap: { symbol: 'LOFI', side: 'sell', usd: 0.6 } })).toMatch(/Sold LOFI for under \$1.*Got under \$1/);
   });
@@ -187,7 +188,7 @@ describe('подробности сделки (ADR-0032)', () => {
     ]);
     expect(text(out)).toContain('When What happened As it went 2026-12-01 10:20 UTC It paid');
     expect(out.match(/<table/g)).toHaveLength(1);
-    expect(text(out)).toMatch(/what we see FOMO .*-\$420/);
+    expect(text(out)).toMatch(/what we see FOMO .*\$420 lost/);
     expect(text(out)).not.toMatch(/Came back|Result|Not (checked|measured)/);
   });
 

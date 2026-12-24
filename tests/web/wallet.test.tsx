@@ -50,6 +50,8 @@ const habits = (report: WalletReport, days: number) => html(<Habits report={repo
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
   says: text(item!.split('<table')[0]!), trades: rows(item!).map((cells) => cells.join(' ')),
 }));
+/** Чего не нашли или не проверили: строка печатью, название и ответ. */
+const others = (out: string) => [...out.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, says]) => text(`${name} ${says}`));
 /** Журнал всех сделок: строки и у каких из них галочка. */
 const journal = (out: string) => {
   const table = out.split('aria-label="All trades"')[1] ?? '';
@@ -94,9 +96,9 @@ describe('кошелёк', () => {
     expect(text(view(REPORT))).toContain('This wallet shows $5,300 $3,378 back −36% if it sells everything now.');
     expect(text(view(REPORT))).toContain('This wallet is the market');
     const fresh = { ...REPORT, stamp: { ...REPORT.stamp, at: '2026-12-03T00:00:00Z' } };
-    expect(text(view(fresh, { tab: 'trades' }))).toMatch(/Its last 7 days .* It bought near the top/);
+    expect(text(view(fresh, { tab: 'trades' }))).toMatch(/Its last 30 days .* It bought near the top/);
     expect(text(view(fresh, { tab: 'trades' }))).not.toMatch(/\byou(r)?\b/i);
-    expect(text(view(fresh, { tab: 'trades', own: true }))).toMatch(/Your last 7 days .* You bought near the top/);
+    expect(text(view(fresh, { tab: 'trades', own: true }))).toMatch(/Your last 30 days .* You bought near the top/);
   });
 
   test('таблица: сумма «In hand» равна handUsd, адрес монеты виден, у каждой потери есть причина', () => {
@@ -192,10 +194,10 @@ describe('кошелёк', () => {
     const report = { ...REPORT, diagnoses: [...REPORT.diagnoses, recent] };
     const month = habits(report, 30);
     expect(text(month)).toContain('Its last 30 days $482 lost to mistakes 3 mistakes in 3 trades.');
-    expect(mistakes(month)[0]!.trades).toEqual(['2026-12-20 NEW -$50', '2026-12-01 LOFI -$420']);
+    expect(mistakes(month)[0]!.trades).toEqual(['2026-12-20 NEW $50 lost', '2026-12-01 LOFI $420 lost']);
     const week = habits(report, 7);
     expect(text(week)).toContain('Its last 7 days $50 lost to mistakes 1 mistake in 1 trade.');
-    expect(mistakes(week).flatMap(({ trades }) => trades)).toEqual(['2026-12-20 NEW -$50']);
+    expect(mistakes(week).flatMap(({ trades }) => trades)).toEqual(['2026-12-20 NEW $50 lost']);
     expect(text(week)).not.toMatch(/LOFI|DEAD|estimate/);
   });
 
@@ -206,7 +208,7 @@ describe('кошелёк', () => {
     expect(journal(month)).toEqual({
       rows: [
         '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI —',
-        '2026-12-02 Bought DEAD Overpaid pool, estimate $900 -$12', '2026-12-01 Bought LOFI FOMO $5,000 -$420',
+        '2026-12-02 Bought DEAD Overpaid pool, estimate $900 $12 lost', '2026-12-01 Bought LOFI FOMO $5,000 $420 lost',
       ],
       ticks: [true, true, false, false],
     });
@@ -224,7 +226,7 @@ describe('кошелёк', () => {
       const out = habits({ ...TRADED, ...gap, trades: [sold!, { ...bought!, checked: false }, ...wrong] }, 30);
       // Две последние проверены полностью, но с ошибкой: вместо галочки — её цена.
       expect(journal(out).ticks).toEqual([true, false, false, false]);
-      expect(journal(out).rows.at(-1)).toContain('-$420');
+      expect(journal(out).rows.at(-1)).toContain('$420 lost');
       expect(text(out)).toContain('A tick is a clean trade, even if it lost. A trade without a sign may not be fully checked.');
     }
   });
@@ -242,7 +244,7 @@ describe('кошелёк', () => {
     const trades = [trade(1, '2026-12-01T10:00')];
     const both = REPORT.diagnoses.map((diagnosis) => ({ ...diagnosis, digest: digest(1) }));
     expect(journal(habits({ ...TRADED, diagnoses: both, trades }, 30)).rows)
-      .toEqual(['2026-12-01 Bought LOFI Overpaid pool, FOMO $100 -$420']);
+      .toEqual(['2026-12-01 Bought LOFI Overpaid pool, FOMO $100 $420 lost']);
     const tilt = { ...both[0]!, kind: 'tilt' as const, costUsd: null };
     expect(journal(habits({ ...TRADED, diagnoses: [tilt], trades }, 30)).rows)
       .toEqual(['2026-12-01 Bought LOFI Tilt $100 cost not checked']);
@@ -251,7 +253,7 @@ describe('кошелёк', () => {
   test('сделок за период нет — так и сказано; в старом отчёте списка нет — экран прежний', () => {
     const none = habits({ ...TRADED, trades: TRADED.trades!.slice(2) }, 7);
     expect(text(none)).toContain('Its last 7 days no trades found Nothing to correct. Check a trade');
-    expect(none).toContain('href="/"');
+    expect(none).toContain('href="/check"');
     expect(text(none)).not.toMatch(/no mistakes|0 trades|\byou(r)?\b/i);
     const old = habits(REPORT, 30);
     expect(text(old)).toContain('Its last 30 days $432 lost to mistakes 2 mistakes in 2 trades.');
@@ -261,9 +263,9 @@ describe('кошелёк', () => {
 
   test('переключатель периода меняет дни; при ошибке и на других вкладках его нет', () => {
     const trades = view(REPORT, { tab: 'trades' });
-    expect(trades).toMatch(/aria-label="Period"><button type="button" aria-pressed="true">7 days<\/button><button type="button" aria-pressed="false">30 days</);
-    expect(text(trades)).toContain('Its last 7 days no mistakes found');
-    // Нажатие «30 days» прямо во время рендера: React перерисует экран с новым состоянием, DOM не нужен.
+    expect(trades).toMatch(/aria-label="Period"><button type="button" aria-pressed="false">7 days<\/button><button type="button" aria-pressed="true">30 days</);
+    expect(text(trades)).toContain('Its last 30 days $432 lost to mistakes');
+    // Нажатие «7 days» прямо во время рендера: React перерисует экран с новым состоянием, DOM не нужен.
     const period = (node: ReactNode): ComponentProps<typeof Tabs> | undefined => {
       if (Array.isArray(node)) return node.map(period).find(Boolean);
       const props = (node as ReactElement<ComponentProps<typeof Tabs>> | null)?.props;
@@ -272,27 +274,38 @@ describe('кошелёк', () => {
     let pressed = false;
     const Pressed = () => {
       const tree = Wallet({ address: ADDRESS, own: false, report: REPORT, tab: 'trades' });
-      if (!pressed) period(tree)!.onChange!('30');
+      if (!pressed) period(tree)!.onChange!('7');
       pressed = true;
       return tree;
     };
-    const month = html(<Pressed />);
-    expect(month).toContain('aria-pressed="true">30 days');
-    expect(text(month)).toContain('Its last 30 days $432 lost to mistakes');
+    const week = html(<Pressed />);
+    expect(week).toContain('aria-pressed="true">7 days');
+    expect(text(week)).toContain('Its last 7 days no mistakes found');
 
     expect(view(REPORT)).not.toContain('aria-label="Period"');
     const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
     expect(html(<Wallet address={ADDRESS} own={false} tab="trades" error={error} />)).not.toContain('aria-label="Period"');
   });
 
-  test('четыре ошибки всегда на месте: дорогая первой, под каждой её сделки, оценка названа', () => {
+  test('крупно, с рисунком — только найденные ошибки, дорогая первой, под каждой её сделки; остальные — строкой печатью', () => {
     const out = habits({ ...REPORT, thinIceNotMeasured: 0 }, 30);
     expect(mistakes(out)).toEqual([
-      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. -$420', trades: ['2026-12-01 LOFI -$420'] },
-      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. -$12', trades: ['2026-12-02 DEAD estimate -$12'] },
-      { says: 'Thin ice None found.', trades: [] },
-      { says: 'Tilt None found.', trades: [] },
+      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. $420 lost', trades: ['2026-12-01 LOFI $420 lost'] },
+      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. $12 lost', trades: ['2026-12-02 DEAD estimate $12 lost'] },
     ]);
+    expect(others(out)).toEqual(['Thin ice None found.', 'Tilt None found.']);
+    expect(out.match(/class="ti-mistake/g)).toHaveLength(2);
+    // Не нашли ничего — ни рисунков, ни пустого списка под них.
+    for (const pricesMissing of [0, 3]) {
+      const none = habits({ ...REPORT, diagnoses: [], pricesMissing }, 30);
+      expect(others(none)).toHaveLength(4);
+      expect(none).not.toMatch(/ti-mistake|class="mistakes"/);
+    }
+    // Нашли все четыре — строк печатью нет.
+    const kinds = ['thin_ice', 'fomo', 'tilt', 'overpaid_pool'] as const;
+    const all = habits({ ...REPORT, diagnoses: kinds.map((kind) => ({ ...REPORT.diagnoses[0]!, kind })) }, 30);
+    expect(mistakes(all)).toHaveLength(4);
+    expect(all).not.toContain('<dl');
     expect(text(out)).toContain('Some of the cost is an estimate.');
   });
 
@@ -314,7 +327,9 @@ describe('кошелёк', () => {
 
     // Найдена одна: у трёх остальных — «None found», «Not fully checked» и «Not measured» — совета нет.
     for (const pricesMissing of [0, 3]) {
-      expect(advice(show({ diagnoses: [diagnoses[1]!], pricesMissing }, true)).map((found) => found?.length ?? 0)).toEqual([1, 0, 0, 0]);
+      const one = show({ diagnoses: [diagnoses[1]!], pricesMissing }, true);
+      expect(advice(one).map((found) => found?.length ?? 0)).toEqual([1]);
+      expect(text(one).match(/Next time/g)).toHaveLength(1);
       expect(text(show({ diagnoses: [], pricesMissing }, true))).not.toContain('Next time');
     }
     expect(text(html(<Habits days={30} own />))).not.toContain('Next time');
@@ -325,7 +340,7 @@ describe('кошелёк', () => {
     expect(found(digest(1))).toContain(`<a href="/w/tx/${digest(1)}">LOFI</a>`);
     for (const wrong of ['9xYz', '', '../../t/0x2', `${digest(1)}?x`]) {
       expect(found(wrong)).not.toContain('<a ');
-      expect(mistakes(found(wrong))[0]!.trades).toEqual(['2026-12-01 LOFI -$420']);
+      expect(mistakes(found(wrong))[0]!.trades).toEqual(['2026-12-01 LOFI $420 lost']);
     }
   });
 
@@ -341,11 +356,11 @@ describe('кошелёк', () => {
   });
 
   test('тонкий лёд не измерен — «not measured», а не $0; и рядом с найденным тоже', () => {
-    const missed = 'Not measured for 3 trades outside Cetus pools in the last 90 days.';
-    expect(mistakes(habits(REPORT, 30))[2]).toEqual({ says: `Thin ice ${missed}`, trades: [] });
+    const missed = 'Not measured for 3 trades outside Cetus pools in all 90 days we read.';
+    expect(others(habits(REPORT, 30))).toEqual([`Thin ice ${missed}`, 'Tilt None found.']);
     const thin = { ...REPORT.diagnoses[0]!, kind: 'thin_ice' as const };
     expect(mistakes(habits({ ...REPORT, diagnoses: [thin] }, 30))[0]!.says)
-      .toBe(`Thin ice 1 trade. The buy was large for this pool and pushed its own price up. Next time, buy less or split the buy. ${missed} -$420`);
+      .toBe(`Thin ice 1 trade. The buy was large for this pool and pushed its own price up. Next time, buy less or split the buy. ${missed} $420 lost`);
     const none = text(habits({ ...REPORT, diagnoses: [] }, 30));
     expect(none).toContain(missed);
     expect(none).not.toContain('$');
@@ -363,17 +378,22 @@ describe('кошелёк', () => {
   });
 
   test('pricesMissing: число сделок и нижняя граница; при 0 строки нет', () => {
+    // Счётчик — за всю прочитанную историю, какой бы период ни выбрали: фраза так и говорит.
+    for (const days of [7, 30]) {
+      const said = text(habits({ ...REPORT, pricesMissing: 3 }, days));
+      expect(said).toContain('Of all 90 days we read, 3 trades were only partly checked');
+      expect(said).not.toContain('In the last 90 days');
+    }
     const out = text(habits({ ...REPORT, pricesMissing: 3 }, 30));
-    expect(out).toContain('In the last 90 days, 3 trades were only partly checked');
     expect(out).toContain('The real total may be higher.');
-    expect(out).toContain('Tilt Not fully checked.');
+    expect(out).toContain('Tilt Not fully checked in all 90 days.');
     expect(text(habits(REPORT, 30))).not.toContain('only partly checked');
   });
 
   test('ошибок 0, но цены не найдены — не говорит no mistakes и не называет $0', () => {
     const out = text(view({ ...EMPTY, pricesMissing: 3 }, { tab: 'trades' }));
     expect(out).toContain('3 trades were only partly checked');
-    expect(out).toContain('Its last 7 days not fully checked');
+    expect(out).toContain('Its last 30 days not fully checked');
     expect(out).not.toMatch(/no mistakes|none found|mistakes cost|\$/i);
   });
 
@@ -383,7 +403,7 @@ describe('кошелёк', () => {
     expect(out).toContain('LP positions, staking and lending are not counted.');
     expect(out).not.toMatch(/\$0|NaN|not checked|On paper/i);
     const trades = text(view(EMPTY, { tab: 'trades' }));
-    expect(trades).toMatch(/no mistakes found in the analysed trades of the last 7 days\./i);
+    expect(trades).toMatch(/no mistakes found in the analysed trades of the last 30 days\./i);
     expect(trades).not.toMatch(/not measured|\$/i);
   });
 
@@ -401,8 +421,9 @@ describe('кошелёк', () => {
     expect(out).toContain('role="status"');
     expect(text(out)).not.toMatch(/\$|not checked/i);
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
-    expect(text(trades)).toContain('Your last 7 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
-    expect(mistakes(trades).map(({ says }) => says)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
+    expect(text(trades)).toContain('Your last 30 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
+    expect(others(trades)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
+    expect(trades).not.toContain('ti-mistake');
     expect(trades).toContain('aria-busy="true"');
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);
   });
@@ -459,8 +480,8 @@ describe('кошелёк', () => {
   test('цена меньше доллара — «under $1», не $0', () => {
     const priced = (costUsd: number) => habits({ ...REPORT, diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd }] }, 30);
     expect(text(priced(0.375))).toContain('under $1 lost to mistakes');
-    expect(mistakes(priced(0.375))[0]!.says).toMatch(/ under \$1$/);
-    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI under $1']);
+    expect(mistakes(priced(0.375))[0]!.says).toMatch(/ under \$1 lost$/);
+    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI under $1 lost']);
     expect(text(priced(0))).toContain('mistakes cost nothing');
     expect(text(priced(0))).not.toContain('$');
   });
