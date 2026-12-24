@@ -185,7 +185,7 @@ exit market», причина и «No way out», графика и линейк�
   Ошибка `thin_ice` на экране — «Too big»: «Thin ice» — слова вердикта (ADR-0027).
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
   «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы, кроме самой
-  вкладки Watching: там это уже стоит в списке.
+  вкладки Watching: там это уже стоит в списке, и закрывает новость «Close news» в строке монеты.
   Пером в заголовке — первое, что подходит: «rights got worse on 1», «less comes back from 2», «more comes back from 1»,
   «2 changed». Фраза под ним — на сколько изменилась сумма и число новостей: «2 coins changed: less comes back from 1.»;
   новости закрыты — вместо числа «The list is kept only in this browser.»

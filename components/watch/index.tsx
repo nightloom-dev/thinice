@@ -103,8 +103,9 @@ export function Since({ coin }: { coin: Coin }) {
 interface Progress { done: number; all: number }
 
 /** Список без сети. `coins` нет — браузер его ещё не прочитал. */
-export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
-  coins?: Coin[]; progress?: Progress; onCheck?: () => void; onStop?: (coinType: string) => void; onForget?: (coinType: string) => void;
+export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForget }: {
+  coins?: Coin[]; progress?: Progress; onCheck?: () => void;
+  onStop?: (coinType: string) => void; onClose?: (coinType: string) => void; onForget?: (coinType: string) => void;
 }) {
   if (!coins) return <Verdict title="Watching" say="reading the list" busy />;
   if (!coins.length) {
@@ -155,6 +156,8 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
           ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(last)),
           action: <>
             <Button size="sm" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop</Button>
+            {/* Строки под шапкой на этой вкладке нет: новость закрывают здесь. */}
+            {newsOf(coin) && <Button variant="text" aria-label={`Close news about ${symbol}`} onClick={() => onClose?.(coinType)}>Close news</Button>}
             {boughtAt && <Button variant="text" aria-label={`Forget this purchase of ${symbol}`} onClick={() => onForget?.(coinType)}>Forget this purchase</Button>}
           </>,
         };
@@ -190,12 +193,14 @@ export function Watching() {
       run.current = null;
     };
   }, [check]);
+  /** Нажатая кнопка исчезнет: фокус переходит на список, а страница стоит на месте. */
+  const toList = () => region.current?.focus({ preventScroll: true });
   return (
     <section className="watching" aria-label="Watching" ref={region} tabIndex={-1}>
       <WatchingList coins={coins} progress={progress} onCheck={() => void check(coins ?? [])}
-        // Нажатая кнопка исчезнет: фокус переходит на список.
-        onStop={(coinType) => { region.current?.focus(); unwatch(coinType); }}
-        onForget={(coinType) => { region.current?.focus(); forget(coinType); }} />
+        onStop={(coinType) => { toList(); unwatch(coinType); }}
+        onClose={(coinType) => { toList(); closeNews(coinType); }}
+        onForget={(coinType) => { toList(); forget(coinType); }} />
     </section>
   );
 }
