@@ -8,7 +8,7 @@ import { Sum } from '../ink/text';
 import { load, type Remote } from '../load';
 import { TOKENS } from '../smart-input';
 import { tokenHref, usd } from '../ui';
-import { Answer, Code, example, json, STILL_CHECKING } from './answer';
+import { Answer, breakable, Code, example, json, STILL_CHECKING } from './answer';
 
 export const checkBody = (coinType: string, amountUsd: number) => ({ coinType: coinType.trim(), amountUsd });
 
@@ -94,8 +94,8 @@ export function Agents() {
           <Code title="Request" lines={request.split('\n').map((text) => ({ text }))} />
           <h2 className="print-row">How to connect</h2>
           <ol className="print-text">
-            <li>HTTP: send <code>POST {origin}/api/v1/check</code> with <code>coinType</code> and <code>amountUsd</code> as JSON.</li>
-            <li>MCP: add the server <code>{origin}/api/mcp</code> and call the tool <code>check_token</code> with the same two fields.</li>
+            <li>HTTP: send <code>{breakable(`POST ${origin}/api/v1/check`)}</code> with <code>coinType</code> and <code>amountUsd</code> as JSON.</li>
+            <li>MCP: add the server <code>{breakable(`${origin}/api/mcp`)}</code> and call the tool <code>check_token</code> with the same two fields.</li>
             <li>On <code>solid</code>, send. On <code>cracking</code>, read <code>checks</code> and <code>queue</code> first. On <code>broken</code>, don’t send.</li>
             <li>
               A check with <code>unknown</code> was not done: never read it as safe. The reason is in its <code>detail</code>. Ask again
