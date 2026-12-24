@@ -8,7 +8,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
-import { FactList, type FactRow } from '../../components/ink/lists.tsx';
+import { FactList, type FactRow, ScenarioList } from '../../components/ink/lists.tsx';
 import { STROKE } from '../../components/ink/pen.ts';
 import { TimeRuler } from '../../components/ink/time.tsx';
 import { MapView } from '../../components/map';
@@ -16,14 +16,14 @@ import { type Checked, PostView } from '../../components/post/view';
 import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
-import type { ScreenState } from '../../components/token-screen/model';
+import { outcomeName, type ScreenState } from '../../components/token-screen/model';
 import { Habits } from '../../components/wallet/habits';
 import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import { SUI_DROP_PCT } from '../../lib/thresholds';
 import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
-import { baseline } from './font.ts';
+import { baseline, fontWidth } from './font.ts';
 
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
@@ -321,6 +321,22 @@ describe('экран токена', () => {
     // Кольцо не растёт с рядом; низ его штриха выше заглавных букв второй строки (они — 0,75 размера над базовой линией).
     const over = px(/^\.ti-scenario \.ti-mark \{.* top: -6px;.* height: calc\(var\(--row\) - var\(--stroke-line\) \+ (\d+)px\); \}/m);
     expect(row - 1 + over - 6 + px(/--stroke-ring: (\d+)px/) / 2).toBeLessThanOrEqual(pen + name - size * 0.75);
+  });
+
+  test('выбор исхода не меняет высоту ряда: слова те же и той же ширины, на телефоне имя остаётся в одной строке', () => {
+    const names = (['you', 'linked', 'holder', 'all', 1] as const).map(outcomeName);
+    const list = (value?: string) => html(<ScenarioList items={names.map((label) => ({ id: label, label, back: 12_345 }))} value={value} onChange={vi.fn()} />);
+    // Выбранный ряд — та же разметка и кольцо поверх, вне потока. Своих правил у него нет: жирное имя шире и переносится.
+    const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
+    for (const name of names) expect(list(name).replace(/<svg.*?<\/svg>/, '').replace('aria-pressed="true"', 'aria-pressed="false"')).toBe(list());
+    expect(css).toMatch(/^\.ti-mark \{ position: absolute;/m);
+    expect(css.match(/\.ti-scenario(\[aria-pressed|:has)[^{]*\{[^}]*\}/g)).toBeNull();
+    // Список на экране 375 px — 335, на 360 px — 320.
+    const [, gap, size, tight] = css.match(/^@container \(max-width: \d+px\) \{ \.ti-scenario \{ gap: var\(--space-(\d)\); font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
+    const print = fontWidth('public/fonts/besley-400.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+    const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
+    const wide = (sum: string) => Math.max(...names.map((name) => (print(name) - name.length * Number(tight)) * Number(size))) + space + pen(sum) * pens;
+    for (const sum of ['$1,234', '$12,345']) expect(wide(sum)).toBeLessThanOrEqual(320);
   });
 
   test.each([
