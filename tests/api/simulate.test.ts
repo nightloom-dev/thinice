@@ -124,6 +124,19 @@ test.each(["turbos-finance", "bluefin", "momentum"])("пул %s против SUI
   expect(body).toMatchObject({ ok: true, pool: POOL });
 });
 
+// Записанный прогон идёт по POOL: верный выбор — всегда он.
+const traded = (address: string, tvlUsd: number, volume24hUsd: number) =>
+  ({ ...pool(address, "cetus", "LOFI / SUI", tvlUsd), volume24hUsd });
+
+test.each([
+  ["крупный пул без оборота проигрывает пулу со сделками", [traded("0x3", 900, 0), traded(POOL, 100, 50)]],
+  ["обороты у всех 0 — берём больший TVL", [traded("0x3", 100, 0), traded(POOL, 900, 0)]],
+])("%s", async (_, pools) => {
+  replay();
+  const { body } = await call({}, { pools });
+  expect(body).toMatchObject({ ok: true, pool: POOL });
+});
+
 // creator крупнее linked и стоит в отчёте первым (ADR-0023).
 const creator: ClusterReport["clusters"][number] =
   { ...report.clusters[0]!, id: "creator-1", kind: "creator", wallets: ["0xc"], tokens: "9000000000000000", supplyPct: 3 };

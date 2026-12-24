@@ -5,7 +5,7 @@ import { proveQueue } from "../../../lib/simulate.ts";
 import { USDC } from "../../../src/contracts/network.ts";
 import type { QueueSource, SimulateResponse } from "../../../src/contracts/api.ts";
 import type { ClusterReport } from "../../../src/contracts/clusters.ts";
-import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
+import type { MarketData, Pool, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
 import { clustersHandler } from "../clusters/handler.ts";
 import { METADATA, type Metadata } from "../curve/handler.ts";
@@ -56,9 +56,11 @@ export const simulateHandler = ({ sui, quoter, market }: { sui: SuiReader; quote
       seen ?? market.pools(coinType),
       quoter.quote(USDC.type, SUI, BigInt(Math.round(amountUsd * 10 ** USDC.decimals))),
     ]);
+    // Крупный пул без сделок роутер обходит, доказательство в нём ничего не значит: мерим меньшим из TVL и оборота (ADR-0019).
+    const traded = (p: Pool) => Math.min(p.tvlUsd, p.volume24hUsd) || 0;
     const pool = pools
       .filter((p) => DEXES.has(p.dex) && p.pair.split(" / ").includes("SUI"))
-      .sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
+      .sort((a, b) => traded(b) - traded(a) || b.tvlUsd - a.tvlUsd)[0];
     if (!pool) return refuse("Only Cetus, Turbos, Bluefin and Momentum pools of this coin against SUI can be simulated, and none was found");
     if (!quote) return refuse("No route to buy SUI for this amount");
 
