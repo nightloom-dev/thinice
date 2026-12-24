@@ -1,6 +1,7 @@
 // Ответы маршрутов для e2e: экраны проверяем без сети и ключей (A-36). Числа — пул с постоянным произведением,
 // вердикт и три цифры считает сам браузер. Живую сеть проверяет `npm run check`.
 import type { Page, Request } from "@playwright/test";
+import { HOUR_MS } from "../lib/thresholds";
 import type {
   ClusterReport, CurveResponse, ExplainResponse, ResolveResult, RightsReport, SimulateResponse, Stamp,
   Status, StressResponse, TokenResponse, TradeReport, WalletReport,
@@ -95,6 +96,24 @@ const trade: TradeReport = {
   unchecked: [], stamp,
 };
 
+/** Та же покупка с подробностями (ADR-0032): ровно за сутки до отчёта, поэтому есть и «24 hours later». */
+const tradeAt = "2026-12-21T12:00:00Z";
+const [before, moved, after] = [USD / TOKENS, (USD + 10_000) ** 2 / (USD * TOKENS), 0.0011];
+const fomo = { ...trade.diagnoses[0]!, at: tradeAt };
+export const detailedTrade: TradeReport = {
+  ...trade, at: tradeAt,
+  diagnoses: [fomo, { ...fomo, kind: "overpaid_pool", costUsd: 75 }],
+  detail: {
+    tokens: buy(10_000), priceUsd: 10_000 / buy(10_000), movedPct: (moved / before - 1) * 100, poolFeePct: 1,
+    // Сутки до сделки и сутки после: ровно, скачок в её час, потом цена сползает.
+    candles: Array.from({ length: 48 }, (_, i) => i - 23).map((hour) => {
+      const price = (h: number) => (h < 0 ? before : moved + ((after - moved) * h) / 24);
+      const [open, close] = [price(hour - 1), price(hour)];
+      return { at: new Date(Date.parse(tradeAt) + hour * HOUR_MS).toISOString(), open, close, high: Math.max(open, close), low: Math.min(open, close) };
+    }),
+  },
+};
+
 export const CLAIMS = [
   { quote: "going to 10x this week", type: "price_target" },
   { quote: "no one can mint more", type: "safety" },
@@ -110,7 +129,7 @@ const explanation = (by: ExplainResponse["by"]): ExplainResponse => ({
   ],
 });
 
-interface Options { mint?: Status; ai?: ExplainResponse["by"]; resolve?: ResolveResult }
+interface Options { mint?: Status; ai?: ExplainResponse["by"]; resolve?: ResolveResult; trade?: TradeReport }
 
 /** Подменяет все маршруты и возвращает журнал запросов: AC-4 считает по нему. */
 export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
@@ -119,7 +138,7 @@ export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
   const answers: Record<string, unknown> = {
     "/api/resolve": o.resolve ?? { kind: "token", coinType: LOFI, amountUsd: 1_000 },
     "/api/token": token(o.mint), "/api/curve": curve, "/api/clusters": clusters, "/api/stress": stress,
-    "/api/simulate": simulation, "/api/wallet": wallet, "/api/trade": trade, "/api/explain": explanation(o.ai ?? "ai"),
+    "/api/simulate": simulation, "/api/wallet": wallet, "/api/trade": o.trade ?? trade, "/api/explain": explanation(o.ai ?? "ai"),
   };
   await page.route("**/api/**", (route) => {
     requests.push(route.request());
