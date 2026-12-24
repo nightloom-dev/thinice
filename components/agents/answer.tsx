@@ -125,7 +125,7 @@ export function noted(answer: CheckResult): Line[] {
     // Порог не знает о чужих продажах: без условия он спорил бы с «no amount is safe» на экране монеты.
     iceHoldsUsd: iceHoldsUsd > 0 ? 'holds if you sell first'
       // Ноль бывает и без расчёта: пока не всё проверено, безопасной суммы не называем.
-      : safetyOf(checks) === 'unknown' ? 'not checked, no safe size' : 'no size holds',
+      : safetyOf(checks) === 'unknown' ? 'not checked, no safe size' : 'no amount is safe here',
     queue: queue ? undefined : noQueue(checks),
     'queue.source': queue?.source === 'cluster' ? 'linked wallets' : 'largest among analysed wallets',
     'queue.leftUsd': queue?.leftUsd === null ? 'not counted, not zero' : 'if they sell first',
