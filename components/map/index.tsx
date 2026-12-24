@@ -69,7 +69,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
 
   const back = backAfter(told);
   const { words, wallets } = whoSells(sellers, told);
-  const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
+  const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)}{m.info?.symbol && ` in ${m.info.symbol}`} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
   const missing = curve.error?.message ?? (wallets > 0 && decimals === null ? NO_DECIMALS : OUT_OF_RANGE);
   const phrase = (): { title: string; say: string; busy?: boolean; reason: ReactNode; breakEven?: number; again?: boolean } => {
     if (dead) return { title: 'Whoever sells first,', say: 'no way out', reason: m.unsellable ? token.data!.sellable.detail : curve.error!.message };
@@ -121,10 +121,10 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
           <WalletMap groups={groups} sold={sold} written={written} onPress={dead ? undefined : press} />
         </Writing>
       )}
+      <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
       {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} />)}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
       {clusters.data && verdict.reason !== clusters.data.check.detail && <p className="fine">{unchecked !== undefined && `${NOT_CHECKED}. `}{clusters.data.check.detail}</p>}
-      <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
       <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}>{typeParts(coinType)}</Explorer></p>
       {!dead && <Source stamp={curves?.stamp} />}
       <Source stamp={clusters.data?.stamp} />

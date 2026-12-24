@@ -193,8 +193,22 @@ describe('нажатие на кошелёк', () => {
     const map = screen();
     map.button('All linked wallets');
     const back = queueUsd(curve, 1_000, 4_000_000)!;
-    expect(map.seen()).toContain(`−${Math.round(100 - back / 10)}% of your $1,000 if price returns to where it was before you bought and they sell before you. To break even, the price has to rise ${Math.round((1_000 / back - 1) * 100)}%`);
+    expect(map.seen()).toContain(`−${Math.round(100 - back / 10)}% of your $1,000 in LOFI if price returns to where it was before you bought and they sell before you. To break even, the price has to rise ${Math.round((1_000 / back - 1) * 100)}%`);
   });
+});
+
+test('имя монеты неизвестно — в причине его просто нет', () => {
+  const t = token();
+  const seen = screen(report(), { token: { data: { ...t, rights: { ...t.rights, token: { ...t.rights.token, symbol: '' } } } } }).seen();
+  expect(seen).toMatch(/of your \$1,000 if price returns/);
+});
+
+test('«Check the trade» — одна, сразу под картой и до списков', () => {
+  const markup = screen(three).markup();
+  expect(markup.split('Check the trade')).toHaveLength(2);
+  const order = ['class="map-foot"', 'Check the trade', 'Why 4 wallets are one owner'].map((part) => markup.indexOf(part));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order[0]).toBeGreaterThan(0);
 });
 
 describe('почему и что сейчас', () => {
@@ -285,7 +299,7 @@ describe('данных нет или мало', () => {
     expect(map.phrase()).toBe('Whoever sells first, no way out');
     expect(map.seen()).toContain('A test sale failed');
     expect(map.seen()).toContain('Why 4 wallets are one owner');
-    expect(map.seen()).not.toMatch(/\$\d|If they sell before you|Tap a wallet/);
+    expect(map.seen()).not.toMatch(/\$\d|If they sell before you|Press a wallet/);
     expect(map.markup()).toContain('aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(map.markup()).not.toContain('w-dot');
   });

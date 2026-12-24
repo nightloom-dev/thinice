@@ -190,7 +190,8 @@ describe('карта по времени покупки', () => {
     for (const sent of spots.slice(3)) expect(sent.x).toBeGreaterThan(spots[2]!.x);
     expect(spots[0]!.r).toBeGreaterThan(spots[1]!.r);        // первым купил тот, у кого 3%
     expect(count(markup, 'ti-stroke-pen')).toBe(2);          // у каждой кучки своё кольцо
-    expect(text(markup)).toMatch(/launch.*got it\s+by transfer/);
+    expect(text(markup)).toMatch(/launch.*same group, got coins by transfer/);
+    expect(text(markup)).not.toMatch(/got it\s+by transfer/);   // то же самое второй раз
     expect(text(markup)).toContain('Left to right: when it first bought.');
   });
 
@@ -200,6 +201,32 @@ describe('карта по времени покупки', () => {
     expect(said([[4, 0], [3, 20], [2, null], [1, null]])).toContain(second);
     for (const wallets of [[[4, 0], [3, 20]], [[4, null], [3, null]], [[4, 0]]] as [number, number | null][][]) expect(said(wallets)).not.toContain(second);
     expect(said([[4, 0], [3, 20], [2, null]], { id: 'holder', linked: false })).not.toContain(second);
+  });
+
+  test('подпись второго кольца — одна на карту, под первой группой с двумя кольцами', () => {
+    const both: [number, number | null][] = [[4, 0], [3, 20], [2, null], [1, null]];
+    const [, first, next] = map([timed(both, { note: 'first' }), timed(both, { id: 'creator', note: 'next' }, 10)]).split(/class="map-group(?=[ "])/);
+    expect(text(first!)).toMatch(/launch.*same group, got coins by transfer first/);
+    expect(text(next!)).not.toMatch(/launch|transfer/);
+    // Первая только купила: под её колонкой справа — печать, перо объясняет ту, у которой второе кольцо.
+    const [, bought, two] = map([timed([[4, 0], [3, 20]]), timed(both, { id: 'creator' }, 10)]).split(/class="map-group(?=[ "])/);
+    expect(text(bought!)).toMatch(/launch.*got it\s+by transfer/);
+    expect(text(two!)).toContain('same group, got coins by transfer');
+  });
+
+  test('крест не выходит за крупный круг, а у мелкого не задевает соседних и кольцо', () => {
+    const wallets = Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i % 5 ? null : i * 7]);
+    const markup = map([timed(wallets)], new Set(wallets.map((_, i) => address(i))));
+    const dots = circles(markup);
+    const pen = 2;   // половина толщины штриха
+    const tips = [...markup.matchAll(/d="M([\d.]+) ([\d.]+)l([\d.]+) ([\d.]+)M([\d.]+) ([\d.]+)l(-[\d.]+) ([\d.]+)"/g)].map((m) => {
+      const [x, y, dx, dy, x2, y2, dx2, dy2] = m.slice(1).map(Number) as [number, number, number, number, number, number, number, number];
+      return [[x, y], [x + dx, y + dy], [x2, y2], [x2 + dx2, y2 + dy2]] as const;
+    });
+    expect(tips).toHaveLength(dots.length);
+    const reach = dots.map((dot, i) => Math.max(...tips[i]!.map(([x, y]) => Math.hypot(x - dot.x, y - dot.y))) + pen);
+    dots.forEach(({ r }, i) => expect(reach[i]).toBeLessThanOrEqual(Math.max(r + 1, 14)));
+    expect(narrowest(dots.map((dot, i) => ({ ...dot, r: reach[i]! })))).toBeGreaterThan(2);
   });
 
   test('порядок появления — общий на все группы; после первого письма кружки не движутся', () => {
@@ -315,16 +342,16 @@ describe('подсказка под картой', () => {
       box.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
     });
 
-    const both = 'Tap a wallet to make it sell before you, tap a crossed-out one to undo.';
+    const both = 'Press a wallet to make it sell before you, press a crossed-out one to undo.';
     expect(hint()).toBe(both);
     focus('focusin', crossed);
-    expect(hint()).toMatch(/holds 8% of supply\. It sells first\. Tap to undo\.$/);
+    expect(hint()).toMatch(/holds 8% of supply\. It sells first\. Press to undo\.$/);
     flushSync(() => click(box, crossed));
-    expect(hint()).toMatch(/holds 8% of supply\. Tap it to make it sell\.$/);
+    expect(hint()).toMatch(/holds 8% of supply\. Press it to make it sell\.$/);
     focus('focusout', crossed);
     expect(hint()).toBe(both);
     focus('focusin', other);
-    expect(hint()).toMatch(/holds 4% of supply\. Tap it to make it sell\.$/);
+    expect(hint()).toMatch(/holds 4% of supply\. Press it to make it sell\.$/);
     flushSync(() => root.unmount());
   });
 
@@ -350,7 +377,7 @@ describe('подсказка под картой', () => {
       flushSync(() => root.unmount());
       return seen;
     });
-    expect(hints).toContain('0xbbbb…bbbb, one of 390 wallets that hold 6.69% together. It sells first. Tap to undo.');
+    expect(hints).toContain('0xbbbb…bbbb, one of 390 wallets that hold 6.69% together. It sells first. Press to undo.');
 
     // Правила по порядку: последнее подходящее главнее.
     const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media \(max-width: (\d+)px\) \{ )?\.map-foot \{ min-height: calc\((\d)lh/gm)]
@@ -360,6 +387,53 @@ describe('подсказка под картой', () => {
       const held = rules.filter(({ max }) => screen <= max).at(-1)!.held;
       expect([screen, Math.max(...hints.map((hint) => lines(hint, screen - 40))) <= held]).toEqual([screen, true]);
     }
+  });
+});
+
+describe('карта с клавиатуры', () => {
+  const tab = browser();
+
+  test('у группы одна остановка Tab, стрелки ведут по кружкам, нажатие — на том, где стоим', () => {
+    const onPress = vi.fn();
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    const groups = [group({ shares: [8, 4, 2, 1] }), group({ id: 'creator', shares: [3, 1], from: 10 })];
+    flushSync(() => root.render(<WalletMap groups={groups} sold={none} onPress={onPress} />));
+    const dots = () => box.querySelectorAll('.w-dot') as El[];
+    const stops = () => dots().flatMap((dot, i) => (dot.getAttribute('tabindex') === '0' ? [i] : []));
+    const send = (type: string, target: El, init = {}) => {
+      const event = Object.assign(new Event(type, { cancelable: true }), init);
+      flushSync(() => { box.dispatchEvent(Object.defineProperty(event, 'target', { value: target })); });
+      return event;
+    };
+    /** Клавиша на кружке с фокусом; браузер сам прислал бы `focusin` новому. */
+    const key = (name: string, init = {}) => {
+      const from = tab.doc.activeElement as El;
+      const event = send('keydown', from, { key: name, ...init });
+      if (tab.doc.activeElement !== from) send('focusin', tab.doc.activeElement as El);
+      return event.defaultPrevented;
+    };
+    const at = () => dots().indexOf(tab.doc.activeElement as El);
+
+    expect(stops()).toEqual([0, 4]);
+    dots()[0]!.focus();
+    send('focusin', dots()[0]!);
+    const walk = (name: string) => Array.from({ length: 4 }, () => { key(name); return at(); });
+    walk('ArrowLeft');
+    const right = [at(), ...walk('ArrowRight')];
+    expect(new Set(right)).toEqual(new Set([0, 1, 2, 3]));     // дошли до каждого и не вышли из группы
+    expect(right[4]).toBe(right[3]);                           // за последним — ничего
+    expect(stops()).toEqual([right[3], 4]);                    // сюда же вернёт Tab
+    walk('ArrowUp');
+    expect(new Set([at(), ...walk('ArrowDown')])).toEqual(new Set([0, 1, 2, 3]));
+
+    const here = at();
+    expect(key('ArrowUp', { altKey: true })).toBe(false);      // Alt и стрелка — браузеру
+    expect([key('Enter'), key(' '), key('Tab')]).toEqual([false, false, false]);
+    expect(at()).toBe(here);
+    flushSync(() => click(box, dots()[here]!));
+    expect(onPress.mock.calls).toEqual([[address(here)]]);
+    flushSync(() => root.unmount());
   });
 });
 
