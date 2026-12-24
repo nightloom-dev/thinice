@@ -1,6 +1,6 @@
 // Общие части раскрытой строки: ссылка в обозреватель, проверки списком, подпись источника.
 import { isValidStructTag, isValidSuiAddress } from '@mysten/sui/utils';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Check, Stamp } from '../../src/contracts';
 import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
@@ -14,6 +14,18 @@ export { NOT_CHECKED };
 export const BLANK = '\u00a0';
 
 export interface FactProps { state: ScreenState; m: ReturnType<typeof model> }
+
+/**
+ * Ответ о монете для раскрытой строки. Спросили заново — прежний невидимо (`held` — класс) держит место до нового:
+ * страница не прыгает. Источник отказал — прежнего больше нет.
+ */
+export function useHeld({ data, error }: ScreenState['token']) {
+  const [last, setLast] = useState(data);
+  if ((data || error) && last !== data) setLast(data);
+  const kept = data ?? last;
+  return { data: kept, held: kept !== data && 'is-empty' };
+}
+
 /** Ответ пером. Пусто — главное в строке не проверено; `none` — почему. */
 export type Answer = Pick<FactRow, 'truth' | 'state' | 'none'>;
 /** Чем зачеркнуть чужие слова. Галочка — только когда в строке проверено всё и всё хорошо. */

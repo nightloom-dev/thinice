@@ -40,16 +40,16 @@ function poolUnsure(state: ScreenState) {
   return unknown(poolChecks(state).filter(({ id }) => !final(id)));
 }
 
-/** Повтор внутри строки, где есть «Not checked». Нажали — место под кнопкой остаётся, пока строка открыта: страница не прыгает. */
+/** Повтор внутри строки, где есть «Not checked». Спросили заново, хоть и «Check again», — место под кнопкой остаётся, пока строка открыта: страница не прыгает. */
 function Retry({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  const [asked, setAsked] = useState(false);
-  if (!failed && !asked) return null;
+  const [seen, setSeen] = useState(failed);
+  if (failed && !seen) setSeen(true);
+  if (!failed && !seen) return null;
   return (
     <div className={cx('btns after', !failed && 'is-empty')}>
       <Button size="sm" onClick={(event) => {
         // Кнопка исчезнет на время загрузки: фокус переходит на саму строку, экран при этом стоит.
         event.currentTarget.closest('.ti-fact')!.querySelector<HTMLElement>('[aria-expanded]')!.focus({ preventScroll: true });
-        setAsked(true);
         onRetry();
       }}>Try again</Button>
     </div>

@@ -269,6 +269,44 @@ describe('внутри строки фактов', () => {
     expect([rows(), screen.empty()]).toEqual([0, ['Try again']]);
   });
 
+  test.each(['Try again', 'Check again'])('Contract: ждём ответ после «%s» — прежний невидимо держит место, видны названия проверок и адрес монеты', async (button) => {
+    // Проверка не прошла — в строке есть «Try again»; «Check again» появляется, когда ответ устарел.
+    const screen = await open({ token: answers(token('unknown')) });
+    await screen.unfold('Contract');
+    await pass(SCREEN_STALE_MS);
+    const row = screen.row('Contract');
+    const old = [/One address can mint more/, /The package cannot change the token/, /A test sale went through/, /Source: /, /UpgradeCap is held by the creator/, /Creator: /];
+    for (const words of old) expect(row).toMatch(words);
+    expect(screen.empty()).toEqual([]);
+
+    let answer!: (response: Response) => void;
+    const ask = async (name: string) => {
+      routes.token = () => new Promise((done) => { answer = done; });
+      await screen.press(name);
+    };
+    await ask(button);
+    const unseen = () => screen.empty().join(' ');
+    for (const words of [...old, /Try again/]) expect(unseen()).toMatch(words);
+    for (const words of ['Minting', 'Sellable', 'Coin address: ']) {
+      expect(screen.row('Contract')).toContain(words);
+      expect(unseen()).not.toContain(words);
+    }
+
+    answer(Response.json(token('unknown')));
+    await settle();
+    expect(screen.empty()).toEqual([]);
+    expect(screen.row('Contract')).toBe(row);
+
+    // Отказ занял место ответа: следующий запрос прежний не возвращает.
+    await ask('Try again');
+    answer(await down());
+    await settle();
+    expect(screen.row('Contract')).toContain('Data source is unavailable');
+    await ask('Try again');
+    expect(screen.empty()).toEqual(['Try again']);
+    for (const words of old.slice(0, 3)) expect(screen.row('Contract')).not.toMatch(words);
+  });
+
   test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
     const screen = await open({ token: answers(many()) });
     await screen.unfold('Pool');
