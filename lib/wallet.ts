@@ -112,7 +112,7 @@ function terms({ price, token, quote }: Trade) {
 async function diagnoseTrades(
   market: MarketData, entryTiming: EntryTimingFn, trades: Trade[], only?: string,
 ): Promise<Pick<WalletReport, 'diagnoses' | 'pricesMissing'> & {
-  usd: number | null; unchecked: Set<Diagnosis['kind']>; detail: TradeReport['detail']; usdOf: (trade: Trade) => number | null;
+  usd: number | null; unchecked: Map<string, Set<Diagnosis['kind']>>; detail: TradeReport['detail']; usdOf: (trade: Trade) => number | null;
 }> {
   const now = Date.now();
   const source = prices(market, now);
@@ -121,8 +121,10 @@ async function diagnoseTrades(
   // При отказе pools у сделки Cetus остальные диагнозы могли посчитаться, не проверена переплата за пул.
   // Поэтому mistakesUsd — нижняя граница.
   const unpriced = new Set<string>();
-  // Диагнозы, которые проверить не удалось. Нужны разбору одной сделки (ADR-0028): кошелёк пишет только число сделок.
-  const unchecked = new Set<Diagnosis['kind']>();
+  // Диагнозы, которые проверить не удалось, по digest: разбор сделки отдаёт список (ADR-0028), кошелёк — checked (ADR-0034).
+  const unchecked = new Map<string, Set<Diagnosis['kind']>>();
+  const skip = ({ digest }: Trade, kind: Diagnosis['kind']) =>
+    unchecked.set(digest, (unchecked.get(digest) ?? new Set()).add(kind));
 
   // Кэш windows держит одно окно на пул и монету: повторная оценка старой сделки запросила бы свечи заново.
   const values = new Map<Trade, Awaited<ReturnType<typeof evaluate>>>();
@@ -180,6 +182,19 @@ async function diagnoseTrades(
     };
   }
 
+  /**
+   * Тильт у сделки не проверен — по истории, которая кончается ею, как в разборе одной сделки (ADR-0010).
+   * Зовём после оценки монет тильта: берём только уже посчитанное, без запросов.
+   */
+  function tiltUnchecked(trade: Trade): boolean {
+    const history = trades.slice(0, trades.indexOf(trade) + 1);
+    const coins = tiltTokens(history.filter((t) => t.side === 'sell' || t === trade));
+    const seen = history.filter((t) => coins.has(t.token.coinType))
+      .map((t) => ({ trade: t, usd: values.get(t)?.amountUsd ?? null }));
+    if (!seen.some((p) => p.usd === null) && !closedBlind(trades, trade)) return false;
+    return !tilt(seen).some((d) => d.digest === trade.digest);
+  }
+
   // Новые впереди: окно свечей, взятое для поздней сделки, накрывает и более ранние.
   // Сначала тонкий лёд: таких сделок мало, и лимит источника не должен кончиться раньше них.
   const order = [...trades].reverse().sort((a, b) => Number(movedThePrice(b)) - Number(movedThePrice(a)));
@@ -190,14 +205,14 @@ async function diagnoseTrades(
     // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
     if (side !== 'buy') continue;
     const tooFresh = at + 24 * HOUR_MS > now;
-    if (!price) unchecked.add('thin_ice');
-    if (tooFresh) unchecked.add('fomo');
+    if (!price) skip(trade, 'thin_ice');
+    if (tooFresh) skip(trade, 'fomo');
     if (tooFresh && !movedThePrice(trade)) continue;
 
     const valued = await value(trade);
     if (!valued) {
-      unchecked.add('fomo');
-      if (movedThePrice(trade)) unchecked.add('thin_ice');
+      skip(trade, 'fomo');
+      if (movedThePrice(trade)) skip(trade, 'thin_ice');
       continue;
     }
     const { amountUsd } = valued;
@@ -210,7 +225,7 @@ async function diagnoseTrades(
     const quoteRate = await poolRate(trade, valued);
     const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, at) : [];
     if (candles.length === 0) {
-      unchecked.add('fomo');
+      skip(trade, 'fomo');
       unpriced.add(trade.digest);
       continue;
     }
@@ -219,7 +234,7 @@ async function diagnoseTrades(
     const peak = fomo(trade, { amountUsd, priceUsd, priceBeforeUsd, candles }, entryTiming, now);
     if (peak) diagnoses.push(peak);
     // Не на пике — проверено. Пик без свечи после сделки или мало истории — нет.
-    else if (entryTiming(candles, trade.at, priceBeforeUsd).check.status !== 'ok') unchecked.add('fomo');
+    else if (entryTiming(candles, trade.at, priceBeforeUsd).check.status !== 'ok') skip(trade, 'fomo');
   }
   // Тильт — последним: ему цены нужны на большем числе сделок (SPEC §14).
   const coins = tiltTokens(only ? trades.filter((t) => t.side === 'sell' || t.digest === only) : trades);
@@ -227,30 +242,30 @@ async function diagnoseTrades(
   for (const trade of trades.filter((t) => coins.has(t.token.coinType)).reverse()) {
     priced.unshift({ trade, usd: (await value(trade))?.amountUsd ?? null });
   }
-  if (priced.some((p) => p.usd === null) || (only && targets[0] && closedBlind(trades, targets[0]))) unchecked.add('tilt');
+  for (const trade of targets) if (tiltUnchecked(trade)) skip(trade, 'tilt');
   diagnoses.push(...tilt(priced).filter((d) => !only || d.digest === only));
   // Переплата за пул — вторым проходом: при лимите источника она жертвуется первой (SPEC §14).
   // Пул сделки известен только у Cetus.
   // ponytail: маршрут по нескольким пулам меряем по одному из них (тому, что в price).
   for (const trade of targets) {
     if (!trade.price) {
-      unchecked.add('overpaid_pool');
+      skip(trade, 'overpaid_pool');
       continue;
     }
     const pools = await source.pools(trade.token.coinType);
     if (!pools) {
-      unchecked.add('overpaid_pool');
+      skip(trade, 'overpaid_pool');
       unpriced.add(trade.digest);
       continue;
     }
     const gap = feeGap(pools, trade.price.pool);
     if (gap === 0) {
-      if (feeUnknown(pools, trade.price.pool)) unchecked.add('overpaid_pool');
+      if (feeUnknown(pools, trade.price.pool)) skip(trade, 'overpaid_pool');
       continue;
     }
     const valued = await value(trade);
     if (valued) diagnoses.push(overpaidPool(trade, gap, valued.amountUsd));
-    else unchecked.add('overpaid_pool');
+    else skip(trade, 'overpaid_pool');
   }
   const usd = only && targets[0] ? ((await value(targets[0]))?.amountUsd ?? null) : null;
   source.assertAnswered(!!only && diagnoses.length === 0 && unpriced.size > 0);
@@ -273,7 +288,7 @@ export async function readWallet(
   address: string,
 ): Promise<WalletReport> {
   const [portfolio, trades] = await Promise.all([readPortfolio(d, address), readTrades(d.sui, address)]);
-  const { diagnoses, pricesMissing, usdOf } = await diagnoseTrades(d.market, d.entryTiming, trades);
+  const { diagnoses, pricesMissing, unchecked, usdOf } = await diagnoseTrades(d.market, d.entryTiming, trades);
   return {
     ...portfolio,
     diagnoses,
@@ -281,7 +296,7 @@ export async function readWallet(
     thinIceNotMeasured: trades.filter((t) => !t.price).length,
     pricesMissing,
     trades: [...trades].reverse().map((t) =>
-      ({ digest: t.digest, at: t.at, symbol: t.token.symbol, side: t.side, usd: usdOf(t) })),
+      ({ digest: t.digest, at: t.at, symbol: t.token.symbol, side: t.side, usd: usdOf(t), checked: !unchecked.has(t.digest) })),
   };
 }
 
@@ -296,7 +311,7 @@ export async function readTrade(d: Parameters<typeof readWallet>[0], digest: str
   const trade = trades.find((t) => t.digest === digest);
   const { diagnoses, usd, unchecked, detail } = trade
     ? await diagnoseTrades(d.market, d.entryTiming, trades, digest)
-    : { diagnoses: [], usd: null, unchecked: [], detail: undefined };
+    : { diagnoses: [], usd: null, unchecked: new Map<string, Set<Diagnosis['kind']>>(), detail: undefined };
   return {
     digest,
     sender: tx.sender,
@@ -304,7 +319,7 @@ export async function readTrade(d: Parameters<typeof readWallet>[0], digest: str
     swap: trade ? { symbol: trade.token.symbol, side: trade.side, usd } : null,
     // История кончается самой сделкой: продаж после неё нет, реализованный убыток тильта неизвестен (ADR-0028).
     diagnoses: diagnoses.map((found) => (found.kind === 'tilt' ? { ...found, costUsd: null } : found)),
-    unchecked: [...unchecked].filter((kind) => !diagnoses.some((found) => found.kind === kind)),
+    unchecked: [...(unchecked.get(digest) ?? [])],
     ...(detail && { detail }),
     stamp: { source: 'Sui GraphQL, GeckoTerminal', at: tx.read.timestamp, checkpoint: tx.read.sequenceNumber },
   };

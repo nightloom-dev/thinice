@@ -179,7 +179,8 @@ function withTransaction(sui: SuiReader): SuiReader {
     query: async <T>(document: string, variables?: Record<string, unknown>) => {
       if (!document.includes('transaction(digest')) return sui.query<T>(document, variables);
       const list = await sui.query<{ transactions: { nodes: { effects: object }[] } }>('list');
-      const node = list.transactions.nodes[0]!;
+      const nodes = list.transactions.nodes as { digest?: string; effects: object }[];
+      const node = nodes.find((n) => n.digest === variables?.digest) ?? nodes[0]!;
       return {
         checkpoint: { sequenceNumber: 1, timestamp: recorded.recordedAt },
         transaction: { ...node, sender: { address: ME }, effects: { ...node.effects, checkpoint: { sequenceNumber: 1 } } },
@@ -387,4 +388,50 @@ test('trades: сделка без оценки получает usd из окн�
   const report = await costs(withSale, counted);
   expect(report.trades![0]).toMatchObject({ digest: 'sale', side: 'sell', usd: 20 });
   expect(asked).toEqual(withoutSale);
+});
+
+/** История из synthetic0 и его копий: digest, смещение в часах, продажа (знаки балансов наоборот) или покупка. */
+function series(base: SuiReader, ...extra: [digest: string, hours: number, side: 'buy' | 'sell'][]): SuiReader {
+  type Node = { digest: string; effects: { timestamp: string; balanceChanges: { nodes: { amount: string }[] } } };
+  return {
+    ...base,
+    query: async <T>(document: string, variables?: Record<string, unknown>) => {
+      const data = await base.query<{ transactions?: { nodes: Node[] } }>(document, variables);
+      if (!data.transactions) return data as T;
+      const first = data.transactions.nodes[0]!;
+      // bought() отдаёт один и тот же массив на каждый запрос: собираем новый, а не дописываем в него.
+      const copies = extra.map(([digest, hours, side]) => {
+        const node = structuredClone(first);
+        node.digest = digest;
+        node.effects.timestamp = new Date(TRADE_HOUR + (hours + 0.5) * HOUR).toISOString();
+        if (side === 'sell') for (const change of node.effects.balanceChanges.nodes) change.amount = String(-Number(change.amount));
+        return node;
+      });
+      const nodes = [first, ...copies].sort((x, y) => x.effects.timestamp.localeCompare(y.effects.timestamp));
+      return { transactions: { ...data.transactions, nodes } } as T;
+    },
+  };
+}
+
+const fees = (rival: number | null) => async () =>
+  ([['cetus-synthetic0', 1], ['cetus-sale', 1], ['rival', rival]] as const).map(([address, feePct]) =>
+    ({ address, feePct, pair: 'TOK / SUI', tvlUsd: 50 }) as Pool);
+const flat = (): MarketData => ({ ...market(() => SUI_USD), pools: fees(1) });
+const cetus = () => bought([USDC.type, 220], 100, [1, 1.01]);
+
+test.each<[string, () => SuiReader, () => MarketData, boolean[], number?]>([
+  ['полностью проверенная покупка', cetus, flat, [true]],
+  ['покупка не из пула Cetus', () => bought([SUI, 10], 40), flat, [false]],
+  ['покупка моложе суток', cetus, flat, [false], TRADE_HOUR + HOUR],
+  ['покупка без свечей', cetus, () => ({ ...flat(), candles: async () => [] }), [false]],
+  ['пул с неизвестной комиссией', cetus, () => ({ ...flat(), pools: fees(null) }), [false]],
+  ['продажа', () => series(cetus(), ['sale', 1, 'sell']), flat, [true, true]],
+  // Тильт не проверен только у покупки после закрытия без цены входа, не у самой продажи.
+  ['покупка после продажи большего, чем куплено', () => series(cetus(), ['sale', -0.2, 'sell']), flat, [false, true]],
+])('trades[].checked — то же, что пустой unchecked в разборе: %s', async (_name, sui, source, expected, now) => {
+  if (now) vi.setSystemTime(now);
+  const deps = { sui: withTransaction(sui()), quoter, market: source(), entryTiming };
+  const { trades } = await readWallet(deps, ME);
+  expect(trades!.map((t) => t.checked)).toEqual(expected);
+  for (const t of trades!) expect((await readTrade(deps, t.digest))!.unchecked.length === 0).toBe(t.checked);
 });
