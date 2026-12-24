@@ -42,7 +42,7 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
     const alone = sold || creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? 'cracks' : 'holds';
     return { truth: `creator holds ${sharePct(creator.supplyPct)}`, state: linked.length ? GESTURE[rows.holders.tone] : alone };
   }
-  // rows.holders.tone судит и по очереди, а продавать здесь уже некому.
+  // Продавать здесь уже некому: «no links found» — неправда, и галочки нет.
   if (sold) return { truth: 'linked wallets hold nothing now', state: 'cracks' };
   const state = GESTURE[rows.holders.tone];
   if (!linked.length) return { truth: 'no links found', state };

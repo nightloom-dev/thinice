@@ -172,7 +172,8 @@ describe('закрытые строки: хорошо, плохо, не пров
       expect(fact('Holders', only)).toEqual({ says: 'Holders 100 wallets checked linked wallets hold nothing now', tick: false });
       expect(judged(only)).toBe('cracks');
     }
-    expect(model(state({ ...part(sold), amountUsd: 20_000 })).rows.holders.tone).toBe('bad');
+    // Исхода у такой группы нет, и дорогой свой выход на неё не списывается.
+    expect(model(state({ ...part(sold), amountUsd: 20_000 })).rows.holders.tone).toBe('warn');
     const inside = shown(part(sold), 'holders');
     expect(inside).toContain('1 group holds nothing now');
     expect(inside).not.toMatch(/comes back|Out of your/);

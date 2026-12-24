@@ -33,10 +33,13 @@ const SELLS_FIRST = {
   holder: 'the largest holder sells first',
   all: 'all of them sell first',
 };
-/** Подпись главной суммы: кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
-export const outcomeText = (id: keyof typeof SELLS_FIRST | number, analysedOnly = false, holding = false) =>
-  holding && id === 'you' ? 'If you sell now' : `If ${holding ? '' : 'price returns to where it was before you bought and '}${typeof id === 'number' ? `${id}% of supply is sold first`
-    : id === 'holder' && analysedOnly ? 'the largest holder among analysed wallets sells first' : SELLS_FIRST[id]}`;
+type Seller = keyof typeof SELLS_FIRST | number;
+/** Кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
+export const sellsFirst = (id: Seller, analysedOnly = false) => (typeof id === 'number' ? `${id}% of supply is sold first`
+  : id === 'holder' && analysedOnly ? 'the largest holder among analysed wallets sells first' : SELLS_FIRST[id]);
+/** Подпись главной суммы. */
+export const outcomeText = (id: Seller, analysedOnly = false, holding = false) =>
+  holding && id === 'you' ? 'If you sell now' : `If ${holding ? '' : 'price returns to where it was before you bought and '}${sellsFirst(id, analysedOnly)}`;
 
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 export const mapHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`;

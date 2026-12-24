@@ -191,11 +191,11 @@ describe('шкала', () => {
 });
 
 describe('лёд', () => {
-  test.each([[100, 'Safe', 'Buy safely'], [1_000, 'Thin ice', 'Fix this trade'], [20_000, 'Danger', 'Fix this trade']] as const)(
-    '$%d — %s: слово, сумма, кнопка и aria-valuetext', (amountUsd, word, button) => {
+  test.each([[100, 'Safe', 'Buy safely', ''], [1_000, 'Thin ice', 'Fix this trade', '5.94%'], [20_000, 'Danger', 'Fix this trade', '47.62%']] as const)(
+    '$%d — %s: слово, сумма, кнопка и aria-valuetext', (amountUsd, word, button, drop) => {
       const markup = render({ amountUsd });
-      // Причина — тот же исход, что во фразе: сумма названа один раз, в ней.
-      expect(level(markup)).toBe(`${word}.`);
+      // Причина — тот же исход, что во фразе: сумма названа один раз, в ней. Дальше — почему столько.
+      expect(level(markup)).toBe(`${word}.${drop && ` Your sale lowers the price by ${drop}, and the pool fee is 0.25%.`}`);
       expect(text(markup)).toContain(`$${Math.round(returnedUsd(curves, amountUsd)!).toLocaleString('en-US')} back`);
       expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${word}`);
       expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
@@ -284,7 +284,7 @@ describe('лёд', () => {
 
   test('кластеры ещё считаются — пометка и не solid', () => {
     const markup = render({ amountUsd: 100, checks: clean({}, { clusters: null }).checks });
-    expect(text(markup)).toContain('Preliminary verdict: still checking linked wallets.');
+    expect(text(markup)).toContain('Thin ice. Preliminary: still checking linked wallets.');
     expect(valueText(markup)).toBe('$100, Thin ice');
     expect(text(render())).not.toContain('Preliminary');
   });
