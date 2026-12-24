@@ -157,7 +157,7 @@ test('участники группы: по времени покупки, за 
 test.each([[500, 'warn'], [499, 'ok']])('граница доли групп: %d из 10 000 — %s', async (balance, status) => {
   const { check } = await findClusters(network({ ...trio, balances: { '0xc': balance } }), input);
   expect(check.status).toBe(status);
-  expect(check.detail).toContain("Checked 1 early buyers; transfers are searched in each wallet's first 20 transactions");
+  expect(check.detail).toContain("Checked 1 early buyer; transfers are searched in each wallet's first 20 transactions");
 });
 
 test('обрезанная транзакция: ниже порога — unknown, выше — warn', async () => {
@@ -165,7 +165,7 @@ test('обрезанная транзакция: ниже порога — unkno
   const run = (balance: number) => findClusters(network({ ...trio, sent: cut, balances: { '0xc': balance } }), input);
   const low = (await run(100)).check;
   expect(low.status).toBe('unknown');
-  expect(low.detail).toMatch(/^At least 1% is held by linked wallets, 1 transactions could not be read in full\./);
+  expect(low.detail).toMatch(/^At least 1% is held by linked wallets, 1 transaction could not be read in full\./);
   expect((await run(600)).check.status).toBe('warn');
 });
 
@@ -178,7 +178,8 @@ test.each([[499, 'ok'], [500, 'unknown']])('непроверенные на ха
     sent: Object.fromEntries(['0xa', '0xb'].map((a) => [a, [tx(a, [[a, -middle.length], ...middle.map((m): Change => [m, 1])])]])),
   }), input);
   expect(check.status).toBe(status);
-  if (status === 'unknown') expect(check.detail).toContain('1 wallets could not be checked');
+  // Связанных не нашли: «At least 0%» — не ответ.
+  if (status === 'unknown') expect(check.detail).toMatch(/^The check is not complete: 1 wallet could not be checked\./);
 });
 
 test('получателям сверх лимита на переход баланс дочитан — доля группы растёт', async () => {
@@ -237,7 +238,7 @@ test('адрес, на котором хаб не исключён, не наз�
   expect(report.clusters).toMatchObject([{ wallets: ['0xa', '0xb', '0xc'], supplyPct: 0.1 }]);
   expect(report.largestHolder).toEqual({ address: '0xa', tokens: '10', supplyPct: 0.1 });
   expect(report.check.status).toBe('unknown');
-  expect(report.check.detail).toContain('1 wallets could not be checked');
+  expect(report.check.detail).toContain('1 wallet could not be checked');
 });
 
 test('изменение за сутки неполное — сказано в тексте', async () => {
@@ -245,7 +246,7 @@ test('изменение за сутки неполное — сказано в 
     ...trio,
     history: { '0xb': [tx('x', names('k', 3).map((a): Change => [a, 1]), { cut: true })] },
   }), input);
-  expect(report.check.detail).toContain('The 24-hour change may be incomplete for 1 wallets.');
+  expect(report.check.detail).toContain('The 24-hour change may be incomplete for 1 wallet.');
 });
 
 test.each([[199, false], [200, true]])('%d транзакций адреса за сутки — изменение неполное: %s', async (count, incomplete) => {
@@ -259,7 +260,7 @@ test.each([[199, false], [200, true]])('%d транзакций адреса з�
     },
   }), input);
   expect(report.clusters[0]!.netChange24h).toBe(String(count));
-  expect(report.check.detail.includes('The 24-hour change may be incomplete for 1 wallets.')).toBe(incomplete);
+  expect(report.check.detail.includes('The 24-hour change may be incomplete for 1 wallet.')).toBe(incomplete);
 });
 
 test('доля создателя названа в тексте, но на статус не влияет', async () => {

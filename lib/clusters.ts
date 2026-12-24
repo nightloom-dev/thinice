@@ -77,21 +77,23 @@ async function dayChanges(sui: Reader, addresses: string[], coin: string, now: C
   return { changed, partial };
 }
 
+const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
 /** Статус по доле групп linked (H). Неполный сбор не даёт зелёного, если непроверенное могло изменить ответ. */
 function verdict(data: CollectedData, linkedPct: number, analysedPct: number, creatorPct: number, partial: number): Check {
   const { recipients: unsearched, unchecked, truncated } = data.dropped;
-  const scope = `Checked ${data.buyers.length} early buyers; transfers are searched in each wallet's first ${SENT_PER_WALLET} transactions.`
-    + (unsearched > 0 ? ` Transfers from ${unsearched} recipient wallets were not searched.` : '')
+  const scope = `Checked ${many(data.buyers.length, 'early buyer')}; transfers are searched in each wallet's first ${SENT_PER_WALLET} transactions.`
+    + (unsearched > 0 ? ` Transfers from ${many(unsearched, 'recipient wallet')} ${unsearched === 1 ? 'was' : 'were'} not searched.` : '')
     + (creatorPct > 0 ? ` The creator and the wallets it sent coins to hold ${percent(creatorPct)}.` : '')
-    + (partial > 0 ? ` The 24-hour change may be incomplete for ${partial} wallets.` : '');
+    + (partial > 0 ? ` The 24-hour change may be incomplete for ${many(partial, 'wallet')}.` : '');
   const held = `${percent(linkedPct)} of the supply is held by linked wallets`;
   if (linkedPct >= CRACKING_CLUSTER_SUPPLY_PCT) return check('warn', `${held}. ${scope}`);
   if (truncated > 0 || (unchecked > 0 && analysedPct >= CRACKING_CLUSTER_SUPPLY_PCT)) {
     const gaps = [
-      ...(unchecked > 0 ? [`${unchecked} wallets could not be checked`] : []),
-      ...(truncated > 0 ? [`${truncated} transactions could not be read in full`] : []),
+      ...(unchecked > 0 ? [`${many(unchecked, 'wallet')} could not be checked`] : []),
+      ...(truncated > 0 ? [`${many(truncated, 'transaction')} could not be read in full`] : []),
     ].join(', ');
-    return check('unknown', `At least ${percent(linkedPct)} is held by linked wallets, ${gaps}. ${scope}`);
+    return check('unknown', `${linkedPct > 0 ? `At least ${percent(linkedPct)} is held by linked wallets, ` : 'The check is not complete: '}${gaps}. ${scope}`);
   }
   return check('ok', `${held}. ${scope}`);
 }
