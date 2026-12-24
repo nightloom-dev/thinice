@@ -147,6 +147,12 @@ describe('«Fix this trade»', () => {
     expect(block(render({ base, fixUsd: 950 }))).toContain(`Your size $950 ${usd(950 - queueUsd(curve, 950, 1_000_000)!)} at risk`);
   });
 
+  test('открытая панель фразу не меняет: безубыток остаётся на своём месте', () => {
+    const lead = (markup: string) => text(markup.match(/<div class="print-lead".*?<\/div>/)![0]);
+    expect(lead(render())).toMatch(/To break even, the price has to rise [\d.]+%$/);
+    expect(lead(render({ fixUsd: 500 }))).toBe(lead(render()));
+  });
+
   test('закрытая панель скрыта, но не размонтирована, и за суммой не идёт', () => {
     const closed = { fixUsd: 500, fixClosed: true, amountUsd: 500 };
     expect(render(closed)).toMatch(/<aside[^>]*aria-label="Order"[^>]*hidden=""/);
@@ -186,7 +192,7 @@ test('кластеры ещё грузятся: сумма и предварит
   // Строки продавцов стоят до ответа — пустые, а не «Not checked».
   expect(ways(markup).slice(0, 4)).toEqual([
     { name: 'You sell first', sum: '$967', on: true }, { name: 'Linked wallets dump first', sum: '', on: false },
-    { name: 'Largest holder dumps first', sum: '', on: false }, { name: 'All of them dump first', sum: '', on: false },
+    { name: 'Largest holder dumps first', sum: '', on: false }, { name: 'All big sellers dump first', sum: '', on: false },
   ]);
   expect(model(state({ clusters: {} })).outcomes.map((o) => o.id)).toEqual(['you']);
 });
@@ -430,7 +436,7 @@ describe('четыре исхода (ADR-0027)', () => {
   test('нет продавца — нет и его исхода; проверка не прошла — «no links found» не говорим', () => {
     const names = (clusters: ClusterReport) => ways(render({ clusters: { data: clusters } })).map((o) => o.name);
     expect(names(NONE)).toEqual(['You sell first', '1% of supply dumps first', 'SUI falls 10%']);
-    expect(names(both)).toEqual(['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All of them dump first', '1% of supply dumps first', 'SUI falls 10%']);
+    expect(names(both)).toEqual(['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All big sellers dump first', '1% of supply dumps first', 'SUI falls 10%']);
     const failed = { ...NONE, check: { ...NONE.check, status: 'unknown' as const } };
     expect(text(render({ clusters: { data: failed } }))).not.toContain('no links found');
     expect(text(fact(render({ clusters: { data: failed } }), 'Holders'))).toContain('Not checked');
@@ -571,10 +577,15 @@ describe('причина вердикта и фраза', () => {
   });
   test('тот же исход — факт вместо суммы; другой исход или другая причина — целиком', () => {
     expect(level(render(quoted(960, 400)))).toBe('Danger. 3 linked wallets hold 0.8% of supply.');
-    expect(level(render({ ...quoted(960, 400), outcome: 'you' }))).toBe('Danger. Exit queue: If linked wallets sell first, you lose $600 of your $1,000.');
+    expect(level(render({ ...quoted(960, 400), outcome: 'you' }))).toBe('Danger. If linked wallets sell first, you lose $600 of your $1,000.');
     expect(level(render({ ...quoted(960, 955), outcome: 'you' }))).toBe('Thin ice. Your sale lowers the price by 3.15%, and the pool fee is 0.25%.');
     expect(level(render(quoted(960, 955)))).toContain('you lose $40 of');
     expect(level(render({ ...quoted(960, 400), token: { data: token('danger') } }))).toMatch(/^Danger\. Mint rights: ./);
+    // Имя проверки — только перед «The supply can be increased»: остальные фразы сами говорят, о чём они.
+    expect(level(render({ amountUsd: 100, token: { data: token('unknown') } }))).toBe('Thin ice. Could not verify mint rights for your $100.');
+    const frozen = token();
+    frozen.rights.checks[1] = { ...frozen.rights.checks[1], status: 'danger' };
+    expect(level(render({ amountUsd: 100, token: { data: frozen } }))).toBe('Danger. Your tokens can be frozen: your $100 is at risk.');
     // Кошельки ещё проверяют: чего ждём, сказано один раз.
     expect(level(render({ clusters: {}, amountUsd: 100 }))).toBe('Thin ice. Preliminary: still checking linked wallets.');
     // После «Danger.» и «Thin ice.» всегда есть почему, какой бы исход ни выбрали.
@@ -592,9 +603,9 @@ describe('кошельки проверены не до конца', () => {
     const found = report(tokens);
     return { ...found, check: { ...found.check, status: 'unknown', detail: 'At least 0.8% is held together' }, largestHolder: { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 } };
   };
-  const names = ['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All of them dump first'];
+  const names = ['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All big sellers dump first'];
 
-  test('исход — «You sell first»; у группы и у «All of them» — «Not checked», и «Worst case» не назван', () => {
+  test('исход — «You sell first»; у группы и у «All big sellers» — «Not checked», и «Worst case» не назван', () => {
     for (const data of [partial(), partial('0'), { ...partial(), clusters: [] }]) {
       const quote = { amountUsd: 1_000, x: model(state({ clusters: { data } })).base, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } };
       for (const part of [{}, { base: quote }, { outcome: 'linked' as const }, { outcome: 'all' as const }]) {
@@ -614,11 +625,11 @@ describe('кошельки проверены не до конца', () => {
     const markup = render({ clusters: { data: partial() }, base: quote });
     expect(level(markup)).toBe('Danger. At least 3 linked wallets hold 0.8% of supply, and not every wallet was checked.');
     expect(text(markup)).not.toContain('$998');
-    expect(markup).toContain('>Show the 3 wallets</a>');
+    expect(markup).toContain('>Show the 3 wallets we found</a>');
     // Группа всё продала, как у DEEP: сумм за ней нет вовсе, ссылка та же.
     const sold = render({ clusters: { data: partial('0') }, amountUsd: 100 });
-    expect(level(sold)).toBe('Thin ice. Linked wallets: Could not check linked wallets for your $100.');
-    expect(sold).toContain('>Show the 3 wallets</a>');
+    expect(level(sold)).toBe('Thin ice. Could not check linked wallets for your $100.');
+    expect(sold).toContain('>Show the 3 wallets we found</a>');
   });
 
   test('найденную часть не посчитать — причина в проверке, а не в котировке', () => {
@@ -664,7 +675,8 @@ test('место под фразой — ровно под самый длинн
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
       return { level: level(markup), fine: text(markup.match(/<\/p><p class="fine">(.*?)<\/p>/)?.[1] ?? '') };
     }))));
-  for (const [screen, width] of [[320, 280], [360, 320], [375, 335], [390, 350], [430, 390], [500, 460]] as const) {
+  // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы. Кроме телефонов — первая ширина после каждого правила.
+  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [366, 326], [375, 335], [390, 350], [430, 390], [461, 421], [500, 460], [861, 467]] as const) {
     const held = rules.filter(({ max }) => screen <= max).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, источник — 16 px и 12 px над ним, у обоих line-height 1.35.
     const tallest = Math.max(...seen.map((s) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0)));

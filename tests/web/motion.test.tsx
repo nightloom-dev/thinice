@@ -337,6 +337,8 @@ describe('экран токена', () => {
     const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
     const wide = (sum: string) => Math.max(...names.map((name) => (print(name) - name.length * Number(tight)) * Number(size))) + space + pen(sum) * pens;
     for (const sum of ['$1,234', '$12,345']) expect(wide(sum)).toBeLessThanOrEqual(320);
+    // «Not checked» печатью шире суммы: ему нужен список от 327 px (комментарий у `.ti-scenario`).
+    expect(wide('') + print('Not checked') * Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1])).toBeLessThanOrEqual(327);
   });
 
   test.each([

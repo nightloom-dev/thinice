@@ -229,8 +229,8 @@ describe('чёрные метки', () => {
     page.key('When you sell', 'Delete');                 // своя продажа есть всегда
     expect(page.tags()).toEqual(['When you sell 24 h']);
     // Готовый исход — уже не свой сценарий: меток и строки в адресе нет.
-    page.click('ti-scenario', 'All of them');
-    expect(page.marked()).toEqual(['All of them dump first']);
+    page.click('ti-scenario', 'All big sellers');
+    expect(page.marked()).toEqual(['All big sellers dump first']);
     expect(page.tags()).toEqual([]);
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(page.own()).toBeNull();
@@ -241,7 +241,7 @@ describe('чёрные метки', () => {
     const before = asked.length;
     page.click('ti-fact-row', 'Holders');
     page.click('ti-btn', 'Put on the chart');            // группа уже на графике: кнопка — у держателя
-    expect(page.marked()).toEqual(['All of them dump first']);
+    expect(page.marked()).toEqual(['All big sellers dump first']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     page.click('ti-btn', 'Take off the chart');          // первая — у группы
     expect(page.marked()).toEqual(['Largest holder dumps first']);
@@ -448,10 +448,10 @@ describe('переходы внутри приложения', () => {
     const page = await open(OWN);
     const refuse = vi.fn(() => { throw new DOMException('Attempt to use history.replaceState() more than 100 times', 'SecurityError'); });
     page.history.replaceState = refuse;
-    page.click('ti-scenario', 'All of them');
+    page.click('ti-scenario', 'All big sellers');
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(refuse).toHaveBeenCalledOnce();
-    expect(page.marked()).toEqual(['All of them dump first']);
+    expect(page.marked()).toEqual(['All big sellers dump first']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     expect(page.tags()).toEqual([]);
   });
@@ -541,7 +541,7 @@ describe('адрес пишется после остановки', () => {
   test('запись перед уходом сама привела на адрес ссылки: он уже не сменится — сценарий снова пишется', async () => {
     const page = await open(OWN);
     const to = page.location.href.replace(/&own=.*/, '');
-    page.click('ti-scenario', 'All of them');
+    page.click('ti-scenario', 'All big sellers');
     clickOn(link(to));
     expect(page.location.href).toBe(to);
     page.click('own-open', 'Make your own');
@@ -631,7 +631,7 @@ describe('адрес пишется после остановки', () => {
       await page.go(push.mock.calls[0]![0]);
       expect(page.tags()).toEqual([]);
       expect(explained).toEqual([1_000, 1_000]);
-      page.click('ti-scenario', 'All of them');
+      page.click('ti-scenario', 'All big sellers');
       page.click('own-open', 'Make your own');
       page.click('ti-event', 'SUI falls');
       await page.settle(EXACT_QUOTE_DELAY_MS);

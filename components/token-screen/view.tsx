@@ -203,7 +203,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   } else {
     phrase = (
       <Verdict title={title} amount={amountUsd} back={sum!} state={gesture} onAmount={edit} live long={long}
-        breakEven={buying && !planOpen && sum! > 0 ? (amountUsd / sum! - 1) * 100 : 0}
+        breakEven={buying && sum! > 0 ? (amountUsd / sum! - 1) * 100 : 0}
         reason={<>{story}.{sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
     );
   }
@@ -222,7 +222,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const because = ({ level, reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
     // «Sales are blocked» уже во фразе, а чего ждём — сразу после слова.
     if (unsellable || (preliminary && checkId === 'clusters')) return '';
-    const reason = ` ${REASON_NAMES[checkId]}: ${text.replace(/\.$/, '')}.`;
+    // Причина — готовая фраза. Имя проверки только там, где без него не ясно, о каком праве речь: «The supply can be increased».
+    const reason = ` ${checkId === 'mint' && !/mint/i.test(text) ? `${REASON_NAMES.mint}: ` : ''}${text.replace(/\.$/, '')}.`;
     if (lossUsd === null) return reason;
     if (checkId === 'queue' && group) {
       const holds = `${group.wallets.length} linked wallets hold ${sharePct(group.supplyPct)} of supply`;
@@ -295,7 +296,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               </Writing>
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
               {!noAnswer && <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>}
-              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets</Button>
+              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets{m.partial && ' we found'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>
