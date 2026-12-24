@@ -11,7 +11,7 @@ import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { fontWidth } from './font.ts';
-import { gluedText, text } from './text';
+import { gluedText, rightsAnswers, text } from './text';
 
 // DOM в тестах нет: хуки React держим в массиве, экран «перерисовываем» вызовом компонента.
 const hooks = vi.hoisted(() => ({ on: false, cells: [] as { current: unknown }[], next: 0, push: vi.fn(), leave: undefined as (() => void) | undefined }));
@@ -169,7 +169,7 @@ describe('разбор поста', () => {
     expect(text(forecast!)).toContain('not checkable A price forecast.');
     expect(struck(forecast!)).toBe('');
     expect(forecast).not.toContain('ti-pen');
-    expect(text(safety!)).toContain('supported Minting: this check found no problem.');
+    expect(text(safety!)).toContain('supported No one can mint more.');
     expect(safety).toContain('ti-tick');
     expect(struck(liquidity!)).toBe(CLAIMS[2].quote);
     expect(liquidity!.match(/ti-struck/g)).toHaveLength(CLAIMS[2].quote.split(' ').length); // по штриху на слово
@@ -247,13 +247,24 @@ describe('первая строка', () => {
   const first = (part: Partial<Checked> = {}) => text(/<div class="post-from.*?(?=<p class="held"|<ul>)/.exec(render({ text: aped, ...part }))![0]);
   const head = (part: Partial<Checked> = {}) => title({ text: aped, ...part });
   const calm: ExplainResponse = { ...explained, claims: explained.claims.map((claim, i) => ({ ...claim, status: i === 1 ? 'supported' : 'not checkable' })) };
+  const alone = 'If price returns to where it was before you bought and you sell first.';
+  /** Та же монета со связанной группой: первой продаёт она. */
+  const group = (wallets: number): NonNullable<Checked['state']> => ({ ...state!, clusters: { data: { ...clusters, clusters: [{
+    id: '1', kind: 'linked', wallets: Array.from({ length: wallets }, (_, i) => `0x${i}`), links: [], tokens: String(4e15), supplyPct: 0.4, netChange24h: '0', valueUsd: null,
+  }] } } });
+  /** Строка под заголовком, какой её видно: вопрос и место под ответ не в счёт. */
+  const lead = (part: Partial<Checked> = {}) => {
+    const markup = html(<PostTitle checked={{ text: aped, coin, claims, explain: { data: calm }, state, ...part }} />);
+    return /<\/h1><p class="print-lead">([^<]*)<\/p><\/div><div class="held"/.exec(markup)?.[1];
+  };
   const all = (status: 'supported' | 'not checkable') => ({ explain: { data: { ...calm, claims: calm.claims.map((claim) => ({ ...claim, status })) } } });
 
   test('ответ — в заголовке экрана: опровергнутое, а если такого нет — деньги; остальное — в абзаце; сумма та же, что внизу', () => {
     const [, back] = /(\$\d+) back/.exec(text(render().split('What comes back')[1]!))!;
     const money = `Follow it with $500 and ${back} comes back.`;
-    expect([head(), first()]).toEqual(['1 of 3 claims doesn’t match the chain.', money]);
-    expect([head({ claims: [] }), first({ claims: [] })]).toEqual(['We found no claims in this post.', money]);
+    // Деньги в абзаце — условие сразу за ними.
+    expect([head(), first()]).toEqual(['1 of 3 claims doesn’t match the chain.', `${money} ${alone}`]);
+    expect([head({ claims: [] }), first({ claims: [] })]).toEqual(['We found no claims in this post.', `${money} ${alone}`]);
     // «Проверили, сходится» в заголовке читалось бы как одобрение.
     const calmly = { explain: { data: calm } };
     expect([head(calmly), first(calmly)]).toEqual([money, 'Only 1 of 3 claims could be checked, and it matches the chain.']);
@@ -279,23 +290,49 @@ describe('первая строка', () => {
     const waiting: Partial<Checked>[] = [{ state: undefined }, { explain: undefined }, { coin: undefined, claims: undefined, explain: undefined }, { explain: { error } }, { claims: undefined, explain: undefined }];
     for (const part of waiting) expect(head(part)).toBe(question);
     const cells = (checked: Checked | null) => text(html(<PostTitle checked={checked} />));
-    const place = 'We check each claim against the chain. Follow it with $10,000 and $10,000 comes back.';
+    const place = 'We check each claim against the chain. Follow it with $10,000 and $10,000 comes back. If price returns to where it was before you bought and 1000 linked wallets sell first.';
     expect(cells(null)).toBe(`${question} ${place}`);
     // Ответ пришёл — вопрос не исчезает, а становится невидимым: строк не меньше.
     const answered = html(<PostTitle checked={{ text: aped, coin, claims, explain: { data: explained }, state }} />);
     expect(text(answered)).toBe(`1 of 3 claims doesn’t match the chain. ${question} ${place}`);
     expect(answered).toContain('<div class="held" aria-hidden="true"><p class="print-title">Is what');
-    expect(answered).toContain('<p class="print-title held" aria-hidden="true">');
+    expect(answered).toMatch(/<div class="held" aria-hidden="true"><p class="print-title"><span>Follow it with .*<\/p><p class="print-lead">If price returns [^<]*<\/p><\/div><\/div>$/);
     expect(answered).toMatch(/^<div class="post-title" aria-live="polite">/);
   });
 
-  test('условие «if price returns…» на экране одно — у крупной суммы внизу', () => {
-    for (const part of [{}, { explain: { data: calm } }, { explain: undefined }, { claims: [] }]) {
-      const markup = html(<PostTitle checked={{ text: aped, coin, claims, state, ...part }} />) + render({ text: aped, ...part });
-      const [above, below] = markup.split('What comes back');
-      expect(above).not.toMatch(/price returns|sells? first/);
-      expect(below!.match(/If price returns to where it was before you bought and you sell first/g)).toHaveLength(1);
+  test('под заголовком с суммой — её условие: с группой — сколько в ней кошельков; $0 и нет суммы — условия нет', () => {
+    expect(lead()).toBe(alone);
+    expect(lead({ state: group(390) })).toBe('If price returns to where it was before you bought and 390 linked wallets sell first.');
+    // Кошельки проверены не до конца: сумма — за своей продажей, и условие о ней же.
+    const some = group(390);
+    expect(lead({ state: { ...some, clusters: { data: { ...some.clusters.data!, check: { ...clusters.check, status: 'unknown' } } } } })).toBe(alone);
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
+    for (const part of [{ text: post }, { state: { ...state!, curve: { error } } }, { state: { ...state!, token: { data: blocked } } }, { explain: { data: explained } }]) expect(lead(part)).toBeUndefined();
+  });
+
+  test('условие «if price returns…» на экране одно: рядом с суммой наверху, а нет её в посте — у суммы внизу', () => {
+    const condition = /If price returns to where it was before you bought and (?:you|3 linked wallets) sell first/g;
+    const seen = (part: Partial<Checked>) => {
+      const markup = html(<PostTitle checked={{ text: aped, coin, claims, explain: { data: explained }, state, ...part }} />) + render({ text: aped, ...part });
+      return markup.split('What comes back').map((half) => text(half).match(condition)?.length ?? 0);
+    };
+    for (const state of [group(3), undefined]) {
+      for (const part of [{}, { explain: { data: calm } }, { explain: { error } }, { claims: undefined, explain: undefined }, { claims: [] }]) {
+        expect(seen({ ...part, ...(state && { state }) })).toEqual([1, 0]);
+        expect(seen({ ...part, ...(state && { state }), text: post })).toEqual([0, 1]);
+      }
     }
+  });
+
+  test('статусы ещё ждём — внизу нет ни суммы, ни графика: без условия она не стоит; причина и $0 условия не ждут', () => {
+    const end = (part: Partial<Checked>) => text(render({ text: aped, explain: undefined, ...part }).split('What comes back')[1]!);
+    expect(end({})).toMatch(/^"> checking the claims Check this trade/);
+    expect(end({ state: undefined })).toMatch(/^"> reading the pool Check this trade/);
+    expect(end({ state: { ...state!, curve: { error } } })).toContain('Not checked The server did not answer.');
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
+    expect(end({ state: { ...state!, token: { data: blocked } } })).toContain('A test sale failed $500 $0 back');
+    // Суммы в посте нет — условие своё, ждать нечего.
+    expect(end({ text: post })).toMatch(/you sell first: \$500 \$\d+ back/);
   });
 
   test('чужой статус в счёт проверенных не идёт', () => {
@@ -342,9 +379,11 @@ describe('первая строка', () => {
       expect(held(part)).toBe(held());
     }
     // Самый длинный исход: ни один ответ строк не прибавит.
-    expect(text(held()!)).toBe('Follow it with $500 and $500 comes back. Only 2 of 3 claims could be checked, and they match the chain.');
-    const one = held({ claims: [claims[1]!], explain: { data: { ...explained, claims: [explained.claims[1]!] } } })!;
-    expect(text(one)).toMatch(/ comes back\. 1 of 1 claim could be checked, and it matches the chain\.$/);
+    expect(text(held()!)).toBe('Follow it with $500 and $500 comes back. If price returns to where it was before you bought and 1000 linked wallets sell first.');
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'The network rejects a sale' } };
+    for (const state of [group(999), { ...group(999), token: { data: blocked } }]) {
+      for (const explain of [{ data: explained }, { data: calm }, all('supported').explain]) expect(first({ state, explain }).length).toBeLessThanOrEqual(text(held()!).length);
+    }
     expect(held({ text: post })).toBeUndefined();
     const css = readFileSync('components/ink/screens.css', 'utf8');
     expect(css).toContain(':is(.post-from, .post-title) > * { grid-area: 1 / 1; } :is(.post-from, .post-title) > .held { visibility: hidden; }');
@@ -438,12 +477,21 @@ describe('пояснение к статусу', () => {
   });
 
   const common = 'The mint, freeze, upgrade and sell checks found no problem.';
-  test('названо одно право — названа его проверка; не одно или нет ответа о монете — общая фраза', () => {
-    for (const [quote, title] of [['Mint is renounced', 'Minting'], ['no one can freeze you', 'Freezing'], ['can’t be frozen', 'Freezing'], ['not upgradeable', 'Upgrades']] as const) {
-      expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${title}: this check found no problem.`);
+  test('названо одно право — сказано, что нашла его проверка; не одно или нет ответа о монете — общая фраза', () => {
+    for (const [quote, found] of [['Mint is renounced', 'No one can mint more'], ['no one can freeze you', 'No deny list'], ['can’t be frozen', 'No deny list'], ['not upgradeable', 'The package cannot change the token']] as const) {
+      expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${found}.`);
       expect(why(quote, 'safety', 'supported', null), quote).toBe(`supported ${common}`);
     }
     for (const quote of ['no mint, no freeze', 'not a honeypot']) expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${common}`);
+  });
+
+  test('находка — первая фраза проверки, точка в конце одна', () => {
+    const said = (detail: string) => {
+      const { rights, ...rest } = token(), [mint, freeze, upgrade] = rights.checks;
+      return why('can’t be frozen', 'safety', 'supported', { ...rest, rights: { ...rights, checks: [mint, { ...freeze, detail }, upgrade] } });
+    };
+    for (const detail of ['No deny list', 'No deny list.', 'No deny list. Whether transfers can be paused was not checked', 'No deny list. One. Two.']) expect(said(detail), detail).toBe('supported No deny list.');
+    expect(said('Fee 0.25% of x.y')).toBe('supported Fee 0.25% of x.y.');
   });
 
   test('ответа о монете ещё нет, а статусы пришли — место под пояснение пустое, готовый текст на глазах не меняется', () => {
@@ -456,7 +504,7 @@ describe('пояснение к статусу', () => {
     expect(rows(render({ ...part, state: undefined })).map(text)).toEqual(['Mint is renounced , supported', 'liquidity is locked not checkable']);
     expect(whys(undefined)).toEqual(['\u00a0', '\u00a0']);
     expect(whys({ ...state!, token: { data: lp('ok') } })).toEqual([
-      'Minting: this check found no problem.', 'We can’t confirm a lock. Who holds the liquidity is under Pool in the full check.',
+      'No one can mint more.', 'We can’t confirm a lock. Who holds the liquidity is under Pool in the full check.',
     ]);
     // Отказ — тоже ответ: пояснение общее, но оно есть.
     expect(whys({ ...state!, token: { error } })).toEqual([common, 'We can’t confirm a lock.']);
@@ -464,9 +512,9 @@ describe('пояснение к статусу', () => {
 
   test('место под пояснение не меньше самого длинного на любой ширине: строки под ним не сдвигаются', () => {
     const types = ['safety', 'holders', 'liquidity', 'price_target', 'other'] as const;
-    const says = types.flatMap((type) => (['supported', 'contradicted', 'not checkable'] as const).flatMap((status) =>
+    const says = new Set(types.flatMap((type) => (['supported', 'contradicted', 'not checkable'] as const).flatMap((status) =>
       ['Mint is renounced', 'liquidity is locked', 'liquidity is $5M deep', 'safe'].flatMap((quote) =>
-        [token('danger'), token('unknown'), lp('ok'), undefined].map((data) => whyOf({ quote, type }, status, data)))));
+        [token('danger'), token('unknown'), lp('ok'), undefined, ...rightsAnswers()].map((data) => whyOf({ quote, type }, status, data))))));
     const print = fontWidth('public/fonts/besley-400.ttf'), space = print(' ') * 16;
     const lines = (words: string, box: number) => words.split(' ').reduce(({ count, at }, word) => {
       const wide = print(word) * 16;
@@ -481,13 +529,13 @@ describe('пояснение к статусу', () => {
     for (let screen = 320; screen <= 1440; screen++) {
       const place = kept.findLast(({ until }) => screen <= until)?.count ?? 1;
       const box = screen - 2 * Math.max(20, Math.min(screen * 0.0333, 48));
-      expect(Math.max(...says.map((words) => lines(words, box))), `${screen} px`).toBeLessThanOrEqual(place);
+      expect(Math.max(...[...says].map((words) => lines(words, box))), `${screen} px`).toBeLessThanOrEqual(place);
     }
   });
 
   test('статус решила другая проверка — названную в цитате не виним', () => {
-    expect(why('Mint is renounced', 'safety', 'contradicted', token('danger'))).toBe('contradicted Minting: this check raised a flag.');
-    expect(why('Mint is renounced', 'safety', 'not checkable', token('unknown'))).toBe('not checkable Minting: this check could not run.');
+    expect(why('Mint is renounced', 'safety', 'contradicted', token('danger'))).toBe('contradicted One address can mint more.');
+    expect(why('Mint is renounced', 'safety', 'not checkable', token('unknown'))).toBe('not checkable One address can mint more.');
     expect(why('Mint is renounced', 'safety', 'contradicted')).toBe('contradicted At least one of the mint, freeze, upgrade or sell checks raised a flag.');
     expect(why('Mint is renounced', 'safety', 'not checkable')).toBe('not checkable Not all of the mint, freeze, upgrade and sell checks could run.');
   });
@@ -500,7 +548,9 @@ describe('сумма под разбором', () => {
     const markup = render();
     // S(B(500)) на кривой из моков.
     expect(money({})).toMatch(/Buying LOFI\. If price returns to where it was before you bought and you sell first: \$500 \$49\d back/);
-    expect(money({})).toMatch(/To break even, the price has to rise [\d.]+%/);
+    expect(money({})).toMatch(/ back −[\d.]+% To break even, the price has to rise [\d.]+%/);
+    // Сумма есть в посте — условие стоит рядом с ней наверху, здесь остаются сумма, доля и безубыток.
+    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/Buying LOFI\. \$500 \$49\d back −[\d.]+% To break even, the price has to rise [\d.]+%/);
     expect(money({})).toContain('2026-12-22 12:00 UTC');
     // Адрес монеты коротко, полностью — в подсказке.
     expect(money({})).toContain('0xf22d…7503::LOFI::LOFI');
@@ -543,7 +593,7 @@ describe('график под суммой', () => {
     expect(alone).not.toMatch(/Money in the pool|role="tab|ti-chart-tools|Slide the black tags/);
     // Есть связанная группа — исход её, на графике она продаёт раньше.
     const group = under({ clusters: { data: linked } });
-    expect(text(group)).toContain('and linked wallets sell first:');
+    expect(text(group)).toContain('and 3 linked wallets sell first:');
     expect(text(group)).toContain('3 linked wallets sell');
     expect(text(group)).toContain(`you sell, ${/(\$\d+) back/.exec(text(group))![1]}`);
     expect(text(alone)).not.toContain('3 linked wallets sell');

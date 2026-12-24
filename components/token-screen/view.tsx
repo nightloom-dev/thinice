@@ -264,7 +264,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   };
   // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает не больше трёх строк (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
-    : worst.outcome === 'linked' && group ? `${group.wallets.length} linked wallets sell first` : sellsFirst(worst.outcome));
+    : sellsFirst(worst.outcome, false, group?.wallets.length));
   const post = explain?.post;
 
   return (

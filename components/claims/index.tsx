@@ -40,7 +40,6 @@ const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
 };
 
 // Одна проверка прав вместо общей фразы о четырёх: в цитате названо только это право.
-const RIGHT = words('this check found no problem.', 'this check raised a flag.', 'this check could not run.');
 const NAMED: Partial<Record<CheckId, RegExp>> = { mint: /mint/i, freeze: /fr(?:ee|o)z/i, upgrade: /upgrad/i };
 const MEANS: Record<Status, ClaimStatus> = { ok: 'supported', warn: 'contradicted', danger: 'contradicted', unknown: 'not checkable' };
 const LIQUIDITY = /\b(?:liquidity|lps?|pools?)\b/i;
@@ -62,7 +61,8 @@ export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<
   if (type === 'safety') {
     const [right, ...others] = token?.rights.checks.filter(({ id }) => NAMED[id]?.test(quote)) ?? [];
     // Статус решила другая из четырёх проверок — называть эту нельзя.
-    if (right && !others.length && MEANS[right.status] === status) return `${right.title}: ${RIGHT[status]}`;
+    // Что она нашла — её первая фраза: вторая бывает только о паузе переводов и не помещается на место пояснения.
+    if (right && !others.length && MEANS[right.status] === status) return `${right.detail.replace(/\.(\s.*)?$/, '')}.`;
   }
   return WHY[type][status];
 }
