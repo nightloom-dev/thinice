@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
@@ -115,6 +116,12 @@ describe('график «что если»', () => {
     }
     // Запрет после своей продажи ей не мешает: он на своём месте по часам.
     expect(notesOf(draw(chart({ 'linked-1': 2, freeze: 10 }, 8)))[1]!.words).toContain(list[0]!.pen);
+  });
+
+  test('на телефоне у обрыва сказано и на сколько упала цена, рядом со свечами', () => {
+    const markup = draw(chart({ 'linked-1': 4 }), 335);
+    expect(paths(markup, 'ti-candle').join('')).not.toBe('');
+    expect(notesOf(markup).map((n) => n.words)).toContainEqual(expect.stringMatching(/^390 linked wallets\nprice -\d+%$/));
   });
 
   test('подписи без свободного места нет: поверх чужой она не встанет', () => {
@@ -258,5 +265,18 @@ describe('график «что если»', () => {
     const tabs = (elements(() => Chart(props)) as ReactElement[]).find((e) => e.type === Tabs)?.props as ComponentProps<typeof Tabs> | undefined;
     expect(tabs?.value).toBe('short');
     expect(tabs?.items.map((i) => i.id)).toEqual(['short', 'long']);
+  });
+
+  // Ширины строк jsdom не знает: перенос держит CSS, место под вторую строку — координаты свечей.
+  test.each([720, 744, 1100, 1200])('вкладкам тесно рядом с ценой — вторая строка, и свечи начинаются ниже неё: %i px', (width) => {
+    for (const props of [chart(), chart({ 'linked-1': 4 }), chart(EVERYTHING, 11, own)]) {
+      const markup = draw(props, width);
+      expect(markup).toMatch(/<div class="ti-chart-head" style="width:[\d.]+px"><p>.*?<\/p><div class="ti-chart-tools">/);
+      const tops = paths(markup, 'ti-candle(?: ti-candle-down)?').flatMap((d) => [...d.matchAll(/M\S+ ([\d.]+)/g)].map((m) => Number(m[1])));
+      expect(Math.min(...tops)).toBeGreaterThan(60);   // строка цены 22 px и вкладки 30 px
+    }
+    const css = readFileSync('components/ink/system.css', 'utf8');
+    expect(css).toMatch(/\.ti-chart-head \{[^}]*flex-wrap: wrap;/);
+    expect(css).toMatch(/\.ti-chart-head > p \{[^}]*white-space: nowrap;/);
   });
 });

@@ -1,6 +1,7 @@
 // Строка Contract: что может создатель и продаётся ли монета (SPEC §5.1, §5.2). Тексты проверок приходят из маршрута.
 import type { Check, TokenResponse } from '../../src/contracts';
 import { shortAddress } from '../ink/pen.ts';
+import { typeParts } from '../ui';
 import { type Answer, Checks, Explorer, type FactProps, Source } from './parts.tsx';
 
 const CAN: Partial<Record<Check['id'], string>> = {
@@ -24,7 +25,7 @@ export function Contract({ coinType, state: { token: { data, error } } }: Pick<F
       <Checks error={error?.message}
         checks={data ? [...data.rights.checks, data.sellable] : ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => ({ title }))} />
       {data?.rights.notes.map((note) => <p key={note}>{note}</p>)}
-      <p className="fine">Coin address: <Explorer kind="coin" id={coinType}><code>{coinType}</code></Explorer></p>
+      <p className="fine">Coin address: <Explorer kind="coin" id={coinType}><code>{typeParts(coinType)}</code></Explorer></p>
       {creator && <p className="fine">Creator: <Explorer kind="account" id={creator}>{shortAddress(creator)}</Explorer></p>}
       <Source stamp={data?.rights.stamp} />
     </section>

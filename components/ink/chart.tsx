@@ -32,7 +32,7 @@ export interface WhatIfChartProps {
   notSent?: { pen: string; price: number | null };
   /** Только свечи и линия: без вкладок и столбца пула. */
   bare?: boolean;
-  /** Источник и время уже названы рядом с графиком: под ним — только то, у чего время другое. */
+  /** Источник и время уже названы рядом с графиком: под ним — только то, у чего другое время или другой источник. */
   told?: Stamp;
   /** Свой сценарий: линейка и чёрные метки. `id` — событие или «sell». */
   onMove?: (id: string, at: number) => void;
@@ -170,7 +170,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     ...(holding || priceAt(0) === null ? [] : [note('buy', 'you buy', X(0), spot(0, priceAt(0)!)[1] - 6, 'over')]),
   ]);
   // Тесно — сначала уходят вторые строки «price −17%»: цена есть в таблице, а событие без подписи не узнать.
-  const falls = !(small && past.length) && marks.some((m) => m.fell);
+  const falls = marks.some((m) => m.fell);
   const full = wanted(falls);
   let notes = placeNotes(full, box, ink, stems);
   if (falls && notes.length < full.length) notes = placeNotes(wanted(false), box, ink, stems);
@@ -207,7 +207,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     { stamp: past.length ? liquidity!.stamp : undefined }, { stamp: curves?.stamp },
     // Сумма из точной котировки: у неё своё время.
     { whose: 'your sale ', stamp: run?.stamp },
-  ].flatMap(({ whose, stamp }) => (stamp && !(told && utc(told.at) === utc(stamp.at)) ? [{ whose, stamp }] : []));
+  ].flatMap(({ whose, stamp }) => (stamp && !(told && told.source === stamp.source && utc(told.at) === utc(stamp.at)) ? [{ whose, stamp }] : []));
   const stroke = (d: string, kind = 'pen', on?: number, key?: string) => d
     && <path key={key} className={`ti-stroke ti-stroke-${kind}`} d={d} pathLength={1} data-ink={on === undefined ? 'line' : 'strike'} data-ink-on={on} />;
 
@@ -230,12 +230,15 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
           {ring && stroke(ringAt(end[0], end[1], 13, 11), 'ring', 1)}
           {!small && notes.map((n) => stroke(leader(n, notes, ink), 'hatch', reached(n.id), n.id))}
         </svg>
-        <p className="ti-chart-price">{past.length ? <><b>{say(1)}</b>{today.slice(say(1).length)}</> : today}</p>
-        {tabs && (
-          <div className="ti-chart-tools" style={{ right: W - nowX + 18 }}>
-            <Tabs items={[{ id: 'short', label: `${CHART_SHORT_HOURS / 24} days` }, { id: 'long', label: `${days} days` }]} value={span} onChange={setSpan} label="Price history" />
-          </div>
-        )}
+        {/* Рядом с ценой вкладкам тесно — они уходят на вторую строку: свечи начинаются ниже неё при любой высоте графика. */}
+        <div className="ti-chart-head" style={{ width: nowX - 18 }}>
+          <p>{past.length ? <><b>{say(1)}</b>{today.slice(say(1).length)}</> : today}</p>
+          {tabs && (
+            <div className="ti-chart-tools">
+              <Tabs items={[{ id: 'short', label: `${CHART_SHORT_HOURS / 24} days` }, { id: 'long', label: `${days} days` }]} value={span} onChange={setSpan} label="Price history" />
+            </div>
+          )}
+        </div>
         {rows.length > 0 && <p style={{ right: 0, top: rows[0]!.y - 32 }}>Money in the pool</p>}
         {own && wide && <p className="ti-chart-hint" style={{ right: W - nowX + 34, top: axis + 7 }}>Slide the black tags to change the time</p>}
         {/* Подписи повторяют aria-label и таблицу: вслух — один раз. */}

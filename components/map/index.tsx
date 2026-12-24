@@ -13,7 +13,7 @@ import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
-import { StampLabel, tokenHref } from '../ui';
+import { StampLabel, tokenHref, typeParts } from '../ui';
 import { isWhole, type MapSeller, mapSellers, soldRaw, walletGroups, whoSells } from './model.ts';
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -125,7 +125,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
       {clusters.data && verdict.reason !== clusters.data.check.detail && <p className="fine">{unchecked !== undefined && `${NOT_CHECKED}. `}{clusters.data.check.detail}</p>}
       <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
-      <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}>{coinType}</Explorer></p>
+      <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}>{typeParts(coinType)}</Explorer></p>
       {!dead && <Source stamp={curves?.stamp} />}
       <Source stamp={clusters.data?.stamp} />
     </div>

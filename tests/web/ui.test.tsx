@@ -8,7 +8,7 @@ import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
 import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
-import { Footer, StampLabel } from '../../components/ui';
+import { CoinType, Footer, StampLabel, typeParts } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
@@ -23,6 +23,16 @@ test('метка источника: время в UTC, чужое имя ист
   expect(text(label)).toContain('· 2026-12-22 14:32 UTC');
   expect(label).toContain('dateTime="2026-12-22T14:32:05Z"');
   expect(label).not.toContain('<img');
+  // Дата и время не рвутся: они в одном <time>, а перенос в нём запрещён.
+  expect(label).toMatch(/class="[^"]*\bstamp\b[^"]*"[^]*<time [^>]*>2026-12-22 14:32 UTC<\/time>/);
+  expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^\.stamp time \{ white-space: nowrap; \}/m);
+});
+
+test('тип монеты переносится только перед «::»: имя не остаётся без своих двоеточий', () => {
+  const address = `0xf22d${'0'.repeat(56)}7503`;
+  expect(html(<CoinType>{`${address}::LOFI::LOFI`}</CoinType>)).toBe(`<code title="${address}::LOFI::LOFI">0xf22d…7503<wbr/>::LOFI<wbr/>::LOFI</code>`);
+  expect(html(<>{typeParts(`${address}::LOFI::LOFI`)}</>)).toBe(`${address}<wbr/>::LOFI<wbr/>::LOFI`);
+  expect(html(<>{typeParts('LOFI')}</>)).toBe('LOFI');
 });
 
 test('подвал дословно, layout даёт его каждой странице', () => {

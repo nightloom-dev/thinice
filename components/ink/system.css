@@ -151,9 +151,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-chart { position: relative; border-bottom: var(--stroke-line) solid var(--line); }
 .ti-chart > svg { position: absolute; inset: 0; width: 100%; overflow: visible; }
 .ti-chart > p { position: absolute; margin: 0; white-space: nowrap; }
-.ti-chart > .ti-chart-price { left: 0; top: 0; }
+.ti-chart-head { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-3); }
+.ti-chart-head > p { margin: 0; white-space: nowrap; }
 .ti-chart > .ti-chart-note { white-space: pre; text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper); }
-.ti-chart-tools { position: absolute; top: -4px; }
+.ti-chart-tools { margin-top: -4px; }
 .ti-chart-tools .ti-tabs { gap: var(--space-3); }
 .ti-chart-tools .ti-tabs button { min-height: 30px; }
 .ti-chart-tools .ti-tabs button::before { content: ""; position: absolute; inset: -8px -6px; }

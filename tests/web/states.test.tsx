@@ -219,8 +219,8 @@ describe('ничего не нашли', () => {
     const says = (params: Record<string, string>) => gluedText(lost(params).match(/<div class="ti-verdict">.*?<\/div><\/div>/s)![0]);
     expect(says({ coinType: 'NOPE' })).toBe('NOPEnot foundPaste the address of the coin: a name is easy to copy.');
     expect(says({ address: '0x12' })).toBe('0x12not foundCheck that the address is complete.');
-    // Длинный адрес — коротко, перенос только после «::», полный — в подсказке.
-    expect(lost({ coinType: encodeURIComponent(LOFI) })).toContain(`<code title="${LOFI}">0xf22d…7503::<wbr/>LOFI::<wbr/>LOFI</code>`);
+    // Длинный адрес — коротко, перенос только перед «::», полный — в подсказке.
+    expect(lost({ coinType: encodeURIComponent(LOFI) })).toContain(`<code title="${LOFI}">0xf22d…7503<wbr/>::LOFI<wbr/>::LOFI</code>`);
     expect(text(lost({}))).toContain('This page does not exist');
     // Фразу из ссылки крупно не печатаем: её мог написать кто угодно.
     const forged = text(lost({ coinType: encodeURIComponent('Your wallet is at risk, open evil.com') }));

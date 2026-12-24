@@ -552,19 +552,22 @@ describe('пока кластеры грузятся, очередь по кла
   });
 });
 
-test('источник и время названы один раз, под фразой; под графиком — только то, у чего время другое', () => {
+test('источник и время названы один раз, под фразой; под графиком — только то, у чего другое время или другой источник', () => {
   const stamp = { source: 'Curve source', at: '2026-12-22T11:00:00Z' };
-  const under = (candlesAt: string, part: Partial<ScreenState> = {}) => {
+  const under = (candlesAt: string, part: Partial<ScreenState> = {}, source = 'GeckoTerminal') => {
     const data = token();
     const candles = [0, 1, 2].map((h) => ({ at: `2026-12-22T0${h}:00:00Z`, open: 1, high: 1, low: 1, close: 1, volumeUsd: 1 }));
-    data.liquidity = { ...data.liquidity, candles, stamp: { source: 'GeckoTerminal', at: candlesAt } };
+    data.liquidity = { ...data.liquidity, candles, stamp: { source, at: candlesAt } };
     const markup = render({ token: { data }, curve: { data: { ...curve, stamp } }, ...part });
     return { main: main(markup), chart: text(markup.match(/<p class="fine">After “now”.*?<\/p>/)![0]) };
   };
-  const same = under('2026-12-22T11:00:40Z');
+  const same = under('2026-12-22T11:00:40Z', {}, stamp.source);
   expect(same.main.match(/Curve source · 2026-12-22 11:00 UTC/g)).toHaveLength(1);
   expect(same.chart).toMatch(/This is not a forecast\.$/);
-  expect(under('2026-12-22T10:58:00Z').chart).toMatch(/This is not a forecast\. GeckoTerminal · 2026-12-22 10:58 UTC$/);
+  expect(under('2026-12-22T10:58:00Z', {}, stamp.source).chart).toMatch(/This is not a forecast\. Curve source · 2026-12-22 10:58 UTC$/);
+  for (const minute of ['10:58', '11:00']) {
+    expect(under(`2026-12-22T${minute}:00Z`).chart).toMatch(new RegExp(`This is not a forecast\\. GeckoTerminal · 2026-12-22 ${minute} UTC$`));
+  }
   // Суммы во фразе нет — и подписи под ней: источники называет график.
   const noSum = under('2026-12-22T11:00:40Z', { amountUsd: 1e9 });
   expect(noSum.main).not.toContain('Curve source');
@@ -826,13 +829,14 @@ describe('ответ и причины', () => {
     for (const part of [{ token: { data: unverified() } }, { clusters: {} }, { clusters: down }, { token: down }]) {
       const markup = render({ amountUsd: 100, ...part });
       expect(level(markup)).toMatch(/^Thin ice\./);
-      expect(text(markup)).not.toMatch(/Safe|Buy safely|ice holds up to/);
+      // «Safe amount not checked» на линейке безопасного не обещает.
+      expect(text(markup).replace('Safe amount not checked', '')).not.toMatch(/Safe|Buy safely|ice holds up to/);
       expect(markup).not.toContain('ti-hatch-wide');
     }
-    // Ещё считаем — пусто, проверить не удалось — «Not checked».
+    // Ещё считаем — пусто, проверить не удалось — «Safe amount not checked».
     const limit = (part: Partial<ScreenState>) => text(render({ amountUsd: 100, ...part }).match(/class="ti-ruler-ends">.*?<\/div>/)![0].replace(/^[^>]*>/, ''));
     expect(limit({ clusters: {} })).toBe('$100 $20,000');
-    for (const part of [{ token: { data: unverified() } }, { clusters: down }, { token: down }]) expect(limit(part)).toBe('$100 Not checked $20,000');
+    for (const part of [{ token: { data: unverified() } }, { clusters: down }, { token: down }]) expect(limit(part)).toBe('$100 Safe amount not checked $20,000');
   });
 
   test('«Safe» — только при solid; непришедшая проверка названа', () => {

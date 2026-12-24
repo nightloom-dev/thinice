@@ -103,7 +103,7 @@ export function AmountRuler({ value, onChange, safeUpTo, min = SLIDER_MIN_USD, m
       </div>
       <div className="ti-ruler-ends">
         <span>{usd(min)}</span>
-        {safeUpTo === null ? <span>Not checked</span> : <Pen size="small">{says}</Pen>}
+        {safeUpTo === null ? <span>Safe amount not checked</span> : <Pen size="small">{says}</Pen>}
         <span>{usd(max)}</span>
       </div>
     </div>

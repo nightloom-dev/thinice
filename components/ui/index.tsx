@@ -62,10 +62,12 @@ export function StampLabel({ stamp }: { stamp: Stamp }) {
   );
 }
 
-/** «0x555f…5010::sonic::SONIC»: полный тип монеты — в `title`. Короткий адрес, «0x2», остаётся как есть. Не помещается — переносится после «::». */
+/** Тип монеты целиком. Не помещается — переносится перед «::», а не посреди имени; длинный адрес рвётся внутри. */
+export const typeParts = (type: string) => type.split('::').map((part, i) => <Fragment key={i}>{i > 0 && <><wbr />::</>}{part}</Fragment>);
+
+/** «0x555f…5010::sonic::SONIC»: полный тип монеты — в `title`. Короткий адрес, «0x2», остаётся как есть. */
 export function CoinType({ children: type }: { children: string }) {
-  const parts = type.replace(/0x[0-9a-f]{10,}/gi, (address) => shortAddress(address)).split('::');
-  return <code title={type}>{parts.map((part, i) => <Fragment key={i}>{i > 0 && <>::<wbr /></>}{part}</Fragment>)}</code>;
+  return <code title={type}>{typeParts(type.replace(/0x[0-9a-f]{10,}/gi, (address) => shortAddress(address)))}</code>;
 }
 
 export function Footer() {

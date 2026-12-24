@@ -210,7 +210,7 @@ describe('лёд', () => {
   test.each([
     ['доля группы', { clusterTokens: 100_000, clustersSupplyPct: 40 }, 'no amount is safe here'],
     ['опасные права', { checks: clean({}, { mint: 'danger' }).checks }, 'no amount is safe here'],
-    ['не всё проверено', { checks: clean({}, { mint: 'unknown' }).checks }, 'Not checked'],
+    ['не всё проверено', { checks: clean({}, { mint: 'unknown' }).checks }, 'Safe amount not checked'],
   ] as [string, Given, string][])('безопасной суммы нет: %s', (_, over, says) => {
     expect(limit(render(over))).toBe(says);
     expect(text(render(over))).not.toMatch(/ice holds up to|Buy safely/);
