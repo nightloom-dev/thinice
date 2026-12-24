@@ -54,7 +54,7 @@ export async function fullCalc(
   const queueAt = (tokens: string | number) =>
     curves && decimals !== null ? queueUsd(curves, amountUsd, Number(tokens) / 10 ** decimals) : null;
   const returned = curves ? returnedUsd(curves, amountUsd) : null;
-  // Кривая не покрывает группу (дешевле первой точки сетки) — точная котировка, как у /api/stress на экране.
+  // Кривая не покрывает группу (она за сеткой) — точная котировка, как у /api/stress на экране.
   const quotedQueue = async (tokens: string) => {
     const entry = await entryQuote(quoter, coinType, amountUsd);
     if (!entry || entry.amountOut === 0n) return null;

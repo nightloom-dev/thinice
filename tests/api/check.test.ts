@@ -100,13 +100,17 @@ test("ни группы, ни держателя — queue null", async () => {
   expect((await handle({}, await withCluster({ clusters: [], largestHolder: null }))()).body.queue).toBeNull();
 });
 
-test("держатель дешевле первой точки сетки — та же котировка, что у /api/stress", async () => {
-  const store = await withCluster({ clusters: [], largestHolder: { tokens: String(300n * 10n ** 9n), supplyPct: 0.001 } });
+test("держатель за сеткой кривой — та же котировка, что у /api/stress", async () => {
+  // Как в тесте выше: за сетку выходит только держатель, чей остаток больше доли его группы.
+  const store = await withCluster({
+    clusters: [{ kind: "creator", ...PART, wallets: ["0xa"] }],
+    largestHolder: { address: "0xa", tokens: String(900_000_000n * 10n ** 9n), supplyPct: 90 },
+  });
   const stress = await stressHandler({ sui, quoter })(
     { coinType: lofi.coinType, amountUsd: 1000, x: { source: "holder" } }, { store });
   const { body } = await handle({}, store)();
   expect(stress.queueUsd).not.toBeNull();
-  expect(body.queue).toEqual({ source: "holder", supplyPct: 0.001, leftUsd: stress.queueUsd });
+  expect(body.queue).toEqual({ source: "holder", supplyPct: 90, leftUsd: stress.queueUsd });
 });
 
 test("кластеры не успели — ответ предварительный, без очереди", async () => {

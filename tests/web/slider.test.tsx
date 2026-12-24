@@ -257,20 +257,20 @@ describe('лёд', () => {
     });
   });
 
-  test('кластер мельче первой точки сетки: вердикт по точной котировке своей суммы', () => {
+  test('кластер за сеткой кривой: вердикт по точной котировке своей суммы', () => {
     const { curves } = pool({ tokens: 50_000_000, usd: 1_000_000, feePct: 0.25, xMax: 10_000_000 });
-    const small = { curves, amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001 };
-    const without = render(small);
+    const beyond = { curves, amountUsd: 100, clusterTokens: 40_000_000, clustersSupplyPct: 4 };
+    const without = render(beyond);
     expect(valueText(without)).toBe('$100, Thin ice');
     expect(text(without)).toContain('exact quote');
 
-    const quoted = render({ ...small, exact: { amountUsd: 100, queueUsd: 99 } });
+    const quoted = render({ ...beyond, exact: { amountUsd: 100, queueUsd: 99 } });
     expect(valueText(quoted)).toBe('$100, Safe');
     expect(text(quoted)).not.toContain('exact quote');
-    expect(valueText(render({ ...small, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, Danger');
+    expect(valueText(render({ ...beyond, exact: { amountUsd: 100, queueUsd: 10 } }))).toBe('$100, Danger');
 
     for (const exact of [{ amountUsd: 110, queueUsd: 99 }, { amountUsd: 100 }]) {
-      expect(render({ ...small, exact })).toBe(without);
+      expect(render({ ...beyond, exact })).toBe(without);
     }
     // Точный ответ «посчитать нельзя» кривой не подменяется, даже если она очередь знает.
     const refused = render({ amountUsd: 100, clusterTokens: 1_000, clustersSupplyPct: 0.0001, exact: { amountUsd: 100, queueUsd: null } });

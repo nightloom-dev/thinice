@@ -56,7 +56,8 @@ describe('список кластеров', () => {
   });
 
   test('группа создателя названа отдельно, пусть и первой в ответе', () => {
-    const shown = text(render({ ...REPORT, clusters: [CREATOR, LINKED] }));
+    const beyond = { ...CREATOR, tokens: '900000000000000000' }; // за сеткой кривой
+    const shown = text(render({ ...REPORT, clusters: [beyond, LINKED] }));
     expect(shown).toContain('Creator and linked wallets 0.002% of supply In 24 h: no change Worth: not checked');
     expect(shown).toContain('3 linked wallets 12.3% of supply');
   });
