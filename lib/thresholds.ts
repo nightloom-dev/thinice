@@ -95,6 +95,7 @@ export const TOKEN_CACHE_TTL_SEC = 60;
 export const CURVE_CACHE_TTL_SEC = 30;
 export const CLUSTERS_CACHE_TTL_SEC = 600;
 export const WALLET_CACHE_TTL_SEC = 300;
+export const WALLET_PARTIAL_CACHE_TTL_SEC = 30; // источник цен ответил не на всё: спросить снова скоро, не через WALLET_CACHE_TTL_SEC
 export const CARD_TTL_SEC = 7_776_000;   // 90 дней
 export const STALE_TTL_SEC = 86_400;     // сколько просроченный ответ годится при отказе источника, §13
 
