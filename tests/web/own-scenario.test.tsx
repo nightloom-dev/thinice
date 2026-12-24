@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { lastStep } from '../../components/ink/chart.tsx';
+import { SmartInput } from '../../components/smart-input';
 import { TokenScreen } from '../../components/token-screen';
 import { type Plan, planText, readPlan, toggled } from '../../components/token-screen/scenario.ts';
 import { inPen, usd } from '../../components/ink/pen.ts';
@@ -12,15 +13,16 @@ import { savePost } from '../../components/post-memo';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import { EXACT_QUOTE_DELAY_MS, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import type { ClusterReport, Status } from '../../src/contracts';
+import type { ClusterReport, ResolveResult, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
 /** Настоящий: в тестах таймеры фейковые, а разбор ответа и планировщик React — нет. */
 const turn = setImmediate;
 /** Адрес, который знает роутер: на шаг-другой позади window.location. */
 let search = '';
+const push = vi.hoisted(() => vi.fn<(href: string) => void>());
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/', useSearchParams: () => new URLSearchParams(search),
+  usePathname: () => '/', useSearchParams: () => new URLSearchParams(search), useRouter: () => ({ push }),
 }));
 
 // Предзагрузке ссылок Next нужен настоящий браузер.
@@ -42,6 +44,8 @@ afterEach(() => opened.splice(0).forEach((unmount) => unmount()));
 let asked: string[];
 /** Суммы, для которых просили объяснение. */
 let explained: number[];
+/** Что нашёл поиск в панели. */
+let found: ResolveResult;
 /** Ответ, который держим; остальные приходят сразу. */
 let held: Promise<unknown> | undefined;
 beforeEach(() => {
@@ -49,6 +53,7 @@ beforeEach(() => {
   asked = [];
   explained = [];
   held = undefined;
+  push.mockReset();
 });
 
 /** `served` — сумма, с которой страницу собрал сервер: после «Назад» она прежняя, а адрес уже новый. `down` — маршрут, который отказал. */
@@ -66,12 +71,12 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
     asked.push(path);
     if (path === '/api/explain') explained.push((JSON.parse(String(init!.body)) as { amountUsd: number }).amountUsd);
     if (path === '/api/clusters') await held;
-    const body = path === down ? undefined : answers[path];
+    const body = path === '/api/resolve' ? found : path === down ? undefined : answers[path];
     return new Response(JSON.stringify(body ?? { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } }), { status: body ? 200 : 502 });
   });
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  const render = () => flushSync(() => root.render(<TokenScreen coinType={LOFI} initialAmountUsd={served} />));
+  const render = () => flushSync(() => root.render(<><SmartInput bar /><TokenScreen coinType={LOFI} initialAmountUsd={served} /></>));
   render();
   opened.push(() => flushSync(() => root.unmount()));
   const settle = async (ms = 0) => {
@@ -96,8 +101,22 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   /** Событие слушает корень React: цель называем сами — всплытия в этом DOM нет. */
   const fire = (type: string, el: El, part: object = {}) =>
     flushSync(() => { box.dispatchEvent(Object.defineProperty(Object.assign(new Event(type), part), 'target', { value: el })); });
+  /** Обработчик элемента: полю ввода React нужен настоящий браузер, поэтому зовём сам обработчик. */
+  const on = (el: El, name: string, event: object) => {
+    const props = Object.entries(el).find(([key]) => key.startsWith('__reactProps'))![1] as Record<string, (event: object) => void>;
+    flushSync(() => props[name]!(event));
+  };
   return {
     settle, all, find, location, history, routed,
+    /** Поиск в панели: ввели, нажали Enter, ответ пришёл. */
+    seek: async (result: ResolveResult) => {
+      found = result;
+      on(all('ti-input')[0]!, 'onChange', { target: { value: 'x' } });
+      on(all('find')[0]!, 'onSubmit', { preventDefault() {} });
+      await settle();
+    },
+    /** Линейка суммы. */
+    drag: (value: string) => on(all('ti-range')[0]!, 'onChange', { target: { value } }),
     /** Переход, после которого страница та же (key не сменился): ссылка на сумму открытия, «Назад» после неё. */
     go: async (to: string) => {
       history.replaceState(null, '', new URL(to, location.href));
@@ -339,9 +358,7 @@ describe('сценарий в адресе', () => {
     const page = await open('sui.3_sell.9');
     await page.settle(1_000);
     asked = [];
-    const range = page.all('ti-range')[0]! as unknown as Record<string, { onChange: (event: unknown) => void }>;
-    const { onChange } = range[Object.keys(range).find((key) => key.startsWith('__reactProps'))!]!;
-    flushSync(() => onChange({ target: { value: '10' } }));
+    page.drag('10');
     expect(asked).toEqual([]);
     await page.settle(300);
     expect(asked).toEqual(['/api/stress']);
@@ -504,6 +521,84 @@ describe('адрес пишется после остановки', () => {
     await page.settle(5_000);
     expect(write).not.toHaveBeenCalled();
     expect(page.tags()).toEqual([]);
+  });
+
+  // Запись после router.push отменяет переход: Next отбрасывает незавершённый (ACTION_RESTORE).
+  describe('поиск в панели', () => {
+    const wallet: ResolveResult = { kind: 'wallet', address: '0xa1' };
+
+    test('ушли раньше паузы: сценарий записан до перехода, после него — ничего, пока страница прежняя', async () => {
+      const { page, write } = await moved();
+      await page.seek(wallet);
+      expect(push).toHaveBeenCalledExactlyOnceWith('/w/0xa1');
+      expect(write).toHaveBeenCalledOnce();
+      expect(write.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder[0]!);
+      expect(page.own()).toBe('linked-1.3_sell.9');
+      // Новая страница ещё в пути, а метку сдвинули снова.
+      page.key('When: 3 linked', 'ArrowRight');
+      await page.settle(5_000);
+      expect(write).toHaveBeenCalledOnce();
+    });
+
+    test('линейку отпустили, а ждать записи она ещё не начала — после перехода записи нет', async () => {
+      const page = await open(OWN);
+      const write = vi.spyOn(page.history, 'replaceState');
+      page.drag('10');
+      await page.seek(wallet);
+      expect(push).toHaveBeenCalledOnce();
+      await page.settle(5_000);
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    test('та же монета и сумма: сценарий снят, объяснение одно; после перехода и «Назад» адрес снова пишется', async () => {
+      const { page, write } = await moved();
+      const before = page.location.href;
+      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      expect(push).toHaveBeenCalledOnce();
+      expect(write).not.toHaveBeenCalled();
+      await page.go(push.mock.calls[0]![0]);
+      expect(page.tags()).toEqual([]);
+      expect(explained).toEqual([1_000, 1_000]);
+      page.click('ti-scenario', 'All of them');
+      page.click('own-open', 'Make your own');
+      page.click('ti-event', 'SUI falls');
+      await page.settle(EXACT_QUOTE_DELAY_MS);
+      expect(page.own()).toContain('sui.');
+
+      await page.go(before);
+      expect(page.tags()).toHaveLength(2);
+      page.key('When: 3 linked', 'ArrowRight');
+      await page.settle(EXACT_QUOTE_DELAY_MS);
+      expect(page.own()).toBe('linked-1.1_sell.9');
+    });
+
+    test('нашли адрес, который ещё не сменился: перехода не будет — сценарий снят, следующий пишется', async () => {
+      // Сервер помнит другую сумму: запись о посте экран не открывает заново.
+      const page = await open('', { served: 500 });
+      const write = vi.spyOn(page.history, 'replaceState');
+      page.click('own-open', 'Make your own');
+      page.click('ti-event', 'SUI falls');
+      expect(page.tags()).not.toEqual([]);
+      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      expect(new URL(push.mock.calls[0]![0], page.location.href).href).toBe(page.location.href);
+      expect(page.tags()).toEqual([]);
+      await page.settle(5_000);
+      expect(write).not.toHaveBeenCalled();
+      page.click('ti-event', 'SUI falls');
+      await page.settle(EXACT_QUOTE_DELAY_MS);
+      expect(page.own()).toContain('sui.');
+    });
+
+    test('начали переход и тут же нашли эту же страницу: остались на ней — адрес снова пишется', async () => {
+      const page = await open('', { served: 500 });
+      await page.seek(wallet);
+      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      expect(push).toHaveBeenCalledTimes(2);
+      page.click('own-open', 'Make your own');
+      page.click('ti-event', 'SUI falls');
+      await page.settle(EXACT_QUOTE_DELAY_MS);
+      expect(page.own()).toContain('sui.');
+    });
   });
 
   test('экран закрыли раньше паузы — записи нет', async () => {
