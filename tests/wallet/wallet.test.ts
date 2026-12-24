@@ -112,8 +112,8 @@ test('лимит источника кончился после первого �
   const report = await readWallet({ sui: reader(), quoter, market: limited, entryTiming }, recorded.address);
   expect(report.diagnoses.map((d) => [d.kind, d.digest])).toEqual([['thin_ice', DIGEST]]);
   expect(report.pricesMissing).toBeGreaterThan(0);
-  // После отказа ту же монету того же пула не спрашиваем на каждой сделке заново.
-  expect(asked.slice(1)).toEqual([...new Set(asked.slice(1))]);
+  // Лимит — на минуту: после отказа источник больше не спрашиваем ни о чём.
+  expect(asked).toHaveLength(2);
 });
 
 test('источник отвечает медленно — свечи запрашиваем, пока не вышел бюджет, остальное считаем непроверенным', async () => {
@@ -241,7 +241,10 @@ test('две сделки в разных пулах TOK/SUI — свечи SUI 
   const asked: string[] = [];
   await costs(bought([USDC.type, 220], 100, [1, 1.01], 2), {
     ...source,
-    pools: async () => [{ address: 'small', tvlUsd: 1 }, { address: 'main', tvlUsd: 100 }] as Pool[],
+    pools: async () => [
+      { address: 'small', tvlUsd: 1, volume24hUsd: 5 }, { address: 'main', tvlUsd: 100, volume24hUsd: 5 },
+      { address: 'dead', tvlUsd: 1_000, volume24hUsd: 0 }, // крупнее всех, но без сделок: свечей у него нет
+    ] as Pool[],
     candles: (pool, o) => {
       if (o.coinType === SUI) asked.push(pool);
       return source.candles(pool, o);
@@ -285,7 +288,7 @@ test('отказ pools — переплата не проверена: сдел�
     ...market(() => SUI_USD),
     pools: (coinType) => {
       asked.push(coinType);
-      return Promise.reject(new UpstreamError('429'));
+      return Promise.reject(new UpstreamError('GeckoTerminal: HTTP 500'));
     },
   });
   expect(report.pricesMissing).toBe(2);
