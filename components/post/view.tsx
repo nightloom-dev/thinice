@@ -7,7 +7,7 @@ import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Pen, Struck, Tick } from '../ink/marks.tsx';
-import { cx, type Ice, iceOf, inPen, shortAddress } from '../ink/pen.ts';
+import { cx, type Ice, iceOf, inPen } from '../ink/pen.ts';
 import { Amount, Back, evenLine, parseUsd } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
@@ -15,7 +15,7 @@ import { POST_CUT } from '../post-memo';
 import { TokenCard } from '../snapshot/dialog';
 import { model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
-import { outcomeText, StampLabel, tokenHref, usdCents } from '../ui';
+import { CoinType, outcomeText, StampLabel, tokenHref, usdCents } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
 
@@ -160,12 +160,6 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   if (!verdict || answer.sumUsd === null || answer.shown === undefined) return { why: answer.reason };
   const level = outcomeLevel(amountUsd, answer.sumUsd, ownUsd, answer.shown !== 'you');
   return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why: outcomeText(answer.shown, answer.analysedOnly) };
-}
-
-/** «0xf22d…7503::LOFI»: полный тип монеты — в `title` и на экране токена. */
-function CoinType({ children: type }: { children: string }) {
-  const [address, , ...name] = type.split('::');
-  return <code title={type}>{[shortAddress(address!), ...name].join('::')}</code>;
 }
 
 function Money({ coinType, state, m, onRetry }: { coinType: string; state?: ScreenState; m?: Model; onRetry: () => void }) {

@@ -214,8 +214,14 @@ export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'
   );
 }
 
-/** `id` — адрес монеты: символы повторяются; `address` пишет его под именем; `why` — по строке на причину. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
-export interface Holding { id: string; token: string; address?: string; paperUsd?: number; handUsd?: number; why?: string; href?: string }
+/**
+ * `id` — адрес монеты: символы повторяются; `address` пишет его под именем; `why` — по строке на причину. Нет `paperUsd` или `handUsd` — «Not checked», а не $0.
+ * `coins` — монеты с одной причиной на всех: строка раскрывается, `token` — её слова, `why` — рядом с ними.
+ */
+export interface Holding { id: string; token: string; address?: ReactNode; paperUsd?: number; handUsd?: number; why?: string; href?: string; coins?: Holding[] }
+const coinName = ({ token, address, href }: Holding) => (
+  <>{href ? <Link href={href} prefetch={false}>{token}</Link> : token}{address && <> {address}</>}</>
+);
 /** `total` — строка итога, если суммы не названы в заголовке. Непроверенные монеты в неё не входят. `waiting` — ответ в пути: суммы пустые. */
 export function HoldingsTable({ rows, total = false, waiting = false }: { rows: Holding[]; total?: boolean; waiting?: boolean }) {
   const none = waiting ? '\u00a0' : NOT_CHECKED;
@@ -231,11 +237,24 @@ export function HoldingsTable({ rows, total = false, waiting = false }: { rows: 
           <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
         </thead>
         <Writing as="tbody" answer={waiting ? null : `holdings ${answer}`} budgetMs={800}>
-          {rows.map(({ id, token, address, paperUsd, handUsd, why: reason, href }) => {
+          {rows.map((row) => {
+            const { id, token, paperUsd, handUsd, why: reason, coins } = row;
+            if (coins) {
+              return (
+                <tr key={id}>
+                  <td colSpan={why ? 4 : 3} className="ti-holdings-more">
+                    <details>
+                      <summary><b>{token}</b> {reason}</summary>
+                      <ul>{coins.map((coin) => <li key={coin.id}>{coinName(coin)}</li>)}</ul>
+                    </details>
+                  </td>
+                </tr>
+              );
+            }
             const ice = paperUsd === undefined || handUsd === undefined ? undefined : iceState(paperUsd, handUsd);
             return (
               <tr key={id}>
-                <th scope="row">{href ? <Link href={href} prefetch={false}>{token}</Link> : token}{address && <> <code>{address}</code></>}</th>
+                <th scope="row">{coinName(row)}</th>
                 <td>
                   {paperUsd === undefined ? none : ice === undefined || ice === 'holds' ? usd(paperUsd) : <Struck state={ice} amountUsd={paperUsd} small />}
                 </td>

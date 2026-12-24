@@ -38,6 +38,8 @@ const REPORT: WalletReport = {
   pricesMissing: 0,
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
+/** Две монеты без цены. */
+const TWO = [...REPORT.unpriced, { coinType: `0x${'7'.repeat(64)}::x::X`, symbol: 'X', amount: '1' }];
 const view = (report: WalletReport, rest: Partial<ComponentProps<typeof Wallet>> = {}) =>
   html(<Wallet address={report.address} own={false} report={report} {...rest} />);
 /** Строки таблицы монет: ячейки без разметки. */
@@ -137,9 +139,35 @@ describe('кошелёк', () => {
     expect(heading({ ...kept, unpriced: [] })).toContain('ti-tick');
     expect(text(view({ ...kept, unpriced: [] }))).not.toMatch(/not checked|only exists on the screen/i);
     expect(heading(kept)).not.toContain('ti-tick');
-    expect(text(view(kept))).toContain('1 coin was not checked: no price or no exit quote right now. Not in these sums.');
-    const two = [...REPORT.unpriced, { coinType: '0x7::x::X', symbol: 'X', amount: '1' }];
-    expect(text(view({ ...kept, unpriced: two }))).toContain('2 coins were not checked');
+    expect(text(view(kept))).toContain('everything now. 1 coin not checked is not in these sums.');
+    expect(text(view({ ...kept, unpriced: TWO }))).toContain('everything now. 2 coins not checked are not in these sums.');
+  });
+
+  test('непроверенные монеты: одна — обычной строкой, от двух — одна раскрывающаяся, причина один раз', () => {
+    const why = 'No price or no exit quote right now';
+    expect(view(REPORT)).not.toContain('<details');
+    expect(rows(view(REPORT)).at(-1)).toEqual(['WHO 0x3::who::WHO', 'Not checked', 'Not checked', why]);
+
+    for (const report of [{ ...REPORT, unpriced: TWO }, { ...EMPTY, unpriced: TWO }]) {
+      const out = view(report);
+      expect(rows(out)).toHaveLength(report.positions.length + 1);
+      expect(rows(out).at(-1)).toEqual([`2 coins not checked ${why} WHO 0x3::who::WHO X 0x7777…7777::x::X`]);
+      expect(out.split('<table')[1]!.split(why)).toHaveLength(2);
+      const [, summary, inside] = out.match(/<details><summary>(.*?)<\/summary>(.*?)<\/details>/)!;
+      expect(text(summary!)).toBe(`2 coins not checked ${why}`);
+      expect([...inside!.matchAll(/href="([^"]*)"/g)].map(([, href]) => href))
+        .toEqual(TWO.map(({ coinType }) => `/t/${encodeURIComponent(coinType)}?amount=1000`));
+    }
+  });
+
+  test('тип монеты коротко, полностью — в подсказке и в ссылке', () => {
+    const [sonic, quote] = [`0x555f${'0'.repeat(56)}5010::sonic::SONIC`, `0x${'ab'.repeat(32)}::usd::USD`];
+    const cell = (coinType: string) => view({ ...REPORT, positions: [{ ...REPORT.positions[1]!, coinType }], unpriced: [] });
+    expect(cell(sonic)).toContain(`<code title="${sonic}">0x555f…5010::sonic::SONIC</code>`);
+    expect(cell(sonic)).toContain(`href="/t/${encodeURIComponent(sonic)}?amount=1000"`);
+    // Адреса внутри типа сокращаются тоже, а короткий остаётся как есть.
+    expect(text(cell(`${quote.replace('usd::USD', 'lp::LP')}<${quote}, 0x2::sui::SUI>`)))
+      .toContain('0xabab…abab::lp::LP&lt;0xabab…abab::usd::USD, 0x2::sui::SUI&gt;');
   });
 
   test('на руки больше, чем на бумаге, — держит, причины потери нет', () => {
@@ -354,7 +382,7 @@ describe('кошелёк', () => {
 
   test('есть только монеты без цены — «not checked», а не «нечего продавать»', () => {
     const out = view({ ...EMPTY, unpriced: REPORT.unpriced });
-    expect(text(out)).toContain('This wallet not checked 1 coin was not checked: no price or no exit quote right now.');
+    expect(text(out)).toContain('This wallet not checked 1 coin not checked: no price or no exit quote right now.');
     expect(rows(out)).toEqual([['WHO 0x3::who::WHO', 'Not checked', 'Not checked', 'No price or no exit quote right now']]);
     expect(text(out)).not.toMatch(/\$0|NaN|nothing to sell/);
   });

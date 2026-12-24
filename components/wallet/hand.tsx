@@ -2,10 +2,10 @@
 import { DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds';
 import type { Position, WalletReport } from '../../src/contracts';
 import { type Holding, HoldingsTable } from '../ink/lists';
-import { iceState, sharePct } from '../ink/pen';
+import { count, iceState, sharePct } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { WalletCard } from '../snapshot/dialog';
-import { StampLabel, tokenHref } from '../ui';
+import { CoinType, StampLabel, tokenHref } from '../ui';
 import { whose } from './tabs';
 
 function loss({ note, paperUsd, handUsd }: Position, own: boolean): string | undefined {
@@ -30,35 +30,38 @@ const why = (position: Position, own: boolean) =>
   [loss(position, own), exitDays(position), share(position)].filter(Boolean).join('\n');
 
 /** Пустая таблица, пока отчёт в пути: место под ответ занято заранее. */
-const BLANK: Holding[] = [1, 2, 3, 4, 5].map((id) => ({ id: `${id}`, token: '\u00a0', address: '\u00a0', why: '\u00a0' }));
+const BLANK: Holding[] = [1, 2, 3, 4, 5].map((id) => ({ id: `${id}`, token: '\u00a0', address: <code>{'\u00a0'}</code>, why: '\u00a0' }));
+
+const NO_PRICE = 'No price or no exit quote right now';
 
 /** `report` нет — отчёт ещё в пути. */
 export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
   const { paperUsd = 0, handUsd = 0, positions = [], unpriced = [], stamp } = report ?? {};
   const row = (coinType: string, symbol: string) => ({
-    id: coinType, token: symbol, address: coinType, href: tokenHref(coinType, DEFAULT_AMOUNT_USD),
+    id: coinType, token: symbol, address: <CoinType>{coinType}</CoinType>, href: tokenHref(coinType, DEFAULT_AMOUNT_USD),
   });
+  const skipped = `${count(unpriced.length, 'coin')} not checked`;
+  const unchecked: Holding[] = unpriced.map(({ coinType, symbol }) => ({ ...row(coinType, symbol), why: NO_PRICE }));
   const rows: Holding[] = [
     ...positions.map((position) => ({
       ...row(position.coinType, position.symbol), paperUsd: position.paperUsd, handUsd: position.handUsd, why: why(position, own),
     })),
-    ...unpriced.map(({ coinType, symbol }) => ({ ...row(coinType, symbol), why: 'No price or no exit quote right now' })),
+    ...(unchecked.length > 1 ? [{ id: 'unchecked', token: skipped, why: NO_PRICE, coins: unchecked }] : unchecked),
   ];
-  const skipped = unpriced.length > 0
-    && `${unpriced.length} ${unpriced.length === 1 ? 'coin was' : 'coins were'} not checked: no price or no exit quote right now.`;
 
   return (
     <>
       {!report ? <Verdict title={whose(own)} say="reading the coins" busy reason="Each coin is checked against its own pools." />
         : positions.length === 0 ? (
-          <Verdict title={whose(own)} say={skipped ? 'not checked' : 'nothing to sell'} reason={skipped || 'No positions worth more than $1 found.'} />
+          <Verdict title={whose(own)} say={unpriced.length > 0 ? 'not checked' : 'nothing to sell'}
+            reason={unpriced.length > 0 ? `${skipped}: no price or no exit quote right now.` : 'No positions worth more than $1 found.'} />
         ) : (
           <Verdict long title={<>{whose(own)}{' '}<br />shows</>} amount={paperUsd} back={handUsd}
             state={iceState(paperUsd, handUsd, unpriced.length > 0)}
             reason={<>
               if {own ? 'you sell' : 'it sells'} everything now.
               {iceState(paperUsd, handUsd) !== 'holds' && ' The rest only exists on the screen.'}
-              {skipped && ` ${skipped} Not in these sums.`}
+              {unpriced.length > 0 && ` ${skipped} ${unpriced.length === 1 ? 'is' : 'are'} not in these sums.`}
             </>} />
         )}
       <p className="fine">
