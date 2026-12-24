@@ -95,6 +95,8 @@ describe('обещания', () => {
     expect(text(html(<Claims data={[first!]} />))).toMatch(/^We could check 0 of 1 claim\. going to 10x/);
     expect(text(calm)).toContain('going to 10x not checkable A price forecast.');
     expect(text(calm)).toContain('supported The mint, freeze, upgrade and sell checks found no problem.');
+    const lock = { quote: 'LP is locked', type: 'other' as const };
+    expect(text(html(<Claims data={[{ quote: lock.quote, status: 'not checkable' }]} claims={[lock]} />))).toContain('LP is locked not checkable We can’t confirm a lock. Statuses');
   });
 
   test('пост: цитаты подчёркнуты, спецсимволы и HTML остаются текстом; без текста блока нет', () => {

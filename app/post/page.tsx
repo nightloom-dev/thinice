@@ -9,8 +9,6 @@ export default function PostPage() {
     <div className="ti-page frame">
       <TopBar />
       <main>
-        <h1 className="print-title">Is what the post says true?</h1>
-        <p className="print-lead">We check each claim against the chain.</p>
         <PostScreen />
       </main>
     </div>

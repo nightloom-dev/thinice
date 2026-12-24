@@ -232,7 +232,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .tw-plain { padding: 14px 0 16px; }
 .tw-line { font-size: clamp(30px, 4.3vw, 62px); font-weight: 800; letter-spacing: -.025em; line-height: 1.15; }
 .tw-pen { font-size: var(--tw-pen); line-height: .8; transform: rotate(-2deg); transform-origin: left; }
-.tw-why { grid-column: 1 / -1; margin-top: 6px; }
+.tw-why { grid-column: 1 / -1; max-width: none; margin-top: 6px; }
 .post blockquote { max-width: 24em; margin-bottom: var(--space-4); }
 .claims { width: 100%; border-collapse: collapse; text-align: left; }
 .claims th, .claims td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); vertical-align: middle; font-weight: 700; }
@@ -247,9 +247,10 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
 .post-from { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
-/* The checks and the money read as one sentence. Its longest form lies unseen in the same cell and keeps the place. */
-.post-from > * { grid-area: 1 / 1; } .post-from > .held { visibility: hidden; } .post-from h2 { display: inline; }
-.post-from .pen-value { line-height: .5; vertical-align: -.1em; }
+/* The answer takes the place of the question, and the money adds to it. The longest form of both lies unseen in the same cell and keeps the place. */
+.post-title { display: grid; grid-template-columns: minmax(0, 1fr); }
+:is(.post-from, .post-title) > * { grid-area: 1 / 1; } :is(.post-from, .post-title) > .held { visibility: hidden; }
+:is(.post-from, .post-title) .pen-value { line-height: .5; vertical-align: -.1em; } .post-title .pen-value { font-size: 1.4em; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
 .tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
@@ -263,8 +264,10 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .tw-pen { justify-self: start; }
 /* The answer in print is lower than a word in pen: its place is as high as the wait, so the lines below stay. */
 .tw > :nth-child(2) { min-height: calc(.8 * var(--tw-pen)); align-content: center; }
-/* On a phone the answer takes two lines: they are kept from the start, so nothing jumps when it comes. */
-@media (max-width: 620px) { .tw-why { min-height: 2lh; } .post-from { min-height: 60px; } }
+/* The longest reason is 644px wide: one line on a wide screen, two or three on a narrow one. They are kept from the start, so nothing jumps when it comes. */
+@media (max-width: 720px) { .tw-why { min-height: 2lh; } }
+@media (max-width: 370px) { .tw-why { min-height: 3lh; } }
+@media (max-width: 620px) { .post-from { min-height: 60px; } }
 
 /* wallet */
 .coins { width: 100%; margin-top: var(--space-4); border-collapse: collapse; text-align: left; }

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ExplainResponse, Explanation, ParsedInput } from '../../src/contracts';
-import { headline, WHY } from '../claims';
+import { headline, whyOf } from '../claims';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
@@ -146,19 +146,18 @@ const Failed = ({ children, onRetry }: { children: ReactNode; onRetry: () => voi
   </div>
 );
 
-function Summary({ checked: { coin, claims, explain }, statuses, onRetry }: { checked: Checked; statuses: (Status | undefined)[]; onRetry: () => void }) {
+/** Чего ещё ждём или почему обещания не разобраны. Сам ответ — в заголовке экрана. */
+function Pending({ checked: { coin, claims, explain }, onRetry }: { checked: Checked; onRetry: () => void }) {
   if (!coin) return <Pen as="p">reading the post</Pen>;
   if (!claims) return <Failed onRetry={onRetry}>We could not read the claims in this text.</Failed>;
-  if (!claims.length) return <span>We found no claims in this post.</span>;
   if (explain?.error) return <Failed onRetry={onRetry}>{explain.error.message}</Failed>;
-  return explain?.data ? <h2 className="print-lead"><b>{headline(statuses)}</b></h2> : <Pen as="p">checking the claims</Pen>;
+  return claims.length && !explain ? <Pen as="p">checking the claims</Pen> : null;
 }
 
-/** Деньги рядом с итогом проверки: сколько вернётся с суммой из поста. `when` — продолжение фразы вместе с её началом: пробелом или точкой. */
-const Follow = ({ amountUsd, back, when }: { amountUsd: number; back: string; when: string }) => (
-  <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back{when}</span>
+/** Сколько вернётся с суммой из поста. Условие стоит один раз — у крупной суммы внизу. */
+const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
+  <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back.</span>
 );
-const ifOf = (why: string) => why.replace(/^If/, ' if');
 /** Отказ сети приходит с текстом её ошибки любой длины: в разборе — коротко, целиком он стоит у крупной суммы. */
 const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
@@ -204,50 +203,75 @@ function OutcomeChart({ state: { token: { data: token }, amountUsd }, m }: { sta
   return <WhatIfChart bare liquidity={token.liquidity} curves={curves} scenario={scenario} events={events} at={at} />;
 }
 
-export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () => void }) {
+/** Что известно о посте: строки, статусы и итог. `title` — ответ в заголовок экрана, нет — ещё ждём; `note` — что к нему добавить. */
+function read(checked: Checked) {
   const { claims = [], coin, state } = checked;
   const text = checked.text.slice(0, AI_MAX_CHARS);
-  const { lines, rest, lost } = splitPost(text, claims.map(({ quote }) => quote), coin?.amountUsd);
+  const post = splitPost(text, claims.map(({ quote }) => quote), coin?.amountUsd);
   const m = state && model(state);
-  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её. Нет такой строки — ответы о монете перу не важны.
-  const hasSum = lines.some(({ sum }) => sum !== undefined);
+  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её. Нет такой строки — статусы не ждут ответов о монете.
+  const hasSum = post.lines.some(({ sum }) => sum !== undefined);
   const ready = (!claims.length || !!checked.explain) && (!!state || !hasSum);
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
   const back = exit?.back === undefined ? undefined : inPen(exit.back);
-  const why = exit?.why && `${shortly(exit.why).replace(/\.$/, '')}.`;
+  // Почему суммы нет или она $0. Условие «if price returns…» сюда не идёт: оно внизу.
+  const why = exit?.why && (back === undefined || m?.unsellable) ? `${shortly(exit.why).replace(/\.$/, '')}.` : undefined;
   // Статусы приходят в порядке запроса; чужой цитате статус не отдаём.
   const statuses = claims.map(({ quote }, i) => {
     const answer = explain?.data?.claims[i];
     return answer?.quote === quote ? answer.status : undefined;
   });
+  const money = coin && hasSum && back && <Follow amountUsd={coin.amountUsd} back={back} />;
+  const [answer, match] = headline(statuses).split(', and ');
+  let title: ReactNode, note: ReactNode = <>{money} {money && why}</>;
+  if (coin && checked.claims && !claims.length) title = 'We found no claims in this post.';
+  else if (explain?.data && statuses.includes('contradicted')) title = answer;
+  // Ничего не опровергнуто — первыми деньги: «проверили, сходится» в заголовке читалось бы как одобрение.
+  else if (explain?.data && money) [title, note] = [money, <>{why} {headline(statuses)}</>];
+  else if (explain?.data) [title, note] = [match ? `${answer}.` : answer, match && match[0]!.toUpperCase() + match.slice(1)];
+  return { ...post, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, title, note };
+}
+
+/** Заголовок экрана: вопрос, а после проверки — ответ на него. Место под оба занято сразу: поле под ними не сдвигается. */
+export function PostTitle({ checked }: { checked: Checked | null }) {
+  const title = checked && read(checked).title;
+  const Question = title ? 'p' : 'h1';
+  return (
+    <div className="post-title" aria-live="polite">
+      {title && <h1 className="print-title">{title}</h1>}
+      <div className={title ? 'held' : undefined} aria-hidden={title ? true : undefined}>
+        <Question className="print-title">Is what the post says true?</Question>
+        <p className="print-lead">We check each claim against the chain.</p>
+      </div>
+      <p className="print-title held" aria-hidden="true"><Follow amountUsd={10_000} back={usd(10_000)} /></p>
+    </div>
+  );
+}
+
+export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () => void }) {
+  const { lines, rest, lost, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, note } = read(checked);
   const found = (claim: number) => {
-    const { quote, type } = claims[claim]!;
+    const { quote } = claims[claim]!;
     const status = statuses[claim];
-    return { quote, said: status, state: status && GESTURE[status], why: status && WHY[type][status], waiting: !explain };
+    // Пояснение зависит от ответа о монете: до него место пустое, иначе текст сменился бы на глазах.
+    return { quote, said: status, state: status && GESTURE[status], why: status && state && whyOf(claims[claim]!, status, state.token.data), waiting: !explain };
   };
-  /** Ответ на сумму из поста — с тем же условием, что в первой строке. */
+  /** Ответ на сумму из поста: сколько вернётся, а если нисколько — почему. */
   const counted = (quote: string) => ({
     quote, said: back ? <>{back}<Back /></> : exit && m?.noMarket ? 'no exit market' : undefined,
     state: exit?.state, why, waiting: !exit,
   });
   const size = cx('tw-line', text.length > usualLength && 'is-long');
-  const money = coin && hasSum && back && why && <Follow amountUsd={coin.amountUsd} back={back} when={m?.unsellable ? `. ${why}` : ifOf(why)} />;
-  // Ничего не опровергнуто — первыми деньги: «проверили, сходится» жирным читалось бы как одобрение.
-  const moneyFirst = money && claims.length > 0 && !!explain?.data && !statuses.includes('contradicted');
   return (
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status">
-          <div>
-            {moneyFirst
-              ? <><h2 className="print-lead"><b>{money}</b></h2> <span>{headline(statuses)}</span></>
-              : <><Summary checked={{ ...checked, explain }} statuses={statuses} onRetry={onRetry} /> {money}</>}
-          </div>
+          <div><Pending checked={{ ...checked, explain }} onRetry={onRetry} /> {note}</div>
           {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего «Only …»: одно обещание не проверено. */}
           {coin && hasSum && (
             <p className="held" aria-hidden="true">
-              <b><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} when={`${ifOf(outcomeText('holder', true))}.`} /></b>{' '}
+              <Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} />{' '}
               {headline(claims.map((_, i) => (i || claims.length === 1 ? 'supported' : undefined)))}
             </p>
           )}

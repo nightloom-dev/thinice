@@ -7,7 +7,7 @@ import { Button } from '../ink/forms.tsx';
 import { load, loadClusters } from '../load';
 import { type Answer, ask, hrefFor, POST_EXAMPLE, remember, ResolveAnswer } from '../smart-input';
 import { model, type ScreenState } from '../token-screen/model';
-import { type Checked, PostView } from './view';
+import { type Checked, PostTitle, PostView } from './view';
 
 /** Пост, у которого монета уже известна. */
 type Found = Pick<Checked, 'text' | 'claims'> & { coin: NonNullable<Checked['coin']> };
@@ -92,6 +92,7 @@ export function PostScreen() {
 
   return (
     <>
+      <PostTitle checked={checked} />
       <form className="find big post-ask" onSubmit={(event) => { event.preventDefault(); void read(text); }}>
         <textarea
           ref={field} className="ti-input print-field" aria-label="Text of an X post" placeholder="Paste the text of the post" rows={3}
