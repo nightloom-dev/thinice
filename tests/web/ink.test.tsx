@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { iceOf, iceState, lossLevel, pct, penText, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
+import { iceOf, iceState, lossLevel, pct, penText, percent, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -69,4 +69,8 @@ test('зачёркнутая сумма остаётся текстом, штр�
 
 test('доля выпуска: две цифры после точки, как в тексте проверки; ненулевая — не «0%»', () => {
   expect([6.69, 12.3456, 30, 0.0131, 0.002, 0].map(sharePct)).toEqual(['6.69%', '12.35%', '30%', '0.01%', 'under 0.01%', '0%']);
+});
+
+test('сдвиг цены и комиссия: три значащие цифры, мелкая комиссия не округляется до сотых', () => {
+  expect([47.6190476, 3.1549, 0.25, 0.005, 0].map(percent)).toEqual(['47.6%', '3.15%', '0.25%', '0.005%', '0%']);
 });

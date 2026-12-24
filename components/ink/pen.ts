@@ -19,6 +19,8 @@ export const growth = (percent: number) => (percent < 1_000 ? `${percent.toLocal
   : `about ${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2 })}×`);
 /** Доля выпуска, уже в процентах. Правило то же, что у текста проверки (`percent` в lib/clusters.ts): они стоят рядом. 0.002% — не ноль. */
 export const sharePct = (n: number) => (n > 0 && n.toFixed(2) === '0.00' ? 'under 0.01%' : `${Number(n.toFixed(2))}%`);
+/** Сдвиг цены и комиссия, уже в процентах. Не доли выпуска (`sharePct`): важны три значащие цифры, а не сотые. */
+export const percent = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 /** Число со словом: «1 trade», «3 trades». */
 export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
