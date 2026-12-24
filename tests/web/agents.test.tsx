@@ -8,14 +8,15 @@ import { z } from 'zod';
 import AgentsPage from '../../app/agents/page';
 import { schema } from '../../app/api/v1/check/handler';
 import { Agents, askCheck, checkBody, coinName, ERRORS } from '../../components/agents';
-import { Answer, Code, Copy, example, noted } from '../../components/agents/answer';
+import { Answer, breakable, Code, Copy, example, noted } from '../../components/agents/answer';
 import { Button, Field } from '../../components/ink/forms';
 import { Sum } from '../../components/ink/text';
 import { TOKENS } from '../../components/smart-input';
 import { ApiFailure, failure } from '../../lib/http';
 import type { CheckResult, ErrorCode } from '../../src/contracts';
-import { browser } from './dom';
+import { browser, click, type El } from './dom';
 import { elements } from './elements';
+import { fontWidth } from './font';
 import { gluedText, text } from './text';
 
 // Загрузку держит состояние компонента, а DOM в тестах нет: булевы useState подменяем. Поле монеты тогда тоже раскрыто.
@@ -74,7 +75,7 @@ describe('страница /agents', () => {
     expect(request).not.toHaveBeenCalled();
     expect(page).toMatch(/<button type="submit"[^>]*>Check token<\/button>/);
     expect(text(page)).toContain('Press “Check token” to see a live response.');
-    for (const part of ['/api/v1/check', '/api/mcp', 'check_token']) expect(page).toContain(part);
+    for (const part of ['/api/v1/check', '/api/mcp', 'check_token']) expect(text(page)).toContain(part);
   });
 
   test('порядок блоков: Request, How to connect, Open this check, Answer, Errors and limits', () => {
@@ -227,8 +228,74 @@ describe('страница /agents', () => {
     });
   });
 
+  describe('ответ виден целиком', () => {
+    const tab = browser();
+    // Высота свёрнутого блока дробная, как у 80vh; scrollHeight браузер округляет.
+    const place = 649.6;
+    let resized = () => {};
+    let unmount = () => {};
+    beforeEach(() => {
+      vi.stubGlobal('getComputedStyle', () => ({ minHeight: `${place}px` }));
+      vi.stubGlobal('ResizeObserver', class { constructor(measure: () => void) { resized = measure; } observe() {} disconnect() {} });
+    });
+    afterEach(() => unmount());
+
+    /** `tall` — высота всех строк; короче блока — scrollHeight равен его высоте. */
+    const open = (tall: number) => {
+      const box = tab.doc.createElement('div');
+      const root = createRoot(box as unknown as Element);
+      unmount = () => flushSync(() => root.unmount());
+      const show = (props: ComponentProps<typeof Answer>) => flushSync(() => root.render(<Answer {...props} />));
+      show({});
+      const code = box.querySelector('.json')!;
+      const height = (value: number) => {
+        Object.assign(code, { scrollHeight: Math.max(value, Math.round(place)) });
+        flushSync(() => resized());
+      };
+      height(tall);
+      const button = () => box.querySelector('.more')!.childNodes[0] as El | undefined;
+      return { box, code, show, height, button, press: () => click(box, button()!) };
+    };
+
+    test('не поместился — «Show all N lines» раскрывает блок, «Show less» сворачивает и остаётся на экране', () => {
+      const { code, button, press } = open(2647);
+      expect(button()!.textContent).toBe(`Show all ${noted(example).length} lines`);
+      expect(button()!.attrs['aria-expanded']).toBe('false');
+      const scrollIntoView = vi.fn(() => { expect(code.attrs.class).toBe('json'); });
+      Object.assign(button()!, { scrollIntoView });
+      press();
+      expect(code.attrs.class).toBe('json is-open');
+      expect(button()!.textContent).toBe('Show less');
+      expect(button()!.attrs['aria-expanded']).toBe('true');
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      press();
+      expect(code.attrs.class).toBe('json');
+      expect(button()!.textContent).toContain('Show all');
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    });
+
+    test('поместился — кнопки нет, и у раскрытого тоже; место под неё остаётся', () => {
+      const { box, height, show, button, press } = open(200);
+      expect(button()).toBeUndefined();
+      height(2647);
+      press();
+      show({ answer: { error: { code: 'RATE_LIMITED', message: 'Wait' } } });
+      height(162);
+      expect(button()).toBeUndefined();
+      expect(box.querySelector('.more')).not.toBeNull();
+      expect(css).toMatch(/\.reply \.more \{ min-height: 44px;/);
+    });
+
+    test('высота занята заранее: раскрытый блок не ниже свёрнутого; у запроса кнопки нет', () => {
+      expect(css).toContain('.reply .json { height: var(--code); min-height: var(--code); overflow-y: auto;');
+      expect(css).toContain('.reply .json.is-open { height: auto; }');
+      expect(html(<AgentsPage />).match(/>Show all \d+ lines</g)).toEqual([`>Show all ${noted(example).length} lines<`]);
+    });
+  });
+
   describe('экран после «Check token»', () => {
     const tab = browser();
+    beforeEach(() => { vi.stubGlobal('getComputedStyle', () => ({ minHeight: '650px' })); });
 
     test('подводится к строке «Checking…» один раз на запрос, в том числе на повтор после ошибки', () => {
       const box = tab.doc.createElement('div');
@@ -282,6 +349,30 @@ describe('страница /agents', () => {
     expect(margin).toBeGreaterThan(out!);
   });
 
+  test('адрес сайта и тип монеты переносятся перед «/» и «::», а не посреди слова; на широком экране — не переносятся', () => {
+    const shown = (value: string) => html(<>{breakable(value)}</>);
+    expect(shown('POST https://thinice.app/api/v1/check')).toBe('POST https://thinice.app<wbr/>/api<wbr/>/v1<wbr/>/check');
+    expect(shown('0x5::lofi::LOFI')).toBe('0x5<wbr/>::lofi<wbr/>::LOFI');
+    expect(shown('one can mint more')).toBe('one can mint more');
+    // Запрос и «How to connect».
+    expect(html(<AgentsPage />).match(/\/v1<wbr\/>\/check</g)).toHaveLength(2);
+    expect(css.match(/\.json wbr \{[^}]*\}/g)).toEqual(['.json wbr { display: none; }', '.json wbr { display: inline; }']);
+  });
+
+  test('на телефоне пометка под строкой начинается там же, где её поле', () => {
+    const page = html(<Answer />);
+    const pad = (field: string) => Number(page.match(new RegExp(`--pad:(\\d+)"><code> *&quot;${field}&quot;`))![1]);
+    expect([pad('iceHoldsUsd'), pad('expectedUsd'), pad('status')]).toEqual([5, 10, 15]);
+    // Сдвиг строки — ширина стольких же пробелов шрифта, сам код возвращён к краю.
+    const [, size] = css.match(/\n {2}\.json code \{ font-size: (\d+)px;/)!;
+    const space = fontWidth('public/fonts/besley-400.ttf')(' ') * Number(size);
+    const [, right] = css.match(/\.json div \{ padding-left: calc\(var\(--pad\) \* ([\d.]+)px\); \}/)!;
+    const [, left] = css.match(/\.json code \{ margin-left: calc\(var\(--pad\) \* -([\d.]+)px\); \}/)!;
+    expect(left).toBe(right);
+    expect(Number(right)).toBeCloseTo(space, 2);
+    expect(css).toContain('.json .ti-pen { line-height: 1; margin: 0; }');
+  });
+
   test('пример запроса по умолчанию проходит схему маршрута и показан как есть', () => {
     const lines = requestLines();
     const shown: unknown = JSON.parse(lines.slice(lines.indexOf('') + 1).join('\n'));
@@ -304,7 +395,7 @@ describe('страница /agents', () => {
     expect(note(example, 'expectedUsd')).toBe('out of $2,000');
     expect(note(example, 'bestUsd')).toBeUndefined();
     // Порог не знает о чужих продажах: условие стоит рядом.
-    expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('if you sell first, losing 3% or less');
+    expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('holds if you sell first');
     expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no size holds');
     // Связь доказана только у cluster (SPEC §6.3).
     const queue = { ...example.queue!, leftUsd: null };
@@ -312,6 +403,20 @@ describe('страница /agents', () => {
     expect(note({ ...example, queue: { ...queue, source: 'holder' } }, 'source')).toBe('largest among analysed wallets');
     expect(note({ ...example, queue }, 'leftUsd')).toBe('not counted, not zero');
     expect(note({ ...example, queue: null }, 'queue')).toBe('nobody found ahead of you');
+  });
+
+  test('пометка — до пяти слов и без точки в конце', () => {
+    const danger = example.checks.map((check) => ({ ...check, status: 'danger' as const }));
+    const answers: CheckResult[] = [
+      example, { ...example, iceHoldsUsd: 0, queue: null }, { ...example, queue: { ...example.queue!, source: 'holder', leftUsd: null } },
+      { ...example, verdict: 'cracking', checks: danger },
+    ];
+    const notes = answers.flatMap(noted).flatMap((line) => line.note ?? []);
+    expect(notes.length).toBeGreaterThan(20);
+    for (const words of notes) {
+      expect(words.split(' ').length, words).toBeLessThanOrEqual(5);
+      expect(words).not.toMatch(/\.$/);
+    }
   });
 
   // Тексты — из app/api/full.ts, app/api/clusters/handler.ts и lib/clusters.ts.

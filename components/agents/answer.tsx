@@ -1,13 +1,13 @@
 'use client';
 // Блоки кода страницы «Для агентов»: код печатью, пометки у полей ответа пером. Кнопка копирует код без пометок.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CRACKING_LOSS_PCT } from '../../lib/thresholds';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { Check, CheckId, CheckResult } from '../../src/contracts';
 import { Button } from '../ink/forms';
 import { Over, Pen } from '../ink/marks';
 import { cx, STROKE } from '../ink/pen';
 import type { Remote } from '../load';
-import { usdCents, utc } from '../ui';
+import { typeParts, usdCents, utc } from '../ui';
 import recorded from './example.json';
 
 /**
@@ -38,11 +38,34 @@ export function Copy({ text, what }: { text: string; what: string }) {
   );
 }
 
+/** Адрес сайта и тип монеты не помещаются в строку — переносятся перед «/» и «::», а не посреди слова. */
+export const breakable = (text: string) =>
+  text.split(/(?<=\w)(?=\/\w)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{typeParts(part)}</Fragment>);
+
 /** `ring` — кусок строки, который обведён. */
 interface Line { text: string; note?: string; ring?: string }
 
-export function Code({ title, lines, children }: { title: string; lines: Line[]; children?: ReactNode }) {
+/** `folds` — высота блока занята заранее (screens.css): не поместилось — под ним кнопка, которая раскрывает его целиком. */
+export function Code({ title, lines, folds, children }: { title: string; lines: Line[]; folds?: boolean; children?: ReactNode }) {
   const text = lines.map((line) => line.text).join('\n');
+  const block = useRef<HTMLPreElement>(null);
+  const [open, setOpen] = useState(false);
+  const [short, setShort] = useState(false);   // до измерения — длинный: сохранённый пример не помещается нигде
+  useEffect(() => {
+    const el = block.current;
+    if (!folds || !el) return;
+    // Высота свёрнутого блока — его же min-height: сравнение верно и у раскрытого. Пиксель — на округление scrollHeight.
+    const measure = () => setShort(el.scrollHeight <= parseFloat(getComputedStyle(el).minHeight) + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [folds, text]);
+  const toggle = ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    flushSync(() => setOpen(!open));
+    // Свёрнутый блок короче на несколько экранов: без этого кнопка с фокусом осталась бы далеко вверху.
+    if (open) currentTarget.scrollIntoView({ block: 'nearest' });
+  };
   return (
     <>
       <div className="code-head">
@@ -51,13 +74,14 @@ export function Code({ title, lines, children }: { title: string; lines: Line[];
       </div>
       {children}
       {/* Блок прокручивается вбок сам, поэтому до него доходит и клавиатура. */}
-      <pre className="json" tabIndex={0} role="region" aria-label={title}>
+      <pre ref={block} className={cx('json', open && 'is-open')} tabIndex={0} role="region" aria-label={title}>
         {lines.map((line, i) => {
           const [before, after] = line.ring ? line.text.split(line.ring) : [line.text];
           return (
-            <div key={i}>
+            // Отступ поля в пробелах: на телефоне пометка встаёт под своё поле, а не под край блока.
+            <div key={i} style={{ '--pad': line.text.search(/\S|$/) } as CSSProperties}>
               <code>
-                {before || ' '}
+                {before ? breakable(before) : ' '}
                 {line.ring && <><span className="ringed"><b>{line.ring}</b><Over d={STROKE.ring} ring /></span>{after}</>}
               </code>
               {line.note && <Pen size="small">{line.note}</Pen>}
@@ -65,6 +89,11 @@ export function Code({ title, lines, children }: { title: string; lines: Line[];
           );
         })}
       </pre>
+      {folds && (
+        <div className="more">
+          {!short && <Button variant="text" aria-expanded={open} onClick={toggle}>{open ? 'Show less' : `Show all ${lines.length} lines`}</Button>}
+        </div>
+      )}
     </>
   );
 }
@@ -93,7 +122,7 @@ export function noted(answer: CheckResult): Line[] {
     'exit.expectedUsd': `out of ${usdCents(answer.amountUsd)}`,
     'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back' : undefined,
     // Порог не знает о чужих продажах: без условия он спорил бы с «no amount is safe» на экране монеты.
-    iceHoldsUsd: iceHoldsUsd > 0 ? `if you sell first, losing ${CRACKING_LOSS_PCT}% or less` : 'no size holds',
+    iceHoldsUsd: iceHoldsUsd > 0 ? 'holds if you sell first' : 'no size holds',
     queue: queue ? undefined : noQueue(checks),
     'queue.source': queue?.source === 'cluster' ? 'linked wallets' : 'largest among analysed wallets',
     'queue.leftUsd': queue?.leftUsd === null ? 'not counted, not zero' : 'if they sell first',
@@ -124,7 +153,7 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
   const about = `answer for ${usdCents(shown.amountUsd)} of ${shown.symbol}, ${utc(shown.generatedAt)}.`;
   return (
     <div className={cx('reply', loading && 'is-busy')}>
-      <Code title="Answer" lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>
+      <Code title="Answer" folds lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>
         {error ? <p role="alert">Error: {error.message}</p> : (
           <p role="status" ref={status}>
             {loading ? `Checking… this can take up to a minute. Until then, the ${answer?.data ? 'last answer' : 'example'} stays below.`
