@@ -2,7 +2,7 @@
 // Наблюдение в этом браузере (ADR-0031): кнопка «Watch», строка новости под шапкой, вкладка Watching и «Since you bought».
 // Проверяем, только когда страница открыта: фоновых проверок и уведомлений нет (LATER L-7), и мы так и пишем.
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
@@ -30,14 +30,27 @@ export function Watch({ reports, ...coin }: Pick<Coin, 'coinType' | 'symbol' | '
 /** Сколько монет из списка изменилось и новость ещё не закрыта. */
 export const useNews = () => (useCoins() ?? []).filter(newsOf).length;
 
-/** Строка под шапкой: одна новость за раз, закрыли — следующая. Пока человек тянет или печатает, строка не меняется. */
+/** Вкладка Watching на экране: новость уже стоит в её списке. По адресу не узнать: на чужом кошельке `?tab=watching` открывает другую вкладку. */
+let listed = false;
+const onListed = new Set<() => void>();
+function setListed(on: boolean) {
+  listed = on;
+  onListed.forEach((notify) => notify());
+}
+const subscribeListed = (notify: () => void) => {
+  onListed.add(notify);
+  return () => void onListed.delete(notify);
+};
+
+/** Строка под шапкой: одна новость за раз, закрыли — следующая. Пока человек тянет или печатает, строка не меняется. На вкладке Watching её нет. */
 export function News() {
   const latest = useCoins()?.find(newsOf);
   const busy = useBusy();
   const path = usePathname();
+  const hidden = useSyncExternalStore(subscribeListed, () => listed, () => false);
   const [coin, setCoin] = useState<Coin>();
   if (!busy && coin !== latest) setCoin(latest);
-  if (!coin) return null;
+  if (!coin || hidden) return null;
   const { changes, sum } = newsOf(coin)!;
   const line = {
     // Две суммы рядом уже говорят, стало меньше или больше: на телефоне место этих слов занимает «за что».
@@ -60,7 +73,7 @@ const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print'> => (check?
 /** Проверки, с которой сравнивать, ещё не было. */
 const unchecked = ({ boughtAt }: Coin) => (boughtAt ? 'Not checked since you bought' : 'Not checked yet');
 /** Кошелёк не читаем: монеты могли продать или купить не здесь. */
-const COUNTED = 'Counts every buy made here, not what you hold now.';
+const COUNTED = 'Only buys made on this site. Sales are not subtracted.';
 
 /** «After you buy»: что показала первая проверка после покупки и что — последняя. */
 export function Since({ coin }: { coin: Coin }) {
@@ -115,7 +128,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
   const news = coins.flatMap((coin) => newsOf(coin) ?? []);
   const lessNew = news.filter(({ sum }) => sum && sum.back < sum.amount).length;
   const told = !news.length ? 'The list is kept only in this browser.'
-    : `News on ${count(news.length, 'coin')}${lessNew ? `, less from ${news.length === 1 ? 'it' : `${lessNew} of them`}` : ''}.`;
+    : `${count(news.length, 'coin')} changed${lessNew ? `: less comes back${news.length === 1 ? '' : ` from ${lessNew}`}` : ''}.`;
   // Права важнее суммы. Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
   const say = worse ? `rights got worse on ${worse}` : less ? `less comes back from ${less}` : more ? `more comes back from ${more}` : changed ? `${changed} changed`
     : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet';
@@ -163,6 +176,11 @@ export function Watching() {
     if (signal.aborted) return;
     run.current = null;
     setProgress(undefined);
+  }, []);
+  // До отрисовки: строка новости не мелькает.
+  useLayoutEffect(() => {
+    setListed(true);
+    return () => setListed(false);
   }, []);
   useEffect(() => {
     const old = (check: Snapshot | null) => !check || Date.now() - Date.parse(check.stamp.at) > SCREEN_STALE_MS;

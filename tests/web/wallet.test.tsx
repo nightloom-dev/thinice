@@ -40,6 +40,7 @@ const REPORT: WalletReport = {
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
 const MARKET = 'This wallet is the market: its own sale drops the price by more than 50%';
+const CLOSE = 'Sells close to its paper price';
 /** Две монеты без цены. */
 const TWO = [...REPORT.unpriced, { coinType: `0x${'7'.repeat(64)}::x::X`, symbol: 'X', amount: '1' }];
 const view = (report: WalletReport, rest: Partial<ComponentProps<typeof Wallet>> = {}) =>
@@ -111,7 +112,7 @@ describe('кошелёк', () => {
     const out = view(REPORT);
     expect(rows(out)).toEqual([
       ['LOFI 0x1::lofi::LOFI', '$4,000', '$3,100', MARKET],
-      ['OK 0x5::ok::OK', '$200', '$198', ''],
+      ['OK 0x5::ok::OK', '$200', '$198', CLOSE],
       ['THIN 0x6::thin::THIN', '$100', '$80', 'Sells for 20% less than on paper'],
       ['DEAD 0x2::dead::DEAD', '$1,000', '$0', 'no exit market'],
       ['WHO 0x3::who::WHO', 'Not checked', 'Not checked', 'No price or no exit quote right now'],
@@ -127,31 +128,39 @@ describe('кошелёк', () => {
     const why = (part: Partial<WalletReport['positions'][number]>, position = ok!) =>
       view({ ...REPORT, positions: [{ ...position, ...part }], unpriced: [] }).match(/<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/)?.[1];
     // 5 % от $1,000 — $50 в день: $200 продаются 4 дня, $201 — уже 5.
-    expect(why({ volume24hUsd: 1_000 })).toBe('4 days to sell');
-    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe('5 days to sell');
-    expect(why({ volume24hUsd: 3_999 })).toBe('2 days to sell');
-    for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBeUndefined();
+    expect(why({ volume24hUsd: 1_000 })).toBe(`${CLOSE}\n4 days to sell at 5% of daily volume`);
+    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe(`${CLOSE}\n5 days to sell at 5% of daily volume`);
+    expect(why({ volume24hUsd: 3_999 })).toBe(`${CLOSE}\n2 days to sell at 5% of daily volume`);
+    for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBe(CLOSE);
     // Без пути выхода срока нет: продавать некуда и за год.
     expect(why({ volume24hUsd: 1 }, dead)).toBe('no exit market');
 
-    expect(why({ supplyPct: 3.2 })).toBe('Holds 3.2% of supply');
-    expect(why({ supplyPct: 1 })).toBe('Holds 1% of supply');
-    for (const supplyPct of [0.99, 0, null]) expect(why({ supplyPct })).toBeUndefined();
+    expect(why({ supplyPct: 3.2 })).toBe(`${CLOSE}\nHolds 3.2% of supply`);
+    expect(why({ supplyPct: 1 })).toBe(`${CLOSE}\nHolds 1% of supply`);
+    for (const supplyPct of [0.99, 0, null]) expect(why({ supplyPct })).toBe(CLOSE);
     expect(why({ supplyPct: 3.2, volume24hUsd: 1_000 }, market))
-      .toBe(`${MARKET}\n80 days to sell\nHolds 3.2% of supply`);
+      .toBe(`${MARKET}\n80 days to sell at 5% of daily volume\nHolds 3.2% of supply`);
   });
 
-  test('условие срока продажи — один раз, сноской под таблицей; срока нет ни у одной монеты — нет и сноски', () => {
-    const note = 'Days to sell: at 5% of the coin’s daily volume.';
+  test('условие срока продажи — в самой строке, сноски под таблицей нет', () => {
     const slow = { ...REPORT, positions: REPORT.positions.map((position) => ({ ...position, volume24hUsd: 1_000 })) };
     for (const own of [true, false]) {
       const [table, below] = view(slow, { own }).split('</table>');
+      expect(table!.match(/\d days to sell at 5% of daily volume/g)).toHaveLength(3);
       expect(table!.match(/days to sell/g)).toHaveLength(3);
-      expect(table).not.toMatch(/daily volume/);
-      expect(text(below!)).toContain(note);
+      expect(text(below!)).not.toMatch(/days to sell|daily volume/i);
     }
-    expect(text(view(REPORT))).not.toContain('Days to sell');
-    expect(text(html(<Wallet address={ADDRESS} own={false} />))).not.toContain('Days to sell');
+    expect(text(view(REPORT))).not.toMatch(/days to sell/i);
+    expect(text(html(<Wallet address={ADDRESS} own={false} />))).not.toMatch(/days to sell/i);
+  });
+
+  test('монета почти ничего не теряет — в Why слова, а не пусто', () => {
+    const kept = { ...REPORT, paperUsd: 200, handUsd: 198, positions: [REPORT.positions[1]!], unpriced: [] };
+    expect(rows(view(kept))).toEqual([['OK 0x5::ok::OK', '$200', '$198', CLOSE]]);
+    // 3 % — ещё почти ничего, больше — уже названная потеря.
+    const lost = (handUsd: number) => rows(view({ ...kept, positions: [{ ...REPORT.positions[1]!, handUsd }] }))[0]![3];
+    expect(lost(194)).toBe(CLOSE);
+    expect(lost(192)).toBe('Sells for 4% less than on paper');
   });
 
   test('непроверенная монета: сказано словами, и галочки у общей суммы нет', () => {

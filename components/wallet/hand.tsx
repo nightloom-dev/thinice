@@ -8,20 +8,20 @@ import { WalletCard } from '../snapshot/dialog';
 import { CoinType, StampLabel, tokenHref } from '../ui';
 import { whose } from './tabs';
 
-function loss({ note, paperUsd, handUsd }: Position, own: boolean): string | undefined {
+function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
   if (note === 'This wallet is the market') {
     return `${whose(own)} is the market: ${own ? 'your' : 'its'} own sale drops the price by more than ${WALLET_IS_MARKET_PCT}%`;
   }
   if (note) return note;
-  // Причины в отчёте нет: называем только посчитанную разницу.
-  return iceState(paperUsd, handUsd) === 'holds' ? undefined : `Sells for ${Math.round(100 * (1 - handUsd / paperUsd))}% less than on paper`;
+  // Причины в отчёте нет: называем только посчитанную разницу. Пустая ячейка читалась бы как сбой.
+  return iceState(paperUsd, handUsd) === 'holds' ? 'Sells close to its paper price' : `Sells for ${Math.round(100 * (1 - handUsd / paperUsd))}% less than on paper`;
 }
 
-/** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, а без пути выхода срока нет. Условие — в сноске. */
+/** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, а без пути выхода срока нет. */
 function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
   if (!volume24hUsd || note === 'no exit market') return undefined;
   const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
-  return days > 1 ? `${days.toLocaleString('en-US')} days to sell` : undefined;
+  return days > 1 ? `${days.toLocaleString('en-US')} days to sell at ${EXIT_VOLUME_PCT}% of daily volume` : undefined;
 }
 
 /** Называем долю не меньше той, чью продажу экран монеты считает отдельным исходом: «1% of supply sells». */
@@ -71,7 +71,6 @@ export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
         {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
       </p>
       {(!report || rows.length > 0) && <HoldingsTable rows={report ? rows : BLANK} waiting={!report} />}
-      {positions.some(exitDays) && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume.</p>}
       {report && positions.length > 0 && <WalletCard address={report.address} />}
     </>
   );
