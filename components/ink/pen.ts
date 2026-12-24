@@ -10,7 +10,8 @@ export const usd = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${Math.abs(
 export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
 /** Доля со знаком: 0.18 — «+18%». Меньше процента — с десятой: «0%» рядом с потерей был бы неправдой. */
 export const pct = (share: number) => {
-  const p = Number((share * 100).toFixed(Math.abs(share) < 0.01 ? 1 : 0));
+  const exact = share * 100;
+  const p = Number(exact.toFixed(Math.abs(exact) < 1 ? 1 : 0));
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
 /** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». */
