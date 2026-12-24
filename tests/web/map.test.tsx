@@ -245,8 +245,8 @@ describe('почему и что сейчас', () => {
 
   test('карта описана словами, назад — с той же суммой', () => {
     const markup = screen(three).markup();
-    expect(markup).toContain('role="img" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
-    expect(markup).toContain('role="img" aria-label="1 wallet, 2% of supply"');
+    expect(markup).toContain('role="toolbar" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
+    expect(markup).toContain('role="toolbar" aria-label="1 wallet, 2% of supply"');
     expect(text(markup)).toContain('the creator’s group, 2 wallets 1.7%');
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
     expect(text(markup)).toContain(LOFI);
@@ -300,7 +300,7 @@ describe('данных нет или мало', () => {
     expect(map.seen()).toContain('A test sale failed');
     expect(map.seen()).toContain('Why 4 wallets are one owner');
     expect(map.seen()).not.toMatch(/\$\d|If they sell before you|Press a wallet/);
-    expect(map.markup()).toContain('aria-label="4 linked wallets circled as one group, 6.7% of supply"');
+    expect(map.markup()).toContain('role="img" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(map.markup()).not.toContain('w-dot');
   });
 

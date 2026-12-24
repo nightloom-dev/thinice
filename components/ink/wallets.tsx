@@ -320,18 +320,28 @@ type Field = ReturnType<typeof lay>['others'][number];
 const arrows: Record<string, readonly ['x' | 'y', 1 | -1]> = { ArrowLeft: ['x', -1], ArrowRight: ['x', 1], ArrowUp: ['y', -1], ArrowDown: ['y', 1] };
 
 type Sold = ReadonlySet<string>;
-/** Кресты. Крест внутри круга, у мелкого — чуть шире, но в пределах своего места: соседей и кольцо не задевает. Вместе с картой они последние, после всех колец и подписей, и одним жестом: по одному с паузами заняли бы всё её время. */
+/**
+ * Кресты: у мелкого круга и штрих тоньше, поэтому крест с толщиной штриха остаётся внутри круга. Шире круга он только у точек
+ * мельче 7 px на широкой карте: там до соседа и кольца далеко. Вместе с картой кресты последние, после всех колец и подписей,
+ * и одним жестом: по одному с паузами заняли бы всё её время.
+ */
 const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null }) => (
   <g data-ink-whole={written === null ? Math.min(1_000, dots.length * 200) : undefined}>
-    {dots.map(({ address, x, y, r }) => (
-      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(7, (r - 3) * Math.SQRT1_2))} pathLength={1}
-        data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
-    ))}
+    {dots.map(({ address, x, y, r }) => {
+      const pen = Math.min(6, Math.max(least, r) * 0.4);
+      return (
+        <path key={address} className="ti-stroke" style={{ strokeWidth: pen }} d={crossAt(x, y, (Math.max(least, r) - pen / 2) * Math.SQRT1_2 - 0.9)} pathLength={1}
+          data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
+      );
+    })}
   </g>
 );
-/** `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется. */
-const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written }: { field: Field; width?: number; sold?: Sold; written?: Sold | null }) => (
-  <svg viewBox={`0 0 ${width} ${h}`} role="img" aria-label={label}>
+/**
+ * `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется.
+ * `named` — имя уже у панели с кнопками вокруг: второй раз его не читаем.
+ */
+const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written, named }: { field: Field; width?: number; sold?: Sold; written?: Sold | null; named?: boolean }) => (
+  <svg viewBox={`0 0 ${width} ${h}`} {...(named ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}>
     {dots.map(({ address, x, y, r, order }) => (
       <circle key={address} className={group.linked ? 'ti-wallet-linked' : 'ti-wallet'} cx={x} cy={y} r={r}
         {...(written === null && order !== undefined && { 'data-ink': 'dot', 'data-ink-order': order })} />
@@ -385,7 +395,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
     return (
       <div key={field.group.id} className={cx('map-group', field.far && 'map-far')}>
         <div className="map-in" style={{ width: field.w, height: field.h }} {...(onPress && { role: 'toolbar', 'aria-label': field.label })}>
-          <Circles field={field} sold={sold} written={written} />
+          <Circles field={field} sold={sold} written={written} named={!!onPress} />
           {onPress && field.dots.map(({ address, owns, x, y, r }) => {
             const size = Math.max(target, r * 2);
             return (
