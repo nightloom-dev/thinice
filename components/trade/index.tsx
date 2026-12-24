@@ -7,7 +7,7 @@ import { TradeChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
-import { cx, iceState, inPen, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { cx, iceState, inPen, percent, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
@@ -83,8 +83,6 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
   // Разница — между теми же округлёнными суммами, что стоят на экране.
   const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
   const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
-  // Сдвиг цены и комиссия — не доли выпуска (`sharePct`): важны значащие цифры, а не сотые.
-  const percent = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
   const fee = poolFeePct === null ? 'Not checked' : percent(poolFeePct);
   return (
     <table className="log is-receipt">

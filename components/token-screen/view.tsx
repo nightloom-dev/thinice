@@ -9,7 +9,7 @@ import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
-import { cx, iceOf, inPen, sharePct, usd } from '../ink/pen.ts';
+import { cx, iceOf, inPen, percent, sharePct, usd } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
@@ -234,7 +234,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     if (!gesture || checkId !== 'exit' || (value !== 'you' && !preliminary)) return reason;
     if (level === 'solid') return '';
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
-    return drop === null ? reason : ` Your sale lowers the price by ${sharePct(drop)}, and the pool fee is ${sharePct(m.curves!.feePct)}.`;
+    return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
   // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает две строки (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
