@@ -96,8 +96,8 @@ export const headline = (statuses: (ClaimStatus | undefined)[]) => {
   return `${right < statuses.length ? 'Only ' : ''}${of} could be checked, and ${right === 1 ? 'it matches' : 'they match'} the chain.`;
 };
 
-/** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста дают тему для пояснения. */
-export function Claims({ data, claims = [], error }: { data?: Explanation['claims']; claims?: Claim[]; error?: string }) {
+/** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста и `token` дают пояснение, как на /post. */
+export function Claims({ data, claims = [], token, error }: { data?: Explanation['claims']; claims?: Claim[]; token?: TokenResponse; error?: string }) {
   const rows: { quote: string; status?: ClaimStatus }[] = data ?? claims;
   return (
     <section className="detail" aria-label="Claims in the post" aria-busy={!data && error === undefined}>
@@ -109,7 +109,7 @@ export function Claims({ data, claims = [], error }: { data?: Explanation['claim
             <li key={i}>
               <q>{quote}</q>
               <span className="ans">{status ? MARK[status] : error === undefined ? '\u00a0' : NOT_CHECKED}</span>
-              <p>{status && claim ? whyOf(claim, status) : '\u00a0'}</p>
+              <p>{status && claim ? whyOf(claim, status, token) : '\u00a0'}</p>
             </li>
           );
         })}

@@ -120,6 +120,9 @@ main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 @media (max-width: 374px) { .under { min-height: 8.1lh; } }
 /* The outcomes: six rows while the sellers are on their way. A holder inside a group or no group at all means fewer, in the same place. */
 main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
+/* Under them: why some are not checked, up to two reasons and “Try again” (token-screen.test.tsx counts the lines). */
+.outs-why { min-height: 2lh; }
+@media (max-width: 364px), (min-width: 861px) and (max-width: 1100px) { .outs-why { min-height: 3lh; } }
 /* The width is not measured until the page is alive: everything placed by it is hidden, in the same place and height. */
 .unsized { visibility: hidden; overflow: clip; }
 @media (max-width: 663px) { .unsized > .ti-chart { margin-bottom: -50px; } }

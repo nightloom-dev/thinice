@@ -24,7 +24,7 @@ import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
-import { answerFor, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
+import { answerFor, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
@@ -210,7 +210,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     );
   }
 
-  /** Почему у исхода «Not checked». Каждая причина — одна строка: место под списком занято ровно под неё. */
+  /** Почему у исхода «Not checked». Место под списком занято под две причины и «Try again» (screens.css, `.outs-why`). */
   const whyNot = (id: string | number) => {
     if (token.error && id !== 'you') return 'The coin was not checked.';
     if (clusters.error && (id === 'linked' || id === 'holder' || id === 'all')) return 'Wallets were not checked.';
@@ -221,7 +221,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   };
   // Пул не ответил — причина и повтор уже во фразе. Сумму не назвала сама фраза — причина тоже там, второй раз её не пишем.
   const reasons = noAnswer || busy ? [] : [...new Set(outcomes.filter((o) => o.back === null).map((o) => whyNot(o.id)))];
-  const common = !gesture ? undefined : reasons.length > 1 ? 'Not enough data for these.' : reasons[0];
+  // Три разные причины на это место не помещаются.
+  const causes = !gesture ? undefined : reasons.length > 2 ? 'Not enough data for these.' : reasons.join(' ');
   const again = reasons.length > 0 && (token.error || clusters.error || m.partial);   // остальное повтор не изменит
 
   // Ответ — это монета, сумма и исход. Во фразе ещё и сколько вернётся: точная котировка с той же суммой ничего не переписывает.
@@ -234,6 +235,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const stamp = scenario?.stamp ?? (custom ? m.curves?.stamp : answer.stamp);
   const { worst } = answer;
   const group = largestLinked(m.counted);
+  // Проверка неполная — в ссылке кошельки всех найденных групп, то же число, что в строке Holders: проданные группы — только если других нет.
+  const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
+  const wallets = (linked.some(holds) ? linked.filter(holds) : linked).reduce((sum, c) => sum + c.wallets.length, 0);
   /** Почему такой вердикт. Причина — тот же исход, что во фразе: вместо его суммы, второй раз, — факт за ней. */
   const because = ({ level, reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
     // «Sales are blocked» уже во фразе, а чего ждём — сразу после слова.
@@ -314,13 +318,13 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               <Writing answer={key && `outcome ${coinType} ${value}`} still={still} budgetMs={penMs.change}>
                 <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
               </Writing>
-              <p className="fine">
-                {common}{' '}
+              <p className="fine outs-why">
+                {causes}{' '}
                 {again ? <Button variant="text" onClick={() => { outs.current?.focus({ preventScroll: true }); onRetry(); }}>Try again</Button> : '\u00a0'}
               </p>
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
               {!noAnswer && <Button variant="text" className="own-open" disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
-              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets{m.partial && ' we found'}</Button>
+              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} wallets{m.partial && ' we found'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>
@@ -379,7 +383,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         {post && (post.text || post.truncated || post.claims.length > 0) && (
           <div className="wide from-post">
             <Tweet post={post} />
-            {post.claims.length > 0 && <Claims data={explain?.data?.claims} claims={post.claims} error={explain?.error?.message} />}
+            {/* Пояснение к статусу зависит от ответа о монете: до него статусы ждут, иначе текст сменился бы на глазах. */}
+            {post.claims.length > 0 && <Claims data={m.tokenSettled ? explain?.data?.claims : undefined} claims={post.claims} token={token.data} error={explain?.error?.message} />}
           </div>
         )}
         <div className="wide facts">

@@ -81,7 +81,7 @@ function rows(
 export const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
 export const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
 /** Группа, которая всё продала, раньше тебя уже не продаст: она не исход и не источник очереди. */
-const holds = (c: Cluster) => BigInt(c.tokens) > 0n;
+export const holds = (c: Cluster) => BigInt(c.tokens) > 0n;
 
 /** Доля выпуска у связанных кошельков; null — проверить не удалось. */
 export const linkedPct = ({ check, clusters }: ClusterReport) => (check.status === 'unknown' ? null
