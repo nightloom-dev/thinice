@@ -315,7 +315,10 @@ main > .check .print-lead[role] { min-height: 3.1em; }
 .trade { min-height: 80dvh; } .trade:focus { outline: 0; }
 .trade > :is(.two, .btns) { margin-top: var(--space-4); }
 .receipt caption { font-weight: 700; } .trade .receipt td { padding-right: 0; white-space: normal; }
-.seen { display: grid; gap: var(--space-3); } .seen > p b { margin-right: var(--space-2); }
+.seen { display: grid; gap: var(--space-3); }
+/* What was not checked: the name, and beside it what the check needs. No room for both — one under the other. */
+.unseen { display: grid; gap: var(--space-2); } .unseen > div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+.unseen dt { flex: 0 0 150px; font-weight: 700; } .unseen dd { flex: 1 1 260px; max-width: 62ch; }
 /* The same tabs as over the wallet. Whose they are comes with the answer: until then only their place is kept. */
 .trade-tabs { margin-bottom: var(--space-4); } .trade-tabs.is-empty { visibility: hidden; }
 /* With the chart the receipt takes the whole width, and the mistakes stand under it. */

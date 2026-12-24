@@ -108,7 +108,7 @@ test("AC-10: на 375 px сделка со свечами — график с к
   // Шапка таблицы с «As it went» на телефоне скрыта: таблицу узнаём по строкам.
   const table = receipt.getByRole("table");
   await expect(table).toBeVisible();
-  const rows = [/It paid\s*\$10,000/, /Its buy moved the price\s*36\.1%/, /The pool took\s*1%\s*another takes less/, /24 hours later.*\$9,429\s*-\$571/];
+  const rows = [/It paid\s*\$10,000/, /Its buy moved the price\s*36\.1%/, /The pool took\s*1%\s*another takes less/, /24 hours later.*\$9,429\s*\$571 less/];
   await expect(table.locator("tbody tr")).toHaveCount(rows.length);
   await expect(table.locator("tbody tr")).toContainText(rows);
 

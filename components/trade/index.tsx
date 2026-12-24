@@ -13,7 +13,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { StampLabel, utc } from '../ui';
-import { DIAGNOSES, WHY } from '../wallet/diagnoses';
+import { DIAGNOSES, NEEDS, WHY } from '../wallet/diagnoses';
 import { WalletTabs } from '../wallet/tabs';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
@@ -100,7 +100,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
         </Went>
         {later !== undefined && (
           <Went name="24 hours later" note="The same tokens at the price then, on paper.">
-            {usdSmall(later)}{change !== 0 && <Pen>{`${change > 0 ? '+' : ''}${usd(change)}`}</Pen>}
+            {usdSmall(later)}{change !== 0 && <Pen>{`${usd(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`}</Pen>}
           </Went>
         )}
       </tbody>
@@ -141,7 +141,11 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
     <section className="seen" aria-label="Mistakes">
       <h2><Pen>what we see</Pen></h2>
       {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={WHY[d.kind](who)} costUsd={d.costUsd} />)}
-      {unchecked.map((kind) => <p key={kind} className="print-row"><b>{DIAGNOSES[kind]}</b> Not checked</p>)}
+      {unchecked.length > 0 && (
+        <dl className="unseen print-row">
+          {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind]}</dd></div>)}
+        </dl>
+      )}
       {diagnoses.length + unchecked.length === 0 && <p className="print-row">Nothing went wrong that we know how to check.</p>}
     </section>
   );

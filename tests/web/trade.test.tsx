@@ -65,9 +65,21 @@ describe('разбор сделки', () => {
     const out = screen({ diagnoses: [], unchecked: ['thin_ice', 'fomo'], swap: { symbol: 'LOFI', side: 'buy', usd: null } });
     expect(out).toContain('Bought LOFI not fully checked There may be mistakes we did not see.');
     expect(out).toContain('Paid Not checked');
-    expect(out).toContain('Thin ice Not checked FOMO Not checked');
+    expect(out).toMatch(/Thin ice Not checked\. This check needs [^.]*Cetus pool[^.]*\. FOMO Not checked\. This check needs [^.]*hourly dollar prices[^.]*\./);
     expect(out).not.toMatch(/no mistakes|nothing went wrong|\$/i);
     expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*-\$420 Overpaid pool Not checked/);
+  });
+
+  test('у каждой непроверенной ошибки — название и своё пояснение, что нужно проверке', () => {
+    const items = (unchecked: TradeReport['unchecked']) =>
+      [...markup({ diagnoses: [], unchecked }).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => [text(m[1]!), text(m[2]!)] as const);
+    const all = items(['thin_ice', 'fomo', 'tilt', 'overpaid_pool']);
+    expect(all.map(([name]) => name)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
+    expect(new Set(all.map(([, why]) => why)).size).toBe(4);
+    for (const [, why] of all) expect(why).toMatch(/^Not checked\. This check needs .+\.$/);
+    // Сделка бывает и в пуле Cetus: тогда не хватает суммы в долларах, и пояснение называет её тоже.
+    for (const [, why] of [all[0]!, all[3]!]) expect(why).toMatch(/Cetus pool.*amount in dollars/);
+    expect(items([])).toEqual([]);
   });
 
   test('тильт: убыток не посчитан — не $0', () => {
@@ -171,7 +183,7 @@ describe('подробности сделки (ADR-0032)', () => {
       ['Its buy moved the price', '4.2%'],
       ['The pool took', '0.25%'],
       // 15,000 × 0.03: цена закрытия часа через сутки, а не цена сделки.
-      ['24 hours later The same tokens at the price then, on paper.', '$450 -$450'],
+      ['24 hours later The same tokens at the price then, on paper.', '$450 $450 less'],
     ]);
     expect(text(out)).toContain('When What happened As it went 2026-12-01 10:20 UTC It paid');
     expect(out.match(/<table/g)).toHaveLength(1);
@@ -179,12 +191,12 @@ describe('подробности сделки (ADR-0032)', () => {
     expect(text(out)).not.toMatch(/Came back|Result|Not (checked|measured)/);
   });
 
-  test('продажа своего кошелька: «sold», сдвиг без знака, через сутки дороже — плюс', () => {
+  test('продажа своего кошелька: «sold», сдвиг без знака, через сутки дороже — «more»', () => {
     const sell = { ...patch, swap: { symbol: 'LOFI', side: 'sell' as const, usd: 300.4 }, detail: { ...detail, movedPct: -1.5 } };
     const out = markup(sell, true);
     expect(chart(out)).toContain('. you sold, $300, ');
     expect(rows(out).map(([name, value]) => [name!.split(' The same')[0], value])).toEqual([
-      ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['The pool took', '0.25%'], ['24 hours later', '$450 +$150'],
+      ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['The pool took', '0.25%'], ['24 hours later', '$450 $150 more'],
     ]);
     expect(rows(markup(sell))[0]).toEqual(['It sold for', '$300']);
     expect(chart(markup(patch, true))).toContain('. you bought, $900, ');
@@ -215,7 +227,7 @@ describe('подробности сделки (ADR-0032)', () => {
   });
 
   test('последний час без сделок: цена — из последней свечи перед ним', () => {
-    expect(rows(markup({ ...patch, detail: { ...detail, candles: candles.slice(0, -1) } })).at(-1)![1]).toBe('$750 -$150');
+    expect(rows(markup({ ...patch, detail: { ...detail, candles: candles.slice(0, -1) } })).at(-1)![1]).toBe('$750 $150 less');
   });
 
   test('свечей меньше двух — графика нет, таблица есть', () => {
