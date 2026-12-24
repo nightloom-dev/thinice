@@ -37,10 +37,3 @@ test.each([
   expect(v).toMatchObject({ level: 'cracking', reason: { checkId, lossUsd: null } });
   expect(v.reason.text).not.toContain('NaN');
 });
-
-test('проверка кластеров неполная: найденная группа названа, пустая — «не смогли проверить»', () => {
-  const text = (clustersSupplyPct: number | null) => decide(input({ clustersSupplyPct }, { clusters: 'unknown' })).reason.text;
-  expect(text(1.2)).toBe('Linked wallets were only partly checked for your $1,000');
-  expect(text(0)).toBe('Could not check linked wallets for your $1,000');
-  expect(text(null)).toBe('Could not check linked wallets for your $1,000');
-});

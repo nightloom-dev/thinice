@@ -50,6 +50,14 @@ describe('без AI те же числа (AC-7)', () => {
     expect(input).toEqual(before);
   });
 
+  test.each([
+    ['exit', 'Danger: you could lose a large part of this money.'],
+    ['sellable', 'No way out: you could lose all of this money.'],
+  ] as const)('первая строка при broken, причина %s', (checkId, line) => {
+    const result = explanation({ ...input, verdict: { ...verdict, reason: { ...verdict.reason, checkId } } }, null);
+    expect(result.text.split('\n')[0]).toBe(line);
+  });
+
   test('предварительный вердикт назван предварительным', () => {
     const result = explanation({ ...input, verdict: { ...verdict, preliminary: true } }, null);
     expect(result.text).toContain('still checking linked wallets');
