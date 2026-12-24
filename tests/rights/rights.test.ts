@@ -1,6 +1,7 @@
 // AC-1, AC-2. Фикстуры — записанные ответы mainnet: запросы readRights по порядку и ответы на них.
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
+import { claimStatuses } from "../../lib/ai/template.ts";
 import { readRights, readSupply } from "../../lib/rights.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 
@@ -148,6 +149,19 @@ test("замороженный UpgradeCap — ok", async () => {
     return data;
   });
   expect(patched?.[2]).toBe("ok");
+});
+
+test("обещание «обновить нельзя» сверяется с текстом проверки: UpgradeCap жив — contradicted, заморожен — supported (ADR-0012)", async () => {
+  const claim = async (...args: Parameters<typeof read>) => {
+    const checks = [...(await read(...args))!.checks, { id: "sellable", status: "ok", title: "", detail: "", source: "" } as const];
+    const claims = ["not upgradeable", "Immutable contract", "the code can’t be changed", "mint is renounced"].map((quote) => ({ quote, type: "safety" as const }));
+    return claimStatuses({ verdict: {} as never, facts: [], claims, checks }).map(({ status }) => status);
+  };
+  expect(await claim("lofi")).toEqual(["contradicted", "contradicted", "contradicted", "supported"]);
+  expect(await claim("lofi", (data, query) => {
+    if (isCap(query)) data.object.owner = { __typename: "Immutable" };
+    return data;
+  })).toEqual(Array(4).fill("supported"));
 });
 
 test("отказ поиска TreasuryCap: фиксированный выпуск всё равно ok, иначе unknown", async () => {

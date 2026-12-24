@@ -25,10 +25,15 @@ const TOPIC: Record<Claim["type"], CheckId[]> = {
   other: [],
 };
 
+// ADR-0012: ok у проверки upgrade — «не опасно», а не «обновить нельзя». Обещание об обновлении верно только при втором.
+const NO_UPGRADES = /upgrad|immutab|\bcode\b.*\bchang/i;
+
 export function claimStatuses({ claims, checks = [] }: ExplainInput): Explanation["claims"] {
+  const upgrade = checks.find(({ id }) => id === "upgrade");
+  const upgradeable = upgrade?.status === "ok" && !upgrade.detail.includes("cannot be upgraded");
   return claims.map(({ quote, type }) => {
     const found = TOPIC[type].map((id) => checks.find((check) => check.id === id)?.status);
-    const status = found.some((s) => s === "danger" || s === "warn")
+    const status = found.some((s) => s === "danger" || s === "warn") || (type === "safety" && upgradeable && NO_UPGRADES.test(quote))
       ? "contradicted"
       // Непереданная проверка темы — как unknown: «supported» только когда ok все.
       : found.length > 0 && found.every((s) => s === "ok") ? "supported" : "not checkable";
