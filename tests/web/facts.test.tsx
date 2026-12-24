@@ -301,6 +301,34 @@ test('Simulation без суммы: фраза в одну строку, как 
   expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/^@container \(max-width: 700px\) \{\n(?: {2}.*\n)*? {2}\.ti-fact-row > \.print-base \{ grid-column: 1 \/ -1; \}$/m);
 });
 
+test('ответ Pool пером не растягивает строку: от 1200 px экрана он в одну строку, уже — самое большее в две', () => {
+  const css = readFileSync('components/ink/system.css', 'utf8'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+  expect(css).toMatch(/^\.ti-fact-row \{[^}]*min-height: 92px; padding: 10px 0;/m);
+  expect(css).toMatch(/^\.ti-fact \.pen-total \.ti-tick \{ width: \.5em; [^}]*margin: 0 \.25em 0 0; \}$/m);
+  expect(readFileSync('components/ink/tokens.css', 'utf8')).toMatch(/^\.pen-total \{[^}]*font-size: 52px; line-height: 0\.9;/m);
+  // Правила по порядку: последнее подходящее главнее.
+  const rules = [...css.matchAll(/^(?:@container \(max-width: (\d+)px\) \{)?(.*(?:\n {2}.*)*)/gm)].map(([, max, body]) => ({ max: Number(max ?? Infinity), body: body! }));
+  const last = (width: number, rule: RegExp) => rules.filter(({ max }) => width <= max).flatMap(({ body }) => rule.exec(body)?.[1] ?? []).at(-1);
+  const answer = fact('Pool').says.match(/about .*/)![0];
+  // Сумма — две значащие цифры; четвёрка и «M» в этом шрифте самые широкие.
+  const longest = answer.replace(/\$\S+/, '$4.4M');
+  expect([fact('Pool').tick, longest]).toEqual([true, 'about $4.4M sold drops it 20%']);
+  const rows = (width: number) => {
+    const columns = last(width, /\.ti-fact-row \{[^}]*grid-template-columns: (\d+px \d+px) minmax\(0, 1fr\) 22px;/)!;
+    const size = Number(last(width, /\.ti-fact \.pen-total \{ font-size: (\d+)px/) ?? 52);
+    const room = width - columns.split(' ').reduce((sum, px) => sum + parseInt(px, 10), 22);
+    const [n] = longest.split(' ').reduce(([lines, line], word) => {
+      const next = line ? `${line} ${word}` : word;
+      return (pen(next) + (lines === 1 ? 0.75 : 0)) * size > room ? [lines + 1, word] as const : [lines, next] as const;
+    }, [1, ''] as readonly [number, string]);
+    return { n, height: n * size * 0.9 + 20 };
+  };
+  // Ячейки стоят столбиком до 700 px; 1344 px — самая широкая страница, 1120 px — экран 1200 px.
+  const widths = Array.from({ length: 1344 - 700 }, (_, i) => 701 + i);
+  expect(widths.filter((width) => rows(width).height > 92)).toEqual([]);
+  expect(widths.filter((width) => width >= 1120 && rows(width).n > 1)).toEqual([]);
+});
+
 describe('«Try again» внутри строки', () => {
   const again = (row: FactId, part: Partial<ScreenState> = {}) => markup(part, row).split('Try again').length - 1;
   const unsure = (id: 'lp' | 'volume') => ({ token: { data: { ...token(), [id]: check(id, 'unknown', id, 'No data') } } });
