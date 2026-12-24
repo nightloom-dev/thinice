@@ -7,7 +7,7 @@ import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { cx, pct, usd } from '../ink/pen.ts';
 import type { ScreenState } from '../token-screen/model';
-import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, Source } from './parts.tsx';
+import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, Source, useHeld } from './parts.tsx';
 
 /** Сколько долларов продаж опускают цену на dropPct. null — глубже сетки, 0 — раньше первой её точки (ADR-0012). */
 export function sinksUsd(c: Curves, dropPct: number): number | null {
@@ -39,11 +39,7 @@ const range = (at: number | null) => (at === null ? 'not available' : `price at 
 export function Pool({ state, m }: FactProps) {
   const { token, curve, holding } = state;
   const [all, setAll] = useState(false);
-  // Спросили заново — прежний ответ невидимо держит место до нового: страница не прыгает.
-  const [last, setLast] = useState(token.data);
-  if ((token.data || token.error) && last !== token.data) setLast(token.data);
-  const data = token.data ?? last;
-  const held = data !== token.data && 'is-empty';
+  const { data, held } = useHeld(token);
   const curves = m.curves?.sell.length ? m.curves : undefined;
   const report = data?.liquidity;
   const pools = [...(report?.pools ?? [])].sort((a, b) => b.tvlUsd - a.tvlUsd);
