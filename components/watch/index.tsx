@@ -75,7 +75,7 @@ export function Since({ coin }: { coin: Coin }) {
       <Writing answer={was && now ? ['since', coinType, was.backUsd?.toFixed(), now.backUsd?.toFixed()].join(' ') : null} budgetMs={600}><Log rows={[
         {
           id: 'was', when: boughtAt ? utc(boughtAt) : was && utc(was.stamp.at), what: `You ${boughtAt ? 'paid' : 'looked at'} ${usd(amountUsd)}`,
-          note: boughtAt && <>{COUNTED}{late && ` What comes back was first checked ${utc(was.stamp.at)}.`}</>,
+          note: boughtAt && <>{COUNTED}{late && <> What comes back was first checked <time dateTime={was.stamp.at}>{utc(was.stamp.at)}</time>.</>}</>,
           ...(was && worth(was)), state: found?.sum && 'old', stood: true,
         },
         now && found

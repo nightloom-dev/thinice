@@ -665,10 +665,13 @@ describe('после покупки', () => {
       watch({ ...COIN, ...rest, was: { ...SNAPSHOT, backUsd: null } });
       addCheck(LOFI, later);
       addCheck(LOFI, later);
-      return text(html(<Since coin={readCoins()[0]!} />));
+      return html(<Since coin={readCoins()[0]!} />);
     };
-    expect(shown({})).toMatch(/2026-12-22 15:30 UTC You looked at \$500 \$400/);
-    expect(shown({ boughtAt: START })).toMatch(/2026-12-22 12:00 UTC You paid \$500 Counts every buy made here, not what you hold now\. What comes back was first checked 2026-12-22 15:30 UTC\. \$400/);
+    expect(text(shown({}))).toMatch(/2026-12-22 15:30 UTC You looked at \$500 \$400/);
+    const bought = shown({ boughtAt: START });
+    expect(text(bought)).toMatch(/2026-12-22 12:00 UTC You paid \$500 Counts every buy made here, not what you hold now\. What comes back was first checked 2026-12-22 15:30 UTC ?\. \$400/);
+    // Без <time> дата и время рвутся при переносе: запрет стоит на нём (screens.css).
+    expect(bought).toContain('first checked <time dateTime="2026-12-22T15:30:00.000Z">2026-12-22 15:30 UTC</time>.');
     expect(text(html(<Since coin={coin({}, { boughtAt: START })} />))).not.toContain('first checked');
   });
 
