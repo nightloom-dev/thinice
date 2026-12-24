@@ -13,7 +13,8 @@ interface WalletReport {
   thinIceNotMeasured: number;            // сделок не в пулах Cetus
   pricesMissing: number;                 // сделок, проверенных не полностью (нет свечей или пулов): mistakesUsd — нижняя граница (ADR-0019)
   trades?: { digest: string; at: string; symbol: string; side: "buy" | "sell";
-             usd: number | null }[];     // все прочитанные обмены, новые впереди; null — цену не запрашивали (ADR-0032)
+             usd: number | null;         // null — цену не запрашивали (ADR-0032)
+             checked?: boolean }[];      // все прочитанные обмены, новые впереди; true — у сделки проверено всё (ADR-0034)
   stamp: Stamp;
 }
 interface Position { coinType: string; symbol: string; amount: string;
