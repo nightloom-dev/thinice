@@ -33,7 +33,7 @@
 - Потеря: «If price returns to where it was before you bought» (SPEC §2). Никогда «right away», «immediately».
 - Чужой кошелёк: «This wallet», «it bought». Свой: «Your wallet», «you bought».
 - Нет данных — «Not checked» и кнопка «Try again». Не ноль, не прочерк, не пустое место.
-- Рядом с суммой назад — безубыток: «To break even, the price has to rise 18%».
+- Рядом с суммой назад — безубыток: «To break even, the price has to rise 18%». От 1000% — во сколько раз: «rise about 100×».
 - Подвал: «Not an official Lofi product. Not financial advice.» и Privacy.
 
 ## Файлы

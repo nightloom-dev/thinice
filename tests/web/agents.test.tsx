@@ -108,9 +108,10 @@ describe('страница /agents', () => {
       expect(button).not.toContain(' disabled');
     }
     expect(css).toContain('.try-it .ti-btn[aria-disabled="true"] {');
-    // Прежний ответ скрыт, но место держит: страница не прыгает.
+    // Пример остаётся на месте, только бледнее: под строкой «Checking…» не пусто, и страница не прыгает.
     expect(page).toContain('<div class="reply is-busy">');
-    expect(css).toMatch(/\.reply\.is-busy :is\(\.json,[^{]*\{ visibility: hidden; \}/);
+    expect(text(page)).toContain('Until then, the example stays below.');
+    expect(css.match(/\.is-busy \.json \{[^}]*\}/g)).toEqual(['.is-busy .json { color: var(--ink-soft); }']);
   });
 
   test('пока идёт запрос, повторная отправка формы ничего не шлёт', async () => {
@@ -161,6 +162,26 @@ describe('страница /agents', () => {
       await send();
       expect(request).toHaveBeenCalledOnce();
       expect(JSON.parse(request.mock.calls[0]![1]!.body as string)).toEqual({ coinType: OWN, amountUsd: 700 });
+    });
+
+    test('до ответа на месте то, что было: живой ответ при повторе, пример после ошибки', async () => {
+      const seen = () => text(page()).replaceAll('&quot;', '"');
+      vi.stubGlobal('fetch', reply(200, { ...example, symbol: 'FRESH' }));
+      await send();
+      let answer!: (response: Response) => void;
+      vi.stubGlobal('fetch', () => new Promise((done) => { answer = done; }));
+      const second = send();
+      expect(seen()).toContain('Until then, the last answer stays below.');
+      expect(seen()).toContain('"symbol": "FRESH"');
+      answer(Response.json({ error: { code: 'RATE_LIMITED', message: 'Wait' } }, { status: 429 }));
+      await second;
+      expect(seen()).toContain('Error: Wait');
+      const third = send();
+      expect(seen()).toContain('Until then, the example stays below.');
+      expect(seen()).toContain('"symbol": "LOFI"');
+      answer(Response.json(example));
+      await third;
+      expect(seen()).toContain('Live answer for $2,000 of LOFI');
     });
 
     test('длинное имя своей монеты переносится, а не растягивает страницу', () => {
@@ -220,7 +241,7 @@ describe('страница /agents', () => {
       Object.assign(line, { scrollIntoView });
       show({ loading: true });
       show({ loading: true });
-      expect(seen).toEqual(['Checking… this can take up to a minute.']);
+      expect(seen).toEqual(['Checking… this can take up to a minute. Until then, the example stays below.']);
       // nearest: строка уже видна — экран не двигается.
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
       show({ loading: false, answer: { error: { code: 'RATE_LIMITED', message: 'Wait' } } });
@@ -251,6 +272,12 @@ describe('страница /agents', () => {
     const blocks = html(<AgentsPage />).match(/<pre[^>]*>/g)!;
     expect(blocks).toHaveLength(2);
     for (const block of blocks) expect(block).toContain('class="json" tabindex="0"');
+  });
+
+  test('на телефоне длинный тип монеты переносится в любом месте, кольцо не закрывает двоеточие', () => {
+    expect(css).toMatch(/@media \(max-width: \d+px\) \{(?:(?!\n\}).)*\n {2}\.json code \{[^}]*white-space: pre-wrap; overflow-wrap: anywhere; \}/s);
+    const [margin, out] = [/\.json \.ringed \{ margin: 0 (\d+)px; \}/, /\.json \.ringed \.ti-mark \{ left: -(\d+)px;/].map((rule) => Number(css.match(rule)![1]));
+    expect(margin).toBeGreaterThan(out!);
   });
 
   test('пример запроса по умолчанию проходит схему маршрута и показан как есть', () => {

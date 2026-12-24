@@ -144,10 +144,10 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     const [was, is] = [before(at[e.id]!), priceAt(at[e.id]!)];
     const x = X(at[e.id]!) - step * 0.6;
     // Продают больше, чем видит кривая: событие подписано там, где линия оборвалась.
-    if (was === null || is === null) return { e, x, y: broken, on: false, fell: '' };
+    if (was === null || is === null) return { e, x, y: broken, fell: '' };
     const alone = at[e.id] !== sellAt && drawn.every((o) => o === e || at[o.id] !== at[e.id]);
     const change = pct(is / was - 1);
-    return { e, x, y: y(was) + (y(is) - y(was)) * 0.4, on: true, fell: e.kind === 'sell' && alone && change !== '0%' ? change : '' };
+    return { e, x, y: y(was) + (y(is) - y(was)) * 0.4, fell: e.kind === 'sell' && alone && change !== '0%' ? change : '' };
   });
 
   const unknown = run?.exitUsd === null ? NOT_CHECKED : '';       // не посчитали — печатью: перо только для своих чисел
@@ -226,7 +226,6 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
           ))}
           {stroke(curvePath(line))}
           {stroke(curvePath(after), 'hatch', 1)}
-          {marks.filter((m) => m.on).map((m) => stroke(`M${(m.x - 4).toFixed(1)} ${(m.y + 8).toFixed(1)}l9 -15`, 'hatch', reach(at[m.e.id]!), m.e.id))}
           {cross && stroke(crossAt(Math.round(cross[0]), Math.round(cross[1]), 15), 'pen', 1)}
           {ring && stroke(ringAt(end[0], end[1], 13, 11), 'ring', 1)}
           {!small && notes.map((n) => stroke(leader(n, notes, ink), 'hatch', reached(n.id), n.id))}

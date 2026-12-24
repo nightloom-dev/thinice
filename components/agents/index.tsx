@@ -47,7 +47,6 @@ export function Agents() {
     if (loading) return;
     if (!coinType) return setOpen(true);   // поле закрыто, и браузер про пустое не скажет
     setLoading(true);
-    setAnswer(undefined);
     setAnswer(await askCheck(body));
     setLoading(false);
   }

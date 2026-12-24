@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { Pen, penWidth, Struck, Tick, useFonts } from './marks.tsx';
-import { crossAt, cx, type Ice, iceState, inPen, pct, penText, STROKE, usd } from './pen.ts';
+import { crossAt, cx, growth, type Ice, iceState, inPen, pct, penText, STROKE, usd } from './pen.ts';
 
 /** Мелкое «back» после суммы пером. Пробел внутри: без него скринридер и копирование видят «$707back». */
 export const Back = () => <span className="ti-back"> back</span>;
@@ -77,7 +77,7 @@ export function evenLine(by: number) {
   return (
     <span className="ti-even">
       {by > 0 ? 'To break even, the price has to ' : 'You stay in profit until the price '}
-      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} <Pen size="value">{`${shown.toLocaleString('en-US')}%`}</Pen></span>
+      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} <Pen size="value">{growth(shown)}</Pen></span>
     </span>
   );
 }

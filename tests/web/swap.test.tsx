@@ -118,7 +118,7 @@ describe('панель', () => {
     const shown = text(markup);
     expect(shown).toContain('don’t buy it');
     expect(shown).toContain(`No amount is safe here. ${reason}`);
-    expect(shown).toContain('Keep $3,000');
+    expect(shown).toContain('Don’t buy, keep $3,000');
     expect(shown).toContain('Buy anyway, with limits');
     expect(shown).not.toMatch(/Connect wallet|Buy for|Price can move|Ice holds up to/);
     expect(markup).toContain(STROKE.cross);

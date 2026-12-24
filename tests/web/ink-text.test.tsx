@@ -130,7 +130,7 @@ describe('Verdict', () => {
       .toBe('Holding LOFI worth $2,000 $1,990 back You stay in profit until the price falls 4%');
   });
 
-  test.each([[0.42, 'rise 0.4%'], [0.96, 'rise 1%'], [1234.5, 'rise 1,235%'], [-0.5, 'falls 0.5%']])('безубыток %d — «%s»', (by, words) => {
+  test.each([[0.42, 'rise 0.4%'], [0.96, 'rise 1%'], [999.4, 'rise 999%'], [999.6, 'rise about 11×'], [1234.5, 'rise about 13×'], [10_157, 'rise about 100×'], [123_456, 'rise about 1,200×'], [-0.5, 'falls 0.5%']])('безубыток %d — «%s»', (by, words) => {
     expect(text(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />))).toMatch(new RegExp(`${words}$`));
   });
 

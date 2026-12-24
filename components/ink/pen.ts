@@ -13,6 +13,9 @@ export const pct = (share: number) => {
   const p = Math.round(share * 100);
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
+/** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». */
+export const growth = (percent: number) => (percent < 1_000 ? `${percent.toLocaleString('en-US')}%`
+  : `about ${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2 })}×`);
 /** Доля выпуска, уже в процентах. Три значащие цифры: ранние группы держат и 0.002%, это не ноль. */
 export const sharePct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 /** Число со словом: «1 trade», «3 trades». */
