@@ -4,6 +4,8 @@
 
 **See what your trade is really worth before you make it.**
 
+Live: https://thinice-nine.vercel.app
+
 THINICE is a pre-trade safety check for Sui. Paste a ticker, a coin address, a wallet, a transaction digest or the text of an
 X post, and it shows in dollars what comes back from *your* position size, and what is left if a group of linked wallets
 sells first.
@@ -71,7 +73,7 @@ The same check over HTTP, no key needed. The page `/agents` lets you try it, and
 `check_token`:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/check \
+curl -X POST https://thinice-nine.vercel.app/api/v1/check \
   -H 'content-type: application/json' \
   -d '{"coinType":"0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI","amountUsd":1000}'
 ```
