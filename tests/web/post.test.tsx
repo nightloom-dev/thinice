@@ -57,6 +57,18 @@ const question = 'Is what the post says true?';
 /** Слова, по которым прошёл штрих, подряд: сумма под разбором сюда не входит. */
 const struck = (markup: string) => [...markup.split('What comes back')[0]!.matchAll(/ti-struck">([^<]*)</g)].map(([, word]) => word).join('');
 const rows = (markup: string) => [...markup.matchAll(/<li class="tw">.*?<\/li>/g)].map(([row]) => row);
+const print = fontWidth('public/fonts/besley-400.ttf');
+/** Сколько строк займёт печатный текст размера `size` в колонке `box`. */
+const lines = (words: string, box: number, size = 16) => words.split(' ').reduce(({ count, at }, word) => {
+  const wide = print(word) * size, space = print(' ') * size;
+  return at && at + space + wide > box ? { count: count + 1, at: wide } : { count, at: at + (at ? space : 0) + wide };
+}, { count: 1, at: 0 }).count;
+/** Колонка страницы на экране шириной `screen`: поля — из `.ti-page`, их сверяет тест места под пояснение. */
+const column = (screen: number) => screen - 2 * Math.max(20, Math.min(screen * 0.0333, 48));
+const screens = Array.from({ length: 1440 - 320 + 1 }, (_, i) => 320 + i);
+/** Правила, которые на экране до `until` px меняют `rule`: значения по порядку файла, последнее подходящее и работает. */
+const until = (css: string, rule: string) =>
+  [...css.matchAll(/^@media \(max-width: (\d+)px\) \{ (\S+) \{ min-height: (.*?); \} \}$/gm)].filter(([, , name]) => name === rule).map(([, px, , value]) => ({ px: Number(px), value: value! }));
 
 describe('текст по строкам', () => {
   test('каждая цитата в своей строке и на своём месте, весь текст сохранён', () => {
@@ -270,19 +282,47 @@ describe('первая строка', () => {
     expect([head(calmly), first(calmly)]).toEqual([money, 'Only 1 of 3 claims could be checked, and it matches the chain.']);
     expect([head(all('supported')), first(all('supported'))]).toEqual([money, '3 of 3 claims could be checked, and they match the chain.']);
     expect([head(all('not checkable')), first(all('not checkable'))]).toEqual([money, 'We could check 0 of 3 claims.']);
-    // Крупная сумма пером на экране одна: здесь — мелко.
+    // Сумма уже наверху — крупной пером внизу нет.
     const markup = render({ text: aped });
     expect(markup.split('<ul>')[0]).toContain(`and <span class="ti-pen pen-value" data-ink="word">${back}</span> comes back`);
-    expect(markup.match(/pen-amount/g)).toHaveLength(1);
+    expect(markup).not.toContain('pen-amount');
+    expect(render().match(/pen-amount/g)).toHaveLength(1);
   });
 
   test('денег назвать не можем — в заголовке, сколько проверено, сходится ли — в абзаце', () => {
-    for (const part of [{ state: { ...state!, curve: { error } } }, { text: post }]) {
+    // Суммы нет ни в ответе, ни в посте: первое — ещё и повод сказать, что совпадение не о цене.
+    for (const [part, tail] of [[{ state: { ...state!, curve: { error } } }, ' It says nothing about the price.'], [{ text: post }, '']] as const) {
       const said = (more: Partial<Checked>) => [head({ ...part, ...more }), first({ ...part, ...more })];
       expect(said({})).toEqual(['1 of 3 claims doesn’t match the chain.', '']);
-      expect(said({ explain: { data: calm } })).toEqual(['Only 1 of 3 claims could be checked.', 'It matches the chain.']);
-      expect(said(all('supported'))).toEqual(['3 of 3 claims could be checked.', 'They match the chain.']);
+      expect(said({ explain: { data: calm } })).toEqual(['Only 1 of 3 claims could be checked.', `It matches the chain.${tail}`]);
+      expect(said(all('supported'))).toEqual(['3 of 3 claims could be checked.', `They match the chain.${tail}`]);
       expect(said(all('not checkable'))).toEqual(['We could check 0 of 3 claims.', '']);
+    }
+  });
+
+  test('выход плохой, а обещания сходятся — «It says nothing about the price.»; в остальных случаях этой фразы нет', () => {
+    const tail = 'It says nothing about the price.';
+    const calmly = { explain: { data: calm } };
+    // 99 % теряется: уровень `broken`.
+    const drained = { state: { ...state!, curve: { data: { ...curve, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / 100 })) } } } };
+    expect([head({ ...calmly, ...drained }), first({ ...calmly, ...drained })])
+      .toEqual(['Follow it with $500 and $5 comes back.', `Only 1 of 3 claims could be checked, and it matches the chain. ${tail}`]);
+    expect(first({ ...all('supported'), ...drained })).toBe(`3 of 3 claims could be checked, and they match the chain. ${tail}`);
+    // Суммы в посте нет — выход стоит внизу, и он тот же.
+    expect(first({ text: post, ...calmly, ...drained })).toBe(`It matches the chain. ${tail}`);
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
+    expect(first({ text: post, ...calmly, state: { ...state!, token: { data: blocked } } })).toBe(`It matches the chain. ${tail}`);
+    // Выход держит, ответа о монете ещё нет, проверить не вышло ничего, есть опровергнутое.
+    for (const part of [calmly, { text: post, ...calmly }, { text: post, ...calmly, state: undefined }, { ...drained, ...all('not checkable') }, drained, { ...drained, text: post }]) {
+      expect(first(part)).not.toContain(tail);
+    }
+    // Место под фразу занято до ответа на любом экране: строка — 29.7 px.
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    expect(css).toMatch(/^\.post-from \{ display: grid; [^}]*min-height: 48px; \}/m);
+    const kept = until(css, '.post-from');
+    for (const screen of screens) {
+      const place = parseFloat(kept.findLast(({ px }) => screen <= px)?.value ?? '48');
+      expect(lines(`They match the chain. ${tail}`, column(screen), 22) * 29.7, `${screen} px`).toBeLessThanOrEqual(place);
     }
   });
 
@@ -330,7 +370,8 @@ describe('первая строка', () => {
     expect(end({ state: undefined })).toMatch(/^"> reading the pool Check this trade/);
     expect(end({ state: { ...state!, curve: { error } } })).toContain('Not checked The server did not answer.');
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
-    expect(end({ state: { ...state!, token: { data: blocked } } })).toContain('A test sale failed $500 $0 back');
+    // $0 — уже в заголовке, здесь — монета и причина целиком.
+    expect(end({ state: { ...state!, token: { data: blocked } } })).toMatch(/^"> Buying LOFI\. A test sale failed Check this trade/);
     // Суммы в посте нет — условие своё, ждать нечего.
     expect(end({ text: post })).toMatch(/you sell first: \$500 \$\d+ back/);
   });
@@ -346,7 +387,7 @@ describe('первая строка', () => {
     expect(first({ state: { ...state, token: { data: blocked } } })).toContain('Follow it with $500 and $0 comes back. A test sale failed.');
     // Ничего не опровергнуто — $0 в заголовке, причина — в абзаце, перед итогом проверки.
     const stuck = { state: { ...state, token: { data: blocked } }, explain: { data: calm } };
-    expect([head(stuck), first(stuck)]).toEqual(['Follow it with $500 and $0 comes back.', 'A test sale failed. Only 1 of 3 claims could be checked, and it matches the chain.']);
+    expect([head(stuck), first(stuck)]).toEqual(['Follow it with $500 and $0 comes back.', 'A test sale failed. Only 1 of 3 claims could be checked, and it matches the chain. It says nothing about the price.']);
     for (const part of [{ text: post }, { coin: { ...coin, amountUsd: 700 } }, { coin: undefined }, { state: { ...state, curve: { error } } }]) {
       expect(first(part)).not.toContain('Follow it');
       expect(head({ ...part, explain: { data: calm } })).not.toContain('Follow it');
@@ -380,9 +421,19 @@ describe('первая строка', () => {
     }
     // Самый длинный исход: ни один ответ строк не прибавит.
     expect(text(held()!)).toBe('Follow it with $500 and $500 comes back. If price returns to where it was before you bought and 1000 linked wallets sell first.');
+    const places = [...render({ text: aped }).matchAll(/<p class="held" aria-hidden="true">.*?<\/p>/g)].map(([place]) => text(place));
+    // Отказ сети с итогом проверки той же длины, но рвётся на строки иначе: у него своё место.
+    expect(places.slice(1)).toEqual(['The network blocks selling it. Only 3 of 4 claims could be checked, and they match the chain. It says nothing about the price.']);
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'The network rejects a sale' } };
     for (const state of [group(999), { ...group(999), token: { data: blocked } }]) {
-      for (const explain of [{ data: explained }, { data: calm }, all('supported').explain]) expect(first({ state, explain }).length).toBeLessThanOrEqual(text(held()!).length);
+      for (const explain of [{ data: explained }, { data: calm }, all('supported').explain]) {
+        const said = first({ state, explain });
+        expect(said.length).toBeLessThanOrEqual(text(held()!).length);
+        for (const screen of screens) {
+          const place = Math.max(...places.map((words) => lines(words, column(screen), 22)));
+          expect(lines(said, column(screen), 22), `${screen} px: ${said}`).toBeLessThanOrEqual(place);
+        }
+      }
     }
     expect(held({ text: post })).toBeUndefined();
     const css = readFileSync('components/ink/screens.css', 'utf8');
@@ -410,8 +461,8 @@ describe('сумма из поста', () => {
   const aped = `${post}. Aped $500`;
   const row = (part: Partial<Checked> = {}) => rows(render({ text: aped, ...part })).at(-1)!;
 
-  test('зачёркнута, справа пером та же сумма назад, что внизу, без её условия', () => {
-    const [, back] = /(\$\d+) back/.exec(text(render({ text: aped }).split('What comes back')[1]!))!;
+  test('зачёркнута, справа пером та же сумма назад, что без неё стояла бы внизу, без её условия', () => {
+    const [, back] = /(\$\d+) back/.exec(text(render().split('What comes back')[1]!))!;
     expect(rows(render({ text: aped }))).toHaveLength(4);
     expect(struck(row())).toBe('$500');
     expect(text(row())).toBe(`Aped $500 ${back} back`);
@@ -536,21 +587,15 @@ describe('пояснение к статусу', () => {
     const says = new Set(types.flatMap((type) => (['supported', 'contradicted', 'not checkable'] as const).flatMap((status) =>
       ['Mint is renounced', 'liquidity is locked', 'liquidity is $5M deep', 'safe'].flatMap((quote) =>
         [token('danger'), token('unknown'), lp('ok'), undefined, ...rightsAnswers()].map((data) => whyOf({ quote, type }, status, data))))));
-    const print = fontWidth('public/fonts/besley-400.ttf'), space = print(' ') * 16;
-    const lines = (words: string, box: number) => words.split(' ').reduce(({ count, at }, word) => {
-      const wide = print(word) * 16;
-      return at && at + space + wide > box ? { count: count + 1, at: wide } : { count, at: at + (at ? space : 0) + wide };
-    }, { count: 1, at: 0 }).count;
     const css = readFileSync('components/ink/screens.css', 'utf8');
     // Предел ширины у `.fine` — 62ch: с ним длинная фраза рвалась бы и на широком экране.
     expect(css).toMatch(/^\.tw-why \{[^}]*max-width: none;/m);
-    const kept = [...css.matchAll(/^@media \(max-width: (\d+)px\) \{ \.tw-why \{ min-height: (\d)lh; \} \}/gm)].map(([, until, count]) => ({ until: Number(until), count: Number(count) }));
+    const kept = until(css, '.tw-why');
     expect(kept).toHaveLength(2);
     expect(readFileSync('components/ink/system.css', 'utf8')).toContain('.ti-page { padding-inline: max(var(--space-3), min(3.33vw, var(--space-5))); }');
-    for (let screen = 320; screen <= 1440; screen++) {
-      const place = kept.findLast(({ until }) => screen <= until)?.count ?? 1;
-      const box = screen - 2 * Math.max(20, Math.min(screen * 0.0333, 48));
-      expect(Math.max(...[...says].map((words) => lines(words, box))), `${screen} px`).toBeLessThanOrEqual(place);
+    for (const screen of screens) {
+      const place = parseFloat(kept.findLast(({ px }) => screen <= px)?.value ?? '1lh');
+      expect(Math.max(...[...says].map((words) => lines(words, column(screen)))), `${screen} px`).toBeLessThanOrEqual(place);
     }
   });
 
@@ -570,8 +615,8 @@ describe('сумма под разбором', () => {
     // S(B(500)) на кривой из моков.
     expect(money({})).toMatch(/Buying LOFI\. If price returns to where it was before you bought and you sell first: \$500 \$49\d back/);
     expect(money({})).toMatch(/ back −[\d.]+% To break even, the price has to rise [\d.]+%/);
-    // Сумма есть в посте — условие стоит рядом с ней наверху, здесь остаются сумма, доля и безубыток.
-    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/Buying LOFI\. \$500 \$49\d back −[\d.]+% To break even, the price has to rise [\d.]+%/);
+    // Сумма есть в посте — она с условием стоит наверху, здесь остаются доля, безубыток и источник.
+    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/^"> −[\d.]+% To break even, the price has to rise [\d.]+% Sui GraphQL · 2026-12-22 12:00 UTC · 0xf22d…7503::LOFI::LOFI Check this trade/);
     expect(money({})).toContain('2026-12-22 12:00 UTC');
     // Адрес монеты коротко, полностью — в подсказке.
     expect(money({})).toContain('0xf22d…7503::LOFI::LOFI');
@@ -585,6 +630,34 @@ describe('сумма под разбором', () => {
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
     expect(money({ token: { data: blocked } })).toMatch(/A test sale failed \$500 \$0 back/);
     for (const part of [{ curve: { error } }, { curve: { error: { code: 'NO_MARKET' as const, message: '' } } }]) expect(money(part)).not.toContain('back');
+  });
+
+  test('место под ответ занято сразу: кнопки под ним не сдвигаются ни на одном экране, с суммой в посте и без неё', () => {
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    // Кнопки — под текстом слева, а не сбоку от него.
+    expect(css).toMatch(/^\.post-end \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/m);
+    const [, base, sum] = /^\.post-sum \{ --sum: 0px; min-height: calc\((\d)lh \+ var\(--sum\)\); \} \.post-sum\.is-whole \{ --sum: (\d+)px; \}$/m.exec(css)!;
+    const kept = until(css, '.post-sum');
+    expect(kept).toHaveLength(3);
+    const pen = fontWidth('public/fonts/nanum-pen.ttf'), row = 19 * 1.35;
+    for (const whole of [true, false]) {
+      // Самый длинный ответ: группа в 1000 кошельков, проверили не всех, источник — «Cetus Aggregator».
+      const markup = render({ text: whole ? post : `${post}. Aped $500`, state: { ...state!, clusters: { error } } }).split('What comes back')[1]!;
+      expect(markup).toContain(whole ? '<div class="post-sum print-row is-whole" role="status">' : '<div class="post-sum print-row" role="status">');
+      const [even, linked, source] = [/<span class="ti-even">.*?<\/p>/, /<p>Linked .*?<\/p>/, /<p class="fine">.*?<\/p>/].map((part) => text(part.exec(markup)![0])) as [string, string, string];
+      const rise = /[\d.,]+%$/.exec(even)![0];
+      for (const screen of screens) {
+        const box = column(screen);
+        // Отступы: 8 px у безубытка, 12 px у источника.
+        let need = 8 + 12 + row * (1 + lines(even.replace(rise, ''), box - pen(rise) * 19 * 1.75, 19) + lines(linked, box, 19) + lines(source.replace('Sui GraphQL', 'Cetus Aggregator'), box, 19));
+        if (whole) {
+          const label = 'Buying LOFI. If price returns to where it was before you bought and 1000 linked wallets sell first:';
+          need += lines(label, box, 18) * 18 * 1.35 + 14 + Math.min(86, screen * 0.21) * 1.2 + 14 + 0.7 * (screen > 860 ? 120 : screen > 420 ? 90 : screen * 0.21);
+        }
+        const rows = parseFloat((kept.findLast(({ px }) => screen <= px)?.value ?? `calc(${base}lh`).replace('calc(', ''));
+        expect(need, `${screen} px, ${whole ? 'без суммы в посте' : 'с суммой'}`).toBeLessThanOrEqual(rows * row + (whole ? Number(sum) : 0));
+      }
+    }
   });
 
   test('кластеры не проверены — сказано, и галочки у суммы нет', () => {
@@ -618,6 +691,19 @@ describe('график под суммой', () => {
     expect(text(group)).toContain('3 linked wallets sell');
     expect(text(group)).toContain(`you sell, ${/(\$\d+) back/.exec(text(group))![1]}`);
     expect(text(alone)).not.toContain('3 linked wallets sell');
+  });
+
+  test('сумма назад на экране — не больше трёх раз: в ответе, у фразы поста и на графике; под разбором её нет', () => {
+    const data = { ...token(), liquidity: { ...liquidity, candles } };
+    for (const { explain, clusters } of [{ explain: explained, clusters: linked }, { explain: { ...explained, claims: explained.claims.map(({ quote }) => ({ quote, status: 'supported' as const })) }, clusters: state!.clusters.data! }]) {
+      const checked: Checked = { text: `${post}. Aped $500`, coin, claims, explain: { data: explain }, state: { ...state!, token: { data }, clusters: { data: clusters } } };
+      // Что видно глазами: без копий, держащих место, и без таблицы графика для скринридера.
+      const seen = (html(<PostTitle checked={checked} />) + html(<PostView checked={checked} onRetry={() => {}} />))
+        .replace(/<(div|p) class="held".*?<\/\1>/g, '').replace(/<div class="ti-sr">.*?<\/table>/g, '');
+      const back = /and (\$\d+) comes back/.exec(text(seen))![1]!;
+      expect(text(seen).split(back)).toHaveLength(4);
+      expect(text(/<div class="post-sum.*?<div class="btns">/.exec(seen)![0])).not.toContain('$');
+    }
   });
 
   test('нет свечей или кривой — графика нет, и место под него не занято', () => {
