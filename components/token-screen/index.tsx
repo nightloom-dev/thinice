@@ -41,7 +41,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   const shown = useRef(address);
   /** Новый адрес, который ждёт остановки; `from` — какой он заменит. */
   const late = useRef<{ from: string; url: URL; timer: ReturnType<typeof setTimeout> }>(undefined);
-  /** Адрес, с которого уводит начатый router.push: пока он прежний, любая запись отменила бы переход. */
+  /** Адрес, с которого уводит начатый переход — ссылка или router.push: пока он прежний, любая запись отменила бы переход. */
   const left = useRef<string>(undefined);
   /** Свой сценарий и его сумма живут и в адресе: ссылка открывает то же самое. Сервер об этой смене адреса не знает. */
   function keep(plan: Plan | undefined, amountUsd = state.amountUsd) {
@@ -76,25 +76,24 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   }
   // Уходят раньше паузы — пишем до перехода: «Назад» вернёт сценарий, а поздняя запись отменила бы сам переход.
   function leave(href: string) {
-    if (href !== window.location.href) return write();
-    // Адрес тот же: перехода экран не увидит, поэтому открываем его заново сами. Начатый раньше переход этот отменил.
-    left.current = undefined;
-    if (late.current) reopen(read(new URL(href).searchParams));
+    const here = href === window.location.href;
+    if (!here) write();
+    // Адрес тот же, или запись сама к нему привела: он уже не сменится, ждать нечего. Начатый раньше переход этот отменил.
+    left.current = href === window.location.href ? undefined : window.location.href;
+    // Перехода на тот же адрес экран не увидит, поэтому открываем его заново сами.
+    if (here && late.current) reopen(read(new URL(href).searchParams));
   }
   useEffect(() => {
     const click = (event: MouseEvent) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('[href]');
       if (!link) return;
-      // Новая вкладка — не наш переход.
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) write();
+      // Новая вкладка, файл и чужой сайт — не переход роутера: адрес не сменится, и ждать этого нельзя.
+      const ours = !link.target && !link.hasAttribute('download') && link.origin === window.location.origin;
+      if (!ours || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) write();
       else leave(link.href);
     };
     document.addEventListener('click', click, true);
-    const off = onPush((to) => {
-      const { href } = new URL(to, window.location.href);
-      leave(href);
-      if (href !== window.location.href) left.current = window.location.href;
-    });
+    const off = onPush((to) => leave(new URL(to, window.location.href).href));
     return () => {
       drop();
       off();
@@ -105,12 +104,15 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   /** Та же страница открыта заново: сумма и сценарий — из адреса, отчёты о монете прежние. */
   function reopen(next: Address) {
     drop();
-    left.current = undefined;
     shown.current = JSON.stringify(next);
     setOpened(next);
     setOwn(next.own);
     setState((s) => reopened(s, next.amountUsd));
   }
+  // Переход закончился. Сверяем сам адрес и после каждого рендера: разные адреса могут читаться одинаково, и `address` не сменится.
+  useEffect(() => {
+    if (left.current !== window.location.href) left.current = undefined;
+  });
   // Ссылка на ту же монету и сумму и «Назад» после неё меняют адрес, а экран не пересоздают.
   // Наши записи доходят до useSearchParams позже: адрес, который отстал от window.location, — не переход.
   useEffect(() => {
