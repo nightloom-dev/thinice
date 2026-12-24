@@ -53,6 +53,20 @@ describe('пулы', () => {
     expect(out).toContain(`Warning ${detail}`);
   });
 
+  test('пулов много: пять самых крупных и главный, итог — по всем', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i): Pool => ({ ...POOL, address: `0x${i + 1}`, dex: `dex${i + 1}`, tvlUsd: (i + 1) * 100, volume24hUsd: 10 }));
+    const show = (n: number, mainPool: string) => render({ ...REPORT, pools: many(n), mainPool, tvlUsd: 19_000 });
+    const names = (out: string) => out.match(/dex\d+/g);
+    const out = show(19, '0x19');
+    expect(names(out)).toEqual(['dex19', 'dex18', 'dex17', 'dex16', 'dex15']);
+    expect(out).toMatch(/<button[^>]* aria-expanded="false"[^>]*>Show all 19 pools<\/button>/);
+    expect(text(out)).toContain('All pools $19,000 $190');
+    // Главный пул виден, даже если он не из крупных.
+    expect(names(show(19, '0x2'))).toEqual(['dex19', 'dex18', 'dex17', 'dex16', 'dex15', 'dex2']);
+    expect(names(show(5, '0x5'))).toHaveLength(5);
+    expect(show(5, '0x5')).not.toContain('Show all');
+  });
+
   test('комиссия не сообщена', () => {
     expect(text(render({ ...REPORT, pools: [{ ...POOL, feePct: null }] }))).toContain('Not reported');
   });

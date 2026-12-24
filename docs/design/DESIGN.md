@@ -123,9 +123,12 @@
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
 | Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли | «What comes back if they sell first», почему это один владелец, ссылка на карту |
-| Pool | объявленный TVL | «about $2.6K moves it 20%» | лесенка глубины 10, 20, 50 %, таблица пулов, LP, объём |
+| Pool | объявленный TVL; где заголовков колонок нет, над ним мелко «Trackers show» | «about $2.6K moves it 20%» | лесенка глубины 10, 20, 50 %, пять крупнейших пулов и «Show all 19 pools», LP, объём |
 | Contract | короткий адрес контракта, мелко | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
 | Simulation | «Our formula says $X» | «the network says $Y»; до запуска — печатью «not run yet» | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
+
+Источник строки не ответил или проверка в ней не прошла — внутри раскрытой строки «Try again». Место под кнопкой после нажатия
+остаётся.
 
 Под фактами — абзац Explanation с пометкой «template» или «written by AI».
 

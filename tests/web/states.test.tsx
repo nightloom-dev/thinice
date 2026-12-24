@@ -74,6 +74,13 @@ async function open(part: Partial<typeof routes> = {}) {
       click(box, buttons(name)[0]!);
       await settle();
     },
+    /** Кнопка самой строки фактов: ею строку раскрывают. */
+    head: (name: string) => box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(name))!.querySelector('[aria-expanded]')!,
+    async unfold(name: string) {
+      click(box, this.head(name));
+      await settle();
+    },
+    empty: () => box.querySelectorAll('.is-empty').map((el) => el.textContent),
   };
 }
 const pass = async (ms: number) => { vi.advanceTimersByTime(ms); await settle(); };
@@ -182,6 +189,50 @@ describe('источник не ответил', () => {
     expect(screen.row('Holders')).toContain('Not checked');
     expect(screen.row('Contract')).not.toContain('Not checked');
     expect(screen.part('main')).toContain(' back');
+  });
+});
+
+describe('внутри строки фактов', () => {
+  test('«Try again» спрашивает заново: место под кнопкой остаётся, фокус — на строке', async () => {
+    const screen = await open({ clusters: down });
+    expect(screen.buttons('Try again')).toEqual([]);
+    await screen.unfold('Holders');
+    expect(screen.buttons('Try again')).toHaveLength(1);
+    expect(screen.empty()).not.toContain('Try again');
+
+    asked = [];
+    let answer!: (response: Response) => void;
+    routes.clusters = () => new Promise((done) => { answer = done; });
+    await screen.press('Try again');
+    expect(asked).toEqual(expect.arrayContaining(['token', 'curve', 'clusters']));
+    expect(screen.empty()).toContain('Try again');
+    expect(tab.doc.activeElement).toBe(screen.head('Holders'));
+
+    answer(Response.json(clusters));
+    await settle();
+    expect(screen.row('Holders')).toContain('100 wallets checked');
+    expect(screen.empty()).toContain('Try again');
+
+    // Снова отказ — кнопка снова на месте.
+    routes.clusters = down;
+    await pass(SCREEN_STALE_MS);
+    await screen.press('Check again');
+    expect(screen.empty()).not.toContain('Try again');
+    expect(screen.buttons('Try again')).toHaveLength(1);
+  });
+
+  test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
+    const { liquidity } = token();
+    const pools = Array.from({ length: 19 }, (_, i) => ({ ...liquidity.pools[0]!, address: `0x${i + 1}`, dex: `dex${i + 1}.`, tvlUsd: 1_900 - i }));
+    const screen = await open({ token: answers({ ...token(), liquidity: { ...liquidity, pools, mainPool: '0x1' } }) });
+    await screen.unfold('Pool');
+    const listed = () => screen.row('Pool').match(/dex\d+\./g)!.length;
+    expect(listed()).toBe(5);
+    await screen.press('Show all 19 pools');
+    expect(listed()).toBe(19);
+    expect(screen.buttons('Show fewer')[0]!.attrs['aria-expanded']).toBe('true');
+    await screen.press('Show fewer');
+    expect(listed()).toBe(5);
   });
 });
 

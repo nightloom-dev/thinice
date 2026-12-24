@@ -213,9 +213,11 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-down { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .ti-fact .pen-total .ti-tick { width: .5em; height: .575em; margin: 0 .25em 0 0; }
 .ti-fact-more { padding: var(--space-2) 0 var(--space-4); }
+/* Whose words these are: only where the column heads are hidden. */
+.ti-fact-who { display: none; margin-bottom: 4px; letter-spacing: 0; color: var(--ink-soft); }
 @container (max-width: 1080px) { .ti-facts-head { grid-template-columns: 430px 1fr; } .ti-fact-row { grid-template-columns: 120px 310px minmax(0, 1fr) 22px; } .ti-fact .print-says { font-size: 38px; } }
 @container (max-width: 700px) {
-  .ti-facts-head { display: none; }
+  .ti-facts-head { display: none; } .ti-fact-who { display: block; }
   .ti-fact-row { grid-template-columns: minmax(0, 1fr) 22px; row-gap: 8px; padding: 14px 0; }
   .ti-fact-row > * { grid-column: 1; } .ti-fact-row > .ti-down { grid-column: 2; grid-row: 1; }
   .ti-fact .pen-total { font-size: 40px; }

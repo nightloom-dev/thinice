@@ -1,12 +1,16 @@
 // «A tracker says / we checked» (DESIGN.md «Факты»): слева печать — что видно в трекере, справа пером — что нашли мы.
 // Доказательства — внутри строк, под ними Explanation. Данные и открытая строка приходят аргументом.
+import { type ReactNode, useState } from 'react';
+import type { Check } from '../../src/contracts';
+import { Button } from '../ink/forms.tsx';
 import { FactList, type FactRow } from '../ink/lists.tsx';
+import { cx } from '../ink/pen.ts';
 import { CoinType } from '../ui';
 import { Contract, contractAnswer } from './contract.tsx';
 import { Explanation } from './explanation.tsx';
 import { Holders, holdersAnswer } from './holders.tsx';
 import { BLANK, type FactProps, short } from './parts.tsx';
-import { Pool, poolAnswer } from './pool.tsx';
+import { Pool, poolAnswer, poolChecks } from './pool.tsx';
 import { Simulation, simulationFact } from './simulation.tsx';
 
 export type FactId = 'holders' | 'pool' | 'contract' | 'simulation';
@@ -19,9 +23,28 @@ interface Props extends FactProps {
   onToggle: (id: string) => void;
   onCheck: () => void;
   onExplain: () => void;
+  onRetry: () => void;
 }
 
-export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onCheck, onExplain }: Props) {
+const unknown = (checks: Check[]) => checks.some(({ status }) => status === 'unknown');
+
+/** Повтор внутри строки, где есть «Not checked». Нажали — место под кнопкой остаётся, пока строка открыта: страница не прыгает. */
+function Retry({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const [asked, setAsked] = useState(false);
+  if (!failed && !asked) return null;
+  return (
+    <div className={cx('btns after', !failed && 'is-empty')}>
+      <Button size="sm" onClick={(event) => {
+        // Кнопка исчезнет на время загрузки: фокус переходит на саму строку, экран при этом стоит.
+        event.currentTarget.closest('.ti-fact')!.querySelector<HTMLElement>('[aria-expanded]')!.focus({ preventScroll: true });
+        setAsked(true);
+        onRetry();
+      }}>Try again</Button>
+    </div>
+  );
+}
+
+export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onCheck, onExplain, onRetry }: Props) {
   const { token, clusters, curve, holding } = state;
   const { counted, curves } = m;
   const pools = token.data?.liquidity.pools ?? [];
@@ -29,27 +52,31 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
   const counting = !counted && !clusters.error;
   const checked = counted && counted.check.status !== 'unknown';
   const buying = holding === undefined;
+  const pool = poolAnswer(m);
+  const withRetry = (detail: ReactNode, failed: boolean) => <>{detail}<Retry failed={failed} onRetry={onRetry} /></>;
   const rows: (FactRow & { id: FactId })[] = [
     {
       id: 'holders', name: 'Holders', waiting: counting, ...holdersAnswer(m, clusters.error?.message),
       // Счёт наш, а не трекера: черта читалась бы как «посчитали неверно». Проверить не удалось — причина справа.
       plain: true, small: true, says: checked ? `${counted.analysedWallets} wallets checked` : counting ? BLANK : '',
-      detail: <Holders {...{ coinType, state, m, shown, onToggle }} />,
+      detail: withRetry(<Holders {...{ coinType, state, m, shown, onToggle }} />, !counting && !checked),
     },
     {
       // Без ответа о монете нет ни TVL, ни проверок: перо зачеркнуло бы пустое место.
-      id: 'pool', name: 'Pool', waiting: asking || (!curves && !curve.error), ...(!asking && poolAnswer(m)),
+      id: 'pool', name: 'Pool', waiting: asking || (!curves && !curve.error), ...(!asking && pool),
       // Источник отказал — «Not reported»: ноль был бы неправдой, а зачёркивать тут нечего.
       plain: !pools.length, says: pools.length ? short(token.data!.liquidity.tvlUsd) : asking ? BLANK : 'Not reported',
-      detail: <Pool state={state} m={m} />,
+      who: 'Trackers show',
+      detail: withRetry(<Pool state={state} m={m} />, !!token.error || unknown(poolChecks(state)) || (!!(curves || curve.error) && !pool.truth)),
     },
     {
       id: 'contract', name: 'Contract', waiting: asking, ...contractAnswer(token.data),
       small: true, says: <CoinType>{coinType.split('::')[0]!}</CoinType>,
-      detail: <Contract coinType={coinType} state={state} />,
+      detail: withRetry(<Contract coinType={coinType} state={state} />,
+        !!token.error || (!!token.data && unknown([...token.data.rights.checks, token.data.sellable]))),
     },
     // Симуляция и объяснение — про покупку: в «Holding» их нет.
-    ...(buying ? [{ id: 'simulation' as const, name: 'Simulation', ...simulationFact({ state, m }), detail: <Simulation state={state} m={m} onCheck={onCheck} /> }] : []),
+    ...(buying ? [{ id: 'simulation' as const, name: 'Simulation', small: true, ...simulationFact({ state, m }), detail: <Simulation state={state} m={m} onCheck={onCheck} /> }] : []),
   ];
   return (
     <>

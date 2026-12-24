@@ -53,7 +53,7 @@ const nothing = () => {};
 const markup = (part: Partial<ScreenState> = {}, open?: FactId, props: Partial<ComponentProps<typeof Facts>> = {}) => {
   const s = state(part);
   return html(<Facts coinType={LOFI} state={s} m={model(s)} open={open} onOpen={nothing} shown={[]} onToggle={nothing}
-    onCheck={nothing} onExplain={nothing} {...props} />);
+    onCheck={nothing} onExplain={nothing} onRetry={nothing} {...props} />);
 };
 const shown = (...args: Parameters<typeof markup>) => text(markup(...args).replaceAll('\u00a0', ' '));
 const cells = (name: string, part: Partial<ScreenState> = {}) => {
@@ -69,7 +69,7 @@ function fact(name: string, part: Partial<ScreenState> = {}) {
 const judged = (part: Partial<ScreenState>) => holdersAnswer(model(state(part))).state;
 /** Каким жестом зачеркнуты чужие слова. */
 const gesture = (name: string, part: Partial<ScreenState>) =>
-  (['holds', 'cracks', 'through'] as const).filter((how) => cells(name, part).includes(`d="${STROKE[how]}"`));
+  (['holds', 'cracks', 'through'] as const).filter((how) => [STROKE[how], how === 'through' && STROKE.throughSmall].some((d) => d && cells(name, part).includes(`d="${d}"`)));
 const region = (whole: string, name: string) => {
   const from = whole.indexOf(`aria-label="${name}"`);
   expect(from).toBeGreaterThan(-1);
@@ -187,19 +187,19 @@ describe('закрытые строки: хорошо, плохо, не пров
 
   test('Pool', () => {
     const good = fact('Pool');
-    expect(good.says).toMatch(/^Pool \$120K about \$[\d.]+K moves it 20%$/);
+    expect(good.says).toMatch(/^Pool Trackers show \$120K about \$[\d.]+K moves it 20%$/);
     expect(good.tick).toBe(true);
     // $20,000 больше того, что держит падение на 10%.
     expect(fact('Pool', { amountUsd: 20_000 }).tick).toBe(false);
-    expect(fact('Pool', { curve: { error: { code: 'NO_MARKET', message: 'No market' } } })).toEqual({ says: 'Pool $120K no exit market', tick: false });
-    expect(fact('Pool', { curve: down })).toEqual({ says: 'Pool $120K Not checked', tick: false });
-    expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool $120K', tick: false });
+    expect(fact('Pool', { curve: { error: { code: 'NO_MARKET', message: 'No market' } } })).toEqual({ says: 'Pool Trackers show $120K no exit market', tick: false });
+    expect(fact('Pool', { curve: down })).toEqual({ says: 'Pool Trackers show $120K Not checked', tick: false });
+    expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool Trackers show $120K', tick: false });
     // Кривая ответила раньше монеты: перо не зачёркивает пустое место.
-    expect(fact('Pool', { token: {} })).toEqual({ says: 'Pool', tick: false });
+    expect(fact('Pool', { token: {} })).toEqual({ says: 'Pool Trackers show', tick: false });
     expect(cells('Pool', { token: {} })).not.toContain('ti-stroke');
     expect(cells('Pool', { token: down })).not.toContain('ti-struck');
     // Права не ответили, а кривая есть: TVL не ноль, а неизвестен; галочки нет — LP и объём не проверены.
-    expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Not reported about \$/), tick: false });
+    expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Trackers show Not reported about \$/), tick: false });
   });
 
   test('Contract', () => {
@@ -229,7 +229,7 @@ describe('закрытые строки: хорошо, плохо, не пров
     }
     const asked = (answer: object) => fact('Simulation', { proof: { amountUsd: 1_000, x: BASE, ...answer } });
     // До симуляции — сумма по кривой за тем же продавцом, которого она проверит.
-    const sum = (tokens: number, amountUsd = 1_000) => `Simulation ${money(queueUsd(curve, amountUsd, tokens)!)} by our formula`;
+    const sum = (tokens: number, amountUsd = 1_000) => `Simulation Our formula says ${money(queueUsd(curve, amountUsd, tokens)!)}`;
     const none = { says: `${sum(4_000_000)} Not checked`, tick: false };
     // Не запускали — это не «не смогли проверить».
     expect(fact('Simulation')).toEqual({ says: `${sum(4_000_000)} not run yet`, tick: false });
@@ -244,6 +244,40 @@ describe('закрытые строки: хорошо, плохо, не пров
     for (const part of [{ clusters: {} }, { curve: {} }, { curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
       expect(fact('Simulation', part).says).toBe('Simulation Our formula, same pool not run yet');
     }
+    // Формула — не ответ: кегль как у адреса в Contract, а не как у сумм трекера.
+    for (const part of [{}, { curve: {} }, proof()]) {
+      expect(cells('Simulation', part)).toContain('<span class="print-base">');
+      expect(cells('Simulation', part)).not.toContain('print-says');
+    }
+  });
+});
+
+describe('«Try again» внутри строки', () => {
+  const again = (row: FactId, part: Partial<ScreenState> = {}) => markup(part, row).split('Try again').length - 1;
+  const unsure = (id: 'lp' | 'volume') => ({ token: { data: { ...token(), [id]: check(id, 'unknown', id, 'No data') } } });
+
+  test('источник не ответил или проверка не прошла — одна кнопка, под доказательствами', () => {
+    const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
+    for (const [row, part] of [
+      ['holders', { clusters: down }], ['holders', { clusters: { data: launchpad } }],
+      ['pool', { token: down }], ['pool', { curve: down }], ['pool', { token: down, curve: {} }], ['pool', unsure('lp')], ['pool', unsure('volume')],
+      ['contract', { token: down }], ['contract', { token: { data: rights({ freeze: 'unknown', mint: 'danger' }) } }], ['contract', { token: { data: rights({ sellable: 'unknown' }) } }],
+    ] as [FactId, Partial<ScreenState>][]) expect([row, part, again(row, part)]).toEqual([row, part, 1]);
+    // В закрытой строке её нет: строка — сама кнопка.
+    expect(markup({ token: down, curve: down, clusters: down })).not.toContain('Try again');
+    expect(cells('Contract', { token: down })).not.toContain('Try again');
+  });
+
+  test('всё проверено, ещё ждём или ответ — «рынка нет»: повторять нечего', () => {
+    for (const row of ['holders', 'pool', 'contract', 'simulation'] as const) {
+      expect([row, again(row)]).toEqual([row, 0]);
+      expect([row, again(row, { token: {}, curve: {}, clusters: {} })]).toEqual([row, 0]);
+    }
+    expect(again('pool', { curve: { error: { code: 'NO_MARKET', message: 'No market' } } })).toBe(0);
+    // Момент входа держателю не показываем: его «Not checked» строку не касается.
+    const { liquidity } = token();
+    const data = { ...token(), liquidity: { ...liquidity, entry: { ...liquidity.entry, check: check('entry', 'unknown', 'Entry timing', 'No data') } } };
+    expect([again('pool', { token: { data } }), again('pool', { token: { data }, holding: 1_000_000 })]).toEqual([1, 0]);
   });
 });
 
