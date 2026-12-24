@@ -17,10 +17,11 @@ export type Answer =
   | { status: 'done'; result: ResolveResult; text?: string };
 
 const LABEL = 'Token, wallet, trade or X post';
+export const POST_EXAMPLE = '$LOFI going to 10x this week, no one can mint more. Aping $500';
 // Кошелёк и сделка — настоящие, из docs/state/MILESTONES.md (M4 и M7).
 const EXAMPLES = [
   ['A token and an amount', '$LOFI 500'],
-  ['An X post', '$LOFI going to 10x this week, no one can mint more. Aping $500'],
+  ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
   ['A past trade', '2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d'],
 ] as const;

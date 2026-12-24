@@ -4,7 +4,8 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PostScreen } from '../../components/post';
 import { type Checked, PostView, splitPost } from '../../components/post/view';
-import { ResolveAnswer } from '../../components/smart-input';
+import { STROKE } from '../../components/ink/pen.ts';
+import { POST_EXAMPLE, ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
@@ -238,10 +239,18 @@ describe('первая строка', () => {
   const first = (part: Partial<Checked> = {}) => text(/<div class="post-from.*?(?=<p class="held"|<ul>)/.exec(render({ text: aped, ...part }))![0]);
   const calm: ExplainResponse = { ...explained, claims: explained.claims.map((claim, i) => ({ ...claim, status: i === 1 ? 'supported' : 'not checkable' })) };
 
-  test('сколько проверили и что вышло, следом — сколько вернётся с суммой из поста, та же сумма, что внизу', () => {
+  test('ничего не опровергнуто — первыми и жирным деньги, есть опровергнутое — оно; сумма та же, что внизу', () => {
     const [, back] = /(\$\d+) back/.exec(text(render().split('What comes back')[1]!))!;
     const money = `Follow it with $500 and ${back} comes back if price returns to where it was before you bought and you sell first.`;
-    expect(first({ explain: { data: calm } })).toBe(`We could check 1 of 3 claims. It matches the chain. ${money}`);
+    const bold = (part: Partial<Checked>) => text(/<h2 class="print-lead"><b>.*?<\/b><\/h2>/.exec(render({ text: aped, ...part }))![0]);
+    expect(first({ explain: { data: calm } })).toBe(`${money} Only 1 of 3 claims could be checked, and it matches the chain.`);
+    expect(bold({ explain: { data: calm } })).toBe(money);
+    expect(bold({})).toBe('1 of 3 claims doesn’t match the chain.');
+    const all = (status: 'supported' | 'not checkable') => ({ explain: { data: { ...calm, claims: calm.claims.map((claim) => ({ ...claim, status })) } } });
+    expect(first(all('supported'))).toBe(`${money} 3 of 3 claims could be checked, and they match the chain.`);
+    expect(first(all('not checkable'))).toBe(`${money} We could check 0 of 3 claims.`);
+    // Денег назвать не можем — итог проверки один, и он жирный.
+    expect(bold({ explain: { data: calm }, state: { ...state, curve: { error } } })).toBe('Only 1 of 3 claims could be checked, and it matches the chain.');
     expect(first()).toBe(`1 of 3 claims doesn’t match the chain. ${money}`);
     expect(first({ claims: [] })).toBe(`We found no claims in this post. ${money}`);
     // Крупная сумма пером на экране одна: здесь — мелко.
@@ -252,7 +261,7 @@ describe('первая строка', () => {
 
   test('чужой статус в счёт проверенных не идёт', () => {
     const claims = [{ quote: 'other', status: 'supported' as const }, ...calm.claims.slice(1)];
-    expect(first({ explain: { data: { ...calm, claims } } })).toContain('We could check 1 of 3 claims.');
+    expect(first({ explain: { data: { ...calm, claims } } })).toContain('Only 1 of 3 claims could be checked');
   });
 
   test('продать нельзя — $0 и причина; цена не пришла, суммы в посте или монеты нет — фразы нет', () => {
@@ -288,7 +297,10 @@ describe('первая строка', () => {
       expect(held(part)).toBe(held());
     }
     // Самый длинный исход: ни один ответ строк не прибавит.
-    expect(text(held()!)).toMatch(/^We could check 3 of 3 claims\. They match the chain\. .* the largest holder among analysed wallets sells first\.$/);
+    expect(held()).toMatch(/^<p class="held" aria-hidden="true"><b><span>Follow it with .*<\/b> Only 2 of 3 claims/);
+    expect(text(held()!)).toMatch(/ the largest holder among analysed wallets sells first\. Only 2 of 3 claims could be checked, and they match the chain\.$/);
+    const one = held({ claims: [claims[1]!], explain: { data: { ...explained, claims: [explained.claims[1]!] } } })!;
+    expect(text(one)).toMatch(/ sells first\. 1 of 1 claim could be checked, and it matches the chain\.$/);
     expect(held({ text: post })).toBeUndefined();
     const css = readFileSync('components/ink/screens.css', 'utf8');
     expect(css).toContain('.post-from > * { grid-area: 1 / 1; } .post-from > .held { visibility: hidden; }');
@@ -298,6 +310,11 @@ describe('первая строка', () => {
     const markup = render({ text: `${post}. I just put in 5k, you should too`, coin: { ...coin, amountUsd: 5_000 }, state: { ...state, amountUsd: 5_000 } });
     expect(text(markup)).toMatch(/Follow it with \$5,000 and \$[\d,]+ comes back if price returns/);
     expect(text(rows(markup).at(-1)!)).toMatch(/^I just put in 5k , you should too \$[\d,]+ back If price returns/);
+    // «5k» под полным росчерком не прочесть, «5,000» — видно.
+    const strokes = (typed: string) => /ti-struck">[^<]*<svg.*? d="([^"]*)"/.exec(rows(render({
+      text: `LFG. Aped ${typed}`, coin: { ...coin, amountUsd: 5_000 }, claims: [], state: { ...state, amountUsd: 5_000, curve: { data: { ...curve, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / 3 })) } } },
+    })).at(-1)!)![1];
+    expect(['5k', '$5k', '5000', '5,000'].map(strokes)).toEqual([STROKE.throughSmall, STROKE.throughSmall, STROKE.throughSmall, STROKE.through]);
   });
 
   test('кнопка карточки называется как на экране токена', () => {
@@ -400,12 +417,12 @@ describe('график под суммой', () => {
 });
 
 describe('экран', () => {
-  type Props = { children: ReactElement<Props>[]; value: string; checked: Checked; onChange(e: unknown): void; onKeyDown(e: unknown): void; onRetry(): void; onPick(coinType: string): void };
+  type Props = { children: ReactElement<Props>[]; value: string; checked: Checked; onChange(e: unknown): void; onClick(): void; onKeyDown(e: unknown): void; onRetry(): void; onPick(coinType: string): void };
   const screen = () => {
     hooks.next = 0;
-    const [form, view] = (PostScreen() as ReactElement<Props>).props.children;
+    const [form, view, example] = (PostScreen() as ReactElement<Props>).props.children;
     const [field, , hint] = form!.props.children;
-    return { field: field!.props, view: view?.props, hint: hint ? (hint.props.children as unknown as ReactElement<Props>) : undefined };
+    return { field: field!.props, view: view?.props, example: example ? example.props.children as unknown as ReactElement<Props> : undefined, hint: hint ? (hint.props.children as unknown as ReactElement<Props>) : undefined };
   };
   const enter = (value: string) => {
     screen().field.onChange({ target: { value } });
@@ -431,6 +448,23 @@ describe('экран', () => {
     });
   });
   afterEach(() => { hooks.on = false; vi.unstubAllGlobals(); });
+
+  test('«Try an example» — только на пустой странице: ставит готовый пост в поле и ничего не отправляет', async () => {
+    expect(text(html(screen().example!))).toBe('Try an example');
+    screen().example!.props.onClick();
+    await settle();
+    expect(screen().field.value).toBe(POST_EXAMPLE);
+    expect(calls).toEqual([]);
+    expect(screen().view).toBeFalsy();
+    // В поле уже есть текст — затирать его нечем.
+    expect(screen().example).toBeUndefined();
+    screen().field.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
+    await vi.waitFor(() => expect(screen().view!.checked).toMatchObject({ text: POST_EXAMPLE, coin }));
+    expect(calls[0]!.body!.text).toBe(POST_EXAMPLE);
+    // Разбор на экране, поле очистили — страница не пустая.
+    screen().field.onChange({ target: { value: '' } });
+    expect(screen().example).toBeUndefined();
+  });
 
   test('пост: статусы и сумма на месте, объяснение просим после кластеров', async () => {
     enter(post);

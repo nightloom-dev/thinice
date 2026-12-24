@@ -61,6 +61,14 @@ test('мелкая сумма под росчерком читается: пер
   expect(small.d.match(/C/g)).toHaveLength(5);
 });
 
+test('узкое слово: росчерк с меньшим числом изгибов тем же пером, одна черта и подчёркивание прежние', () => {
+  const drawn = (state: 'holds' | 'cracks' | 'through', narrow: boolean) => renderToStaticMarkup(<Struck state={state} narrow={narrow}>5k</Struck>);
+  expect(drawn('through', true)).toContain(`d="${STROKE.throughSmall}"`);
+  expect(drawn('through', true)).not.toContain('stroke-width');
+  expect(STROKE.throughSmall.match(/C/g)!.length).toBeLessThan(STROKE.through.match(/C/g)!.length);
+  for (const state of ['holds', 'cracks'] as const) expect(drawn(state, true)).toBe(drawn(state, false));
+});
+
 test('зачёркнутая сумма остаётся текстом, штрих скрыт от чтения с экрана', () => {
   const html = renderToStaticMarkup(<Struck amountUsd={2000} backUsd={707} />);
   expect(html).toContain('$2,000');

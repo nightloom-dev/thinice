@@ -86,8 +86,11 @@ describe('обещания', () => {
     expect(text(html(<Claims data={[third!, third!, second!]} />))).toContain('2 of 3 claims don’t match the chain');
     const calm = html(<Claims data={[first!, second!]} claims={[{ quote: first!.quote, type: 'price_target' }, { quote: second!.quote, type: 'safety' }]} />);
     // «Не опровергнуто» — не «верно»: сказано, сколько удалось проверить.
-    expect(text(calm)).toContain('We could check 1 of 2 claims. It matches the chain.');
-    expect(text(html(<Claims data={[second!, second!, first!]} />))).toContain('We could check 2 of 3 claims. They match the chain.');
+    expect(text(calm)).toContain('Only 1 of 2 claims could be checked, and it matches the chain.');
+    expect(text(html(<Claims data={[second!, second!, first!]} />))).toContain('Only 2 of 3 claims could be checked, and they match the chain.');
+    // Проверены все — «Only» было бы неправдой.
+    expect(text(html(<Claims data={[second!, second!]} />))).toMatch(/^2 of 2 claims could be checked, and they match the chain\./);
+    expect(text(html(<Claims data={[second!]} />))).toMatch(/^1 of 1 claim could be checked, and it matches the chain\./);
     expect(text(html(<Claims data={[first!]} />))).toMatch(/^We could check 0 of 1 claim\. going to 10x/);
     expect(text(calm)).toContain('going to 10x not checkable A price forecast.');
     expect(text(calm)).toContain('supported The mint, freeze, upgrade and sell checks found no problem.');
