@@ -15,7 +15,7 @@ import { POST_CUT } from '../post-memo';
 import { TokenCard } from '../snapshot/dialog';
 import { largestLinked, model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
-import { CoinType, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
+import { CoinType, DOT, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
 
@@ -196,7 +196,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
       {/* Про ту же сумму, что рядом: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
       <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
       {(state.clusters.data?.check.status ?? 'unknown') === 'unknown' && <p>Linked wallets were not checked.</p>}
-      {answer.stamp && <p className="fine"><StampLabel stamp={answer.stamp} /> · <CoinType>{coinType}</CoinType></p>}
+      {answer.stamp && <p className="fine"><StampLabel stamp={answer.stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
     </>
   );
 }

@@ -8,7 +8,7 @@ import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { Button, Field } from '../ink/forms';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
-import { StampLabel, tokenHref, typeParts } from '../ui';
+import { DOT, StampLabel, tokenHref, typeParts } from '../ui';
 import { usePush } from '../use-push';
 
 export type Answer =
@@ -110,7 +110,7 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
                 <strong>{option.symbol}</strong> <code>{typeParts(option.coinType)}</code>
               </Link>
               <small>
-                Liquidity ${Math.round(option.liquidityUsd).toLocaleString('en-US')}{option.createdAt && ` · created ${option.createdAt.slice(0, 10)}`}
+                Liquidity ${Math.round(option.liquidityUsd).toLocaleString('en-US')}{option.createdAt && `${DOT}created ${option.createdAt.slice(0, 10)}`}
               </small>
             </li>
           ))}

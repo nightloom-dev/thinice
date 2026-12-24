@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import CheckPage from '../../app/check/page';
@@ -8,7 +8,7 @@ import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
 import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
-import { CoinType, Footer, StampLabel, typeParts } from '../../components/ui';
+import { CoinType, DOT, Footer, StampLabel, typeParts } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
@@ -26,6 +26,24 @@ test('метка источника: время в UTC, чужое имя ист
   // Дата и время не рвутся: они в одном <time>, а перенос в нём запрещён.
   expect(label).toMatch(/class="[^"]*\bstamp\b[^"]*"[^]*<time [^>]*>2026-12-22 14:32 UTC<\/time>/);
   expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^time \{ white-space: nowrap; \}/m);
+});
+
+test('строка не начинается с «·»: перед точкой неразрывный пробел, и на экранах разделитель один — DOT', () => {
+  expect(DOT).toBe('\u00a0· ');
+  expect(html(<StampLabel stamp={STAMP} />)).toContain('Sui GraphQL\u00a0· <time');
+  // Картинка для X не переносится по ширине экрана: у неё свои строки.
+  const screens = readdirSync('components', { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx') && !file.endsWith('snapshot/image.tsx'));
+  expect(screens.length).toBeGreaterThan(20);
+  const code = screens.flatMap((file) => readFileSync(`components/${file}`, 'utf8').split('\n').filter((line) => !/^\s*(\/|\*|\{\/\*)/.test(line)));
+  expect(code.filter((line) => line.includes(' · '))).toEqual([]);
+});
+
+test('подвал: «Privacy» в одной строке с текстом; у примеров под полем черта одинакова у всех четырёх', () => {
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  expect(css).toMatch(/^\.foot \{ display: grid; grid-template-columns: minmax\(max-content, 5fr\)/m);
+  expect(css).not.toMatch(/\.foot p \{[^}]*max-width/);
+  expect(css).toContain(':is(.hint, .tries, .connect .examples) button { display: block;');
+  expect(css).not.toMatch(/\.tries[^{]*:last-child/);
 });
 
 test('тип монеты переносится только перед «::»: имя не остаётся без своих двоеточий', () => {

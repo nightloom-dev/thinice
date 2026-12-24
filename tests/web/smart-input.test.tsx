@@ -48,8 +48,8 @@ describe('виды ответа', () => {
     expect(markup.match(/<li>/g)).toHaveLength(5);
     expect(markup).toContain(`href="/t/${encodeURIComponent(hit(1).coinType)}?amount=500"`);
     expect(text(markup)).toContain(hit(5).coinType);
-    expect(text(markup)).toContain('Liquidity $120,000 · created 2026-11-01');
-    expect(text(markup)).toContain('GeckoTerminal · 2026-12-22 12:00 UTC');
+    expect(text(markup)).toContain('Liquidity $120,000\u00a0· created 2026-11-01');
+    expect(text(markup)).toContain('GeckoTerminal\u00a0· 2026-12-22 12:00 UTC');
   });
 
   test('choose без вариантов — unknown с причиной', () => {

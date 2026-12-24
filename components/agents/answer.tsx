@@ -39,8 +39,11 @@ export function Copy({ text, what }: { text: string; what: string }) {
 }
 
 /** Адрес сайта и тип монеты не помещаются в строку — переносятся перед «/» и «::», а не посреди слова. */
-export const breakable = (text: string) =>
+const parts = (text: string) =>
   text.split(/(?<=\w)(?=\/\w)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{typeParts(part)}</Fragment>);
+/** Дата не переносится совсем: она в `<time>`, запрет стоит на нём (screens.css). */
+export const breakable = (text: string) =>
+  text.split(/(\d{4}-\d\d-\d\dT[\d:.]+Z)/).map((part, i) => (i % 2 ? <time key={i}>{part}</time> : <Fragment key={i}>{parts(part)}</Fragment>));
 
 /** `ring` — кусок строки, который обведён. */
 interface Line { text: string; note?: string; ring?: string }
@@ -120,7 +123,7 @@ export function noted(answer: CheckResult): Line[] {
   const { exit, iceHoldsUsd, queue, checks } = answer;
   const notes: Record<string, string | undefined> = {
     'exit.expectedUsd': `out of ${usdCents(answer.amountUsd)}`,
-    'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back' : undefined,
+    'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back if you sell first' : undefined,
     // Порог не знает о чужих продажах: без условия он спорил бы с «no amount is safe» на экране монеты.
     iceHoldsUsd: iceHoldsUsd > 0 ? 'holds if you sell first' : 'no size holds',
     queue: queue ? undefined : noQueue(checks),
@@ -150,15 +153,15 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
   }, [loading]);
   const error = loading ? undefined : answer?.error;
   const shown = answer?.data ?? example;
-  const about = `answer for ${usdCents(shown.amountUsd)} of ${shown.symbol}, ${utc(shown.generatedAt)}.`;
+  const about = <>answer for {usdCents(shown.amountUsd)} of {shown.symbol}, <time dateTime={shown.generatedAt}>{utc(shown.generatedAt)}</time>.</>;
   return (
     <div className={cx('reply', loading && 'is-busy')}>
       <Code title="Answer" folds lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>
         {error ? <p role="alert">Error: {error.message}</p> : (
           <p role="status" ref={status}>
             {loading ? `Checking… this can take up to a minute. Until then, the ${answer?.data ? 'last answer' : 'example'} stays below.`
-              : answer ? `Live ${about}`
-              : `Example: a real ${about} Press “Check token” to see a live response.`}
+              : answer ? <>Live {about}</>
+              : <>Example: a real {about} Press “Check token” to see a live response.</>}
           </p>
         )}
       </Code>
