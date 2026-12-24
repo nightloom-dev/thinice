@@ -1,9 +1,9 @@
 'use client';
 // Связанные кошельки кругами: площадь — доля выпуска, группа обведена пером, проданный зачёркнут (ADR-0031).
 // Известно, когда кошелёк купил, — на карте он стоит по времени (ADR-0032); нет — место круга ничего не значит.
-import { useMemo, useState } from 'react';
+import { type KeyboardEvent, useMemo, useState } from 'react';
 import { Pen, printWidth, useSize } from './marks.tsx';
-import { count, crossAt, penText, type Point, ringAt, sharePct, shortAddress } from './pen.ts';
+import { count, crossAt, cx, penText, type Point, ringAt, sharePct, shortAddress } from './pen.ts';
 
 export interface WalletGroup {
   id: string;
@@ -286,7 +286,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     const { circles, ring } = line.rows[i]!;
     const pile = heap(sent, group, width - right);
     const h = Math.max(bought.length ? ring.ry * 2 : 0, sent.length ? pile.h : 0);
-    // Обе части стоят на нижнем краю ряда: под каждой — её подпись.
+    // Обе части стоят на нижнем краю ряда, ближе к подписям.
     const [left, top] = [right + (width - right - pile.w) / 2, h - pile.h];
     const dots = [
       ...bought.map((wallet, n) => dot(wallet, circles[n]!.x, circles[n]!.y - ring.y + h - ring.ry)),
@@ -296,41 +296,52 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
       ...(bought.length ? [{ of: 'bought', d: hoop(dots.slice(0, bought.length), ring.x, h - ring.ry, ring.rx, ring.ry) }] : []),
       ...(sent.length ? [{ of: 'sent', d: hoop(dots.slice(bought.length), left + pile.w / 2, h - pile.h / 2, pile.w / 2, pile.h / 2) }] : []),
     ] : [];
-    // У группы два кольца — правое без подписи читалось бы как ещё одна группа. Число — ширина места под ним.
-    return { group, w: width, h, dots, label: labelOf(group), rings, apart: rings.length > 1 ? width - right : 0 };
+    // У группы два кольца — правое без подписи читалось бы как ещё одна группа.
+    return { group, w: width, h, dots, label: labelOf(group), rings, twin: rings.length > 1, far: sent.length > 0 };
   });
   const others = groups.filter((group) => !timed.includes(group)).flatMap((group) => {
     const own = ownOf(group);
     if (!own.length) return [];
     const { w, h, dots } = heap(own, group, width);
-    return [{ group, w, h, dots, label: labelOf(group), apart: 0, rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
+    return [{ group, w, h, dots, label: labelOf(group), twin: false, far: false, rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
   });
   const marks = timeMarks(
     line.rows.flatMap(({ circles }, i) => circles.map(({ x }, n) => ({ x, after: after(rows[i]!.bought[n]!) }))),
     room, (ms) => line.from + way(ms) * (line.to - line.from),
   );
-  if (sentTo.length) marks.push({ text: sentText, left: right + (width - right - passedWidth) / 2, width: passedWidth });
+  const sent = sentTo.length ? { text: sentText, width: width - right } : null;
   // «Меньше» — только если доля каждого скрытого известна; на карте со временем среди скрытых бывают и равные показанным.
   const word = !timed.length && rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller wallet' : 'more wallet';
   // Мельчайшие нарисованы крупнее своей доли — подпись про площадь должна это сказать.
   const raised = combed && all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
-  return { lanes, marks, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
+  return { lanes, marks, sent, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
 }
 type Field = ReturnType<typeof lay>['others'][number];
+const arrows: Record<string, readonly ['x' | 'y', 1 | -1]> = { ArrowLeft: ['x', -1], ArrowRight: ['x', 1], ArrowUp: ['y', -1], ArrowDown: ['y', 1] };
 
 type Sold = ReadonlySet<string>;
-/** Кресты. Вместе с картой они последние, после всех колец и подписей, и одним жестом: по одному с паузами заняли бы всё её время. */
+/**
+ * Кресты: у мелкого круга и штрих тоньше, поэтому крест с толщиной штриха остаётся внутри круга. Шире круга он только у точек
+ * мельче 7 px на широкой карте: там до соседа и кольца далеко. Вместе с картой кресты последние, после всех колец и подписей,
+ * и одним жестом: по одному с паузами заняли бы всё её время.
+ */
 const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null }) => (
   <g data-ink-whole={written === null ? Math.min(1_000, dots.length * 200) : undefined}>
-    {dots.map(({ address, x, y, r }) => (
-      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} pathLength={1}
-        data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
-    ))}
+    {dots.map(({ address, x, y, r }) => {
+      const pen = Math.min(6, Math.max(least, r) * 0.4);
+      return (
+        <path key={address} className="ti-stroke" style={{ strokeWidth: pen }} d={crossAt(x, y, (Math.max(least, r) - pen / 2) * Math.SQRT1_2 - 0.9)} pathLength={1}
+          data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
+      );
+    })}
   </g>
 );
-/** `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется. */
-const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written }: { field: Field; width?: number; sold?: Sold; written?: Sold | null }) => (
-  <svg viewBox={`0 0 ${width} ${h}`} role="img" aria-label={label}>
+/**
+ * `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется.
+ * `named` — имя уже у панели с кнопками вокруг: второй раз его не читаем.
+ */
+const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written, named }: { field: Field; width?: number; sold?: Sold; written?: Sold | null; named?: boolean }) => (
+  <svg viewBox={`0 0 ${width} ${h}`} {...(named ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}>
     {dots.map(({ address, x, y, r, order }) => (
       <circle key={address} className={group.linked ? 'ti-wallet-linked' : 'ti-wallet'} cx={x} cy={y} r={r}
         {...(written === null && order !== undefined && { 'data-ink': 'dot', 'data-ink-order': order })} />
@@ -362,35 +373,58 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
   const [box, width] = useSize<HTMLDivElement>(phone);
   const [look, setLook] = useState<string | null>(null);
   const reach = onPress ? target : 0;
-  const { lanes, marks, others, raised, even, rest } = useMemo(() => lay(groups, width, reach), [groups, width, reach]);
+  const { lanes, marks, sent, others, raised, even, rest } = useMemo(() => lay(groups, width, reach), [groups, width, reach]);
+  // Tab заходит в группу один раз — на кружок, где был в прошлый раз; дальше ведут стрелки.
+  const [stops, setStops] = useState<Record<string, string>>({});
+  /** Следующий кружок в сторону стрелки: по порядку мест на этой оси, поэтому дойти можно до каждого. */
+  const steer = (event: KeyboardEvent<HTMLElement>, dots: Field['dots'], from: string) => {
+    const arrow = arrows[event.key];
+    if (!arrow || event.altKey || event.ctrlKey || event.metaKey) return;   // Alt и стрелка — «назад» в браузере
+    event.preventDefault();
+    const [axis, way] = arrow;
+    const across = axis === 'x' ? 'y' : 'x';
+    const order = [...dots].sort((a, b) => a[axis] - b[axis] || a[across] - b[across]);
+    const next = order[order.findIndex(({ address }) => address === from) + way];
+    if (next) event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('.w-dot')[dots.indexOf(next)]!.focus();
+  };
+  const twice = lanes.findIndex(({ twin }) => twin);   // второе кольцо объясняем один раз на карту
   const seen = [...lanes, ...others].flatMap(({ dots }) => dots).find(({ address }) => address === look);
-  const draw = (field: Field) => (
-    <div key={field.group.id} className="map-group">
-      <div className="map-in" style={{ width: field.w, height: field.h }}>
-        <Circles field={field} sold={sold} written={written} />
-        {onPress && field.dots.map(({ address, owns, x, y, r }) => {
-          const size = Math.max(target, r * 2);
-          return (
-            <button key={address} type="button" className="w-dot" aria-pressed={sold.has(address)}
-              aria-label={`${shortAddress(address)}, ${owns}. Sells before you`}
-              style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
-              onPointerEnter={() => setLook(address)} onPointerLeave={() => setLook(null)}
-              onFocus={() => setLook(address)} onBlur={() => setLook(null)} onClick={() => onPress(address)} />
-          );
-        })}
+  /** `lane` — номер ряда на карте со временем. Шкала стоит под кружками первого: видно, к какой колонке относится каждое слово. */
+  const draw = (field: Field, lane?: number) => {
+    const stop = field.dots.find(({ address }) => address === stops[field.group.id]) ?? field.dots[0];
+    return (
+      <div key={field.group.id} className={cx('map-group', field.far && 'map-far')}>
+        <div className="map-in" style={{ width: field.w, height: field.h }} {...(onPress && { role: 'toolbar', 'aria-label': field.label })}>
+          <Circles field={field} sold={sold} written={written} named={!!onPress} />
+          {onPress && field.dots.map(({ address, owns, x, y, r }) => {
+            const size = Math.max(target, r * 2);
+            return (
+              <button key={address} type="button" className="w-dot" tabIndex={address === stop?.address ? 0 : -1} aria-pressed={sold.has(address)}
+                aria-label={`${shortAddress(address)}, ${owns}. Sells before you`}
+                style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
+                onPointerEnter={() => setLook(address)} onPointerLeave={() => setLook(null)}
+                onFocus={() => { setLook(address); setStops((old) => ({ ...old, [field.group.id]: address })); }} onBlur={() => setLook(null)}
+                onKeyDown={(event) => steer(event, field.dots, address)} onClick={() => onPress(address)} />
+            );
+          })}
+        </div>
+        {lane !== undefined && (lane === 0 || lane === twice) && (
+          <div className="map-in map-when">
+            {lane === 0 && marks.map(({ text, ...at }) => <p key={text} style={at}>{text}</p>)}
+            {sent && (lane === twice
+              ? <Pen as="p" ink={!written} className="map-sent" style={{ width: sent.width }}>{second}</Pen>
+              : <p className="map-sent" style={{ width: sent.width }}>{sent.text}</p>)}
+          </div>
+        )}
+        {field.group.note && <Pen as="p" ink={!written} className="map-note">{field.group.note}</Pen>}
       </div>
-      <div className="map-notes">
-        {field.group.note && <Pen as="p" ink={!written}>{field.group.note}</Pen>}
-        {field.apart > 0 && <Pen as="p" ink={!written} className="map-second" style={{ width: field.apart }}>{second}</Pen>}
-      </div>
-    </div>
-  );
+    );
+  };
   return (
     <div className="map print-base">
       <div className="map-groups" ref={box}>
         {lanes.map(draw)}
-        {marks.length > 0 && <div className="map-in map-when">{marks.map(({ text, ...at }) => <p key={text} style={at}>{text}</p>)}</div>}
-        {others.map(draw)}
+        {others.map((field) => draw(field))}
       </div>
       {rest && <p className="map-more">{rest}</p>}
       <p className="map-more">
@@ -400,8 +434,8 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
       {onPress && (
         <p className="map-foot">
           {seen
-            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells first. Tap to undo.' : 'Tap it to make it sell.'}</>
-            : 'Tap a wallet to make it sell before you, tap a crossed-out one to undo.'}
+            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells first. Press to undo.' : 'Press it to make it sell.'}</>
+            : 'Press a wallet to make it sell before you, press a crossed-out one to undo.'}
         </p>
       )}
     </div>

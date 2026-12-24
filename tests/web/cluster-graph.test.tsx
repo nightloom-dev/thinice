@@ -51,7 +51,7 @@ describe('граф кластеров', () => {
   test('текстовая замена: подпись рисунка и группы словами, источник и время', () => {
     const markup = render();
     const shown = text(markup);
-    expect(markup).toContain('role="img" aria-label="10 linked wallets circled as one group, 3% of supply"');
+    expect(markup).toContain('role="toolbar" aria-label="10 linked wallets circled as one group, 3% of supply"');
     expect(shown).toContain('Why 10 wallets are one owner Shared funding source');
     expect(shown).toContain('What links 10 wallets Similar buy size');
     expect(shown).toContain('What links 10 wallets in the creator’s group Direct token transfer');
