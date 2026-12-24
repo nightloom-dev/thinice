@@ -111,6 +111,14 @@ test.each([
   expect(body.text).not.toContain("Ice holds up to");
 });
 
+test.each([["ok", true], ["unknown", false]])("проверка кластеров %s — доля связанных кошельков в тексте: %s", async (status, shown) => {
+  const store = memoryStore();
+  await seedClusters(store, 10, status);
+  const { body } = await handle({ ai: noKey }, store)();
+  expect(body.text.includes("Supply held by linked wallets: 10%.")).toBe(shown);
+  if (!shown) expect(body.text).not.toContain("Supply held by linked wallets");
+});
+
 test("лимит AI исчерпан — шаблон, а не RATE_LIMITED", async () => {
   const ai = vi.fn(withKey);
   const post = handle({ ai });

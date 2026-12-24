@@ -25,7 +25,7 @@ const money = (value: number) => value.toLocaleString("en-US", { style: "currenc
 export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & { ai: () => Anthropic }) =>
   async ({ coinType, amountUsd, claims }: z.output<typeof schema>, { store, ip }: { store: Store; ip: string }): Promise<ExplainResponse> => {
     // Нет рынка или источника — объясняем без кривой.
-    const { token, curves, checks, linked, supplyPct, returned, queue, verdict, noSafe } =
+    const { token, clusters, curves, checks, linked, supplyPct, returned, queue, verdict, noSafe } =
       await fullCalc({ sui, quoter, aggregator, market }, { coinType, amountUsd }, store);
 
     const facts: Fact[] = [{ id: "amount_usd", about: "Your amount", value: money(amountUsd) }];
@@ -36,7 +36,8 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
       if (curves && curves.iceHoldsUsd !== null && !noSafe) fact("ice_holds_usd", "Ice holds up to", money(Math.floor(curves.iceHoldsUsd))); // вниз, как usdFloor на экране
       if (queue !== null && Number.isFinite(queue)) fact("queue_usd", "You keep if linked wallets sell first", money(queue));
     }
-    if (linked.length) fact("linked_supply_pct", "Supply held by linked wallets", `${Number(supplyPct.toFixed(2))}%`);
+    // Проверка не закончена: доля найденной части (и «0%») читалась бы как полная.
+    if (linked.length && clusters?.check.status !== "unknown") fact("linked_supply_pct", "Supply held by linked wallets", `${Number(supplyPct.toFixed(2))}%`);
 
     const request: ExplainInput = { verdict, facts, claims, checks };
     // Лимит AI исчерпан — не ошибка, а шаблон (AC-7).
