@@ -84,7 +84,7 @@ test("AC-10: на 375 px разбор сделки идёт одной коло�
   const amount = receipt.getByRole("heading", { level: 1 }).getByText("$10,000");
   await expect(amount).toBeVisible();
   expect((await amount.boundingBox())!.height).toBeLessThan(100);
-  await expect(receipt.getByRole("region", { name: "Mistakes" })).toContainText("-$335");
+  await expect(receipt.getByRole("region", { name: "Mistakes" })).toContainText("$335 lost");
   const rows = [receipt.getByRole("heading", { level: 1 }), receipt.getByRole("table"), receipt.getByRole("link", { name: "View transaction" }),
     receipt.getByRole("heading", { name: "what we see" })];
   const left = await Promise.all(rows.map(async (row) => Math.round((await row.boundingBox())!.x)));

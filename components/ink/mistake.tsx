@@ -17,21 +17,18 @@ const DRAWINGS: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'M24 14C10 14 10 34 24 34C38 34 38 14 23 14M70 50C56 50 56 72 70 72C84 72 84 50 69 50M74 8C58 32 38 54 18 78',
 };
 
-/** Меньше доллара — словами «under $1», минус к ним не ставим; ноль — «cost nothing». */
-export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : inPen(costUsd < 1 ? costUsd : -costUsd));
+/** Потеря словами, без минуса: «$420 lost», меньше доллара — «under $1 lost», ноль — «cost nothing». */
+export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : `${inPen(costUsd)} lost`);
 
-/**
- * `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028); нет — такой ошибки не нашли, суммы нет.
- * `waiting` — проверка ещё идёт: место под рисунок занято, самого его нет.
- */
-export function Mistake({ kind, detail, costUsd, waiting }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd?: number | null; waiting?: boolean }) {
+/** Только найденная ошибка. `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028). */
+export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd: number | null }) {
   return (
     <div className="ti-mistake print-base">
-      <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true">{!waiting && <path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} />}</svg>
+      <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} /></svg>
       <p>
         <b>{DIAGNOSES[kind]}</b>
         {detail}
-        {costUsd === null ? <><br />Cost not checked</> : costUsd !== undefined && <Pen>{lossInPen(costUsd)}</Pen>}
+        {costUsd === null ? <><br />Cost not checked</> : <Pen>{lossInPen(costUsd)}</Pen>}
       </p>
     </div>
   );

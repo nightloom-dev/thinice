@@ -53,7 +53,7 @@ interface WalletProps extends Answer {
 
 /** Нет ни report, ни error — идёт загрузка. */
 export function Wallet({ address, own, tab, home, connect, report, error, onRetry }: WalletProps) {
-  const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[0]);
+  const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[1]);
   const base = home || !address ? '/w' : `/w/${encodeURIComponent(address)}`;
   const id: Tab = tab === 'trades' || (own && tab === 'watching') ? tab : 'hand';
 

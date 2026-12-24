@@ -68,7 +68,7 @@ function Journal({ rows, about }: { rows: LogRow[]; about: string }) {
   );
 }
 
-/** `report` нет — отчёт ещё в пути: четыре ошибки уже стоят на месте, без слов и сумм. Период считается назад от времени отчёта. */
+/** `report` нет — отчёт ещё в пути: названия четырёх ошибок уже стоят, без ответов. Период считается назад от времени отчёта. */
 export function Habits({ report, days, own }: { report?: WalletReport; days: number; own: boolean }) {
   const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
   const since = stamp ? Date.parse(stamp.at) - days * 24 * HOUR_MS : 0;
@@ -78,27 +78,24 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
   const wrong = new Set(recent.map(({ digest }) => digest)).size;
   const journal = trades?.filter(inPeriod).map((trade) => traded(trade, recent.filter(({ digest }) => digest === trade.digest)));
 
-  // Самая дорогая ошибка первой, ненайденные в конце.
+  // Самая дорогая ошибка первой. Ненайденные — отдельно, под ними: сказать о них нечего, кроме ответа.
   const groups = KINDS.map((kind) => {
     const found = recent.filter((diagnosis) => diagnosis.kind === kind);
-    const usd = found.length > 0 ? cost(found) : undefined;
-    return { kind, found, usd, rank: found.length > 0 ? usd ?? 0 : -1 };
-  }).sort((a, b) => b.rank - a.rank);
+    return { kind, found, usd: cost(found) };
+  }).filter(({ found }) => found.length > 0).sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0));
+  const others = KINDS.filter((kind) => groups.every((group) => group.kind !== kind));
 
   const who = own ? 'you' : 'it';
-  const detail = (kind: Diagnosis['kind'], found: number) => {
-    if (!report) return '\u00a0';
-    const unmeasured = kind === 'thin_ice' && thinIceNotMeasured > 0
-      && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in the last ${HISTORY_DAYS} days.`;
-    if (found > 0) return [`${count(found, 'trade')}.`, WHY[kind](who), NEXT_TIME[kind](who), unmeasured].filter(Boolean).join(' ');
-    return unmeasured || (pricesMissing > 0 ? 'Not fully checked.' : 'None found.');
-  };
+  // Счётчики непроверенного отчёт даёт за всю историю, а не за выбранный период: так и говорим.
+  const whole = `all ${HISTORY_DAYS} days we read`;
+  const unmeasured = (kind: Diagnosis['kind']) => kind === 'thin_ice' && thinIceNotMeasured > 0
+    && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in ${whole}.`;
 
   const period = `${own ? 'Your' : 'Its'} last ${days} days`;
   // Старый кэш списка сделок не знает: в заголовке остаётся период.
   const title = journal ? `${count(journal.length, 'trade')},` : period;
   const partly = pricesMissing > 0
-    && `In the last ${HISTORY_DAYS} days, ${count(pricesMissing, 'trade')} ${pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.`;
+    && `Of ${whole}, ${count(pricesMissing, 'trade')} ${pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.`;
   const say = recent.length === 0 ? (partly ? 'not fully checked' : 'no mistakes found')
     : lost === null ? 'cost not checked'
       : lost === 0 ? 'mistakes cost nothing' : `${usdSmall(lost)} lost to mistakes`;
@@ -122,7 +119,7 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
     return (
       <>
         <Verdict title={period} say="no trades found" reason={`Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}`} />
-        <div className="btns"><Button variant="primary" href="/">Check a trade</Button></div>
+        <div className="btns"><Button variant="primary" href="/check">Check a trade</Button></div>
         {fine}
       </>
     );
@@ -133,16 +130,29 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
       <section aria-label="Mistakes" aria-busy={!report || undefined}>
         {report ? <Verdict title={title} say={say} reason={reason.filter(Boolean).join(' ')} />
           : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
-        <ul className="mistakes">
-          {groups.map(({ kind, found, usd }) => (
-            <li key={kind}>
-              <Writing answer={report ? `mistake ${report.address} ${kind} ${usd}` : null} whenSeen budgetMs={800}>
-                <Mistake kind={kind} detail={detail(kind, found.length)} costUsd={usd} waiting={!report} />
-              </Writing>
-              {report && found.length > 0 && <Log about={`${report.address} ${kind}`} rows={found.map(row)} head={['When', 'Trade', 'Lost']} />}
-            </li>
-          ))}
-        </ul>
+        {report && groups.length > 0 && (
+          <ul className="mistakes">
+            {groups.map(({ kind, found, usd }) => (
+              <li key={kind}>
+                <Writing answer={`mistake ${report.address} ${kind} ${usd}`} whenSeen budgetMs={800}>
+                  <Mistake kind={kind} costUsd={usd}
+                    detail={[`${count(found.length, 'trade')}.`, WHY[kind](who), NEXT_TIME[kind](who), unmeasured(kind)].filter(Boolean).join(' ')} />
+                </Writing>
+                <Log about={`${report.address} ${kind}`} rows={found.map(row)} head={['When', 'Trade', 'Lost']} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {others.length > 0 && (
+          <dl className="unseen print-row">
+            {others.map((kind) => (
+              <div key={kind}>
+                <dt>{DIAGNOSES[kind]}</dt>
+                <dd>{report ? unmeasured(kind) || (pricesMissing > 0 ? `Not fully checked in all ${HISTORY_DAYS} days.` : 'None found.') : '\u00a0'}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </section>
       {journal && <Journal about={`${report!.address} trades`} rows={journal} />}
       {fine}

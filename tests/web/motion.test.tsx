@@ -801,25 +801,28 @@ describe('кошелёк', () => {
   test('сделки: рисунок ошибки и сумма каждой сделки пишутся, когда их ряд попал на экран, до 0,8 с', () => {
     const screen = observe();
     const page = mount(habits());
-    // Отчёт в пути: место под рисунок есть, рисунка нет — иначе он исчез бы и нарисовался заново.
-    expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([0, 0, 0, 0]);
+    const plain = () => page.box.querySelector('.unseen')!.childNodes.map((el) => el.childNodes[0]!.textContent);
+    // Отчёт в пути: стоят одни названия. Рисунок — только у найденной ошибки.
+    expect(page.box.querySelectorAll('.ti-mistake')).toEqual([]);
+    expect(plain()).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
     expect(written(page.box)).toEqual([]);
     page.show(habits(month('0xc')));
-    expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1, 1, 1]);
-    const [wait4, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
-    expect(written(page.box)).toEqual([wait4, row, row, wait4, row, wait4, wait4]);
+    expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1]);
+    expect(plain()).toEqual(['Thin ice', 'Overpaid pool']);
+    const [drawing, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
+    expect(written(page.box)).toEqual([drawing, row, row, drawing, row]);
     wait(60_000);
     const rows = page.box.querySelectorAll('[data-writing]');
     screen.seen(rows[0]!);
     screen.seen(rows[2]!);
-    expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait', 'wait', 'wait']);
+    expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait']);
     expect(rows[0]!.querySelectorAll('[data-ink]').map((el) => el.dataset.ink)).toEqual(['ring', 'word']);
     expect(ends(rows[0]!.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(800);
-    expect(rows[2]!.querySelectorAll('[data-ink]').map((el) => el.textContent)).toEqual(['-$420']);
+    expect(rows[2]!.querySelectorAll('[data-ink]').map((el) => el.textContent)).toEqual(['$420 lost']);
     wait(900);
-    expect(written(page.box)).toHaveLength(5);
+    expect(written(page.box)).toHaveLength(3);
     // Вернулись на вкладку: дописанное стоит на месте, остальное по-прежнему ждёт.
-    expect(written(mount(habits(month('0xc'))).box)).toHaveLength(5);
+    expect(written(mount(habits(month('0xc'))).box)).toHaveLength(3);
   });
 
   test('другой период: пишется то, что изменилось, остальное стоит', () => {
@@ -831,7 +834,7 @@ describe('кошелёк', () => {
     page.show(habits(month('0xd'), 30));
     // FOMO: сумма стала больше и добавилась сделка 10 декабря. Прежняя сделка и остальные ошибки на месте.
     const now = page.box.querySelectorAll('[data-writing]');
-    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['-$450', '-$420']);
+    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$450 lost', '$420 lost']);
   });
 
   test('журнал: видно десять сделок, остальные — по «Show all»', () => {
