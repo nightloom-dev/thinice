@@ -191,7 +191,7 @@ describe('шкала', () => {
 });
 
 describe('лёд', () => {
-  test.each([[100, 'Safe', 'Buy safely', ''], [1_000, 'Thin ice', 'Fix this trade', '5.94%'], [20_000, 'Danger', 'Fix this trade', '47.6%']] as const)(
+  test.each([[100, 'Safe', 'Buy safely', ''], [1_000, 'Thin ice', 'Fix this trade', '5.94%'], [20_000, 'Danger', 'Fix this trade', '47.62%']] as const)(
     '$%d — %s: слово, сумма, кнопка и aria-valuetext', (amountUsd, word, button, drop) => {
       const markup = render({ amountUsd });
       // Причина — тот же исход, что во фразе: сумма названа один раз, в ней. Дальше — почему столько.
