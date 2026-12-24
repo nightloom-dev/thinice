@@ -1,4 +1,5 @@
 // Состояния экранов (DESIGN.md «Состояния»): ждём, пул не ответил, проверка устарела, ничего не нашли, страница не открылась.
+import { readFileSync } from 'node:fs';
 import { HTTPAccessFallbackBoundary } from 'next/dist/client/components/http-access-fallback/error-boundary';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -221,10 +222,55 @@ describe('внутри строки фактов', () => {
     expect(screen.buttons('Try again')).toHaveLength(1);
   });
 
-  test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
+  /** Монета с 19 пулами: таблица показывает пять, остальные — по кнопке. */
+  const many = () => {
     const { liquidity } = token();
     const pools = Array.from({ length: 19 }, (_, i) => ({ ...liquidity.pools[0]!, address: `0x${i + 1}`, dex: `dex${i + 1}.`, tvlUsd: 1_900 - i }));
-    const screen = await open({ token: answers({ ...token(), liquidity: { ...liquidity, pools, mainPool: '0x1' } }) });
+    return { ...token(), liquidity: { ...liquidity, pools, mainPool: '0x1' } };
+  };
+
+  test('Pool: ждём повтор — прежний ответ невидимо держит место, видно только «Reading the pools…»', async () => {
+    // «Try again» в строке — из-за проверки, которая не прошла.
+    const unsure = () => ({ ...many(), volume: { id: 'volume', status: 'unknown', title: 'Volume quality', detail: 'No data', source: 'GeckoTerminal' } });
+    const screen = await open({ token: answers(unsure()) });
+    await screen.unfold('Pool');
+    await screen.press('Show all 19 pools');
+    const unseen = () => screen.empty().join(' ');
+    const rows = () => screen.row('Pool').match(/dex\d+\./g)?.length ?? 0;
+    expect([rows(), unseen()]).toEqual([19, '']);
+
+    let answer!: (response: Response) => void;
+    const ask = async () => {
+      routes.token = () => new Promise((done) => { answer = done; });
+      await screen.press('Try again');
+      expect(screen.row('Pool')).toContain('Reading the pools…');
+    };
+    await ask();
+    expect(rows()).toBe(19);
+    // Старых чисел не видно: ни таблицы с кнопкой, ни проверок, ни момента входа.
+    for (const old of [/dex19\./, /Show fewer/, /Source: /, /24h range: /]) expect(unseen()).toMatch(old);
+    expect(unseen()).not.toContain('Pool fee');
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.ti-fact .is-empty { visibility: hidden; }');
+    expect(screen.row('Pool')).toMatch(/Shown by trackers\s*Price falls 10%/);
+
+    answer(Response.json(unsure()));
+    await settle();
+    expect(rows()).toBe(19);
+    expect(screen.empty()).toEqual([]);
+    expect(screen.row('Pool')).not.toContain('Reading the pools…');
+
+    // Отказ занял место таблицы: следующий запрос её не возвращает.
+    await ask();
+    answer(await down());
+    await settle();
+    expect(screen.row('Pool')).toContain('Not checked. Data source is unavailable');
+    expect(rows()).toBe(0);
+    await ask();
+    expect([rows(), screen.empty()]).toEqual([0, ['Try again']]);
+  });
+
+  test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
+    const screen = await open({ token: answers(many()) });
     await screen.unfold('Pool');
     const listed = () => screen.row('Pool').match(/dex\d+\./g)!.length;
     expect(listed()).toBe(5);

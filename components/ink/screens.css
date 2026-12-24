@@ -175,8 +175,9 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
   .pools :is(th, td) { padding: 0; border: 0; overflow-wrap: anywhere; }
   .pools :is(thead, tbody) tr > :nth-child(2) { grid-area: 2 / 1; } .pools :is(thead, tbody) tr > :nth-child(3) { grid-area: 2 / 2 / auto / -1; }
 }
-/* «Try again» under the proof; pressed, it leaves its place empty. */
-.detail + .after { margin-top: calc(-1 * var(--space-2)); } .btns.is-empty { visibility: hidden; }
+/* «Try again» under the proof; pressed, it leaves its place empty. So does the pool table: the last one lies unseen under «Reading the pools…». */
+.detail + .after { margin-top: calc(-1 * var(--space-2)); } .ti-fact .is-empty { visibility: hidden; }
+.pools-at { display: grid; grid-template-columns: minmax(0, 1fr); } .pools-at > * { grid-area: 1 / 1; }
 .explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }
 /* The pen opens the answer from left to right, so its box is as wide as its words. */
 .ti-fact-row > .pen-total { justify-self: start; }
