@@ -51,6 +51,7 @@ export class El extends EventTarget {
   }
   get options() { return this.childNodes; }   // <select>: react-dom ищет среди них выбранный
   focus() { (this.ownerDocument as Doc).activeElement = this; }
+  blur() { (this.ownerDocument as Doc).activeElement = null; }
   // Для <dialog>: Escape браузер сам превращает в close().
   open = false;
   showModal() { this.open = true; }

@@ -8,6 +8,7 @@ import { lastStep } from '../ink/chart.tsx';
 import { load } from '../load';
 import { onPost, readPost } from '../post-memo';
 import { readAmount } from '../ui';
+import { onPush } from '../use-push';
 import { dueQuote, model, reopened, sameRequest, type ScreenState } from './model';
 import { useReports } from './reports';
 import { type Plan, planText, readPlan } from './scenario';
@@ -39,7 +40,9 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   /** Адрес, который экран уже показывает: открыл его или записал сам. */
   const shown = useRef(address);
   /** Новый адрес, который ждёт остановки; `from` — какой он заменит. */
-  const [late, setLate] = useState<{ from: string; url: URL }>();
+  const late = useRef<{ from: string; url: URL; timer: ReturnType<typeof setTimeout> }>(undefined);
+  /** Адрес, с которого уводит начатый router.push: пока он прежний, любая запись отменила бы переход. */
+  const left = useRef<string>(undefined);
   /** Свой сценарий и его сумма живут и в адресе: ссылка открывает то же самое. Сервер об этой смене адреса не знает. */
   function keep(plan: Plan | undefined, amountUsd = state.amountUsd) {
     setOwn(plan);
@@ -49,47 +52,63 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       url.searchParams.set('own', planText(plan));
       url.searchParams.set('amount', String(amountUsd));
     } else url.searchParams.delete('own');
-    setLate({ from, url });
+    drop();
+    // Safari не даёт менять адрес чаще сотни раз за 30 секунд (новые — за 10), а каждую нашу запись Next повторяет сам, и его
+    // исключение роняет страницу. Поэтому пишем не каждый шаг, а раз после остановки.
+    // ponytail: где окно — 30 секунд, предел ещё достижим: больше 50 остановок подряд. Мало — пауза длиннее 600 мс.
+    late.current = { from, url, timer: setTimeout(write, EXACT_QUOTE_DELAY_MS) };
   }
-  // Safari не даёт менять адрес чаще сотни раз за 30 секунд (новые — за 10), а каждую нашу запись Next повторяет сам, и его
-  // исключение роняет страницу. Поэтому пишем не каждый шаг, а раз после остановки.
-  // ponytail: где окно — 30 секунд, предел ещё достижим: больше 50 остановок подряд. Мало — пауза длиннее 600 мс.
+  function drop() {
+    clearTimeout(late.current?.timer);
+    late.current = undefined;
+  }
+  function write() {
+    const due = late.current;
+    drop();
+    // За время паузы адрес сменил переход или вот-вот сменит.
+    if (!due || window.location.href !== due.from || due.from === left.current) return;
+    shown.current = JSON.stringify(read(due.url.searchParams));
+    try {
+      window.history.replaceState(null, '', due.url);
+    } catch {
+      // Отстанет только ссылка, экран уже обновлён.
+    }
+  }
+  // Уходят раньше паузы — пишем до перехода: «Назад» вернёт сценарий, а поздняя запись отменила бы сам переход.
+  function leave(href: string) {
+    if (href !== window.location.href) return write();
+    // Адрес тот же: перехода экран не увидит, поэтому открываем его заново сами. Начатый раньше переход этот отменил.
+    left.current = undefined;
+    if (late.current) reopen(read(new URL(href).searchParams));
+  }
   useEffect(() => {
-    if (!late) return;
-    const stop = () => {
-      clearTimeout(timer);
-      document.removeEventListener('click', leave, true);
-    };
-    const write = () => {
-      stop();
-      if (window.location.href !== late.from) return;   // за время паузы адрес сменил переход
-      shown.current = JSON.stringify(read(late.url.searchParams));
-      try {
-        window.history.replaceState(null, '', late.url);
-      } catch {
-        // Отстанет только ссылка, экран уже обновлён.
-      }
-    };
-    // По ссылке уходят раньше паузы — пишем до перехода: «Назад» вернёт сценарий, а поздняя запись отменила бы сам переход.
-    const leave = (event: MouseEvent) => {
+    const click = (event: MouseEvent) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('[href]');
       if (!link) return;
-      // Ссылка на адрес, который ещё не сменился: перехода экран не увидит, поэтому открываем его заново сами. В новой вкладке — не наш.
-      const here = link.href === late.from && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
-      if (here) reopen(read(new URL(late.from).searchParams));
-      else write();
+      // Новая вкладка — не наш переход.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) write();
+      else leave(link.href);
     };
-    const timer = setTimeout(write, EXACT_QUOTE_DELAY_MS);
-    document.addEventListener('click', leave, true);
-    return stop;
-  }, [late]);
+    document.addEventListener('click', click, true);
+    const off = onPush((to) => {
+      const { href } = new URL(to, window.location.href);
+      leave(href);
+      if (href !== window.location.href) left.current = window.location.href;
+    });
+    return () => {
+      drop();
+      off();
+      document.removeEventListener('click', click, true);
+    };
+  }, [initialAmountUsd]);
 
   /** Та же страница открыта заново: сумма и сценарий — из адреса, отчёты о монете прежние. */
   function reopen(next: Address) {
+    drop();
+    left.current = undefined;
     shown.current = JSON.stringify(next);
     setOpened(next);
     setOwn(next.own);
-    setLate(undefined);
     setState((s) => reopened(s, next.amountUsd));
   }
   // Ссылка на ту же монету и сумму и «Назад» после неё меняют адрес, а экран не пересоздают.

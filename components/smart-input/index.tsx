@@ -1,7 +1,7 @@
 'use client';
 // Поиск в панели и большое поле старта (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS, DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
@@ -9,6 +9,7 @@ import { Button, Field } from '../ink/forms';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
 import { StampLabel, tokenHref } from '../ui';
+import { usePush } from '../use-push';
 
 export type Answer =
   | { status: 'loading' }
@@ -146,7 +147,7 @@ const Examples = ({ onPick }: { onPick: (text: string) => void }) => EXAMPLES.ma
 
 /** Поле старта; `bar` — поле верхней панели: примеры и распознанная строка — в списке под ним. Ответ выпадает под полем в обоих. */
 export function SmartInput({ bar = false }: { bar?: boolean }) {
-  const router = useRouter();
+  const push = usePush();
   const pathname = usePathname();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -177,7 +178,7 @@ export function SmartInput({ bar = false }: { bar?: boolean }) {
     if (next.status === 'done') remember(next.result, value.trim());
     const href = next.status === 'done' ? hrefFor(next.result) ?? lostHref(next.result, value.trim()) : null;
     if (!href) return;
-    router.push(href);
+    push(href);
     // Панель переживает переход между экранами одного вида: прошлый ответ убираем, клавиатуру телефона тоже.
     if (bar) {
       setText('');
