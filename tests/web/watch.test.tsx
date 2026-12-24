@@ -257,6 +257,30 @@ describe('вкладка Watching', () => {
     expect(phrase).toContain('$200 more comes back than at first. 1 coin changed: less comes back.');
   });
 
+  test('«Close news» в строке: только у монеты с новостью; закрыли — счётчик, фраза и строка под шапкой о ней молчат', () => {
+    const fresh = { ...SNAPSHOT, stamp: { ...SNAPSHOT.stamp, at: new Date().toISOString() } };
+    put(coin(fresh, { coinType: '0x3::c::C', symbol: 'C' }));
+    put(coin({ ...fresh, backUsd: 200 }, { coinType: '0x2::b::B', symbol: 'B' }));
+    put(coin({ ...fresh, backUsd: 103 }));
+    const box = mount(<><WalletTabs value="watching" own base="/w" /><Watching /></>);
+    const buttons = () => all(box).filter((el) => el.tagName === 'BUTTON' && el.textContent === 'Close news').map((el) => el.attrs['aria-label']);
+    expect(buttons()).toEqual(['Close news about LOFI', 'Close news about B']);
+    expect(box.textContent).toContain('Watching 2 new');
+    press(box, 'Close news');
+    expect(buttons()).toEqual(['Close news about B']);
+    expect(page.doc.activeElement?.attrs['aria-label']).toBe('Watching');
+    expect(box.textContent).toContain('Watching 1 new');
+    expect(box.textContent).toContain('1 coin changed: less comes back.');
+    // Что стало с первой проверки, в списке остаётся: закрыта новость, а не сравнение.
+    expect(box.textContent).toContain('$400$103');
+    press(box, 'Close news');
+    expect(buttons()).toEqual([]);
+    expect(box.textContent).not.toMatch(/\d new/);
+    expect(box.textContent).toContain('The list is kept only in this browser.');
+    for (const close of opened.splice(0)) close();
+    expect(mount(<News />).textContent).toBe('');
+  });
+
   test('в строке — короткий тип и короткая причина: ни полного адреса, ни служебного текста проверки', () => {
     const now = snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN);
     const markup = list(coin(now));
