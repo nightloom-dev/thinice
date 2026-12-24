@@ -256,7 +256,7 @@ describe('сумма под разбором', () => {
     expect(money({})).toMatch(/To break even, the price has to rise [\d.]+%/);
     expect(money({})).toContain('2026-12-22 12:00 UTC');
     // Адрес монеты коротко, полностью — в подсказке.
-    expect(money({})).toContain('0xf22d…7503::LOFI');
+    expect(money({})).toContain('0xf22d…7503::LOFI::LOFI');
     expect(markup).toContain(`<code title="${LOFI}">`);
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=500"`);
   });

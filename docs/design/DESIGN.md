@@ -150,7 +150,8 @@ doing now» (`netChange24h`). Оси «почём» нет: цены покуп�
 
 Вкладки: **In hand now**, **How it trades**, у своего кошелька ещё **Watching**. `/w` без кошелька — «needs your wallet» и поле адреса.
 
-- In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенные — «Not checked».
+- In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
+  от двух — одна раскрывающаяся строка «8 coins not checked».
   В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день, если он больше дня, и доля выпуска от 1 %.
 - How it trades: 7 или 30 дней, число сделок и пером — сумма ошибок, четыре ошибки с иконками (`Mistake`), журнал сделок с ошибками.
   Ниже — все сделки периода, десять и «Show all»: с ошибкой — кольцо и её цена, проверенная без ошибок — галочка. Есть

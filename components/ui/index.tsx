@@ -1,7 +1,7 @@
 // Общие слова, суммы, адреса и подвал экранов. Вид — части components/ink/ (ADR-0031).
 import Link from 'next/link';
 import type { Stamp, Status, Verdict } from '../../src/contracts';
-import { usd, usdSmall } from '../ink/pen.ts';
+import { shortAddress, usd, usdSmall } from '../ink/pen.ts';
 
 /** Слова статусов и вердиктов: на экране и в сравнении проверок одни и те же. */
 export const BADGES: Record<Status | Verdict['level'], { word: string }> = {
@@ -52,6 +52,11 @@ export function StampLabel({ stamp }: { stamp: Stamp }) {
       {stamp.source} · <time dateTime={stamp.at}>{utc(stamp.at)}</time>
     </span>
   );
+}
+
+/** «0x555f…5010::sonic::SONIC»: полный тип монеты — в `title`. Короткий адрес, «0x2», остаётся как есть. */
+export function CoinType({ children: type }: { children: string }) {
+  return <code title={type}>{type.replace(/0x[0-9a-f]{10,}/gi, (address) => shortAddress(address))}</code>;
 }
 
 export function Footer() {
