@@ -24,6 +24,21 @@ const narrowest = (circles: { x: number; y: number; r: number }[]) => {
   return gap;
 };
 
+/** Точки вдоль контура из одних кривых `C`: по 21 на каждую. */
+const trace = (d: string) => {
+  const [first, ...parts] = d.slice(1).split('C').map((part) => part.trim().split(' ').map(Number));
+  let [px, py] = first as [number, number];
+  return (parts as [number, number, number, number, number, number][]).flatMap(([ax, ay, bx, by, x, y]) => {
+    const [fromX, fromY] = [px, py];
+    [px, py] = [x, y];
+    return Array.from({ length: 21 }, (_, i) => {
+      const t = i / 20;
+      const at = (a: number, b: number, c: number, e: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * e;
+      return [at(fromX, ax, bx, x), at(fromY, ay, by, y)] as const;
+    });
+  });
+};
+
 // 400 кругов — настоящий счёт: 0,6 с на свободной машине, больше 5 с на занятой. Скорость здесь не проверяем.
 describe('укладка кругов', { timeout: 30_000 }, () => {
   const sizes = {
@@ -260,15 +275,7 @@ describe('карта по времени покупки', () => {
     const shapes = [[[0, 0, 20]], [[0, 0, 7], [44, 0, 20]], [[0, 0, 20], [150, -115, 7], [290, -115, 7], [290, 115, 7], [150, 76, 12]], [[0, 0, 7], [0, 300, 7], [44, 150, 20]]];
     for (const shape of shapes) {
       const own = shape.map(([x, y, r]) => ({ x: x!, y: y!, r: r! }));
-      const [first, ...parts] = loopAround(own).slice(1).split('C').map((part) => part.trim().split(' ').map(Number));
-      let [px, py] = first as [number, number];
-      for (const [ax, ay, bx, by, x, y] of parts as [number, number, number, number, number, number][]) {
-        for (let t = 0; t <= 1; t += 0.05) {
-          const at = (a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
-          for (const dot of own) expect(Math.hypot(at(px, ax, bx, x) - dot.x, at(py, ay, by, y) - dot.y)).toBeGreaterThan(dot.r + 2);
-        }
-        [px, py] = [x, y];
-      }
+      for (const [x, y] of trace(loopAround(own))) for (const dot of own) expect(Math.hypot(x - dot.x, y - dot.y)).toBeGreaterThan(dot.r + 2);
     }
   });
 
@@ -294,6 +301,37 @@ describe('карта по времени покупки', () => {
     expect(names([{ x: 40, after: 0 }, { x: 900, after: 130_000 }, { x: 300, after: 3_700_000 }])).not.toContain('+1 hour');   // перемешались
     const marks = timeMarks(Array.from({ length: 50 }, (_, i) => ({ x: i * 6, after: i * 60_000 })), 300, (ms) => ms / 10_000);
     marks.slice(1).forEach((mark, i) => expect(mark.left).toBeGreaterThan(marks[i]!.left + marks[i]!.width));
+  });
+});
+
+describe('петля на телефонной раскладке', () => {
+  const tab = browser();
+  const shares = {
+    'доли неизвестны': () => null,
+    'доли убывают': (i: number) => 5 / (i + 1),
+    'крупные вперемешку с мелкими': (i: number) => (i % 3 ? 0.01 : 5),
+  };
+
+  // Ширины, где дуга между сторонами петли срезала кружки сильнее всего, и края раскладки.
+  test.each([335, 398, 440, 580, 619])('карта %i px: край кольца не ближе 2 px к кружкам, сколько бы их ни было до 60', { timeout: 30_000 }, (width) => {
+    const pen = Number(readFileSync('components/ink/tokens.css', 'utf8').match(/--stroke-pen: ([\d.]+)px/)![1]);
+    tab.doc.width = width;
+    const close: string[] = [];
+    for (const [name, share] of Object.entries(shares)) {
+      for (let n = 2; n <= 60; n++) {
+        const box = tab.doc.createElement('div');
+        const root = createRoot(box as unknown as Element);
+        flushSync(() => root.render(<WalletMap groups={[group({ shares: Array.from({ length: n }, (_, i) => share(i)) })]} sold={none} onPress={() => {}} />));
+        const drawn = box.querySelector('.map-in')!.childNodes[0]!.childNodes.map(({ attrs }) => attrs);
+        const dots = drawn.filter(({ cx }) => cx).map(({ cx, cy, r }) => ({ x: Number(cx), y: Number(cy), r: Number(r) }));
+        const rings = drawn.filter(({ d }) => d).map(({ d }) => trace(d!));
+        expect([dots.length, rings.length]).toEqual([n, 1]);
+        const gap = Math.min(...rings.flat().flatMap(([x, y]) => dots.map((dot) => Math.hypot(x - dot.x, y - dot.y) - dot.r - pen / 2)));
+        if (gap < 2) close.push(`${name}, ${n}: ${gap.toFixed(1)} px`);
+        flushSync(() => root.unmount());
+      }
+    }
+    expect(close).toEqual([]);
   });
 });
 
