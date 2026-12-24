@@ -413,15 +413,28 @@ describe('пояснение к статусу', () => {
 
   test('замок ликвидности подтвердить нечем — сказано, где видно её владельцев; проверки нет — только первое', () => {
     const lock = 'not checkable We can’t confirm a lock.';
-    for (const quote of ['liquidity is locked forever', 'LP burned', 'The pool is safe', 'LPs locked']) {
+    for (const quote of ['liquidity is locked forever', 'LP burned', 'burnt the LP', '$5M liquidity locked', 'LPs locked']) {
       expect(why(quote, 'other', 'not checkable', lp('ok')), quote).toBe(`${lock} Who holds the liquidity is under Pool in the full check.`);
       for (const data of [token(), lp('unknown'), null]) expect(why(quote, 'other', 'not checkable', data), quote).toBe(lock);
     }
-    for (const quote of ['the team is doxxed', 'they will help you', 'whirlpool of gains']) {
+    for (const quote of ['the team is doxxed', 'they will help you', 'whirlpool of gains', 'the supply is locked']) {
       expect(why(quote, 'other', 'not checkable', lp('ok')), quote).toBe('not checkable We have no check for this kind of claim.');
     }
     // Тема другая — пояснение своей темы.
     expect(why('liquidity is $5M deep', 'liquidity', 'not checkable', lp('ok'))).toBe('not checkable The sell check could not run.');
+  });
+
+  test('размер пула — не замок: число не сверяем, глубина видна в Pool; пулов или ответа нет — только первое', () => {
+    const size = 'not checkable We don’t check this number.';
+    const { liquidity } = token();
+    for (const quote of ['liquidity is $5M deep', '500k in the pool', '2 million in liquidity', 'LP of 5,000,000 USDC']) {
+      expect(why(quote, 'other', 'not checkable'), quote).toBe(`${size} The pool’s real depth is under Pool in the full check.`);
+      for (const data of [{ ...token(), liquidity: { ...liquidity, pools: [] } }, null]) expect(why(quote, 'other', 'not checkable', data), quote).toBe(size);
+    }
+    // Ни замка, ни суммы — общая фраза; сумма не о пуле — тоже.
+    for (const quote of ['The pool is safe', 'deep liquidity', '100% of LP is ours', '2 pools', '$5M market cap']) {
+      expect(why(quote, 'other', 'not checkable', lp('ok')), quote).toBe('not checkable We have no check for this kind of claim.');
+    }
   });
 
   const common = 'The mint, freeze, upgrade and sell checks found no problem.';
@@ -452,7 +465,7 @@ describe('пояснение к статусу', () => {
   test('место под пояснение не меньше самого длинного на любой ширине: строки под ним не сдвигаются', () => {
     const types = ['safety', 'holders', 'liquidity', 'price_target', 'other'] as const;
     const says = types.flatMap((type) => (['supported', 'contradicted', 'not checkable'] as const).flatMap((status) =>
-      ['Mint is renounced', 'liquidity is locked', 'safe'].flatMap((quote) =>
+      ['Mint is renounced', 'liquidity is locked', 'liquidity is $5M deep', 'safe'].flatMap((quote) =>
         [token('danger'), token('unknown'), lp('ok'), undefined].map((data) => whyOf({ quote, type }, status, data)))));
     const print = fontWidth('public/fonts/besley-400.ttf'), space = print(' ') * 16;
     const lines = (words: string, box: number) => words.split(' ').reduce(({ count, at }, word) => {

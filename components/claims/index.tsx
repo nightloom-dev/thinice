@@ -44,12 +44,20 @@ const RIGHT = words('this check found no problem.', 'this check raised a flag.',
 const NAMED: Partial<Record<CheckId, RegExp>> = { mint: /mint/i, freeze: /fr(?:ee|o)z/i, upgrade: /upgrad/i };
 const MEANS: Record<Status, ClaimStatus> = { ok: 'supported', warn: 'contradicted', danger: 'contradicted', unknown: 'not checkable' };
 const LIQUIDITY = /\b(?:liquidity|lps?|pools?)\b/i;
+const LOCK = /\b(?:lock|burn)/i;
+// Размер — сумма: «$5M», «500k», «2 million», «5,000,000». В «2 pools» и «100% of LP» числа не о нём.
+const SIZE = /\$ ?\d|\d ?(?:[kmb]|thousand|million|billion)\b|\d,\d{3}/i;
 
 /** Пояснение к статусу. `token` — ответ о монете: с ним видно, какое право названо и есть ли что смотреть в Pool. */
-export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp'>): string {
+export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp' | 'liquidity'>): string {
   if (type === 'other' && LIQUIDITY.test(quote)) {
-    const holders = token?.lp && token.lp.status !== 'unknown';
-    return `We can’t confirm a lock.${holders ? ' Who holds the liquidity is under Pool in the full check.' : ''}`;
+    if (LOCK.test(quote)) {
+      const holders = token?.lp && token.lp.status !== 'unknown';
+      return `We can’t confirm a lock.${holders ? ' Who holds the liquidity is under Pool in the full check.' : ''}`;
+    }
+    if (SIZE.test(quote)) {
+      return `We don’t check this number.${token?.liquidity.pools.length ? ' The pool’s real depth is under Pool in the full check.' : ''}`;
+    }
   }
   if (type === 'safety') {
     const [right, ...others] = token?.rights.checks.filter(({ id }) => NAMED[id]?.test(quote)) ?? [];
