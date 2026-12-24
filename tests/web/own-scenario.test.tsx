@@ -289,9 +289,12 @@ describe('панель «Order» считает по сценарию фразы
 
   test('отчёт о кошельках в пути: фраза ждёт — чисел нет и в панели', async () => {
     held = new Promise(() => {});
-    const page = await open('linked-1.3_sell.9', { amountUsd: PAID });
+    // Панель открыли до ссылки: пока фраза ждёт, саму кнопку не нажать.
+    const page = await open('', { amountUsd: PAID });
     page.click('ti-btn', 'Fix this trade');
+    await page.go(`?amount=${PAID}&own=linked-1.3_sell.9`);
     expect(page.said()).toContain('reading the holders');
+    expect(page.find('ti-btn', 'Fix this trade').attrs).toHaveProperty('disabled');
     expect(page.all('slip')[0]!.textContent).not.toMatch(/\$[\d,]+ at risk/);
   });
 

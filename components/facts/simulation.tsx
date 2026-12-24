@@ -38,7 +38,7 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
   else if (error) status = `${NOT_CHECKED}. ${error.message}`;
   else if (data && !data.ok) status = `${NOT_CHECKED}. ${data.reason}`;
 
-  let seller = 'the linked wallets';
+  let seller = m.partial ? 'the linked wallets we found' : 'the linked wallets';
   if (m.x.source === 'preset') seller = `${m.x.supplyPct}% of supply`;
   else if (m.x.source === 'holder') seller = state.clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets';
 

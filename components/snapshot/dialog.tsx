@@ -76,8 +76,8 @@ function CardDialog({ picture, page, onClose, children }: { picture: string; pag
   );
 }
 
-/** Карточка монеты: сервер считает и сохраняет её заново, окно открывается с готовой. `children` — соседние кнопки. */
-export function TokenCard({ coinType, amountUsd, label, children }: { coinType: string; amountUsd: number; label: string; children?: ReactNode }) {
+/** Карточка монеты: сервер считает и сохраняет её заново, окно открывается с готовой. `children` — соседние кнопки, `disabled` — суммы ещё нет. */
+export function TokenCard({ coinType, amountUsd, label, disabled, children }: { coinType: string; amountUsd: number; label: string; disabled?: boolean; children?: ReactNode }) {
   const button = useRef<HTMLButtonElement>(null);
   const [card, setCard] = useState<Remote<{ id: string }>>();   // пусто — в пути
   const making = !!card && !card.data && !card.error;
@@ -93,7 +93,7 @@ export function TokenCard({ coinType, amountUsd, label, children }: { coinType: 
   const page = card?.data && `/v/${card.data.id}`;
   return (
     <>
-      <div className="btns">{children}<Button ref={button} disabled={making} onClick={() => void make()}>{label}</Button></div>
+      <div className="btns">{children}<Button ref={button} disabled={disabled || making} onClick={() => void make()}>{label}</Button></div>
       <p className="fine" role="status">{making ? 'Making the card…' : card?.error ? `No card. ${card.error.message}` : '\u00a0'}</p>
       {page && <CardDialog picture={`${page}/opengraph-image`} page={page} onClose={close} />}
     </>

@@ -80,6 +80,8 @@ function rows(
 
 export const toTokens = (raw: string, decimals: number) => Number(raw) / 10 ** decimals;
 export const largestLinked = (report?: ClusterReport): Cluster | undefined => report?.clusters.find((c) => c.kind === 'linked');
+/** Группа, которая всё продала, раньше тебя уже не продаст: она не исход и не источник очереди. */
+const holds = (c: Cluster) => BigInt(c.tokens) > 0n;
 
 /** Доля выпуска у связанных кошельков; null — проверить не удалось. */
 export const linkedPct = ({ check, clusters }: ClusterReport) => (check.status === 'unknown' ? null
@@ -94,7 +96,7 @@ function outsideHolder(report: ClusterReport) {
 /** Все, кто может продать раньше (ADR-0027): каждая группа и крупнейший держатель вне их. Та же сумма, что в /api/curve. */
 export const sellers = (report: ClusterReport) => {
   const outside = outsideHolder(report);
-  return [...report.clusters, ...(outside ? [outside] : [])];
+  return [...report.clusters.filter(holds), ...(outside ? [outside] : [])];
 };
 const rawSum = (list: { tokens: string }[]) => String(list.reduce((sum, c) => sum + BigInt(c.tokens), 0n));
 
@@ -120,8 +122,8 @@ export const answerFor = (s: ScreenState, amountUsd: number, x: QueueSource) =>
  * и он же уходит в /api/stress за «You sell first» и «All of them», у которых своего источника нет.
  */
 function baseSource(report?: ClusterReport): QueueSource {
-  const id = largestLinked(report)?.id;
-  if (id !== undefined) return { source: 'cluster', clusterId: id };
+  const linked = largestLinked(report);
+  if (linked && holds(linked)) return { source: 'cluster', clusterId: linked.id };
   return report?.largestHolder ? { source: 'holder' } : { source: 'preset', supplyPct: QUEUE_PRESETS_PCT[2] };
 }
 
@@ -191,19 +193,24 @@ export function model(s: ScreenState) {
   const counted = tokenSettled && !(recurve && !s.wider) ? clusters.data : undefined;
   // NaN — количество есть, но посчитать его нельзя: кривая на нём даёт null.
   const coins = (raw: string) => (decimals === null ? NaN : toTokens(raw, decimals));
-  const linked = largestLinked(counted);
+  const largest = largestLinked(counted);
+  const linked = largest && holds(largest) ? largest : undefined;
   const clusterTokens = linked ? coins(linked.tokens) : null;
   const clustersSupplyPct = counted ? linkedPct(counted) : null;
 
+  // Кошельки проверены не до конца: сумма за найденной частью группы была бы ложной. Строки «linked» и «all» стоят без неё,
+  // выбрать их нельзя.
+  const partial = counted?.check.status === 'unknown';
+  const uncounted = (id: OutcomeId) => partial && (id === 'linked' || id === 'all');
   // Исходы, у которых есть продавцы: группы нет — её исхода нет; держатель внутри группы — его исхода нет.
   const found: OutcomeId[] = [
     'you',
-    ...(linked ? ['linked' as const] : []),
+    ...(linked || partial ? ['linked' as const] : []),
     ...(counted && outsideHolder(counted) ? ['holder' as const] : []),
-    ...(counted && sellers(counted).length > 1 ? ['all' as const] : []),
+    ...(counted && (partial || sellers(counted).length > 1) ? ['all' as const] : []),
   ];
-  const initial: OutcomeId = linked ? 'linked' : 'you';
-  const shown = s.outcome !== undefined && (typeof s.outcome === 'number' || found.includes(s.outcome)) ? s.outcome : initial;
+  const initial: OutcomeId = linked && !partial ? 'linked' : 'you';
+  const shown = s.outcome !== undefined && (typeof s.outcome === 'number' || (found.includes(s.outcome) && !uncounted(s.outcome))) ? s.outcome : initial;
   const x = sourceOf(shown, clusters.data);
   const base = baseSource(clusters.data);
   const queueReady = typeof shown === 'number' || !!clusters.data || !!clusters.error;
@@ -236,9 +243,10 @@ export function model(s: ScreenState) {
   // Очередь за группой посчитать нельзя: точная котировка отказала или кривая её не покрывает.
   let queueGap: 'refused' | 'uncovered' | undefined;
   if (tokenSettled && (curves || s.curve.error)) {
-    // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный.
+    // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный. Найденная часть
+    // группы вердикт не смягчает: потеря не меньше её. Не посчитать и её — причиной останется сама проверка.
     const clusterQueueUsd = clusterTokens === null ? null
-      : (judged ? judged.queueUsd : afterOthers(clusterTokens)) ?? NaN;
+      : (judged ? judged.queueUsd : afterOthers(clusterTokens)) ?? (partial ? null : NaN);
     // Без decimals причина другая, её называет answer.reason.
     if (holding === undefined && Number.isNaN(clusterQueueUsd) && decimals !== null) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
     const input = {
@@ -259,13 +267,14 @@ export function model(s: ScreenState) {
   /** X — сколько монет продано до вас; NaN — продавцы есть, а количество неизвестно. */
   const ahead = (id: OutcomeId): number => {
     if (id === 'you') return 0;
+    if (uncounted(id)) return NaN;
     if (typeof id === 'number') return info?.supply == null ? NaN : (coins(info.supply) * id) / 100;
     if (id === 'linked') return clusterTokens!;
     return coins(id === 'holder' ? counted!.largestHolder!.tokens : rawSum(sellers(counted!)));
   };
   const outcome = (id: OutcomeId) => {
     const tokens = ahead(id);
-    const quote = id === 'all' ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
+    const quote = id === 'all' || uncounted(id) ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
     const sum = quote ? quote.usd : id === 'you' ? fromCurve : afterOthers(tokens);
     return { id, name: outcomeName(id), tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
   };
@@ -332,7 +341,7 @@ export function model(s: ScreenState) {
     rows: rows({ ...s, amountUsd }, curves, counted, linkedQueueUsd),
     /** null — монеты на руках, а цены нет: кривая в пути или отказала. Это не ноль. */
     amountUsd: worthUsd,
-    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, outcome, verdict, counted, report, noMarket,
+    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, outcome, verdict, counted, partial, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),

@@ -8,9 +8,9 @@ export const cx = (...names: (string | false | null | undefined)[]) => names.fil
 export const usd = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 /** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
 export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
-/** Доля со знаком: 0.18 — «+18%». */
+/** Доля со знаком: 0.18 — «+18%». Меньше процента — с десятой: «0%» рядом с потерей был бы неправдой. */
 export const pct = (share: number) => {
-  const p = Math.round(share * 100);
+  const p = Number((share * 100).toFixed(Math.abs(share) < 0.01 ? 1 : 0));
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
 /** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». */

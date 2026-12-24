@@ -129,7 +129,9 @@
 Под фактами — абзац Explanation с пометкой «template» или «written by AI».
 
 **Состояния.** Ждём: печать сразу, пером «reading the pool», суммы исходов пусты. Пул не ответил: «the pool didn’t
-answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again. Старше
+answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again; лимит запросов — «too
+many checks», «Try again in a minute». В обоих случаях нет ни вердикта, ни графика, ни линейки. Кошельки проверены не до
+конца: исход — «You sell first», у «Linked wallets» и «All of them» — «Not checked». Старше
 `SCREEN_STALE_MS`: полоса «Checked 14 minutes ago» и «Check again» вместо покупки. Часть проверок упала — «Not checked» в строке.
 
 ### Order — правая колонка `.slip` на экране токена

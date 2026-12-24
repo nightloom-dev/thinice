@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { iceOf, iceState, lossLevel, penText, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
+import { iceOf, iceState, lossLevel, pct, penText, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -31,6 +31,12 @@ test('исход с чужими продажами: границы очеред
 test('нет числа — нет галочки', () => {
   expect(iceState(1000, NaN)).toBe('through');
   expect(queueLevel(1000, NaN, 'solid')).toBe('broken');
+});
+
+test('доля меньше процента — с десятой: потеря есть — «0%» не пишем', () => {
+  expect([-0.002, -0.0096, 0.004, -0.01, -0.052, 0.18].map(pct)).toEqual(['−0.2%', '−1%', '+0.4%', '−1%', '−5%', '+18%']);
+  // Меньше 0.05 % — уже ноль, и минуса у него нет.
+  expect([0, -0.0004, 0.0004].map(pct)).toEqual(['0%', '0%', '0%']);
 });
 
 test('перо не знает минуса, тире и многоточия', () => {
