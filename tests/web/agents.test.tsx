@@ -363,6 +363,17 @@ describe('страница /agents', () => {
     expect(css.match(/\.json wbr \{[^}]*\}/g)).toEqual(['.json wbr { display: none; }', '.json wbr { display: inline; }']);
   });
 
+  test('дата в ответе и в подписи к нему не рвётся посередине: она в <time>', () => {
+    expect(html(<>{breakable('"generatedAt": "2026-12-23T17:51:05.123Z",')}</>)).toBe('&quot;generatedAt&quot;: &quot;<time>2026-12-23T17:51:05.123Z</time>&quot;,');
+    const page = html(<AgentsPage />);
+    expect(page).toContain(`<time>${example.generatedAt}</time>`);
+    expect(page).toMatch(/of LOFI, <time [^>]*>2026-\d\d-\d\d \d\d:\d\d UTC<\/time>\. Press/);
+  });
+
+  test('на телефоне кнопки — во всю ширину, как на /check и /w', () => {
+    expect(css).toContain('@media (max-width: 600px) { .agents .ti-btn { width: 100%; } }');
+  });
+
   test('на телефоне пометка под строкой начинается там же, где её поле', () => {
     const page = html(<Answer />);
     const pad = (field: string) => Number(page.match(new RegExp(`--pad:(\\d+)"><code> *&quot;${field}&quot;`))![1]);
@@ -415,6 +426,7 @@ describe('страница /agents', () => {
     expect(note({ ...example, verdict: 'solid' }, 'verdict')).toBe('go');
     expect(note(example, 'expectedUsd')).toBe('out of $2,000');
     expect(note(example, 'bestUsd')).toBeUndefined();
+    expect(note(example, 'breakevenPct')).toBe('to get it all back if you sell first');
     // Порог не знает о чужих продажах: условие стоит рядом.
     expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('holds if you sell first');
     expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no size holds');
@@ -437,7 +449,8 @@ describe('страница /agents', () => {
     const notes = answers.flatMap(noted).flatMap((line) => line.note ?? []);
     expect(notes.length).toBeGreaterThan(20);
     for (const words of notes) {
-      expect(words.split(' ').length, words).toBeLessThanOrEqual(5);
+      // Одна длиннее: без условия порог спорил бы со строкой, где первыми продают другие.
+      if (words !== 'to get it all back if you sell first') expect(words.split(' ').length, words).toBeLessThanOrEqual(5);
       expect(words).not.toMatch(/\.$/);
     }
   });

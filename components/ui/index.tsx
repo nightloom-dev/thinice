@@ -54,11 +54,14 @@ export const utc = (at: string) => `${at.slice(0, 16).replace('T', ' ')} UTC`;
 export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+/** Разделитель в строке источника. Неразрывный пробел держит точку у прошлого слова: новая строка с неё не начинается. */
+export const DOT = '\u00a0· ';
+
 /** «источник · время». */
 export function StampLabel({ stamp }: { stamp: Stamp }) {
   return (
     <span className="stamp">
-      {stamp.source} · <time dateTime={stamp.at}>{utc(stamp.at)}</time>
+      {stamp.source}{DOT}<time dateTime={stamp.at}>{utc(stamp.at)}</time>
     </span>
   );
 }

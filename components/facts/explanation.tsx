@@ -3,7 +3,7 @@ import type { ExplainResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { UNKNOWN } from '../smart-input';
-import { BADGES, usdSmall, utc } from '../ui';
+import { BADGES, DOT, usdSmall, utc } from '../ui';
 import { BLANK, type FactProps } from './parts.tsx';
 
 const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'template' };
@@ -38,7 +38,7 @@ export function Explanation({ state: { explain, amountUsd }, m: { verdict }, onE
       )}
       {/* Шаблон разделяет предложения переводом строки. */}
       {data && noCents(data.text).split('\n').map((line, i) => <p key={i}>{line}</p>)}
-      {data?.pricesAt && <p className="fine">Prices in this text · <time dateTime={data.pricesAt}>{utc(data.pricesAt)}</time></p>}
+      {data?.pricesAt && <p className="fine">Prices in this text{DOT}<time dateTime={data.pricesAt}>{utc(data.pricesAt)}</time></p>}
     </section>
   );
 }

@@ -19,7 +19,7 @@ import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
-import { BADGES, mapHref, NO_QUEUE_QUOTE, outcomeText, sellsFirst, StampLabel } from '../ui';
+import { BADGES, DOT, mapHref, NO_QUEUE_QUOTE, outcomeText, sellsFirst, StampLabel } from '../ui';
 import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
@@ -296,8 +296,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             </>}
             {gesture && stamp && (
               <p className="fine">
-                {!custom && answer.estimate && 'Estimate · '}
-                {!custom && worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case · ' : `Worst case ${usd(worst.usd)} if ${first} · `)}
+                {!custom && answer.estimate && `Estimate${DOT}`}
+                {!custom && worst && (usd(worst.usd) === usd(sum!) ? `This is the worst case${DOT}` : `Worst case ${usd(worst.usd)} if ${first}${DOT}`)}
                 <StampLabel stamp={stamp} />
               </p>
             )}

@@ -270,9 +270,7 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-notice .pen-value { margin-left: 6px; vertical-align: -5px; line-height: .6; }
 .ti-dots { flex: none; display: block; max-width: 100%; height: auto; overflow: visible; }
 .ti-nowrap { white-space: nowrap; }
-@media (max-width: 720px) {
-  .ti-notice .ti-row { width: 100%; } .ti-notice .ti-row > * { flex: 1; }
-}
+@media (max-width: 720px) { .ti-notice .ti-row { width: 100%; } }
 
 /* small ticks keep their weight */
 :is(.ti-box, .ti-holdings, .ti-log, .ti-fact) .ti-tick .ti-stroke { stroke-width: 10px; vector-effect: none; }

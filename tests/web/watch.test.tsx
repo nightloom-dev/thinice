@@ -17,6 +17,7 @@ import { RATE_CHECKS_PER_MIN, SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { ClusterReport, CurveResponse, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
+import { fontWidth } from './font';
 import { text } from './text';
 
 const place = vi.hoisted(() => ({ path: '/' }));
@@ -234,22 +235,66 @@ describe('вкладка Watching', () => {
     expect(better).toContain('<span class="print-row">Upgrade rights look better.</span>');
   });
 
-  test('новостей во фразе столько же, сколько на вкладке, и сказано, у скольких меньше', () => {
+  test('новости — одной фразой: права, потом сумма; закрыли одну — «New» и только оставшееся; закрыли все — слова о списке', () => {
     const mint = { rights: { ...SNAPSHOT.rights, mint: 'warn' as const } };
     put(coin({ backUsd: 103 }));
     put(coin(mint, { coinType: '0x2::b::B' }));
     const said = () => [mount(<WalletTabs value="watching" own base="/w" />).textContent, text(list(...readCoins()))];
     let [tab, phrase] = said();
     expect(tab).toContain('Watching 2 new');
-    expect(phrase).toContain('$297 less comes back than at first. 2 coins changed: less comes back from 1.');
+    expect(phrase).toContain('$297 less comes back than at first. Rights got worse on 1, less comes back from 1. Check now');
     closeNews('0x2::b::B');
     [tab, phrase] = said();
     expect(tab).toContain('Watching 1 new');
-    expect(phrase).toContain('$297 less comes back than at first. 1 coin changed: less comes back.');
+    expect(phrase).toContain('$297 less comes back than at first. New: less comes back from 1. Check now');
     closeNews(LOFI);
     [tab, phrase] = said();
     expect(tab).not.toContain('new');
     expect(phrase).toContain('$297 less comes back than at first. The list is kept only in this browser.');
+  });
+
+  test('фраза не повторяет пера; счёт монет — только когда ни права, ни «меньше» не названы', () => {
+    const mint = { rights: { ...SNAPSHOT.rights, mint: 'warn' as const } };
+    // Слова пера, потом фраза под ним.
+    const said = (...coins: Coin[]) => text(list(...coins)).match(/Watching \d+ coins?, (.*?) Check now/)![1];
+    expect(said(coin({ ...mint, backUsd: 103 }))).toBe('rights got worse on 1 $297 less comes back than at first. Rights got worse on 1, less comes back from 1.');
+    expect(said(coin(mint))).toBe('rights got worse on 1 The list is kept only in this browser.');
+    expect(said(coin({ backUsd: 103 }))).toBe('less comes back from 1 $297 less comes back than at first. The list is kept only in this browser.');
+    expect(said(coin({ backUsd: 600 }), coin({ linkedPct: 12 }, { coinType: '0x2::b::B' }))).toBe('more comes back from 1 $200 more comes back than at first. 2 coins changed.');
+    // Новость об одной закрыта: у пера — с первой проверки, у фразы — только новое.
+    const seen = { ...SNAPSHOT, ...mint };
+    expect(said(coin(mint, { seen }), coin(mint, { coinType: '0x2::b::B' }))).toBe('rights got worse on 2 New: rights got worse on 1.');
+  });
+
+  test('место под самую длинную фразу занято заранее, и ужатые слова пером заголовка не сокращают: кнопка под ними не прыгает', () => {
+    const sheet = readFileSync('components/ink/screens.css', 'utf8');
+    const places = [...sheet.matchAll(/^@container \(max-width: (\d+)px\) \{ \.watching \.print-lead \{ min-height: (\d)lh; \} \}$/gm)].map(([, to, lines]) => [Number(to), Number(lines)] as const);
+    const reserved = (width: number) => places.findLast(([to]) => width <= to)?.[1] ?? 1;
+    // Одиннадцать монет: у девяти меньше, у двух больше, чем в первый раз, но меньше, чем в закрытой новости.
+    const mint = { rights: { ...SNAPSHOT.rights, mint: 'warn' as const } };
+    const coins = Array.from({ length: 11 }, (_, i) => coin({ ...mint, backUsd: i < 9 ? 10 : 13_000 },
+      { coinType: `0x${i}::a::A`, was: { ...SNAPSHOT, backUsd: 12_345 }, seen: { ...SNAPSHOT, backUsd: 90_000 } }));
+    const phrase = text(list(...coins)).match(/on 11 (.*?) Check now/)![1]!;
+    expect(phrase).toBe('$109,705 less comes back in total than at first. New: rights got worse on 11, less comes back from 11.');
+    const print = fontWidth('public/fonts/besley-400.ttf');
+    for (let width = 280; width <= 1400; width++) {
+      const size = Math.min(22, Math.max(18, width * 0.023));
+      let [lines, line] = [1, ''];
+      for (const word of phrase.split(' ')) {
+        if (line && print(`${line} ${word}`) * size > width) [lines, line] = [lines + 1, word];
+        else line = line ? `${line} ${word}` : word;
+      }
+      expect(reserved(width), `${width}px`).toBeGreaterThanOrEqual(lines);
+    }
+    expect(sheet.match(/\.watching \.ti-say\.ti-pen-tilt \{ height: calc\([\d.]+ \* max\(40px, 9\.6cqw\) - \.\d+em\); \}/g)).toHaveLength(2);
+  });
+
+  test('действия монеты — одним рядом с переносом, слева; на широком списке у них своя строка под монетой', () => {
+    const sheet = readFileSync('components/ink/screens.css', 'utf8');
+    expect(sheet).toContain('.watching .ti-log-do { display: flex; flex-wrap: wrap; gap: 24px var(--space-3); text-align: left; }');
+    expect(sheet).toContain('.watching .ti-log .ti-log-do { grid-column: 2 / -1; width: auto; padding-top: 0; }');
+    const cell = list(coin({ backUsd: 103 }, { boughtAt: START })).match(/<td class="ti-log-do">.*?<\/td>/s)![0];
+    expect([...cell.matchAll(/<button[^>]*>([^<]*)</g)].map(([, name]) => name)).toEqual(['Stop watching', 'Close news', 'Forget this purchase']);
   });
 
   test('новость после «Close»: «меньше» во фразе — от закрытой новости, как в строке под шапкой', () => {
@@ -266,7 +311,7 @@ describe('вкладка Watching', () => {
     addCheck(LOFI, { ...SNAPSHOT, backUsd: 600 });
     [line, phrase] = said();
     expect(line).toContain('LOFI: Less comes back.');
-    expect(phrase).toContain('$200 more comes back than at first. 1 coin changed: less comes back.');
+    expect(phrase).toContain('$200 more comes back than at first. New: less comes back from 1. Check now');
   });
 
   test('«Close news» в строке: только у монеты с новостью; закрыли — счётчик, фраза и строка под шапкой о ней молчат', () => {
@@ -282,7 +327,7 @@ describe('вкладка Watching', () => {
     expect(buttons()).toEqual(['Close news about B']);
     expect(page.doc.activeElement?.attrs['aria-label']).toBe('Watching');
     expect(box.textContent).toContain('Watching 1 new');
-    expect(box.textContent).toContain('1 coin changed: less comes back.');
+    expect(box.textContent).toContain('New: less comes back from 1.');
     // Что стало с первой проверки, в списке остаётся: закрыта новость, а не сравнение.
     expect(box.textContent).toContain('$400$103');
     press(box, 'Close news');
@@ -417,6 +462,11 @@ describe('новость под шапкой', () => {
     expect(mount(<News />).textContent).not.toContain('sell first');
   });
 
+  test('на телефоне кнопки новости — по словам: «Close» во всю ширину выглядел бы главной', () => {
+    const phone = readFileSync('components/ink/system.css', 'utf8').match(/@media \(max-width: 720px\) \{ \.ti-notice .*/)![0];
+    expect(phone).toBe('@media (max-width: 720px) { .ti-notice .ti-row { width: 100%; } }');
+  });
+
   test.each([
     [`/t/${encodeURIComponent(LOFI)}`, false], [`/t/${LOFI}`, false], [`/t/${encodeURIComponent('0x2::b::B')}`, true],
     [`/t/${encodeURIComponent(LOFI)}/map`, true], ['/w', true],
@@ -439,7 +489,7 @@ describe('новость под шапкой', () => {
     };
     expect(open('hand')).toContain(line);
     expect(open('watching')).not.toContain(line);
-    expect(box.textContent).toContain('1 coin changed: less comes back.');
+    expect(box.textContent).toContain('less comes back from 1');
     expect(open('trades')).toContain(line);
     // Чужой кошелёк с тем же адресом страницы открывает «In hand now»: списка на экране нет, строка нужна.
     expect(open('watching', false)).toContain(line);

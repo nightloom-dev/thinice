@@ -283,7 +283,7 @@ describe('экран токена', () => {
   test('место занято заранее: высота строк под суммой не зависит ни от ожидания, ни от исхода', async () => {
     const css = readFileSync('components/ink/screens.css', 'utf8');
     // На каждой ширине — одно правило на все состояния: ни `[role]` ожидания, ни `:has(.ti-busy)`.
-    expect(css.match(/^.*print-lead \{ min-height.*$/gm)).toHaveLength(5);
+    expect(css.match(/^.*\.main \.print-lead \{ min-height.*$/gm)).toHaveLength(5);
     expect(css.match(/^.*\.under \{ min-height.*$/gm)).toHaveLength(4);
     expect(css).not.toMatch(/print-lead\[role\]|:has\(\.ti-busy\) \{/);
     const screen = await open('under', { late: ['curve'] });

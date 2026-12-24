@@ -6,7 +6,7 @@ import { Button } from '../ink/forms.tsx';
 import { type Ice, iceOf } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { outcomeLevel } from '../token-screen/model';
-import { BADGES, outcomeText, StampLabel, tokenHref, typeParts, usd, usdFloor, utc } from '../ui';
+import { BADGES, DOT, outcomeText, StampLabel, tokenHref, typeParts, usd, usdFloor, utc } from '../ui';
 
 /** Символ — недоверенный ввод: бывает пустым и любой длины, а текст с ним уходит в пост и в заголовок ответа. */
 export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${symbol.slice(0, 40)}…` : symbol || 'Token');
@@ -111,7 +111,7 @@ export function Snapshot({ card, error, url }: Props) {
         ))}
       </dl>
       <p className="fine lost-name">
-        Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time> · Sui checkpoint {card.checkpoint} · prices
+        Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time>{DOT}Sui checkpoint {card.checkpoint}{DOT}prices
         from <time dateTime={card.pricesAt}>{utc(card.pricesAt)}</time>. The numbers do not update.<br />
         <code>{typeParts(card.coinType)}</code>
       </p>

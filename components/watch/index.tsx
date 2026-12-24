@@ -11,7 +11,7 @@ import { Notice, Verdict } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { CoinType, StampLabel, tokenHref, utc } from '../ui';
 import { useBusy } from './busy';
-import { checkCoins, compare, inWords, newsOf, type Reports, settled, snapshot } from './checks';
+import { checkCoins, compare, type Difference, inWords, newsOf, type Reports, settled, snapshot } from './checks';
 import { closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
 
 /** «Watch» и «Stop watching». Ждёт все три отчёта: с неполным снимком сравнивать было бы нечего. */
@@ -103,6 +103,13 @@ export function Since({ coin }: { coin: Coin }) {
 
 interface Progress { done: number; all: number }
 
+/** Что стало хуже и на скольких монетах. Порядок один у пера и у фразы под ним: права важнее суммы. */
+function losses(found: (Difference | null | undefined)[]) {
+  const worse = found.filter((one) => one?.worse).length;
+  const less = found.filter((one) => one?.sum && one.sum.back < one.sum.amount).length;
+  return [worse && `rights got worse on ${worse}`, less && `less comes back from ${less}`].filter((words) => words !== 0);
+}
+
 /** Список без сети. `coins` нет — браузер его ещё не прочитал. */
 export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForget }: {
   coins?: Coin[]; progress?: Progress; onCheck?: () => void;
@@ -124,16 +131,16 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
   const difference = Math.round(moves.reduce((all, by) => all + by, 0));
   const less = moves.filter((by) => by < 0).length;
   const more = moves.length - less;
-  const worse = rows.filter(({ found }) => found?.worse).length;
-  // Новостей столько же, сколько на вкладке. Они встают на место слов о списке: фраза не длиннее, и кнопка под ней не прыгает.
-  // «Меньше» здесь — как в строке новости: с закрытой новости, а не с первой проверки.
+  // Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
+  const say = losses(rows.map(({ found }) => found))[0] ?? (more ? `more comes back from ${more}` : changed ? `${changed} changed`
+    : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet');
+  // Все новости одной фразой, как в строке под шапкой: с закрытой новости, а не с первой проверки. Тогда числа с пером расходятся, и стоит «New».
+  // Перо уже сказало то же самое — второй раз не пишем. Место под самую длинную фразу занято заранее (screens.css): кнопка под ней не прыгает.
   const news = coins.flatMap((coin) => newsOf(coin) ?? []);
-  const lessNew = news.filter(({ sum }) => sum && sum.back < sum.amount).length;
-  const told = !news.length ? 'The list is kept only in this browser.'
-    : `${count(news.length, 'coin')} changed${lessNew ? `: less comes back${news.length === 1 ? '' : ` from ${lessNew}`}` : ''}.`;
-  // Права важнее суммы. Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
-  const say = worse ? `rights got worse on ${worse}` : less ? `less comes back from ${less}` : more ? `more comes back from ${more}` : changed ? `${changed} changed`
-    : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet';
+  const named = losses(news).join(', ');
+  const closed = coins.some(({ seen }) => seen);
+  const told = !news.length || (named === say && !closed) ? 'The list is kept only in this browser.'
+    : !named ? `${count(news.length, 'coin')} changed.` : closed ? `New: ${named}.` : `${named[0]!.toUpperCase()}${named.slice(1)}.`;
   return (
     <>
       <Verdict title={`Watching ${count(coins.length, 'coin')},`} say={say} busy={!changed && !quiet && !!progress}
