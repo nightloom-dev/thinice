@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("отчёт: две суммы и диагноз, повтор из кэша, через 5 минут считается заново", async () => {
+test("отчёт: две суммы и диагноз; неполный повторяется из кэша только 30 секунд", async () => {
   const sui = recordedSui();
   const query = vi.spyOn(sui, "query");
   const get = handle(sui);
@@ -71,6 +71,20 @@ test("отчёт: две суммы и диагноз, повтор из кэш�
   expect(first.status).toBe(200);
   expect(first.body).toMatchObject({ address: recorded.address, paperUsd: 0, handUsd: 0 });
   expect(first.body.diagnoses.map((d) => d.kind)).toContain("thin_ice");
+  expect(first.body.trades?.some((t) => !t.checked)).toBe(true);
+  const calls = query.mock.calls.length;
+  vi.advanceTimersByTime(29_000);
+  expect(await get()).toEqual(first);
+  expect(query.mock.calls.length).toBe(calls);
+  vi.advanceTimersByTime(2_000);
+  await get();
+  expect(query.mock.calls.length).toBeGreaterThan(calls);
+});
+
+test("полный отчёт повторяется из кэша, через 5 минут считается заново", async () => {
+  const query = vi.spyOn(emptySui, "query");
+  const get = handle(emptySui);
+  const first = await get();
   const calls = query.mock.calls.length;
   vi.advanceTimersByTime(299_000);
   expect(await get()).toEqual(first);

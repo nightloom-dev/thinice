@@ -4,7 +4,7 @@ import { cached, type Store } from "../../../lib/cache.ts";
 import { ApiFailure } from "../../../lib/http.ts";
 import { entryTiming } from "../../../lib/liquidity.ts";
 import { DIGEST } from "../../../lib/resolve.ts";
-import { WALLET_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
+import { WALLET_CACHE_TTL_SEC, WALLET_PARTIAL_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import { readTrade } from "../../../lib/wallet.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
@@ -19,4 +19,4 @@ export const tradeHandler = (deps: { sui: SuiReader; quoter: Quoter; market: Mar
       // Ошибка в кэш не попадает: только что отправленная транзакция найдётся при повторе.
       if (!report) throw new ApiFailure("INVALID_INPUT", "Transaction not found");
       return report;
-    })).value;
+    }, (r) => (r.unchecked.length > 0 ? WALLET_PARTIAL_CACHE_TTL_SEC : WALLET_CACHE_TTL_SEC))).value;
