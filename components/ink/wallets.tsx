@@ -23,6 +23,7 @@ const comb = { row: 38.2, rows: 9 };    // соты из мест под пал�
 const figure = 412;                     // ширина рисунка LinkedWallets
 const slack = 1.05;                     // кольцо от руки местами заходит внутрь эллипса на 5%
 const edge = 9;                         // просвет до кольца и половина его толщины
+const clear = 5;                        // от круга до середины пера в петле: просвет 2 px и половина толщины
 const gutter = 16;                      // между временем покупки и теми, кому монету переслали
 const passed = 'got it\nby transfer';   // на широкой карте — в одну строку
 const second = 'same group, got coins by transfer';
@@ -152,12 +153,24 @@ const quarter: Point[] = [[0, -1], [0.38, -0.92], [0.71, -0.71], [0.92, -0.38]];
 const sides = [...quarter, ...quarter.map(([x, y]): Point => [-y, x]), ...quarter.map(([x, y]): Point => [-x, -y]), ...quarter.map(([x, y]): Point => [y, -x])];
 /** Петля от руки вокруг самих кружков, а не мест под палец: с каждой стороны касается крайнего, концы пера расходятся. */
 export function loopAround(circles: Circle[]) {
-  const ends = [...sides, ...sides.slice(0, 2)].map(([dx, dy], i) => {
+  /** Точка петли у крайнего в эту сторону кружка. */
+  const outside = (dx: number, dy: number, loose: number) => {
     const reach = ({ x, y, r }: Circle) => x * dx + y * dy + r;
-    const { x, y, r } = circles.reduce((best, circle) => (reach(circle) > reach(best) ? circle : best));
-    const away = r + 6 + i / 5;
-    return { x: x + dx * away, y: y + dy * away, along: [-dy, dx] as const };
-  });
+    const last = circles.reduce((best, circle) => (reach(circle) > reach(best) ? circle : best));
+    const away = last.r + loose;
+    return { x: last.x + dx * away, y: last.y + dy * away, along: [-dy, dx] as const, loose, reach: reach(last) };
+  };
+  type End = ReturnType<typeof outside>;
+  /** Дальше от `from` к `to`. У широкого низкого ряда между ними бывает ещё один крайний кружок: прямая его срезает — идём и через него. */
+  const past = (from: End, to: End): End[] => {
+    const [x, y] = [to.x - from.x, to.y - from.y];
+    const long = Math.sqrt(x * x + y * y);
+    const [dx, dy] = [y / long, -x / long];
+    const between = outside(dx, dy, from.loose);
+    return from.x * dx + from.y * dy - between.reach < clear ? [...past(from, between), ...past(between, to)] : [to];
+  };
+  const turns = [...sides, ...sides.slice(0, 2)].map(([dx, dy], i) => outside(dx, dy, 6 + i / 5));
+  const ends = turns.flatMap((to, i) => (i ? past(turns[i - 1]!, to) : [to]));
   const f = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   return `M${f(ends[0]!.x, ends[0]!.y)}${ends.slice(1).map((to, i) => {
     const from = ends[i]!;
