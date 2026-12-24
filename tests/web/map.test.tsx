@@ -6,6 +6,7 @@ import { ScenarioList } from '../../components/ink/lists.tsx';
 import { usd } from '../../components/ink/pen.ts';
 import { WalletMap } from '../../components/ink/wallets.tsx';
 import { model, type ScreenState, toTokens } from '../../components/token-screen/model';
+import { events } from '../../components/token-screen/scenario.ts';
 import { queueUsd } from '../../lib/curve.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport } from '../../src/contracts';
@@ -100,7 +101,7 @@ describe('нажатие на кошелёк', () => {
     map.row('all');
     expect(map.phrase()).toContain('You sell first');
     map.row('creator-2');
-    expect(map.phrase()).toBe(`2 creator group wallets sell first, ${after(1_000_000)}`);
+    expect(map.phrase()).toBe(`The creator’s group sells first, ${after(1_000_000)}`);
     map.row('holder');
     expect(map.phrase()).toBe(`1 wallet sells first, ${after(2_000_000)}`);
     const scanned = screen(report({ largestHolder: { ...OUTSIDE, scannedAt: '2026-12-22T11:00:00Z' } }));
@@ -110,6 +111,37 @@ describe('нажатие на кошелёк', () => {
     map.button('Nobody');
     expect(map.phrase()).toBe(`You sell first, ${after(0)}`);
     expect(map.markup()).not.toContain('aria-pressed="true"');
+  });
+
+  test('группа создателя: чья она и сколько в ней кошельков — теми же словами, что на экране токена', () => {
+    const named = (wallets: string[]) => {
+      const data = report({ clusters: [LINKED, { ...CREATOR, wallets }] });
+      const { title, pen } = events({ report: data }).find(({ id }) => id === CREATOR.id)!;
+      const map = screen(data);
+      return { title, pen, map, markup: map.markup() };
+    };
+    const ten = named(range(20, 10));
+    expect(ten).toMatchObject({ title: 'The creator’s group, 10 wallets, sells', pen: 'the creator’s group, 10 wallets' });
+    expect(ten.markup).toContain('<span>The creator’s group, 10 wallets</span>');
+    expect(ten.markup).toContain('aria-label="The creator’s group, 10 wallets"');
+    expect(text(ten.markup)).toContain('the creator’s group, 10 wallets 1.7%');
+    ten.map.tap(wallet(20));
+    expect(ten.map.phrase()).toMatch(/^1 of the creator’s group sells first, /);
+    ten.map.tap(wallet(21));
+    expect(ten.map.phrase()).toMatch(/^2 of the creator’s group sell first, /);
+
+    const one = named([wallet(20)]);
+    expect(one).toMatchObject({ title: 'The creator sells', pen: 'the creator' });
+    expect(one.markup).toContain('<span>The creator</span>');
+    one.map.tap(wallet(20));
+    expect(one.map.phrase()).toMatch(/^The creator sells first, /);
+  });
+
+  test('кнопки над картой подписаны, у группы то же имя; продавать некому — их нет', () => {
+    expect(screen(three).markup()).toMatch(
+      /role="group" aria-labelledby="cross-out"><p id="cross-out"[^>]*>Cross out:<\/p><button[^>]*>All linked wallets<\/button><button[^>]*>Nobody<\/button><\/div>/);
+    expect(screen(report({ clusters: [CREATOR] })).seen()).toMatch(/Cross out: Nobody/);
+    expect(screen(report({ clusters: [] })).seen()).not.toContain('Cross out');
   });
 
   test('под суммой — потеря, условие и безубыток', () => {
@@ -147,7 +179,7 @@ describe('почему и что сейчас', () => {
     const markup = screen(three).markup();
     expect(markup).toContain('role="img" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(markup).toContain('role="img" aria-label="1 wallet, 2% of supply"');
-    expect(text(markup)).toContain('creator and linked wallets 2 wallets, 1.7%');
+    expect(text(markup)).toContain('the creator’s group, 2 wallets 1.7%');
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
     expect(text(markup)).toContain(LOFI);
   });

@@ -45,11 +45,7 @@ export function boughtIn(members: NonNullable<Cluster['members']>): string | nul
 export const walletGroups = (sellers: MapSeller[]): WalletGroup[] =>
   sellers.map(({ id, pen, group, wallets, tokens, supplyPct, known }) => ({
     id, linked: !!group, supplyPct,
-    // Мелкая группа рисуется не вся: сколько в ней кошельков, говорят слова.
-    note: [
-      pen, group?.members && boughtIn(group.members),
-      `${group?.kind === 'creator' ? `${count(wallets.length, 'wallet')}, ` : ''}${sharePct(supplyPct)}`,
-    ].filter(Boolean).join('\n'),
+    note: [pen, group?.members && boughtIn(group.members), sharePct(supplyPct)].filter(Boolean).join('\n'),
     wallets: group?.members?.map((member) => ({
       address: member.address, boughtAt: member.boughtAt,
       supplyPct: (supplyPct * Number(member.tokens)) / Number(tokens),   // пустых групп среди продавцов нет
@@ -92,8 +88,9 @@ export function whoSells(sellers: MapSeller[], sold: ReadonlySet<string>): { wor
   else if (!one.group) words = one.known?.scannedAt ? `${one.title} first,` : '1 wallet sells first,';   // «largest among analysed» — в списке
   else {
     const all = one.wallets.length;
-    const kind = one.group.kind === 'linked' ? 'linked' : 'creator group';
-    words = all === 1 ? 'The creator sells first,' : `${wallets === all ? all : `${wallets} of ${all}`} ${kind} wallets ${verb} first,`;
+    if (one.group.kind === 'linked') words = `${wallets === all ? all : `${wallets} of ${all}`} linked wallets ${verb} first,`;
+    else if (wallets < all) words = `${wallets} of the creator’s group ${verb} first,`;
+    else words = all === 1 ? 'The creator sells first,' : 'The creator’s group sells first,';
   }
   return { words, wallets };
 }

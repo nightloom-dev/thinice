@@ -40,7 +40,7 @@ describe('список событий', () => {
   test('продавцы, SUI, выпуск и блокировка — когда для них есть основания', () => {
     expect(ids({ token: risky, report })).toEqual(['linked-1', 'creator-2', 'holder', 'sui', 'mint', 'freeze']);
     expect(list.map((e) => e.title)).toEqual([
-      `${linked.wallets.length} linked wallets sell`, 'The creator and linked wallets sell', 'The largest among analysed wallets sells',
+      `${linked.wallets.length} linked wallets sell`, `The creator’s group, ${report.clusters[1]!.wallets.length} wallets, sells`, 'The largest among analysed wallets sells',
       'SUI falls 10%', 'The creator mints 1%', 'The creator blocks sales',
     ]);
     for (const e of list) expect(e.pen.split(' ').length).toBeLessThanOrEqual(5);
@@ -79,9 +79,9 @@ describe('список событий', () => {
     const empty = group('b', 3, '0');
     const shown = named(group('a', 3, '9'), empty, { ...linked, id: 'c', kind: 'creator', tokens: '5' }, group('d', 3, '4'), group('e', 4, '2'));
     expect(shown.map((e) => e.title)).toEqual([
-      '3 linked wallets sell (group 1)', 'The creator and linked wallets sell', '3 linked wallets sell (group 3)', '4 linked wallets sell',
+      '3 linked wallets sell (group 1)', `The creator’s group, ${linked.wallets.length} wallets, sells`, '3 linked wallets sell (group 3)', '4 linked wallets sell',
     ]);
-    expect(shown.map((e) => e.pen)).toEqual(['3 linked wallets, group 1', 'creator and linked wallets', '3 linked wallets, group 3', '4 linked wallets']);
+    expect(shown.map((e) => e.pen)).toEqual(['3 linked wallets, group 1', `the creator’s group, ${linked.wallets.length} wallets`, '3 linked wallets, group 3', '4 linked wallets']);
     for (const e of shown) expect(e.pen.split(' ').length).toBeLessThanOrEqual(5);
     // Двойник уже всё продал, в списке его нет — номер не нужен.
     expect(named(group('a', 3, '9'), empty).map((e) => e.title)).toEqual(['3 linked wallets sell']);

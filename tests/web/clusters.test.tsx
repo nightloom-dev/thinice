@@ -58,7 +58,7 @@ describe('список кластеров', () => {
   test('группа создателя названа отдельно, пусть и первой в ответе', () => {
     const beyond = { ...CREATOR, tokens: '900000000000000000' }; // за сеткой кривой
     const shown = text(render({ ...REPORT, clusters: [beyond, LINKED] }));
-    expect(shown).toContain('Creator and linked wallets 0.002% of supply In 24 h: no change Worth: not checked');
+    expect(shown).toContain('The creator 0.002% of supply In 24 h: no change Worth: not checked');
     expect(shown).toContain('3 linked wallets 12.3% of supply');
   });
 
@@ -67,7 +67,7 @@ describe('список кластеров', () => {
     const shown = text(render({ ...REPORT, clusters: [LINKED, none('b'), none('d'), CREATOR] }));
     expect(shown).toContain('2 more groups hold nothing now');
     expect(shown.match(/3 linked wallets \d/g)).toHaveLength(1);
-    expect(shown).toContain('Creator and linked wallets');
+    expect(shown).toContain('The creator');
     const allEmpty = text(render({ ...REPORT, clusters: [none('b')] }));
     expect(allEmpty).toContain('1 group holds nothing now');
     expect(allEmpty).not.toContain('No linked');
