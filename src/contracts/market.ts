@@ -8,7 +8,7 @@ export interface Quote {
   amountIn: bigint; amountOut: bigint;
   feePct: number;            // f из SPEC §6.2: комиссия маршрута за одну сторону
   dexes: string[];
-  router: unknown;           // ответ findRouters (V3), нужен только swap
+  router: unknown;           // ответ findRouters (V3), нужен только swap; null — from и to одна монета
   at: string;
 }
 
