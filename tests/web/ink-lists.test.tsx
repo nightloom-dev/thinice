@@ -29,7 +29,7 @@ const WAYS = [
   { id: 'you', label: 'You sell first', back: 940 },
   { id: 'all', label: 'All big sellers sell first', back: 0.4 },
   { id: 'holder', label: 'Largest holder sells first', back: null },
-  { id: 5, label: '5% of supply is sold first' },
+  { id: 5, label: '5% of supply sells first' },
 ];
 
 test('исходы: выбор отдаёт id, выбранный отмечен aria-pressed и кольцом', () => {
@@ -51,7 +51,7 @@ test('исход без суммы не нажимается: ждём — пу�
   const shown = html(list);
   expect(shown).not.toContain('aria-pressed');
   expect(shown).not.toContain('ti-stroke-ring');
-  expect(text(shown.replaceAll('\u00a0', ' '))).toBe('Largest holder sells first Not checked 5% of supply is sold first');
+  expect(text(shown.replaceAll('\u00a0', ' '))).toBe('Largest holder sells first Not checked 5% of supply sells first');
 });
 
 test('события: нажатие добавляет и убирает, час виден только у отмеченного, Done возвращает', () => {
