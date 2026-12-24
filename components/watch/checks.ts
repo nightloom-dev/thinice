@@ -5,7 +5,6 @@ import { REASON_NAMES } from '../figures';
 import { lossLevel, sharePct } from '../ink/pen.ts';
 import { askReports, type Remote, room } from '../load';
 import { linkedPct, OUT_OF_RANGE } from '../token-screen/model';
-import { BADGES } from '../ui';
 import { addCheck, type Coin, findCoin, put, RIGHTS, type Snapshot } from './store';
 
 export interface Reports { token: Remote<TokenResponse>; curve: Remote<CurveResponse>; clusters: Remote<ClusterReport> }
@@ -59,8 +58,9 @@ export function compare(was: Snapshot, now: Snapshot): Difference {
     const [before, after] = [was.rights[id], now.rights[id]];
     if (before === 'unknown' || after === 'unknown') result.gaps.push(REASON_NAMES[id].toLowerCase());
     else if (before !== after) {
-      result.rights.push(`${REASON_NAMES[id]}: ${BADGES[after].word} now, it was ${BADGES[before].word}.`);
-      result.worse ||= before === 'ok' || after === 'danger';
+      const worse = before === 'ok' || after === 'danger';   // по порядку ok, warn, danger
+      result.rights.push(`${REASON_NAMES[id]} ${worse ? 'got worse' : id === 'sellable' ? 'looks better' : 'look better'} since your last check.`);
+      result.worse ||= worse;
     }
   }
   result.changes.push(...result.rights);

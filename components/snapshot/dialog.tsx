@@ -65,14 +65,14 @@ function CardDialog({ picture, page, onClose, children }: { picture: string; pag
         {children}
         {/* Прячем, а не убираем: место под кнопки занято сразу. */}
         <div style={ready ? undefined : { visibility: 'hidden' }}>
+          {/* Ссылка X картинку не прикрепляет: говорим об этом до «Post on X». */}
+          <p className="fine">Copy the picture first, then paste it into the post.</p>
           <div className="btns">
             <Button variant="primary" href={`https://x.com/intent/post?${post}`} target="_blank" rel="noreferrer">Post on X</Button>
             <Button onClick={() => void copy(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': (ready as { blob: Blob }).blob })]), 'Picture copied')}>Copy picture</Button>
             <Button onClick={() => void copy(() => navigator.clipboard.writeText(ready!.text), 'Text copied')}>Copy text</Button>
             <Button href={ready?.src ?? ''} prefetch={false} download="thinice.png" onClick={() => say('Saved')}>Save PNG</Button>
           </div>
-          {/* Ссылка X картинку не прикрепляет. */}
-          <p className="fine">Copy the picture first, then paste it into the post.</p>
         </div>
         <p className="fine" role="status">{said || '\u00a0'}</p>
       </div>
