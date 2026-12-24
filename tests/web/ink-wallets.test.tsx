@@ -222,11 +222,12 @@ describe('карта по времени покупки', () => {
     expect(said([[4, 0], [3, 20], [2, null]], { id: 'holder', linked: false })).not.toContain(second);
   });
 
-  test('подпись второго кольца — у каждой группы с двумя кольцами, шкала — одна', () => {
+  test('второе кольцо подписано у каждой группы: у первой целиком, дальше коротко; шкала — одна', () => {
     const both: [number, number | null][] = [[4, 0], [3, 20], [2, null], [1, null]];
     const [, first, next] = map([timed(both, { note: 'first' }), timed(both, { id: 'creator', note: 'next' }, 10)]).split(/class="map-group(?=[ "])/);
     expect(text(first!)).toMatch(/launch.*same group, got coins by transfer first/);
-    expect(text(next!)).toMatch(/same group, got coins by transfer next/);
+    expect(text(next!)).toMatch(/by transfer next/);
+    expect(text(next!)).not.toContain('same group');
     expect(text(next!)).not.toContain('launch');
     // Первая только купила: под её колонкой справа — печать, перо объясняет ту, у которой второе кольцо.
     const [, bought, two] = map([timed([[4, 0], [3, 20]]), timed(both, { id: 'creator' }, 10)]).split(/class="map-group(?=[ "])/);
@@ -369,6 +370,22 @@ describe('карта по времени покупки', () => {
     }
   });
 
+  test('петля — овал от руки: в стыках дуг нет излома, каждая длинная сторона выпуклая', () => {
+    // Соты телефона: шаг 44 px, ряды через 38,2 px, первый и последний короче.
+    const comb = [4, 5, 4, 5, 4, 5, 2].flatMap((n, row) => Array.from({ length: n }, (_, i) => ({ x: (i - (n - 1) / 2) * 44, y: row * 38.2, r: 7 })));
+    const points = trace(loopAround(comb));
+    const turn = (a: readonly number[], b: readonly number[]) => Math.atan2(a[0]! * b[1]! - a[1]! * b[0]!, a[0]! * b[0]! + a[1]! * b[1]!) * 180 / Math.PI;
+    const step = (i: number) => [points[i + 1]![0] - points[i]![0], points[i + 1]![1] - points[i]![1]];
+    for (let i = 0; i < points.length; i += 21) {
+      if (i) expect(Math.abs(turn(step(i - 2), step(i))), `стык ${i / 21}`).toBeLessThan(20);
+      const [from, to] = [points[i]!, points[i + 20]!];
+      const [x, y] = [to[0] - from[0], to[1] - from[1]], long = Math.hypot(x, y);
+      if (long < 44) continue;
+      const bulge = Math.max(...points.slice(i, i + 21).map((p) => ((p[0] - from[0]) * y - (p[1] - from[1]) * x) / long));
+      expect(bulge / long, `сторона ${i / 21}`).toBeGreaterThan(0.04);
+    }
+  });
+
   test.each([335, 1160])('ряды на %i px: кольцо внутри, купивший раньше не правее такого же соседа', { timeout: 30_000 }, (width) => {
     for (const time of [(i: number) => i / 99, (i: number) => Math.sqrt(i / 99), () => 0]) {
       const { rows } = swarm([Array.from({ length: 100 }, (_, i) => ({ size: 22, at: time(i) })), [], [{ size: 40, at: 1 }]], width);
@@ -502,13 +519,13 @@ describe('широкая карта', () => {
     flushSync(() => root.render(<WalletMap groups={groups} sold={none} onPress={() => {}} />));
     const creator = box.querySelectorAll('.map-group')[1]!;
     expect(creator.querySelectorAll('.w-dot')).toHaveLength(4);
-    expect(creator.querySelector('.map-when')!.textContent).toBe('same group, got coins by transfer');
+    expect(creator.querySelector('.map-when')!.textContent).toBe('by transfer');   // целиком — у первой группы
     expect(creator.querySelector('.map-missing')!.textContent).toBe('Not drawn: 2 buyers, 2 by transfer.');
     flushSync(() => root.unmount());
   });
 });
 
-describe('подсказка под картой', () => {
+describe('подсказка над кругами, ответ — под картой', () => {
   const tab = browser();
 
   test('подходит и вычеркнутым, и остальным; у выбранного кошелька — что сделает нажатие', () => {
@@ -526,14 +543,18 @@ describe('подсказка под картой', () => {
       box.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
     });
 
-    const both = 'Press a wallet to make it sell before you, press a crossed-out one to undo.';
-    expect(hint()).toBe(both);
+    // Подсказка стоит прямо над кругами и не уходит, пока под картой меняется ответ про выбранный кошелёк.
+    const above = () => { const [first, next] = box.querySelector('.map')!.childNodes; return [first!.textContent, next!.matches('.map-groups')]; };
+    const both = ['Press a wallet to make it sell before you, press a crossed-out one to undo.', true];
+    expect(above()).toEqual(both);
+    expect(hint()).toBe('');
     focus('focusin', crossed);
     expect(hint()).toMatch(/holds 8% of supply\. It sells first\. Press to undo\.$/);
     flushSync(() => click(box, crossed));
     expect(hint()).toMatch(/holds 8% of supply\. Press it to make it sell\.$/);
+    expect(above()).toEqual(both);
     focus('focusout', crossed);
-    expect(hint()).toBe(both);
+    expect(hint()).toBe('');
     focus('focusin', other);
     expect(hint()).toMatch(/holds 4% of supply\. Press it to make it sell\.$/);
     flushSync(() => root.unmount());
