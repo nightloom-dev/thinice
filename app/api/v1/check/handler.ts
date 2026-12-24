@@ -39,7 +39,7 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search
       verdict: verdict.level,
       coinType, symbol: token.rights.token.symbol, amountUsd,
       exit: { bestUsd: bestUsd(curves, amountUsd), expectedUsd: returned, breakevenPct: breakeven },
-      // Экран не называет безопасной ни одну сумму — здесь «лёд не держит» (A-35).
+      // Экран не называет безопасной ни одну сумму (в т.ч. проверка не закончена) — здесь 0 (A-35).
       iceHoldsUsd: noSafe ? 0 : curves.iceHoldsUsd ?? 0,
       queue: ahead && { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd },
       checks,
