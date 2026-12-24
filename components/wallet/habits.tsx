@@ -1,7 +1,9 @@
-// Вкладка «How it trades»: во что обошлись ошибки за период и в каких сделках они были. Чистый вид, без запросов.
+// Вкладка «How it trades»: во что обошлись ошибки за период, в каких сделках они были, и все его сделки. Без запросов.
+import { useState } from 'react';
 import { isValidTransactionDigest } from '@mysten/sui/utils';
 import { HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS, HOUR_MS } from '../../lib/thresholds';
 import type { Diagnosis, WalletReport } from '../../src/contracts';
+import { Button } from '../ink/forms';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
 import { lossInPen, Mistake } from '../ink/mistake';
 import { count } from '../ink/pen';
@@ -23,20 +25,61 @@ function cost(diagnoses: Diagnosis[]): number | null {
   return sum < 1 && diagnoses.some(({ costUsd }) => costUsd === null) ? null : sum;
 }
 
-const row = ({ digest, at, symbol, estimate, costUsd }: Diagnosis): LogRow => ({
-  id: digest, when: at.slice(0, 10), what: symbol, note: estimate && 'estimate',
+const entry = ({ digest, at }: Pick<Diagnosis, 'digest' | 'at'>) => ({
+  id: digest, when: at.slice(0, 10),
   // Ссылка — только на настоящий digest: по другому разбора нет.
   href: isValidTransactionDigest(digest) ? `/w/tx/${digest}` : undefined,
+});
+
+const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
+  ...entry(trade), what: symbol, note: estimate && 'estimate',
   ...(costUsd === null ? { print: NOT_CHECKED } : { pen: lossInPen(costUsd) }),
 });
 
+/** Строка журнала: `found` — ошибки этой сделки, `checked` — без них она точно чистая. */
+function traded({ symbol, side, usd, ...trade }: NonNullable<WalletReport['trades']>[number], found: Diagnosis[], checked: boolean): LogRow {
+  const lost = cost(found);
+  const estimate = found.some((diagnosis) => diagnosis.estimate && diagnosis.costUsd === lost);
+  return {
+    ...entry(trade), what: `${side === 'buy' ? 'Bought' : 'Sold'} ${symbol}`,
+    note: [...found.map(({ kind }) => DIAGNOSES[kind]), estimate && 'estimate'].filter(Boolean).join(', '),
+    print: usd === null ? '—' : usdSmall(usd),
+    ...(found.length > 0 ? { mark: 'ring', pen: lost === null ? 'cost not checked' : lossInPen(lost) } : { ok: checked }),
+  };
+}
+
+/** Все сделки периода, новые впереди. */
+function Journal({ rows, about }: { rows: LogRow[]; about: string }) {
+  const [all, setAll] = useState(false);
+  const first = 10;
+  const signs = [
+    rows.some(({ ok }) => ok) && 'A tick is a clean trade, even if it lost.',
+    rows.some(({ ok, pen }) => !ok && pen === undefined) && 'A trade without a sign may not be fully checked.',
+  ].filter(Boolean).join(' ');
+  return (
+    <section className="journal" aria-label="All trades">
+      <h2 className="print-row">All trades</h2>
+      {signs && <p className="fine">{signs}</p>}
+      <Log about={about} rows={all ? rows : rows.slice(0, first)} head={['When', 'Trade', 'Amount']} />
+      {rows.length > first && (
+        <div className="btns after"><Button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length} trades`}</Button></div>
+      )}
+    </section>
+  );
+}
+
 /** `report` нет — отчёт ещё в пути: четыре ошибки уже стоят на месте, без слов и сумм. Период считается назад от времени отчёта. */
 export function Habits({ report, days, own }: { report?: WalletReport; days: number; own: boolean }) {
-  const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, stamp } = report ?? {};
-  const since = stamp ? Date.parse(stamp.at) - days * 24 * HOUR_MS : 0;
-  const recent = diagnoses.filter(({ at }) => Date.parse(at) >= since).reverse();
+  const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
+  const ago = (hours: number) => (stamp ? Date.parse(stamp.at) - hours * HOUR_MS : 0);
+  const inPeriod = ({ at }: { at: string }) => Date.parse(at) >= ago(days * 24);
+  const recent = diagnoses.filter(inPeriod).reverse();
   const lost = cost(recent);
-  const traded = new Set(recent.map(({ digest }) => digest)).size;
+  const wrong = new Set(recent.map(({ digest }) => digest)).size;
+  // Какие именно сделки проверены не полностью, отчёт не говорит: есть хоть одна — галочки нет ни у кого.
+  // У покупки моложе суток FOMO ещё не проверить, и в счётчиках отчёта её нет.
+  const journal = trades?.filter(inPeriod).map((trade) => traded(trade, recent.filter(({ digest }) => digest === trade.digest),
+    pricesMissing + thinIceNotMeasured === 0 && (trade.side === 'sell' || Date.parse(trade.at) <= ago(24))));
 
   // Самая дорогая ошибка первой, ненайденные в конце.
   const groups = KINDS.map((kind) => {
@@ -54,7 +97,9 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
     return unmeasured || (pricesMissing > 0 ? 'Not fully checked.' : 'None found.');
   };
 
-  const title = `${own ? 'Your' : 'Its'} last ${days} days`;
+  const period = `${own ? 'Your' : 'Its'} last ${days} days`;
+  // Старый кэш списка сделок не знает: в заголовке остаётся период.
+  const title = journal ? `${count(journal.length, 'trade')},` : period;
   const partly = pricesMissing > 0
     && `In the last ${HISTORY_DAYS} days, ${count(pricesMissing, 'trade')} ${pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.`;
   const say = recent.length === 0 ? (partly ? 'not fully checked' : 'no mistakes found')
@@ -63,28 +108,47 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
   const reason = recent.length === 0
     ? [partly || `In the analysed trades of the last ${days} days.`, partly && 'There may be mistakes we did not see.']
     : [
-      `${count(recent.length, 'mistake')} in ${count(traded, 'trade')}.`,
-      recent.length > traded && 'A trade with more than one mistake counts once, by the costliest.',
+      `${journal ? `${period}: ` : ''}${count(recent.length, 'mistake')} in ${count(wrong, 'trade')}.`,
+      recent.length > wrong && 'A trade with more than one mistake counts once, by the costliest.',
       recent.some(({ estimate }) => estimate) && 'Some of the cost is an estimate.',
       recent.some(({ costUsd }) => costUsd === null) && 'The cost of tilt is not counted: it depends on later sales.',
       partly, partly && 'The real total may be higher.',
     ];
 
+  const fine = (
+    <p className="fine">
+      {journal && <>We read up to {HISTORY_MAX_TRANSACTIONS} transactions of the last {HISTORY_DAYS} days.<br /></>}
+      {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
+    </p>
+  );
+  if (journal?.length === 0) {
+    return (
+      <>
+        <Verdict title={period} say="no trades found" reason={`Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}`} />
+        <div className="btns"><Button variant="primary" href="/">Check a trade</Button></div>
+        {fine}
+      </>
+    );
+  }
+
   return (
-    <section aria-label="Mistakes" aria-busy={!report || undefined}>
-      {report ? <Verdict title={title} say={say} reason={reason.filter(Boolean).join(' ')} />
-        : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
-      <ul className="mistakes">
-        {groups.map(({ kind, found, usd }) => (
-          <li key={kind}>
-            <Writing answer={report ? `mistake ${report.address} ${kind} ${usd}` : null} whenSeen budgetMs={800}>
-              <Mistake kind={kind} detail={detail(kind, found.length)} costUsd={usd} waiting={!report} />
-            </Writing>
-            {report && found.length > 0 && <Log about={`${report.address} ${kind}`} rows={found.map(row)} head={['When', 'Trade', 'Lost']} />}
-          </li>
-        ))}
-      </ul>
-      <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}</p>
-    </section>
+    <>
+      <section aria-label="Mistakes" aria-busy={!report || undefined}>
+        {report ? <Verdict title={title} say={say} reason={reason.filter(Boolean).join(' ')} />
+          : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
+        <ul className="mistakes">
+          {groups.map(({ kind, found, usd }) => (
+            <li key={kind}>
+              <Writing answer={report ? `mistake ${report.address} ${kind} ${usd}` : null} whenSeen budgetMs={800}>
+                <Mistake kind={kind} detail={detail(kind, found.length)} costUsd={usd} waiting={!report} />
+              </Writing>
+              {report && found.length > 0 && <Log about={`${report.address} ${kind}`} rows={found.map(row)} head={['When', 'Trade', 'Lost']} />}
+            </li>
+          ))}
+        </ul>
+      </section>
+      {journal && <Journal about={`${report!.address} trades`} rows={journal} />}
+      {fine}
+    </>
   );
 }

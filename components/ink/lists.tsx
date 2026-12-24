@@ -140,9 +140,9 @@ export interface LogRow {
   pen?: number | string;
   /** `old` зачёркнута, `now` крупная и в кольце, `next` ещё не случилось. */
   state?: 'old' | 'now' | 'next';
-  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark`, `ok` — верно, галочка. */
+  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка. */
   print?: string;
-  mark?: Ice;
+  mark?: Ice | 'ring';
   ok?: boolean;
   action?: ReactNode;
   /** Сумма уже стояла на экране: внутри `Writing` перо её не пишет, а только зачёркивает. */
@@ -214,7 +214,7 @@ export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'
   );
 }
 
-/** `id` — адрес монеты: символы повторяются; `address` пишет его под именем. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
+/** `id` — адрес монеты: символы повторяются; `address` пишет его под именем; `why` — по строке на причину. Нет `paperUsd` или `handUsd` — «Not checked», а не $0. */
 export interface Holding { id: string; token: string; address?: string; paperUsd?: number; handUsd?: number; why?: string; href?: string }
 /** `total` — строка итога, если суммы не названы в заголовке. Непроверенные монеты в неё не входят. `waiting` — ответ в пути: суммы пустые. */
 export function HoldingsTable({ rows, total = false, waiting = false }: { rows: Holding[]; total?: boolean; waiting?: boolean }) {

@@ -296,9 +296,13 @@ main > .check .print-lead[role] { min-height: 3.1em; }
 .wallet .ti-tabs-line [role="group"] { margin-left: auto; }
 @container (max-width: 680px) { .wallet .ti-tabs-line [role="group"] { justify-content: flex-start; gap: 0 28px; } }
 .mistakes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
-.mistakes > li { min-width: 0; } .mistakes + .fine { margin-top: var(--space-4); }
+.mistakes > li { min-width: 0; } .wallet > section + .fine { margin-top: var(--space-4); }
 .mistakes .ti-log-box { margin-top: var(--space-2); }
-.mistakes .ti-log th { overflow-wrap: anywhere; }
+:is(.mistakes, .journal) .ti-log th { overflow-wrap: anywhere; }
+/* every trade of the period, under the mistakes */
+.journal { margin-top: var(--space-5); } .journal .ti-log-box { margin-top: var(--space-3); }
+/* why a coin comes back smaller, how long it takes to sell, its share of supply: a line each */
+.wallet .ti-holdings td:last-child { white-space: pre-line; }
 
 /* a past trade */
 .trade .outs .print-text { margin-top: var(--space-3); }

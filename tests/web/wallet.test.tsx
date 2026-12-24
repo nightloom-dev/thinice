@@ -48,6 +48,27 @@ const habits = (report: WalletReport, days: number) => html(<Habits report={repo
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
   says: text(item!.split('<table')[0]!), trades: rows(item!).map((cells) => cells.join(' ')),
 }));
+/** Журнал всех сделок: строки и у каких из них галочка. */
+const journal = (out: string) => {
+  const table = out.split('aria-label="All trades"')[1] ?? '';
+  return {
+    rows: rows(table).map((cells) => cells.join(' ')),
+    ticks: [...table.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map(([row]) => row.includes('ti-tick')),
+  };
+};
+type Trade = NonNullable<WalletReport['trades']>[number];
+const trade = (byte: number, at: string, part: Partial<Trade> = {}): Trade =>
+  ({ digest: digest(byte), at: `${at}:00Z`, symbol: 'LOFI', side: 'buy', usd: 100, ...part });
+/** Проверено всё; ошибки REPORT — у сделок 1 и 2. */
+const TRADED: WalletReport = {
+  ...REPORT,
+  thinIceNotMeasured: 0,
+  trades: [
+    trade(5, '2026-12-20T10:00', { side: 'sell', usd: 1_250 }), trade(4, '2026-12-16T10:00', { usd: null }),
+    trade(2, '2026-12-02T10:00', { symbol: 'DEAD', usd: 900 }), trade(1, '2026-12-01T10:00', { usd: 5_000 }),
+    trade(3, '2026-10-01T10:00'),
+  ],
+};
 const EMPTY: WalletReport = {
   ...REPORT, paperUsd: 0, handUsd: 0, positions: [], unpriced: [], diagnoses: [], mistakesUsd: 0, thinIceNotMeasured: 0,
 };
@@ -91,6 +112,25 @@ describe('кошелёк', () => {
     expect(out).toContain('href="/t/0x1%3A%3Alofi%3A%3ALOFI?amount=1000"');
   });
 
+  test('срок продажи — из оборота за сутки: один день и неизвестный оборот не названы', () => {
+    const [market, ok, , dead] = REPORT.positions;
+    const why = (part: Partial<WalletReport['positions'][number]>, position = ok!) =>
+      view({ ...REPORT, positions: [{ ...position, ...part }], unpriced: [] }).match(/<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/)?.[1];
+    // 5 % от $1,000 — $50 в день: $200 продаются 4 дня, $201 — уже 5.
+    expect(why({ volume24hUsd: 1_000 })).toBe('Over 4 days at 5% of a day’s trading');
+    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe('Over 5 days at 5% of a day’s trading');
+    expect(why({ volume24hUsd: 3_999 })).toContain('Over 2 days');
+    for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBeUndefined();
+    // Без пути выхода срока нет: продавать некуда и за год.
+    expect(why({ volume24hUsd: 1 }, dead)).toBe('no exit market');
+
+    expect(why({ supplyPct: 3.2 })).toBe('holds 3.2% of supply');
+    expect(why({ supplyPct: 1 })).toBe('holds 1% of supply');
+    for (const supplyPct of [0.99, 0, null]) expect(why({ supplyPct })).toBeUndefined();
+    expect(why({ supplyPct: 3.2, volume24hUsd: 1_000 }, market))
+      .toBe('This wallet is the market\nOver 80 days at 5% of a day’s trading\nholds 3.2% of supply');
+  });
+
   test('непроверенная монета: сказано словами, и галочки у общей суммы нет', () => {
     const kept = { ...REPORT, paperUsd: 200, handUsd: 198, positions: [REPORT.positions[1]!] };
     const heading = (report: WalletReport) => view(report).match(/<h1.*?<\/h1>/)![0];
@@ -129,6 +169,59 @@ describe('кошелёк', () => {
     expect(text(week)).toContain('Its last 7 days $50 lost to mistakes 1 mistake in 1 trade.');
     expect(mistakes(week).flatMap(({ trades }) => trades)).toEqual(['2026-12-20 NEW -$50']);
     expect(text(week)).not.toMatch(/LOFI|DEAD|estimate/);
+  });
+
+  test('журнал: сделки периода, новые вперёд, их число в заголовке; у ошибки — цена, у чистой — галочка', () => {
+    const month = habits(TRADED, 30);
+    const list = month.split('aria-label="All trades"')[1]!;
+    expect(text(month)).toContain('4 trades, $432 lost to mistakes Its last 30 days: 2 mistakes in 2 trades.');
+    expect(journal(month)).toEqual({
+      rows: [
+        '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI —',
+        '2026-12-02 Bought DEAD Overpaid pool, estimate $900 -$12', '2026-12-01 Bought LOFI FOMO $5,000 -$420',
+      ],
+      ticks: [true, true, false, false],
+    });
+    expect([...list.matchAll(/href="([^"]*)"/g)].map(([, href]) => href)).toEqual([5, 4, 2, 1].map((n) => `/w/tx/${digest(n)}`));
+    const week = habits(TRADED, 7);
+    expect(text(week)).toContain('2 trades, no mistakes found');
+    expect(journal(week).rows).toEqual(['2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI —']);
+    expect(text(habits({ ...TRADED, trades: TRADED.trades!.slice(0, 1) }, 7))).toContain('1 trade, no mistakes found');
+    expect(habits({ ...TRADED, trades: [trade(5, '2026-12-20T10:00', { digest: '../../t/0x2' })] }, 7)).not.toContain('<a ');
+  });
+
+  test('сделка могла остаться непроверенной — галочки нет, цена ошибки остаётся', () => {
+    for (const gap of [{ pricesMissing: 1 }, { thinIceNotMeasured: 1 }]) {
+      const out = habits({ ...TRADED, ...gap }, 30);
+      expect(journal(out).ticks).toEqual([false, false, false, false]);
+      expect(journal(out).rows.at(-1)).toContain('-$420');
+      expect(text(out)).toContain('A trade without a sign may not be fully checked.');
+      expect(text(out)).not.toContain('A tick is');
+    }
+    // Покупка моложе суток: рост после неё ещё не измерить. Продаже это не мешает.
+    const fresh = [trade(7, '2026-12-22T10:00', { side: 'sell' }), trade(6, '2026-12-21T14:33'), trade(5, '2026-12-21T14:32')];
+    expect(journal(habits({ ...TRADED, diagnoses: [], trades: fresh }, 7)).ticks).toEqual([true, false, true]);
+  });
+
+  test('сделка с двумя ошибками — одна строка с ценой дороже; тильт без цены — словами', () => {
+    const trades = [trade(1, '2026-12-01T10:00')];
+    const both = REPORT.diagnoses.map((diagnosis) => ({ ...diagnosis, digest: digest(1) }));
+    expect(journal(habits({ ...TRADED, diagnoses: both, trades }, 30)).rows)
+      .toEqual(['2026-12-01 Bought LOFI Overpaid pool, FOMO $100 -$420']);
+    const tilt = { ...both[0]!, kind: 'tilt' as const, costUsd: null };
+    expect(journal(habits({ ...TRADED, diagnoses: [tilt], trades }, 30)).rows)
+      .toEqual(['2026-12-01 Bought LOFI Tilt $100 cost not checked']);
+  });
+
+  test('сделок за период нет — так и сказано; в старом отчёте списка нет — экран прежний', () => {
+    const none = habits({ ...TRADED, trades: TRADED.trades!.slice(2) }, 7);
+    expect(text(none)).toContain('Its last 7 days no trades found Nothing to correct. Check a trade');
+    expect(none).toContain('href="/"');
+    expect(text(none)).not.toMatch(/no mistakes|0 trades|\byou(r)?\b/i);
+    const old = habits(REPORT, 30);
+    expect(text(old)).toContain('Its last 30 days $432 lost to mistakes 2 mistakes in 2 trades.');
+    expect(old).not.toContain('All trades');
+    expect(text(old)).not.toContain('We read up to');
   });
 
   test('переключатель периода меняет дни; при ошибке и на других вкладках его нет', () => {
