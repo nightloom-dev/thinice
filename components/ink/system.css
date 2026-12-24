@@ -1,6 +1,5 @@
 /* Дизайн-система: компоненты components/ink. Все значения — из tokens.css. */
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-print); font-size: 16px; line-height: 1.35; }
-.ti-pad { padding: var(--space-3); }
 .ti-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ti-page { padding-inline: max(var(--space-3), min(3.33vw, var(--space-5))); }
 .ti-page a { color: var(--ink); }
@@ -70,7 +69,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 
 /* top bar: always in reach, with a line under it */
 .ti-topbar { container-type: inline-size; position: relative; z-index: 6; border-bottom: var(--stroke-line) solid var(--line); }
-.ti-pinned { position: sticky; top: 0; }
 .ti-topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * max(var(--space-3), min(3.33vw, var(--space-5)))); background: var(--paper); }
 .ti-topbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 14px 0 0; }
 .ti-topbar-in > :not(.ti-tabs) { margin-bottom: 14px; }
@@ -223,13 +221,6 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
   .ti-fact .pen-total { font-size: 40px; }
 }
 
-/* holders on one line, from the cheapest buy to the dearest */
-.ti-strip { position: relative; display: block; color: inherit; text-decoration: none; }
-.ti-strip > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.ti-strip > span { position: absolute; white-space: nowrap; }
-.ti-strip > .ti-pen { line-height: .8; }
-a.ti-strip:hover > span:not(.ti-pen) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-
 /* log: what happened in print, what it is worth in pen */
 .ti-log-box { container-type: inline-size; }
 .ti-log { width: 100%; border-collapse: collapse; text-align: left; }
@@ -281,15 +272,6 @@ a.ti-strip:hover > span:not(.ti-pen) { text-decoration: underline; text-decorati
 .ti-mistake p { margin: 0; line-height: 1.25; }
 .ti-mistake b { display: block; font-weight: 700; }
 .ti-mistake .pen-note { display: block; line-height: 1; }
-
-/* card for X: a fixed 1200 by 675 picture */
-.ti-post { position: relative; box-sizing: border-box; width: 1200px; height: 675px; overflow: hidden; background: var(--paper); color: var(--ink); }
-.ti-post-lines { position: absolute; left: 56px; top: 44px; margin: 0; font-family: var(--font-print); font-weight: 800; font-size: 97px; line-height: 1.6; letter-spacing: -.025em; white-space: nowrap; }
-.ti-post-lines > span { display: flex; align-items: center; height: 155px; }
-.ti-post-truth { margin-left: .4em; font-size: 1.22em; line-height: 1; }
-.ti-post-note { margin-left: .8em; font-size: 58px; line-height: .86; white-space: pre-line; transform: rotate(-2deg); }
-.ti-post-foot { position: absolute; left: 58px; bottom: 48px; margin: 0; font-size: 27px; line-height: 1.35; white-space: pre-line; }
-.ti-post .ti-wordmark { position: absolute; right: 56px; bottom: 52px; font-size: 54px; }
 
 /* wallet tabs on a phone: no room beside the word, so the pen note sits right on top of it */
 @container (max-width: 680px) {
