@@ -17,7 +17,7 @@ export const schema = z.strictObject({
 
 export const verdictHandler = (deps: Deps) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }) => {
-    const { token, curves, curveError, returned, queue, verdict } =
+    const { token, curves, curveError, returned, queue, verdict, noSafe } =
       await fullCalc(deps, { coinType, amountUsd }, store);
     const { symbol, decimals } = token.rights.token;
     const { checkpoint } = token.rights.stamp;
@@ -34,6 +34,7 @@ export const verdictHandler = (deps: Deps) =>
       returnedUsd: returned,
       pricesAt: curves.stamp.at,
       queueUsd: Number.isFinite(queue) ? queue : null,
+      ...(noSafe && { safe: noSafe.unknown ? "unknown" : "none" }),
     }, store);
     return { id };
   };

@@ -52,10 +52,10 @@ const report = {
   largestHolder: null, analysedWallets: 10, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
 };
 
-async function setup(sui: SuiReader = lofi, clusters: object = report) {
+async function setup(sui: SuiReader = lofi, clusters: object = report, aggregator = {} as AggregatorClient) {
   const store: Store = memoryStore();
   await store.set(`cache:clusters:${coinType}`, JSON.stringify({ value: clusters, at: new Date().toISOString() }), 600);
-  const post = route(schema, verdictHandler({ sui, quoter: amm, market, aggregator: {} as AggregatorClient }), { store });
+  const post = route(schema, verdictHandler({ sui, quoter: amm, market, aggregator }), { store });
   const send = async (body: object = {}) => {
     const response = await post(new Request("http://t/api/verdict", {
       method: "POST", body: JSON.stringify({ coinType, amountUsd: 1000, ...body }),
@@ -112,6 +112,23 @@ test("очередь — по крупнейшему linked, даже если c
   const linked = await queueOf(report.clusters);
   expect(Math.abs((await queueOf([creator, ...report.clusters]))! / linked! - 1)).toBeLessThan(0.05);
   expect(await queueOf([creator])).toBeNull();
+});
+
+test("safe: права и кошельки решают, есть ли безопасная сумма; дело только в сумме — поля нет", async () => {
+  // Пробная продажа проходит: без неё sellable — unknown.
+  const sellable = { ...lofi, simulate: async () => ({ ok: true, checkpoint: 1 }) } as unknown as SuiReader;
+  const router = { routerSwap: async ({ inputCoin }: { inputCoin: unknown }) => inputCoin } as unknown as AggregatorClient;
+  const cardOf = async (clusters: object, amountUsd = 1000) => {
+    const { store, send } = await setup(sellable, clusters, router);
+    return (await readCard((await send({ amountUsd })).body.id, store))!;
+  };
+  const check = (status: string) => ({ ...report.check, status });
+  expect((await cardOf({ ...report, check: check("danger") })).safe).toBe("none");
+  expect((await cardOf({ ...report, check: check("unknown"), clusters: [] })).safe).toBe("unknown");
+  // Чистая монета, велика только сумма: вердикт не solid, но меньшая сумма безопасна.
+  const clean = await cardOf({ ...report, check: check("ok"), clusters: [] }, 20_000);
+  expect(clean.verdict.level).not.toBe("solid");
+  expect(clean).not.toHaveProperty("safe");
 });
 
 test("кривая из кэша старше карточки: pricesAt — время кривой, createdAt — время выпуска", async () => {
