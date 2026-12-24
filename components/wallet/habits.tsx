@@ -1,5 +1,5 @@
 // Вкладка «How it trades»: во что обошлись ошибки за период, в каких сделках они были, и все его сделки. Без запросов.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { isValidTransactionDigest } from '@mysten/sui/utils';
 import { HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS, HOUR_MS } from '../../lib/thresholds';
 import type { Diagnosis, WalletReport } from '../../src/contracts';
@@ -10,7 +10,7 @@ import { count } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { Writing } from '../ink/writing';
 import { StampLabel, usdSmall } from '../ui';
-import { DIAGNOSES, NEXT_TIME, WHY } from './diagnoses';
+import { DIAGNOSES, MEANS, NEXT_TIME, WHY } from './diagnoses';
 
 const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
 
@@ -45,7 +45,7 @@ function traded({ symbol, side, usd, checked, ...trade }: NonNullable<WalletRepo
   return {
     ...entry(trade), what: `${side === 'buy' ? 'Bought' : 'Sold'} ${symbol}`,
     note: [...found.map(({ kind }) => DIAGNOSES[kind]), estimate && 'estimate'].filter(Boolean).join(', '),
-    print: usd === null ? '—' : usdSmall(usd),
+    print: usd === null ? NOT_CHECKED : usdSmall(usd),
     ...(found.length > 0 ? { mark: 'ring', pen: lost === null ? 'cost not checked' : lossInPen(lost) } : { ok: checked === true }),
   };
 }
@@ -71,7 +71,8 @@ function Journal({ rows, about }: { rows: LogRow[]; about: string }) {
 }
 
 /** `report` нет — отчёт ещё в пути: названия четырёх ошибок уже стоят, без ответов. Период считается назад от времени отчёта. */
-export function Habits({ report, days, own }: { report?: WalletReport; days: number; own: boolean }) {
+export function Habits({ report, days, own, onRetry }: { report?: WalletReport; days: number; own: boolean; onRetry?: () => void }) {
+  const region = useRef<HTMLElement>(null);
   const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
   const since = stamp ? Date.parse(stamp.at) - days * 24 * HOUR_MS : 0;
   const inPeriod = ({ at }: { at: string }) => Date.parse(at) >= since;
@@ -91,10 +92,10 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
   const unmeasured = (kind: Diagnosis['kind']) => kind === 'thin_ice' && thinIceNotMeasured > 0
     && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in all ${HISTORY_DAYS} days we read.`;
   // Один ответ на несколько ошибок — одна строка.
-  const others = new Map<string, string[]>();
+  const others = new Map<string, Diagnosis['kind'][]>();
   for (const kind of KINDS.filter((one) => groups.every((group) => group.kind !== one))) {
     const says = !report ? '\u00a0' : unmeasured(kind) || (pricesMissing > 0 ? `Not fully checked in all ${HISTORY_DAYS} days.` : 'None found.');
-    others.set(says, [...(others.get(says) ?? []), DIAGNOSES[kind]]);
+    others.set(says, [...(others.get(says) ?? []), kind]);
   }
 
   const period = `${own ? 'Your' : 'Its'} last ${days} days`;
@@ -106,9 +107,10 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
     : lost === null ? 'cost not checked'
       : lost === 0 ? 'mistakes cost nothing' : `${usdSmall(lost)} lost to mistakes`;
   // Две фразы, у каждой свой срок: найденное — за период, непроверенное — за всю историю. Срок из заголовка не повторяем.
+  // Проверено не всё и ничего не нашли — первой нет: «nothing found» читается как «ошибок нет».
   const term = journal ? `In the last ${days} days: ` : '';
   const seen = recent.length === 0
-    ? [partly ? term && `${term}nothing found.` : `In the analysed trades of the last ${days} days.`]
+    ? [!partly && `In the analysed trades of the last ${days} days.`]
     : [
       `${term}${count(recent.length, 'mistake')} in ${count(wrong, 'trade')}.`,
       recent.length > wrong && 'A trade with more than one mistake counts once, by the costliest.',
@@ -136,7 +138,7 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
 
   return (
     <>
-      <section aria-label="Mistakes" aria-busy={!report || undefined}>
+      <section aria-label="Mistakes" aria-busy={!report || undefined} ref={region} tabIndex={-1}>
         {report ? <Verdict title={title} say={say} reason={<>{first}{second && <><br />{second}</>}</>} />
           : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
         {report && groups.length > 0 && (
@@ -154,10 +156,17 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
         )}
         {others.size > 0 && (
           <dl className="unseen print-row">
-            {[...others].map(([says, names]) => <div key={says}><dt>{names.join(', ')}</dt><dd>{says}</dd></div>)}
+            {[...others].map(([says, kinds]) => (
+              <div key={says}>
+                {kinds.map((kind) => <dt key={kind}>{DIAGNOSES[kind]} <span>{MEANS[kind]}</span></dt>)}
+                <dd>{says}</dd>
+              </div>
+            ))}
           </dl>
         )}
       </section>
+      {/* Кнопка исчезнет на время загрузки: фокус переходит на ошибки. */}
+      {partly && onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>}
       {journal && <Journal about={`${report!.address} trades`} rows={journal} />}
       {fine}
     </>

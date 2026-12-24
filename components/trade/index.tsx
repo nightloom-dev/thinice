@@ -94,7 +94,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
         <Went name={`${mine ? 'Your' : 'Its'} ${buy ? 'buy' : 'sale'} moved the price`}>
           {movedPct === null ? 'Not measured' : percent(Math.abs(movedPct))}
           {/* Во что обошёлся этот сдвиг: та же сумма, что у «Thin ice» в «what we see». */}
-          {movedPct !== null && thinIce ? <Pen>{`${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
+          {movedPct !== null && thinIce ? <Pen>{`cost ${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
         </Went>
         <Went name="The pool took">
           {poolFeePct !== null && diagnoses.some((d) => d.kind === 'overpaid_pool')
@@ -115,6 +115,8 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
 export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
   const wallet = report?.sender;
+  // Кнопка исчезнет на время загрузки: фокус переходит на экран сделки.
+  const again = onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>;
   const screen = (content: ReactNode) => (
     <section className="trade" aria-label="Trade" ref={region} tabIndex={-1}>
       {/* Чей кошелёк, скажет только ответ: до него вкладок не видно, но место под них занято. */}
@@ -128,8 +130,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
     return screen(
       <>
         <Verdict title="Past trade" say={UNKNOWN.includes(error.code) ? 'not checked' : 'no answer'} reason={<span role="status">{error.message}</span>} />
-        {/* Кнопка исчезнет на время загрузки: фокус переходит на экран сделки. */}
-        {onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>}
+        {again}
       </>,
     );
   }
@@ -149,6 +150,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
           {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind]}</dd></div>)}
         </dl>
       )}
+      {unchecked.length > 0 && again}
       {diagnoses.length + unchecked.length === 0 && <p className="print-row">Nothing went wrong that we know how to check.</p>}
     </section>
   );

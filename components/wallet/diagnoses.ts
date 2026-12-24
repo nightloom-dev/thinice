@@ -16,6 +16,14 @@ export const LOST_TO: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'a costly pool',
 };
 
+/** Что это за ошибка, рядом с названием: и до ответа, и когда её не нашли. Смысл — тот же, что у WHY. */
+export const MEANS: Record<Diagnosis['kind'], string> = {
+  thin_ice: 'A buy too large for its pool.',
+  fomo: 'A buy right after a fast price rise.',
+  tilt: 'Buying again soon after selling at a loss.',
+  overpaid_pool: 'Another pool of the pair charges less.',
+};
+
 /** Чужой кошелёк «you» не называем. */
 export const WHY: Record<Diagnosis['kind'], (who: 'you' | 'it') => string> = {
   thin_ice: () => 'The buy was large for this pool and pushed its own price up.',
@@ -33,16 +41,16 @@ export const NEXT_TIME: typeof WHY = {
 };
 
 /**
- * Что нужно проверке из `TradeReport.unchecked`. Причину отчёт не называет (ADR-0028), поэтому фраза верна для каждого
- * случая, когда `diagnoseTrades` кладёт сюда проверку. «This check», а не «It»: «it» рядом — чужой кошелёк.
+ * Чего не хватило проверке из `TradeReport.unchecked`. Причину отчёт не называет (ADR-0028), поэтому фраза верна для каждого
+ * случая, когда `diagnoseTrades` кладёт сюда проверку. «this check», а не «it»: «it» рядом — чужой кошелёк.
  */
 export const NEEDS: Record<Diagnosis['kind'], string> = {
   // Пул не Cetus, или сделка сдвинула цену, а её суммы в долларах нет.
-  thin_ice: 'This check needs the price in a Cetus pool before and after the trade, and the amount in dollars.',
+  thin_ice: 'The pool’s price or the trade’s dollar amount is missing.',
   // Сутки не прошли, мало истории, или нет цены монеты, оплаты либо второй монеты пула.
-  fomo: 'This check needs hourly dollar prices of the coins in this trade, for a day before it and a day after.',
+  fomo: 'Some of the hourly prices this check needs are missing.',
   // Нет цены у сделки с одной из этих монет, или проданное куплено не в этой истории.
-  tilt: 'This check needs dollar prices for the trades in this coin and in the coins sold shortly before, and what those coins had cost.',
+  tilt: 'A dollar price or the cost of coins sold earlier is missing.',
   // Пул не Cetus, нет списка пулов или комиссии, или пул дороже соседних, а суммы в долларах нет.
-  overpaid_pool: 'This check needs the Cetus pool of the trade, today’s fees of that pool and of others for the same pair, and the amount in dollars.',
+  overpaid_pool: 'A pool fee or the trade’s dollar amount is missing.',
 };

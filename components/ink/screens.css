@@ -288,9 +288,13 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .mistakes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
 .mistakes > li { min-width: 0; } .wallet > section + .fine { margin-top: var(--space-4); }
 .mistakes .ti-log-box { margin-top: var(--space-2); } .wallet .unseen { margin-top: var(--space-4); }
-/* one answer for several mistakes: the names take the width they need, and the answers still start on one line */
-.wallet .unseen dt { flex: 0 1 auto; }
-@media (min-width: 721px) { .wallet .unseen { grid-template-columns: auto 1fr; } .wallet .unseen > div { display: contents; } }
+/* one answer for several mistakes: each name with what it means, a line each, and the answer beside the first */
+.wallet .unseen > div { display: grid; gap: 6px; } .wallet .unseen dt > span { font-weight: 400; }
+@media (min-width: 721px) {
+  .wallet .unseen > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--space-3); }
+  .wallet .unseen dt { grid-column: 1; } .wallet .unseen dd { grid-area: 1 / 2 / span 4; }
+}
+.wallet > section:focus { outline: 0; }
 :is(.mistakes, .journal) .ti-log th { overflow-wrap: anywhere; }
 /* every trade of the period, under the mistakes */
 .journal { margin-top: var(--space-5); } .journal .ti-log-box { margin-top: var(--space-3); }

@@ -65,21 +65,32 @@ describe('разбор сделки', () => {
     const out = screen({ diagnoses: [], unchecked: ['thin_ice', 'fomo'], swap: { symbol: 'LOFI', side: 'buy', usd: null } });
     expect(out).toContain('Bought LOFI not fully checked There may be mistakes we did not see.');
     expect(out).toContain('Paid Not checked');
-    expect(out).toMatch(/Thin ice Not checked\. This check needs [^.]*Cetus pool[^.]*\. FOMO Not checked\. This check needs [^.]*hourly dollar prices[^.]*\./);
+    expect(out).toContain('Thin ice Not checked. The pool’s price or the trade’s dollar amount is missing. FOMO Not checked. Some of the hourly prices this check needs are missing.');
     expect(out).not.toMatch(/no mistakes|nothing went wrong|\$/i);
     expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*\$420 lost Overpaid pool Not checked/);
   });
 
-  test('у каждой непроверенной ошибки — название и своё пояснение, что нужно проверке', () => {
+  test('у каждой непроверенной ошибки — название и своё пояснение, чего не хватило, до 12 слов', () => {
     const items = (unchecked: TradeReport['unchecked']) =>
       [...markup({ diagnoses: [], unchecked }).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => [text(m[1]!), text(m[2]!)] as const);
     const all = items(['thin_ice', 'fomo', 'tilt', 'overpaid_pool']);
     expect(all.map(([name]) => name)).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
     expect(new Set(all.map(([, why]) => why)).size).toBe(4);
-    for (const [, why] of all) expect(why).toMatch(/^Not checked\. This check needs .+\.$/);
+    for (const [, why] of all) {
+      expect(why).toMatch(/^Not checked\. [A-Z][^.]* missing\.$/);
+      expect(why.replace('Not checked. ', '').split(' ').length, why).toBeLessThanOrEqual(12);
+    }
     // Сделка бывает и в пуле Cetus: тогда не хватает суммы в долларах, и пояснение называет её тоже.
-    for (const [, why] of [all[0]!, all[3]!]) expect(why).toMatch(/Cetus pool.*amount in dollars/);
+    for (const [, why] of [all[0]!, all[3]!]) expect(why).toMatch(/pool.* or the trade’s dollar amount/);
     expect(items([])).toEqual([]);
+  });
+
+  test('проверено не всё — «Try again» рядом с непроверенным; проверено всё или повторить нечем — кнопки нет', () => {
+    const out = (unchecked: TradeReport['unchecked'], onRetry?: () => void) => html(<Trade report={{ ...REPORT, unchecked }} onRetry={onRetry} />);
+    const again = out(['fomo'], () => {});
+    expect(text(again)).toMatch(/this check needs are missing\. Try again .*View transaction/);
+    expect(again.match(/Try again/g)).toHaveLength(1);
+    for (const none of [out([], () => {}), out(['fomo'])]) expect(none).not.toContain('Try again');
   });
 
   test('тильт: убыток не посчитан — не $0', () => {
@@ -220,10 +231,10 @@ describe('подробности сделки (ADR-0032)', () => {
     const moved = (diagnoses: Diagnosis[], movedPct: number | null = 6.92) =>
       rows(markup({ ...patch, diagnoses, detail: { ...detail, movedPct } }))[1]![1];
     const thin = (costUsd: number): Diagnosis => ({ ...FOMO, kind: 'thin_ice', costUsd });
-    expect(moved([thin(11.4)])).toBe('6.92% about $11');
+    expect(moved([thin(11.4)])).toBe('6.92% cost about $11');
     expect(text(headline({ diagnoses: [thin(11.4)] }))).toContain('$11 lost to a thin pool');
-    expect(moved([FOMO, thin(30)])).toBe('6.92% about $30');
-    expect(moved([thin(0.4)])).toBe('6.92% under $1');
+    expect(moved([FOMO, thin(30)])).toBe('6.92% cost about $30');
+    expect(moved([thin(0.4)])).toBe('6.92% cost under $1');
     for (const none of [[], [FOMO], [thin(0)]]) expect(moved(none)).toBe('6.92%');
     expect(moved([thin(11.4)], null)).toBe('Not measured');
   });
