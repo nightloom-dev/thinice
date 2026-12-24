@@ -277,7 +277,7 @@ describe('экран токена', () => {
     await screen.gives('token');
     expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
     await screen.gives('clusters');
-    expect([link().textContent, screen.outs().childNodes.length]).toEqual(['Show the 2 wallets', places]);
+    expect([link().textContent, screen.outs().childNodes.length]).toEqual(['Show the 2 linked wallets', places]);
   });
 
   test('место занято заранее: высота строк под суммой не зависит ни от ожидания, ни от исхода', async () => {

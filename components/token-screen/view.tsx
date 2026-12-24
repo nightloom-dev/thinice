@@ -331,7 +331,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               )}
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
               {!noAnswer && <Button variant="text" className="own-open" style={unseen} disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
-              {group ? <Button variant="text" className="map-open" style={unseen} href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} wallets{m.partial && ' we found'}</Button>
+              {group ? <Button variant="text" className="map-open" style={unseen} href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} linked wallets{m.partial && ' we found'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>

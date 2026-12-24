@@ -179,7 +179,7 @@ describe('нажатие на кошелёк', () => {
     expect(ten).toMatchObject({ title: 'The creator’s 10 wallets sell', pen: 'the creator’s 10 wallets' });
     expect(ten.markup).toContain('<span>The creator’s 10 wallets</span>');
     expect(ten.markup).toContain('aria-label="The creator’s 10 wallets"');
-    expect(text(ten.markup)).toContain('the creator’s 10 wallets 1.7%');
+    expect(text(ten.markup)).toContain('the creator’s 10 wallets 1.7% of supply');
     expect(text(ten.markup)).toContain('What links the creator’s 10 wallets They sent this coin to each other');
     ten.map.tap(wallet(20));
     expect(ten.map.phrase()).toMatch(/^1 of the creator’s 10 wallets sells first, /);
@@ -234,7 +234,17 @@ describe('почему и что сейчас', () => {
   });
 
   test('что делают: доля, обе стоимости с подписями и изменение за сутки', () => {
-    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply On paper \$[\d.]+[KM]? If sold at once \$[\d,]+ Change Hold 1\.5K tokens fewer than a day ago, under 0\.01% of supply/);
+    expect(screen().seen()).toMatch(/What 4 linked wallets are doing now Still hold 6\.7% of supply On paper \$[\d.]+[KM]? If sold at once \$[\d,]+ Change Hold 1\.5K fewer tokens than a day ago \(under 0\.01% of supply\)/);
+  });
+
+  test('чья это таблица, сказано в заголовке: имя то же, что у продавца, у каждого своё', () => {
+    const heads = (one: ClusterReport) => [...screen(one).markup().matchAll(/<h3[^>]*>(What [^<]* doing now)<\/h3>/g)].map(([, head]) => head);
+    expect(heads(three)).toEqual(['What 4 linked wallets are doing now', 'What the creator’s 2 wallets are doing now', 'What the largest among analysed wallets is doing now']);
+    const twin = { ...LINKED, id: 'linked-3', wallets: range(30, 4) };
+    const alone = { ...CREATOR, wallets: CREATOR.wallets.slice(0, 1), links: [] };
+    expect(heads(report({ clusters: [LINKED, twin, alone], largestHolder: { ...OUTSIDE, scannedAt: '2026-12-22T11:00:00Z' } }))).toEqual([
+      'What 4 linked wallets (group 1) are doing now', 'What 4 linked wallets (group 2) are doing now', 'What the creator is doing now', 'What the largest holder is doing now',
+    ]);
   });
 
   test('на бумаге — та же сумма, что на экране токена, разом — по кривой; цены нет — «Not checked»', () => {
@@ -265,22 +275,24 @@ describe('почему и что сейчас', () => {
     expect(screen({}).markup()).not.toContain('How we link wallets');
   });
 
-  test('оговорка про сутки — под «Change» у групп, под «How we link wallets» — только метод, без долей', () => {
+  test('оговорка про сутки — один раз, под последней группой, под «How we link wallets» — только метод, без долей', () => {
     const scope = "Checked 62 early buyers; transfers are searched in each wallet's first 20 transactions.";
     const day = 'The 24-hour change may be incomplete for 3 wallets';
     const seen = (is: Check['status'], detail: string, part: Partial<ClusterReport> = {}) => screen(report({ check: status(is, detail), ...part })).seen().replaceAll('&#x27;', "'");
     const held = '6.7% of the supply is held by linked wallets.';
     const one = seen('warn', `${held} ${scope} ${day}.`);
-    expect(one).toContain(`under 0.01% of supply ${day}. How we link wallets ${scope} LOFI:`);
+    expect(one).toContain(`under 0.01% of supply) ${day}. How we link wallets ${scope} LOFI:`);
     expect(one).not.toContain('is held by linked wallets');
     // Фраза в середине, доля создателя рядом: остаётся то, чего группы не говорят.
     const creator = 'The creator is not identified, so there is no creator group.';
     const many = seen('ok', `${held} ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}. ${creator}`, { clusters: three.clusters, largestHolder: OUTSIDE });
-    expect(many.split(`${day} across all groups.`)).toHaveLength(1 + three.clusters.length);   // у держателя вне групп изменения нет
+    expect(many.split('24-hour')).toHaveLength(2);
+    // Держатель вне групп стоит ниже: изменения за сутки у него нет.
+    expect(many).toMatch(new RegExp(`What the creator’s 2 wallets are doing now .*${day} across all groups\\. What we know about the largest among analysed wallets`));
     expect(many).toContain(`How we link wallets ${scope} ${creator} LOFI:`);
     // Проверка не закончена — оговорка там же, причина по-прежнему открыта.
     const partial = seen('unknown', `The check is not complete: 2 wallets could not be checked. ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}.`);
-    expect(partial).toContain(`under 0.01% of supply ${day}. The check is not complete. 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
+    expect(partial).toContain(`under 0.01% of supply) ${day}. The check is not complete. 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
     expect(seen('warn', `${held} ${scope}`)).not.toContain('24-hour');
   });
 
@@ -291,13 +303,13 @@ describe('почему и что сейчас', () => {
       return screen(report({ clusters: [{ ...LINKED, wallets, netChange24h }] }), { token: { data } }).markup().match(/<span>Change<\/span><b>(.*?)<\/b>/)![1];
     };
     const sold = `-${coins(300_000)}`;
-    expect(change(sold)).toBe('Hold 300K tokens fewer than a day ago, 0.03% of supply');
-    expect(change(sold, {}, [wallet(1)])).toBe('Holds 300K tokens fewer than a day ago, 0.03% of supply');
-    expect(change(coins(20_000_000))).toBe('Hold 20M tokens more than a day ago, 2% of supply');
+    expect(change(sold)).toBe('Hold 300K fewer tokens than a day ago (0.03% of supply)');
+    expect(change(sold, {}, [wallet(1)])).toBe('Holds 300K fewer tokens than a day ago (0.03% of supply)');
+    expect(change(coins(20_000_000))).toBe('Hold 20M more tokens than a day ago (2% of supply)');
     expect(change('0')).toBe('Hold as many as a day ago');
-    expect(change(sold, { supply: null })).toBe('Hold 300K tokens fewer than a day ago');
-    expect(change(sold, { supply: '0' })).toBe('Hold 300K tokens fewer than a day ago');
-    expect(change(sold, { decimals: null })).toBe('Hold fewer than a day ago, 0.03% of supply');
+    expect(change(sold, { supply: null })).toBe('Hold 300K fewer tokens than a day ago');
+    expect(change(sold, { supply: '0' })).toBe('Hold 300K fewer tokens than a day ago');
+    expect(change(sold, { decimals: null })).toBe('Hold fewer than a day ago (0.03% of supply)');
     expect(change(sold, { decimals: null, supply: null })).toBe('Hold fewer than a day ago, amount unknown');
     expect(screen(report({ clusters: [], largestHolder: OUTSIDE })).seen()).toContain(' Change Not checked ');
   });
@@ -324,7 +336,7 @@ describe('почему и что сейчас', () => {
     const markup = screen(three).markup();
     expect(markup).toContain('role="toolbar" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(markup).toContain('role="toolbar" aria-label="1 wallet, 2% of supply"');
-    expect(text(markup)).toContain('the creator’s 2 wallets 1.7%');
+    expect(text(markup)).toContain('the creator’s 2 wallets 1.7% of supply');
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
     // Тип монеты короткий, как везде; целиком — в подсказке и в ссылке.
     expect(text(markup)).toMatch(/LOFI: 0x\w{4}…\w{4}::LOFI::LOFI/);

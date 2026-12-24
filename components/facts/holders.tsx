@@ -47,7 +47,7 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
     const { detail } = counted.check;
     const found = count(counted.clusters.filter((c) => c.kind === 'linked'));
     if (!found) return { none: whyNot(detail) };
-    // Рядом стоит «Show the 6 wallets we found»: «Not checked» с ней спорило бы, даже когда найденные уже всё продали.
+    // Рядом стоит «Show the 6 linked wallets we found»: «Not checked» с ней спорило бы, даже когда найденные уже всё продали.
     return { truth: wallets ? `at least ${wallets} linked wallets` : `the ${found} found have sold`, state: 'cracks', says: sentence(unfinished(detail, counted.clusters).slice(0, 2).join('. ')) };
   }
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
@@ -163,7 +163,6 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
               </p>
             )}
             <div className="strip-go">
-              {checked && <span>Wallets analysed: {report.analysedWallets}</span>}
               <Button href={mapHref(coinType, amountUsd)} prefetch={false} size="sm">Open the map</Button>
             </div>
             <Source stamp={report.stamp} />

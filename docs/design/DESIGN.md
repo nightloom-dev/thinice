@@ -122,8 +122,8 @@
 
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
-| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы, «Worth $39,297 if sold at once» и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту; как считали — мелко внизу, а чего проверке не хватило — сверху |
-| Pool | объявленный TVL, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 %, пять крупнейших пулов и «Show all 19 pools», LP, объём |
+| Holders | «476 wallets checked» — счёт наш, без черты; внутри его не повторяем | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы, «Worth $39,297 if sold at once» и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту; как считали — мелко внизу, а чего проверке не хватило — сверху |
+| Pool | объявленный TVL, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 % в том же округлении, пять крупнейших пулов и «Show all 19 pools», LP, объём |
 | Contract | короткий адрес контракта, мелко и без черты: зачёркнутый читается как неверный | «can mint more», право у контракта — «a contract controls minting», или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
 | Simulation | «If linked wallets sell first, our formula says $X»: продавец назван всегда — главная сумма экрана бывает за другим; суммы нет — «Not checked if linked wallets sell first», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «open to run it», у раскрытой строки — пусто | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
 
@@ -155,7 +155,7 @@ exit market», причина и «No way out», графика и линейк�
 ### Map `/t/[coinType]/map`
 
 Кошельки кругами: площадь — остаток (исключение: кружок не мельче 14 px, чтобы был виден и под крестом, и экран об этом пишет),
-слева направо — когда купил («launch», «+2 min»), кому монету переслали — кучкой справа («got it by transfer»); по вертикали
+слева направо — когда купил («launch», «+2 min»; на узком экране — хотя бы последний срок, рядом с «launch» тесно — строкой ниже), кому монету переслали — кучкой справа («got it by transfer»); по вертикали
 место ничего не значит. Связанные обведены пером, подпись говорит, за сколько купили («all in 40 seconds»). Шкала стоит под
 кружками первой группы. Второе кольцо подписано пером у каждой группы, где колец два: у первой «same group, got coins by
 transfer», дальше коротко «by transfer»; в этом ряду «got it by transfer» уже не пишем. Нет `Cluster.members` — круги без шкалы.
@@ -166,9 +166,9 @@ transfer», дальше коротко «by transfer»; в этом ряду «
 раньше тебя или возвращает его, сумма во фразе пересчитывается из кривых. Подсказка «Press a wallet to make it sell before
 you, press a crossed-out one to undo.» — прямо над кругами; под картой, на занятом заранее месте, — ответ про выбранный кошелёк. Tab останавливается в группе один раз, по кружкам ведут
 стрелки. «Check the trade» — сразу под картой, до списков.
-Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What they are doing now»
-(обе стоимости с подписями: «On paper $330K», «If sold at once $39,348»; `netChange24h`: «Hold 300K tokens fewer than a day ago, 0.03% of
-supply», под списком мелко — «The 24-hour change may be incomplete…», если проверка так сказала). Внизу: как искали связи, без долей, — под «How we link wallets», причина «Not checked» — открыто (связанные найдены — «The check is not complete.» и причина, как в строке Holders), тип монеты — коротко. Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
+Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What 390 linked wallets are doing now»
+(обе стоимости с подписями: «On paper $330K», «If sold at once $39,348»; `netChange24h`: «Hold 300K fewer tokens than a day ago
+(0.03% of supply)»; один раз, под последней группой, мелко — «The 24-hour change may be incomplete…», если проверка так сказала). Внизу: как искали связи, без долей, — под «How we link wallets», причина «Not checked» — открыто (связанные найдены — «The check is not complete.» и причина, как в строке Holders), тип монеты — коротко. Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
 
 ### Wallet `/w`, `/w/[address]`
 

@@ -336,6 +336,9 @@ describe('карта по времени покупки', () => {
     }
     expect(big!.dots.length + creator!.dots.length).toBeLessThanOrEqual(40);
     expect(big!.said).toMatch(/66 bought in 108 seconds Not drawn: \d+ buyers, \d+ by transfer\./);
+    // Колонка купивших — 99 px: последний срок стоит под `launch`, место под вторую строку занято.
+    expect(big!.said).toMatch(/launch \+1 min same group/);
+    expect(markup).toMatch(/class="map-in map-when" style="min-height:2lh"><p style="left:[\d.]+px;width:\d+px">launch<\/p><p style="left:[\d.]+px;width:\d+px;top:1lh">\+1 min</);
     // Меньше трёх купивших — видно всех; только купившие — вытеснять некого.
     const few = [timed(Array.from({ length: 100 }, (_, i): [number, number | null] => [100 - i, i < 98 ? null : i]))];
     expect(lanes(map(few), few)[0]!.hidden).toEqual([0, 60]);
@@ -408,6 +411,27 @@ describe('карта по времени покупки', () => {
     expect(names([{ x: 40, after: 0 }, { x: 900, after: 130_000 }, { x: 300, after: 3_700_000 }])).not.toContain('+1 hour');   // перемешались
     const marks = timeMarks(Array.from({ length: 50 }, (_, i) => ({ x: i * 6, after: i * 60_000 })), 300, (ms) => ms / 10_000);
     marks.slice(1).forEach((mark, i) => expect(mark.left).toBeGreaterThan(marks[i]!.left + marks[i]!.width));
+  });
+
+  test('узкая колонка: последний срок остаётся — рядом с `launch` или строкой ниже, подписи не налезают', () => {
+    // Все деления упёрлись в `launch` или разделили бы вперемешку стоящие кружки: последний купивший — у правого края.
+    const dots = [{ x: 28, after: 0 }, { x: 72, after: 1_000 }, { x: 28, after: 96_000 }, { x: 72, after: 108_000 }];
+    const terms = (own: typeof dots, width: number) => timeMarks(own, width, () => 28).map(({ text: name, top }) => [name, top]);
+    expect(terms(dots, 99)).toEqual([['launch', undefined], ['+1 min', '1lh']]);
+    expect(terms([{ x: 28, after: 0 }, { x: 116, after: 20_000 }], 143)).toEqual([['launch', undefined], ['+10 sec', undefined]]);
+    expect(terms([{ x: 28, after: 0 }, { x: 72, after: 3_000 }], 99)).toEqual([['launch', undefined]]);             // короче первого деления
+    expect(terms([{ x: 28, after: 0 }, { x: 72, after: 0 }, { x: 28, after: 108_000 }], 99)).toEqual([['launch', undefined]]);   // справа — купивший сразу
+    for (const width of [70, 84, 99, 143, 200, 319]) {
+      for (const last of [12, 108, 7_000, 90_000, 40_000_000]) {
+        const own = Array.from({ length: 12 }, (_, i) => ({ x: 22 + ((width - 44) * i) / 11, after: (last * 1_000 * i) / 11 }));
+        const marks = timeMarks(own, width, (ms) => 22 + (width - 44) * Math.sqrt(ms / (last * 1_000)));
+        expect(marks.length, `${width} px, ${last} с`).toBeGreaterThan(1);
+        for (const [i, a] of marks.entries()) {
+          expect(a.left).toBeGreaterThanOrEqual(0);
+          for (const b of marks.slice(i + 1)) expect(a.top !== b.top || b.left >= a.left + a.width).toBe(true);
+        }
+      }
+    }
   });
 });
 
