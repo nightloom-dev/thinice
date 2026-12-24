@@ -834,6 +834,20 @@ describe('кошелёк', () => {
     expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['-$450', '-$420']);
   });
 
+  test('журнал: видно десять сделок, остальные — по «Show all»', () => {
+    observe();
+    const trades = Array.from({ length: 12 }, (_, i) =>
+      ({ digest: `trade-${i}`, at: `2026-12-${22 - i}T10:00:00Z`, symbol: 'LOFI', side: 'sell' as const, usd: 100 + i }));
+    const sums = (box: El) => box.querySelector('.journal')!.querySelectorAll('.ti-log-print').map((el) => el.textContent);
+    const { box } = mount(habits(report('0xf', { trades })));
+    expect(sums(box)).toEqual(trades.slice(0, 10).map(({ usd }) => `$${usd}`));
+    press(box, 'Show all 12 trades');
+    expect(sums(box)).toEqual(trades.map(({ usd }) => `$${usd}`));
+    press(box, 'Show fewer');
+    expect(sums(box)).toHaveLength(10);
+    expect(mount(habits(report('0xf', { trades: trades.slice(0, 10) }))).box.textContent).not.toContain('Show all');
+  });
+
   test('reduced motion — таблица и сделки сразу готовы', () => {
     observe();
     tab.reduced = true;
