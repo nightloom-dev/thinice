@@ -165,6 +165,15 @@ describe('кошелёк', () => {
     expect(lost(192)).toBe('Sells for 4% less than on paper');
   });
 
+  test('на руки заметно больше, чем на бумаге, — названа разница вверх, а не «close»', () => {
+    const why = (handUsd: number) => rows(view({ ...REPORT, positions: [{ ...REPORT.positions[1]!, handUsd }], unpriced: [] }))[0]![3];
+    // На бумаге $200: 3 % вверх — ещё рядом, больше — уже названная разница.
+    for (const handUsd of [200, 206]) expect(why(handUsd)).toBe(CLOSE);
+    expect(why(208)).toBe('Sells for 4% more than on paper');
+    expect(why(300)).toBe('Sells for 50% more than on paper');
+    expect(why(4_200)).toBe('Sells for 2,000% more than on paper');
+  });
+
   test('непроверенная монета: сказано словами, и галочки у общей суммы нет', () => {
     const kept = { ...REPORT, paperUsd: 200, handUsd: 198, positions: [REPORT.positions[1]!] };
     const heading = (report: WalletReport) => view(report).match(/<h1.*?<\/h1>/)![0];

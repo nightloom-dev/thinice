@@ -171,7 +171,8 @@ exit market», причина и «No way out», графика и линейк�
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
   от двух — одна раскрывающаяся строка «8 coins not checked».
   В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («45 days to sell at 5% of daily volume»), если он
-  больше дня, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто.
+  больше дня, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
+  на руки больше чем на 3 % выше бумаги — «Sells for 5% more than on paper».
   У «is the market» сразу сказано, что своя же продажа уронит цену.
 - How it trades: 30 дней, можно 7; число сделок и пером — сумма ошибок. Найденная ошибка — рисунок (`Mistake`), цена «$420 lost» и
   её сделки; остальные из четырёх — печатью: название с пояснением (`MEANS`) и ответ, одинаковый — один на всех. Итог складываем из

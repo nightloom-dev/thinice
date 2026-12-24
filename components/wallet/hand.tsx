@@ -1,5 +1,5 @@
 // Вкладка «In hand now»: сколько кошелёк стоит на экране и сколько вернётся, если продать всё. Чистый вид, без запросов.
-import { DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
+import { CRACKING_LOSS_PCT, DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
 import type { Position, WalletReport } from '../../src/contracts';
 import { type Holding, HoldingsTable } from '../ink/lists';
 import { count, iceState, sharePct } from '../ink/pen';
@@ -14,7 +14,10 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
   }
   if (note) return note;
   // Причины в отчёте нет: называем только посчитанную разницу. Пустая ячейка читалась бы как сбой.
-  return iceState(paperUsd, handUsd) === 'holds' ? 'Sells close to its paper price' : `Sells for ${Math.round(100 * (1 - handUsd / paperUsd))}% less than on paper`;
+  // Цена и котировка — из разных источников, поэтому разница бывает и вверх. Граница та же, что у «держит».
+  const gained = ((handUsd - paperUsd) * 100) / paperUsd;
+  if (Math.abs(gained) <= CRACKING_LOSS_PCT) return 'Sells close to its paper price';
+  return `Sells for ${Math.round(Math.abs(gained)).toLocaleString('en-US')}% ${gained > 0 ? 'more' : 'less'} than on paper`;
 }
 
 /** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, а без пути выхода срока нет. */
