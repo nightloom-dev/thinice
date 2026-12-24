@@ -35,6 +35,7 @@ export interface CardSnapshot {              // SPEC §11.3
   id: string; coinType: string; symbol: string; amountUsd: number;
   verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number;
   queueUsd: number | null;            // первой выходит крупнейшая linked; нет её — null (ADR-0025)
+  safe?: "none" | "unknown";          // безопасной суммы нет | не проверено; нет поля — верно iceHoldsUsd (ADR-0035)
   checkpoint: number; createdAt: string;
   pricesAt: string;                   // stamp.at кривой: из кэша она бывает старше карточки (ADR-0023)
 }

@@ -130,7 +130,7 @@ test("кластеры из кэша: очередь в фактах, обеща
   const claims = [{ quote: "no whales", type: "holders" }, { quote: "100x", type: "price_target" }];
   const { body } = await handle({ ai: noKey }, store)({ claims });
   expect(body.text).toContain("You keep if linked wallets sell first: $");
-  expect(body.text).toContain("Supply held by linked wallets: 10.0%.");
+  expect(body.text).toContain("Supply held by linked wallets: 10%.");
   expect(body.claims).toEqual([
     { quote: "no whales", status: "contradicted" },
     { quote: "100x", status: "not checkable" },

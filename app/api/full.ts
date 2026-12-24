@@ -1,5 +1,6 @@
 // Полный расчёт для маршрутов: token, clusters и curve с их кэшем, потом decide(). От клиента — монета и сумма.
 import { within, type Store } from "../../lib/cache.ts";
+import { noSafeAmount, safetyOf } from "../../components/safe.ts";
 import { queueUsd, returnedUsd } from "../../lib/curve.ts";
 import { decide } from "../../lib/verdict.ts";
 import type { Check } from "../../src/contracts/common.ts";
@@ -75,5 +76,9 @@ export async function fullCalc(
     clustersSupplyPct: clusters ? supplyPct : null,
   });
 
-  return { token, clusters, search, curves, curveError, checks, linked, supplyPct, returned, queue, queueAt, leftAt, verdict };
+  // Как у ползунка и плана покупки: iceHoldsUsd чужих продаж и проверок не учитывает.
+  const sellFirst = decide({ checks, entryUsd: amountUsd, returnedUsd: amountUsd, clusterQueueUsd: null, clustersSupplyPct: clusters ? supplyPct : null });
+  const noSafe = noSafeAmount(safetyOf(checks), sellFirst);
+
+  return { token, clusters, search, curves, curveError, checks, linked, supplyPct, returned, queue, queueAt, leftAt, verdict, noSafe };
 }
