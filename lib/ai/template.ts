@@ -5,11 +5,14 @@ import type { CheckId, ExplainInput, Explanation, Verdict } from "../../src/cont
 const HEADLINE: Record<Verdict["level"], [word: string, text: string]> = {
   solid: ["Safe", "the checks we ran found no serious risk."],
   cracking: ["Thin ice", "read the risks before you buy."],
-  broken: ["Danger", "this purchase carries a serious risk."],
+  broken: ["Danger", "you could lose a large part of this money."],
 };
 
-export const verdictWord = ({ level, reason }: Verdict) =>
-  level === "broken" && reason.checkId === "sellable" ? "No way out" : HEADLINE[level][0];
+// Продать нельзя — под угрозой вся сумма, а не её часть.
+const headline = ({ level, reason }: Verdict) =>
+  level === "broken" && reason.checkId === "sellable" ? ["No way out", "you could lose all of this money."] as const : HEADLINE[level];
+
+export const verdictWord = (verdict: Verdict) => headline(verdict)[0];
 
 type Claim = ExplainInput["claims"][number];
 
@@ -36,7 +39,7 @@ export function claimStatuses({ claims, checks = [] }: ExplainInput): Explanatio
 export function template(input: ExplainInput): Explanation {
   const { verdict, facts } = input;
   const text = [
-    `${verdictWord(verdict)}: ${HEADLINE[verdict.level][1]}`,
+    headline(verdict).join(": "),
     verdict.reason.text,
     ...facts.map((fact) => `${fact.about}: ${fact.value}.`),
     ...(verdict.preliminary ? ["Preliminary: still checking linked wallets."] : []),

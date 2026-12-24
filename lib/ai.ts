@@ -28,7 +28,8 @@ The user message is a JSON object with the verdict, its main reason and a list o
 Name the verdict by its exact word and do not soften or change it. In the reason, "…" stands for a removed amount.
 Never write a digit. To mention the value of a fact, write its id in double braces, for example {{exit_usd}}.
 Use only the ids from the list. If preliminary is true, say that linked wallets are still being checked.
-Do not use the words "scam" or "insider".`;
+The buyer already sees the verdict and the sums on the screen: spend the sentences on why, not on repeating them.
+Say "linked wallets", never "connected holders" or "related wallets". Do not use the words "scam" or "insider".`;
 
 const PARSED = z.object({
   kind: z.enum(["token", "wallet", "post", "unclear"]),

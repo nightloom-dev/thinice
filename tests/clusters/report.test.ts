@@ -165,7 +165,7 @@ test('обрезанная транзакция: ниже порога — unkno
   const run = (balance: number) => findClusters(network({ ...trio, sent: cut, balances: { '0xc': balance } }), input);
   const low = (await run(100)).check;
   expect(low.status).toBe('unknown');
-  expect(low.detail).toMatch(/^At least 1% is held by linked wallets, 1 transaction could not be read in full\./);
+  expect(low.detail).toMatch(/^At least 1% is held by linked wallets, 1 transaction came back incomplete\./);
   expect((await run(600)).check.status).toBe('warn');
 });
 

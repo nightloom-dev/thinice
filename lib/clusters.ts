@@ -91,7 +91,7 @@ function verdict(data: CollectedData, linkedPct: number, analysedPct: number, cr
   if (truncated > 0 || (unchecked > 0 && analysedPct >= CRACKING_CLUSTER_SUPPLY_PCT)) {
     const gaps = [
       ...(unchecked > 0 ? [`${many(unchecked, 'wallet')} could not be checked`] : []),
-      ...(truncated > 0 ? [`${many(truncated, 'transaction')} could not be read in full`] : []),
+      ...(truncated > 0 ? [`${many(truncated, 'transaction')} came back incomplete`] : []),
     ].join(', ');
     return check('unknown', `${linkedPct > 0 ? `At least ${percent(linkedPct)} is held by linked wallets, ` : 'The check is not complete: '}${gaps}. ${scope}`);
   }
