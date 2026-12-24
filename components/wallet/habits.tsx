@@ -37,7 +37,10 @@ const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
   ...(costUsd === null ? { print: NOT_CHECKED } : { pen: lossInPen(costUsd) }),
 });
 
-/** Строка журнала: `found` — ошибки этой сделки. Галочка — ошибок нет и проверено всё; в старом кэше `checked` нет (ADR-0034). */
+/**
+ * Строка журнала: `found` — ошибки этой сделки. Галочка — ошибок нет и проверено всё; в старом кэше `checked` нет (ADR-0034).
+ * Суммы может не быть и у чистой сделки: «Amount not checked» говорит о сумме, просто «Not checked» спорило бы с галочкой.
+ */
 function traded({ symbol, side, usd, checked, ...trade }: NonNullable<WalletReport['trades']>[number], found: Diagnosis[]): LogRow {
   const lost = cost(found);
   const most = Math.max(...found.map(({ costUsd }) => costUsd ?? 0));
@@ -45,7 +48,7 @@ function traded({ symbol, side, usd, checked, ...trade }: NonNullable<WalletRepo
   return {
     ...entry(trade), what: `${side === 'buy' ? 'Bought' : 'Sold'} ${symbol}`,
     note: [...found.map(({ kind }) => DIAGNOSES[kind]), estimate && 'estimate'].filter(Boolean).join(', '),
-    print: usd === null ? NOT_CHECKED : usdSmall(usd),
+    print: usd === null ? 'Amount not checked' : usdSmall(usd),
     ...(found.length > 0 ? { mark: 'ring', pen: lost === null ? 'cost not checked' : lossInPen(lost) } : { ok: checked === true }),
   };
 }
