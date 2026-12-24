@@ -211,10 +211,11 @@ export function timeMarks(dots: { x: number; after: number }[], width: number, p
     const [low, high] = [Math.max(...early.map(({ x }) => x)), Math.min(...late.map(({ x }) => x))];
     if (low <= high) put(text, Math.min(Math.max(place(after), low), high));
   }
+  marks.sort((a, b) => a.left - b.left);   // до второй строки: срок на ней бывает левее `launch`, а читается после
   const [last, right] = [Math.max(...dots.map(({ after }) => after)), Math.max(...dots.map(({ x }) => x))];
   const term = divisions.findLast(({ after }) => after <= last);
   if (marks.length === 1 && term && dots.some(({ x, after }) => x === right && after >= term.after) && !put(term.text, right)) put(term.text, right, '1lh');
-  return marks.sort((a, b) => a.left - b.left);
+  return marks;
 }
 
 /** Крупнейшие кошельки в одном масштабе, от каждой группы хотя бы один; `reach` — наименьшее место под круг. */
@@ -456,7 +457,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
         {others.map((field) => draw(field))}
       </div>
       <p className="map-more">
-        Each circle is a wallet, its area is its share of supply.{raised && ' The smallest are drawn larger, so you can see them.'}{marks[0]?.text === 'launch' && ' Left to right: when it first bought.'}
+        Each circle is a wallet, its area is its share of supply.{raised && ' The smallest are drawn larger, so you can see them.'}{marks.length > 0 && ' Left to right: when it first bought.'}
         {even && ' Where we know only the total of a group, each wallet without a known share counts as an equal part.'}
         {rest && ` ${rest}`}
       </p>

@@ -276,6 +276,17 @@ describe('карта по времени покупки', () => {
     expect(old).not.toContain('data-ink="dot"');
   });
 
+  test('телефон, все купившие в одном столбце: `launch` в разметке раньше срока под ним, легенда о времени на месте', () => {
+    // Срок шире `launch` и начинается левее: порядок по краю поставил бы его первым и для чтения с экрана.
+    const wallets = (second: number): [number, number | null][] => [[1, second], ...Array.from({ length: 5 }, (): [number, null] => [1, null])];
+    const markup = map([timed(wallets(0)), timed(wallets(4 * 3_600), { id: 'creator' }, 10)]);
+    const [launch, term] = [...markup.matchAll(/<p style="left:([\d.]+)(?:px)?;width:\d+px(;top:1lh)?">([^<]+)</g)].map(([, left, below, name]) => ({ left: Number(left), below: !!below, name }));
+    expect(launch).toMatchObject({ name: 'launch', below: false });
+    expect(term).toMatchObject({ name: '+3 hours', below: true });
+    expect(term!.left).toBeLessThan(launch!.left);
+    expect(text(markup)).toContain('Left to right: when it first bought.');
+  });
+
   test('390 кошельков на телефоне: ничего не шире карты, места под палец не накрываются, скрытые посчитаны', () => {
     const wallets = Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i % 5 ? i * 7 : null]);
     const markup = map([timed(wallets), group({ id: 'holder', linked: false, supplyPct: 1, shares: [1], from: 500 })]);
