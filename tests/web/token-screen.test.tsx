@@ -358,7 +358,7 @@ describe('четыре исхода (ADR-0027)', () => {
     const markup = render({ clusters: { data: NONE }, outcome: 1 });
     expect(ways(markup).map((o) => o.name)).toEqual(['You sell first', '1% of supply sells first', 'SUI falls 10%']);
     expect(ways(markup)[1]).toMatchObject({ on: true, sum: usd(sumOf(m, 1)!) });
-    expect(main(markup)).toContain('and 1% of supply is sold first');
+    expect(main(markup)).toContain('and 1% of supply sells first');
     expect(text(fact(markup, 'Holders'))).toContain('no links found');
   });
 
@@ -694,17 +694,19 @@ test('место под потерей и безубытком: любой ис�
   const css = readFileSync('components/ink/screens.css', 'utf8');
   const rules = [...css.matchAll(/^(?:@container \(max-width: (\d+)px\) \{ )?main > \.check > \.main \.print-lead \{ min-height: calc\((\d) \* 1\.35em \+ 8px\)/gm)]
     .map(([, max, rows]) => ({ max: Number(max ?? Infinity), rows: Number(rows) }));
-  const short = (['you', 'linked', 'holder', 'all', 1] as const).flatMap((id) => [950, 570, 90, 10, 1].flatMap((back) => {
-    const lead = html(<Verdict token="LOFI" amount={1_000} back={back} breakEven={(1_000 / back - 1) * 100} reason={`${outcomeText(id).replace(/^If/, 'if')}.`} />);
+  // Самая длинная фраза — держатель без полного обхода: «among analysed wallets».
+  const stories = [...(['you', 'linked', 'holder', 'all', 1] as const).map((id) => outcomeText(id)), outcomeText('holder', true)];
+  const short = stories.flatMap((story) => [950, 570, 90, 10, 1].flatMap((back) => {
+    const lead = html(<Verdict token="LOFI" amount={1_000} back={back} breakEven={(1_000 / back - 1) * 100} reason={`${story.replace(/^If/, 'if')}.`} />);
     const [, loss, reason, even, rise, up] = lead.match(/<b>(.*?)<\/b> (.*?)<span class="ti-even">(.*?) <span class="ti-nowrap">(.*?) <span[^>]*>(.*?)<\/span>/)!;
     // Потеря — жирным, рост — пером в 1,75 размера и в одной строке со словом «rise».
     const first = (line: string) => print(line) + (line.startsWith(loss!) ? bold(loss!) - print(loss!) : 0);
     const last = (line: string) => (line.endsWith('#') ? print(line.slice(0, -1) + `${rise} `) + pen(text(up!)) * 1.75 : print(line));
     return Array.from({ length: 241 }, (_, i) => 280 + i)
       .filter((width) => lines(`${loss} ${reason}`, 18, width, first) + lines(`${even} #`, 18, width, last) > rules.filter(({ max }) => width <= max).at(-1)!.rows)
-      .map((width) => `${id} ${loss} ${width}`);
+      .map((width) => `${story} ${loss} ${width}`);
   }));
-  expect(rules).toHaveLength(4);
+  expect(rules).toHaveLength(5);
   expect(short).toEqual([]);
 });
 

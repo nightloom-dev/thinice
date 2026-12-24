@@ -35,7 +35,7 @@ const SELLS_FIRST = {
 };
 type Seller = keyof typeof SELLS_FIRST | number;
 /** Кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
-export const sellsFirst = (id: Seller, analysedOnly = false) => (typeof id === 'number' ? `${id}% of supply is sold first`
+export const sellsFirst = (id: Seller, analysedOnly = false) => (typeof id === 'number' ? `${id}% of supply sells first`
   : id === 'holder' && analysedOnly ? 'the largest holder among analysed wallets sells first' : SELLS_FIRST[id]);
 /** Подпись главной суммы. */
 export const outcomeText = (id: Seller, analysedOnly = false, holding = false) =>
