@@ -239,6 +239,23 @@ describe('вкладка Watching', () => {
     expect(phrase).toContain('$297 less comes back than at first. The list is kept only in this browser.');
   });
 
+  test('новость после «Close»: «меньше» во фразе — от закрытой новости, как в строке под шапкой', () => {
+    const said = () => [mount(<News />).textContent, text(list(...readCoins()))];
+    put(coin({ backUsd: 103 }));
+    closeNews(LOFI);
+    addCheck(LOFI, { ...SNAPSHOT, backUsd: 200 });
+    let [line, phrase] = said();
+    expect(line).toContain('LOFI: More comes back.');
+    expect(phrase).toContain('$200 less comes back than at first. News on 1 coin.');
+    // И наоборот: больше, чем в первый раз, но меньше, чем в закрытой новости.
+    addCheck(LOFI, { ...SNAPSHOT, backUsd: 900 });
+    closeNews(LOFI);
+    addCheck(LOFI, { ...SNAPSHOT, backUsd: 600 });
+    [line, phrase] = said();
+    expect(line).toContain('LOFI: Less comes back.');
+    expect(phrase).toContain('$200 more comes back than at first. News on 1 coin, less from it.');
+  });
+
   test('в строке — короткий тип и короткая причина: ни полного адреса, ни служебного текста проверки', () => {
     const now = snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN);
     const markup = list(coin(now));
@@ -360,7 +377,7 @@ describe('новость под шапкой', () => {
     expect(bought.textContent).toContain('LOFI: Less comes back. $400 $103 back for what you bought, if you sell first.');
     // На телефоне слова о сумме остаются только программе чтения с экрана: строка не выше прежней.
     expect(bought.querySelector('.is-told')!.textContent).toBe('Less comes back.');
-    expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/@media \(max-width: 720px\) \{[^@]*\.ti-notice \.is-told \{ position: absolute;/);
+    expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/@media \(max-width: 720px\) \{[^@]*\.ti-notice \.is-told \{ position: absolute;[^}]* white-space: nowrap; \}/);
     put(coin({ linkedPct: 12 }));
     expect(mount(<News />).textContent).not.toContain('sell first');
   });

@@ -111,8 +111,9 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
   const more = moves.length - less;
   const worse = rows.filter(({ found }) => found?.worse).length;
   // Новостей столько же, сколько на вкладке. Они встают на место слов о списке: фраза не длиннее, и кнопка под ней не прыгает.
-  const news = rows.filter(({ coin }) => newsOf(coin));
-  const lessNew = news.filter(({ found }) => found?.sum && found.sum.back < found.sum.amount).length;
+  // «Меньше» здесь — как в строке новости: с закрытой новости, а не с первой проверки.
+  const news = coins.flatMap((coin) => newsOf(coin) ?? []);
+  const lessNew = news.filter(({ sum }) => sum && sum.back < sum.amount).length;
   const told = !news.length ? 'The list is kept only in this browser.'
     : `News on ${count(news.length, 'coin')}${lessNew ? `, less from ${news.length === 1 ? 'it' : `${lessNew} of them`}` : ''}.`;
   // Права важнее суммы. Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.

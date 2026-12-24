@@ -265,7 +265,7 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-nowrap { white-space: nowrap; }
 @media (max-width: 720px) {
   .ti-notice .ti-row { width: 100%; } .ti-notice .ti-row > * { flex: 1; }
-  .ti-notice .is-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ti-notice .is-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* small ticks keep their weight */
