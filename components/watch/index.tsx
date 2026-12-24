@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
-import { count, usd, usdSmall } from '../ink/pen.ts';
+import { count, inPen, usd, usdSmall } from '../ink/pen.ts';
 import { Notice, Verdict } from '../ink/text.tsx';
+import { Writing } from '../ink/writing.tsx';
 import { StampLabel, tokenHref, utc } from '../ui';
+import { useBusy } from './busy';
 import { checkCoins, compare, inWords, newsOf, type Reports, settled, snapshot } from './checks';
 import { closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
 
@@ -27,9 +29,12 @@ export function Watch({ reports, ...coin }: Pick<Coin, 'coinType' | 'symbol' | '
 /** Сколько монет из списка изменилось и новость ещё не закрыта. */
 export const useNews = () => (useCoins() ?? []).filter(newsOf).length;
 
-/** Строка под шапкой: одна новость за раз, закрыли — следующая. */
+/** Строка под шапкой: одна новость за раз, закрыли — следующая. Пока человек тянет или печатает, строка не меняется. */
 export function News() {
-  const coin = useCoins()?.find(newsOf);
+  const latest = useCoins()?.find(newsOf);
+  const busy = useBusy();
+  const [coin, setCoin] = useState<Coin>();
+  if (!busy && coin !== latest) setCoin(latest);
   if (!coin) return null;
   const { changes, sum } = newsOf(coin)!;
   const line = {
@@ -39,7 +44,12 @@ export function News() {
       <Button size="sm" onClick={() => closeNews(coin.coinType)}>Close</Button>
     </>,
   };
-  return sum ? <Notice {...line} {...sum} /> : <Notice {...line} />;
+  return (
+    <Writing answer={['news', coin.coinType, line.title, sum && inPen(sum.amount), sum && inPen(sum.back)].join(' ')} budgetMs={900}>
+      {/* Второй блок сжимается, пока строка выезжает: у самой строки — отступы. */}
+      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum} /> : <Notice {...line} />}</div></div>
+    </Writing>
+  );
 }
 
 const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print'> => (check?.backUsd == null ? { print: NOT_CHECKED } : { pen: check.backUsd });
@@ -50,7 +60,7 @@ const COUNTED = 'Counts every buy made here, not what you hold now.';
 
 /** «After you buy»: что показала первая проверка после покупки и что — последняя. */
 export function Since({ coin }: { coin: Coin }) {
-  const { amountUsd, boughtAt, was, now } = coin;
+  const { coinType, amountUsd, boughtAt, was, now } = coin;
   const found = was && now && compare(was, now);
   const last = now ?? was;
   // Сумму узнали позже покупки: дата покупки к ней не относится.
@@ -58,16 +68,16 @@ export function Since({ coin }: { coin: Coin }) {
   return (
     <section aria-label="What changed">
       <h2 className="print-row outs-head">{boughtAt ? 'Since you bought' : 'Since you started watching'}</h2>
-      <Log rows={[
+      <Writing answer={was && now ? ['since', coinType, was.backUsd?.toFixed(), now.backUsd?.toFixed()].join(' ') : null} budgetMs={600}><Log rows={[
         {
           id: 'was', when: boughtAt ? utc(boughtAt) : was && utc(was.stamp.at), what: `You ${boughtAt ? 'paid' : 'looked at'} ${usd(amountUsd)}`,
           note: boughtAt && <>{COUNTED}{late && ` What comes back was first checked ${utc(was.stamp.at)}.`}</>,
-          ...(was && worth(was)), state: found?.sum && 'old',
+          ...(was && worth(was)), state: found?.sum && 'old', stood: true,
         },
         now && found
           ? { id: 'now', when: utc(now.stamp.at), what: inWords(found, now.why), ...worth(now), state: 'now' }
           : { id: 'now', what: was ? 'No new check yet' : unchecked(coin), state: 'next' },
-      ]} />
+      ]} /></Writing>
       <p className="fine">If you sell first. We check when you open this page. {last && <StampLabel stamp={last.stamp} />}</p>
     </section>
   );
