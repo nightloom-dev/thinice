@@ -69,6 +69,8 @@ main { padding-top: var(--space-4); }
 /* A row without a sum is not a button: nothing to press, nothing to underline. */
 div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { text-decoration: none; }
 .ti-scenario-none { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
+/* The same line as a sum in pen has: the words of the row stay where they are. */
+.ti-scenario-none::before { content: "\a0"; font: 38px/46px var(--font-pen); }
 /* The same for the list of events: shorter rows, so the chart and its tags stay in sight. */
 @media (min-width: 1101px) and (pointer: fine) { .check .ti-event { min-height: 37px; } }
 
@@ -108,21 +110,31 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 /* An old check: its sums fade. A finished trade and the claims of a post are not sums of this check. */
 .check.old > :not(.slip, .from-post), .slip.old { --pen: var(--ink-soft); }
 .ti-notice + .check { margin-top: var(--space-4); }
-/* While we count, the pen stands beside the sum and the lines of the answer are kept, so the answer does not push the page. */
+/* While we count, the pen stands beside the sum. */
 main > .check .print-headline > br:has(+ .ti-busy) { display: none; }
 main > .check .ti-busy.ti-pen { margin-left: .2em; font-size: .58em; }
-main > .check .print-lead[role] { min-height: 3.1em; }
 @container (max-width: 870px) {
   main > .check .print-headline { min-height: 3.7em; }
   main > .check .ti-busy.ti-pen { margin: .52em 0 .34em; font-size: 1.05em !important; }
 }
-@container (max-width: 700px) { main > .check .print-lead[role] { min-height: 4.5em; } }
 @container (max-width: 560px) {
   main > .check .print-headline { min-height: 3.9em; }
   main > .check .ti-busy.ti-pen { margin: .5em 0 .36em; font-size: 1.2em !important; }
-  main > .check .print-lead[role] { min-height: 7.15em; }
 }
-@media (max-width: 600px) { main > .check > .main:has(.ti-busy) { & > .level { min-height: 3lh; } & > .fine { min-height: 2lh; } } }
+/* The longest outcome has its lines at once: neither the answer nor another outcome pushes the page.
+   Under the sum: the reason and the break-even, 2 + 1 lines on a wide screen, 4 + 2 on a phone. */
+main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
+@container (max-width: 510px) { main > .check > .main .print-lead { min-height: calc(4 * 1.35em + 8px); } }
+@container (max-width: 395px) { main > .check > .main .print-lead { min-height: calc(5 * 1.35em + 8px); } }
+@container (max-width: 365px) { main > .check > .main .print-lead { min-height: calc(6 * 1.35em + 8px); } }
+/* Below it: the verdict in words, 3 to 5 lines, and the source. */
+.under { min-height: 5lh; }
+@media (max-width: 500px) { .under { min-height: 6.1lh; } }
+@media (max-width: 400px) { .under { min-height: 7.2lh; } }
+@media (max-width: 367px) { .under { min-height: 8.2lh; } }
+/* The width is not measured until the page is alive: everything placed by it is hidden, in the same place and height. */
+.unsized { visibility: hidden; overflow: clip; }
+@media (max-width: 663px) { .unsized > .ti-chart { margin-bottom: -50px; } }
 /* The line under the words while we wait: below their half-line box, so it takes no room. */
 .ti-progress { top: .25em; }
 

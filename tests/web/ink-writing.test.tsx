@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { type ComponentProps, StrictMode } from 'react';
 import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { Over, Pen, Struck, Tick } from '../../components/ink/marks.tsx';
@@ -64,6 +64,26 @@ test('тот же ключ после размонтирования — без 
   expect(vi.getTimerCount()).toBe(0);
   expect(mount({ answer: 'again' }).state()).toBeUndefined();
   expect(mount({ answer: 'another' }).state()).toBe('on');
+});
+
+test('слова из HTML сервера после гидрации не прячутся и не пишутся заново; следующие — пишутся', () => {
+  const words = (answer: string) => <Writing answer={answer}><b data-ink="word">{answer}</b></Writing>;
+  const box = tab.doc.createElement('div');
+  const sent = box.appendChild(tab.doc.createElement('div'));
+  const word = sent.appendChild(tab.doc.createElement('b'));
+  word.setAttribute('data-ink', 'word');
+  word.appendChild(tab.doc.createTextNode('from the server'));
+  expect(renderToStaticMarkup(words('from the server'))).toBe('<div><b data-ink="word">from the server</b></div>');
+
+  const lost = vi.fn();
+  let root!: ReturnType<typeof hydrateRoot>;
+  flushSync(() => { root = hydrateRoot(box as unknown as Element, words('from the server'), { onRecoverableError: lost }); });
+  flushSync(() => {});
+  expect([box.childNodes[0] === sent, lost.mock.calls]).toEqual([true, []]);   // это гидрация, а не новый рендер
+  expect([sent.attrs['data-writing'], word.vars['--ink-at'], vi.getTimerCount()]).toEqual([undefined, undefined, 0]);
+  flushSync(() => root.render(words('the answer')));
+  expect(sent.attrs['data-writing']).toBe('on');
+  flushSync(() => root.unmount());
 });
 
 test('смена ответа пишет заново, в том числе прежний ключ; перерисовка с тем же — нет', () => {

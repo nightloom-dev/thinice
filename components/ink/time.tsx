@@ -2,6 +2,7 @@
 // Линейка времени и чёрные метки на ней (ADR-0031): метку двигают мышью, пальцем и стрелками. Метки ставит и график «что если».
 import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
 import { printWidth, useFonts, useSize } from './marks.tsx';
+import { cx } from './pen.ts';
 import { useNudge } from './writing.tsx';
 
 export interface TimeTag {
@@ -183,14 +184,14 @@ interface RulerProps {
 
 /** Линейка без графика: 12 шагов по 2 часа. */
 export function TimeRuler({ tags, onMove, onDrop, steps = 12, time = hours, start = 'now' }: RulerProps) {
-  const [box, width] = useSize<HTMLDivElement>(640);
+  const [box, width, unsized] = useSize<HTMLDivElement>(640);
   const step = (width - 32) / steps;
   const x = (i: number) => 16 + (i + 1) * step;
   // Метки одного часа встают столбиком: место под него занято сразу, чтобы на ходу ничего не прыгало.
   const axis = tagsHeight(Math.max(2, tags.length));
   const marks = [[16, start], ...Array.from({ length: steps }, (_, i) => [x(i), time(i)] as const).filter((_, i) => i % 3 === 2)] as const;
   return (
-    <div className="ti-time print-base" ref={box} style={{ height: axis + 32 }}>
+    <div className={cx('ti-time print-base', unsized)} ref={box} style={{ height: axis + 32 }}>
       <svg aria-hidden="true"><path className="ti-candle" d={rulerPath(16, x, steps, axis)} /></svg>
       <TimeTags {...{ tags, onMove, onDrop, axis, x, step, width, time, marks }} max={steps - 1} />
     </div>

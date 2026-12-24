@@ -12,7 +12,7 @@ import { merge, recent, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
 import { leader, type Note, placeNotes } from './notes.ts';
-import { crossAt, curveDots, curvePath, inPen, pct, penText, type Point, ringAt } from './pen.ts';
+import { crossAt, curveDots, curvePath, cx, inPen, pct, penText, type Point, ringAt } from './pen.ts';
 import { hours, rulerPath, tagsHeight, TimeTags, type TimeTag } from './time.tsx';
 
 export interface WhatIfChartProps {
@@ -60,8 +60,8 @@ const daysOf = (candles: Candle[]) =>
   candles.length ? Math.round((Date.parse(candles.at(-1)!.at) - Date.parse(candles[0]!.at)) / HOUR_MS / 24) : 0;
 
 export function WhatIfChart(props: WhatIfChartProps) {
-  const [box, width] = useSize<HTMLDivElement>(1344);
-  return <div className="c-day" ref={box}><Chart {...props} width={width} /></div>;
+  const [box, width, unsized] = useSize<HTMLDivElement>(1344);
+  return <div className={cx('c-day', unsized)} ref={box}><Chart {...props} width={width} /></div>;
 }
 
 /** Тела свечей: растущие белые, падающие чёрные. `x` — левый край, `pitch` — место под одну свечу. */

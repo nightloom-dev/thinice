@@ -1,12 +1,16 @@
 // Движение на экранах (docs/design/MOTION.md): экран токена, пост из X, карта кошельков, заказ, «A tracker says», вкладки, кошелёк.
 // Сама обёртка — в ink-writing.test.tsx, новость о позиции и журнал после покупки — в watch.test.tsx.
+import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { FactList, type FactRow } from '../../components/ink/lists.tsx';
 import { STROKE } from '../../components/ink/pen.ts';
+import { TimeRuler } from '../../components/ink/time.tsx';
 import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
 import { FixTrade } from '../../components/swap';
@@ -16,6 +20,7 @@ import type { ScreenState } from '../../components/token-screen/model';
 import { Habits } from '../../components/wallet/habits';
 import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
+import { SUI_DROP_PCT } from '../../lib/thresholds';
 import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
@@ -261,6 +266,41 @@ describe('экран токена', () => {
     expect([screen.writing(), shape()]).toEqual([none, before]);
   });
 
+  test('место занято заранее: строка SUI — до ответа о монете, ссылка на карту — пока кошельки в пути', async () => {
+    const screen = await open('place', { late: ['token', 'clusters'] });
+    const rows = () => screen.outs().querySelectorAll('.ti-scenario').map((el) => el.textContent.replace(/(\$|Not checked).*/, '').trim());
+    const link = () => screen.outs().childNodes.at(-1)!;
+    const places = screen.outs().childNodes.length;
+    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    expect([link().attrs.class, link().textContent]).toEqual(['map-open print-base', '\u00a0']);
+    await screen.gives('token');
+    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    await screen.gives('clusters');
+    expect([link().textContent, screen.outs().childNodes.length]).toEqual(['Show the 2 wallets', places]);
+  });
+
+  test('место занято заранее: высота строк под суммой не зависит ни от ожидания, ни от исхода', async () => {
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    // На каждой ширине — одно правило на все состояния: ни `[role]` ожидания, ни `:has(.ti-busy)`.
+    expect(css.match(/^.*print-lead \{ min-height.*$/gm)).toHaveLength(4);
+    expect(css.match(/^.*\.under \{ min-height.*$/gm)).toHaveLength(4);
+    expect(css).not.toMatch(/print-lead\[role\]|:has\(\.ti-busy\) \{/);
+    const screen = await open('under', { late: ['curve'] });
+    const held = () => ['.print-lead', '.under'].map((name) => screen.main().querySelectorAll(name).length);
+    expect(held()).toEqual([1, 1]);
+    await screen.gives('curve');
+    expect(held()).toEqual([1, 1]);
+    for (const outcome of ['You sell first', 'SUI falls']) {
+      screen.pick(outcome);
+      expect(held()).toEqual([1, 1]);
+    }
+    // «Not checked» стоит в той же строке, что сумма пером: ряд той же высоты, слова на той же линии.
+    const system = readFileSync('components/ink/system.css', 'utf8');
+    const size = readFileSync('components/ink/tokens.css', 'utf8').match(/^\.pen-value \{.*font-size: (\d+px)/m)![1];
+    const line = system.match(/^\.ti-scenario \.pen-value \{.*line-height: (\d+px)/m)![1];
+    expect(css).toContain(`.ti-scenario-none::before { content: "\\a0"; font: ${size}/${line} var(--font-pen); }`);
+  });
+
   test('программа чтения с экрана получает сразу одну итоговую сумму', async () => {
     const screen = await open('reader');
     const heard = (el: El): string => (el.attrs['aria-hidden'] === 'true' ? '' : el.data + el.childNodes.map(heard).join(''));
@@ -293,6 +333,37 @@ describe('экран токена', () => {
     expect([screen.writing(), screen.box.querySelectorAll('[data-nudge]')]).toEqual([none, []]);
     screen.pick('You sell first');
     expect(screen.writing()).toEqual(none);
+  });
+});
+
+describe('ширина ещё не измерена', () => {
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  const tags = [{ id: 'sell', label: 'You sell', at: 9 }];
+  const px = (el: El, name: string) => parseFloat((el as unknown as { style: Record<string, string> }).style[name]!);
+
+  test.each([1_200, 335])('график: подписи и метки спрятаны, после измерения — на месте, высота та же: %i px', (width) => {
+    const chart = <WhatIfChart onMove={() => {}} />;
+    const server = html(chart);
+    expect(server).toMatch(/^<div class="c-day unsized">/);
+    expect(css).toMatch(/^\.unsized \{ visibility: hidden; overflow: clip; \}$/m);
+
+    tab.doc.width = width;
+    const day = mount(chart).box.childNodes[0]!;
+    expect(day.attrs.class).toBe('c-day');
+    const marks = day.querySelector('.ti-chart')!.childNodes.filter((el) => ['now', '24 h'].includes(el.textContent));
+    expect(marks.map((el) => el.textContent)).toEqual(['now', '24 h']);
+    for (const el of marks) expect(px(el, 'left')).toBeLessThan(width);
+    // На телефоне график ниже: разницу до измерения снимает отступ в стилях.
+    const less = Number(css.match(/^@media \(max-width: 663px\) \{ \.unsized > \.ti-chart \{ margin-bottom: -(\d+)px; \} \}$/m)![1]);
+    const before = Number(server.match(/class="ti-chart [^"]*" style="height:(\d+)px"/)![1]);
+    expect(px(day.querySelector('.ti-chart')!, 'height')).toBe(width < 620 ? before - less : before);
+  });
+
+  test('линейка времени — так же', () => {
+    const ruler = <TimeRuler tags={tags} onMove={() => {}} />;
+    expect(html(ruler)).toMatch(/^<div class="ti-time print-base unsized"/);
+    tab.doc.width = 335;
+    expect(mount(ruler).box.childNodes[0]!.attrs.class).toBe('ti-time print-base');
   });
 });
 

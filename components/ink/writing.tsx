@@ -7,7 +7,7 @@
 // `data-ink-on` — штрих у линии (`line`): в очереди не стоит, начинается, когда линия нарисована на эту долю, 0–1.
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
 // `slide` — блок с одним ребёнком, который выезжает сверху вниз: новость под шапкой. Штрихи внутри него ждут.
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot' | 'slide';
 
@@ -128,6 +128,7 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
 
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
+const never = () => () => {};
 
 /** Подсказка «это двигают»: первый раз за сеанс элемент сдвигается влево и вправо (motion.css). */
 export function useNudge<T extends HTMLElement>(on: boolean) {
@@ -164,7 +165,12 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   // Рисунки внутри меряют свою ширину в layout-эффекте и перерисовываются под неё. Очередь раздаём следующим проходом, уже по
   // готовой раскладке: он идёт в том же кадре.
   const [measured, setMeasured] = useState(false);
-  useLayoutEffect(() => setMeasured(true), []);
+  // Слова из HTML сервера уже на экране: спрятать и писать их заново — мигание. Своё хранилище отвечает `true` только при гидрации.
+  const [served] = useState(useSyncExternalStore(never, () => false, () => true));
+  useLayoutEffect(() => {
+    if (served && answer !== null) shown.add(answer);
+    setMeasured(true);
+  }, []);
   // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
   useLayoutEffect(() => {
     // После ожидания ответ — как при монтировании: уже показанный второй раз не пишем.

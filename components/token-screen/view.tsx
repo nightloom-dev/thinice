@@ -2,7 +2,7 @@
 // Данные приходят аргументом, считает model(). Своё — только то, что открыто, и выбранное событие мира.
 import { useEffect, useRef, useState } from 'react';
 import { buy } from '../../lib/curve';
-import { SCREEN_STALE_MS } from '../../lib/thresholds';
+import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import { Claims, Tweet } from '../claims';
 import { Facts } from '../facts';
 import { REASON_NAMES } from '../figures';
@@ -118,7 +118,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     // Продавцы в пути — их строки уже стоят; отчёта не будет — «Not checked».
     ...(m.counted ? [] : (['linked', 'holder', 'all'] as const).map((id) => ({ id, label: outcomeName(id), back: clusters.error ? null : undefined, ids: [id] }))),
     { id: SUPPLY, label: outcomeName(SUPPLY), back: token.data || token.error ? back(m.outcome(SUPPLY).usd) : undefined, ids: preset(SUPPLY) },
-    ...world.map((e) => ({ id: e.id, label: e.title, back: back(run(ready([e.id]))?.exitUsd), ids: [e.id] })),
+    // SUI — вторая монета почти любого пула: до ответа о монете строка тоже стоит.
+    ...(token.data ? world.map((e) => ({ id: e.id, label: e.title, back: back(run(ready([e.id]))?.exitUsd), ids: [e.id] }))
+      : [{ id: 'sui', label: `SUI falls ${SUI_DROP_PCT}%`, back: token.error ? null : undefined, ids: ['sui'] }]),
   ];
   // Свой сценарий совпал с готовым исходом — отмечен этот исход. Сравниваем то, что до твоей продажи: сумму решает оно.
   const value = waiting || lost ? undefined : custom ? outcomes.find((o) => same(o.ids, events.map((e) => e.id)))?.id : answer.shown;
@@ -224,27 +226,29 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
       <div className={cx('check', planOpen && 'is-fixing', old && 'old')}>
         <Writing className="main" answer={key && `phrase ${key} ${gesture ? inPen(sum!) : ''}`} still={still} budgetMs={opened ? penMs.change : penMs.phrase}>
           {phrase}
-          <p className="level print-text" role="status" aria-label="Verdict">
-            {verdict ? <>
-              <b>{word}.</b>{!repeats && ` ${REASON_NAMES[verdict.reason.checkId]}: ${verdict.reason.text.replace(/\.$/, '')}.`}
-              {verdict.preliminary && ` Preliminary verdict: ${clusters.error ? 'linked wallets were not checked.' : 'still checking linked wallets.'}`}
-            </> : '\u00a0'}
-          </p>
-          {gap && gesture && <p className="fine">{gap}</p>}
-          {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
-          {failed && !unsellable && <>
-            <p className="fine">{curve.error!.message}</p>
-            <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
-          </>}
-          {gesture && stamp && (
-            <p className="fine">
-              {!custom && answer.estimate && 'Estimate · '}
-              {!custom && worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case · ' : `Worst case ${usd(worst.usd)} · `)}
-              <StampLabel stamp={stamp} />
+          {/* Высота этих строк занята заранее (screens.css): ни ответ, ни другой исход не сдвинут то, что ниже. */}
+          <div className="under">
+            <p className="level print-text" role="status" aria-label="Verdict">
+              {verdict ? <>
+                <b>{word}.</b>{!repeats && ` ${REASON_NAMES[verdict.reason.checkId]}: ${verdict.reason.text.replace(/\.$/, '')}.`}
+                {verdict.preliminary && ` Preliminary verdict: ${clusters.error ? 'linked wallets were not checked.' : 'still checking linked wallets.'}`}
+              </> : '\u00a0'}
             </p>
-          )}
-          {/* Место под источник цифр: ответ не сдвинет то, что ниже. */}
-          {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
+            {gap && gesture && <p className="fine">{gap}</p>}
+            {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
+            {failed && !unsellable && <>
+              <p className="fine">{curve.error!.message}</p>
+              <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
+            </>}
+            {gesture && stamp && (
+              <p className="fine">
+                {!custom && answer.estimate && 'Estimate · '}
+                {!custom && worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case · ' : `Worst case ${usd(worst.usd)} · `)}
+                <StampLabel stamp={stamp} />
+              </p>
+            )}
+            {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
+          </div>
         </Writing>
         {dead ? (
           <section className="outs" aria-label="What to do">
@@ -265,7 +269,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
               </Writing>
               <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>
-              {group && <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets</Button>}
+              {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets</Button>
+                : !m.counted && <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>
         )}
