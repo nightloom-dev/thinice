@@ -3,7 +3,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { queueUsd, sell } from '../../lib/curve.ts';
 import { oneOwner } from '../facts/holders.tsx';
-import { change24h, LINK_WORDS } from '../facts/links.ts';
+import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
 import { capital, Explorer, NOT_CHECKED, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
@@ -122,7 +122,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
         </Writing>
       )}
       <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
-      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} />)}
+      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} supply={m.info?.supply} />)}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
       {clusters.data && verdict.reason !== clusters.data.check.detail && <p className="fine">{unchecked !== undefined && `${NOT_CHECKED}. `}{clusters.data.check.detail}</p>}
       <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}>{typeParts(coinType)}</Explorer></p>
@@ -133,7 +133,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
 }
 
 /** Почему кошельки связаны и что они делают сейчас. `worthUsd`: null — посчитать нельзя, undefined — выхода нет, суммы не показываем. */
-function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worthUsd, decimals }: { seller: MapSeller; worthUsd?: number | null; decimals: number | null }) {
+function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worthUsd, decimals, supply }: { seller: MapSeller; worthUsd?: number | null; decimals: number | null; supply?: string | null }) {
   const count = wallets.length;
   let title = sells.replace(/^The (.*) sells$/, 'What we know about the $1');
   let why = ['Not in any linked group we found'];
@@ -165,7 +165,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
         <ul className="why print-text facts-2">
           <li><span>Still {count === 1 ? 'holds' : 'hold'}</span><b>{sharePct(supplyPct)} of supply</b></li>
           {worthUsd !== undefined && <li><span>Worth</span><b>{worthUsd === null ? NOT_CHECKED : `${usdSmall(worthUsd)} if sold at once`}</b></li>}
-          <li><span>In 24 hours</span><b>{group ? capital(change24h(group.netChange24h, decimals)) : NOT_CHECKED}</b></li>
+          <li><span>Change</span><b>{group ? `${count === 1 ? 'Holds' : 'Hold'} ${sinceYesterday(group.netChange24h, decimals, supply)}` : NOT_CHECKED}</b></li>
         </ul>
       </div>
     </section>

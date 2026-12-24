@@ -169,7 +169,7 @@ describe('нажатие на кошелёк', () => {
     expect(ten.markup).toContain('<span>The creator’s group, 10 wallets</span>');
     expect(ten.markup).toContain('aria-label="The creator’s group, 10 wallets"');
     expect(text(ten.markup)).toContain('the creator’s group, 10 wallets 1.7%');
-    expect(text(ten.markup)).toContain('What links 10 wallets in the creator’s group Direct token transfer');
+    expect(text(ten.markup)).toContain('What links 10 wallets in the creator’s group They sent this coin to each other');
     ten.map.tap(wallet(20));
     expect(ten.map.phrase()).toMatch(/^1 of the creator’s group sells first, /);
     ten.map.tap(wallet(21));
@@ -214,16 +214,34 @@ test('«Check the trade» — одна, сразу под картой и до �
 describe('почему и что сейчас', () => {
   test('один владелец — только при сильных связях всей группы', () => {
     const seen = screen(three).seen();
-    expect(seen).toContain('Why 4 wallets are one owner Shared funding source Direct token transfer');
-    expect(seen).toContain('What links 2 wallets in the creator’s group Direct token transfer');
+    expect(seen).toContain('Why 4 wallets are one owner Funded from the same source They sent this coin to each other');
+    expect(seen).toContain('What links 2 wallets in the creator’s group They sent this coin to each other');
     expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
-    expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Similar buy size');
+    expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Bought almost equal amounts');
     expect(screen(report({ clusters: [weak] })).seen()).not.toContain('one owner');
   });
 
   test('что делают: доля, стоимость и изменение за сутки', () => {
-    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once In 24 hours Down 1\.5K tokens/);
+    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once Change Hold 1\.5K fewer than a day ago, under 0\.01% of supply/);
+  });
+
+  test('изменение за сутки — в монетах и долей выпуска; чего не знаем, то не пишем', () => {
+    const change = (netChange24h: string, rights: object = {}, wallets = LINKED.wallets) => {
+      const t = token();
+      const data = { ...t, rights: { ...t.rights, token: { ...t.rights.token, ...rights } } };
+      return screen(report({ clusters: [{ ...LINKED, wallets, netChange24h }] }), { token: { data } }).markup().match(/<span>Change<\/span><b>(.*?)<\/b>/)![1];
+    };
+    const sold = `-${coins(300_000)}`;
+    expect(change(sold)).toBe('Hold 300K fewer than a day ago, 0.03% of supply');
+    expect(change(sold, {}, [wallet(1)])).toBe('Holds 300K fewer than a day ago, 0.03% of supply');
+    expect(change(coins(20_000_000))).toBe('Hold 20M more than a day ago, 2% of supply');
+    expect(change('0')).toBe('Hold as many as a day ago');
+    expect(change(sold, { supply: null })).toBe('Hold 300K fewer than a day ago');
+    expect(change(sold, { supply: '0' })).toBe('Hold 300K fewer than a day ago');
+    expect(change(sold, { decimals: null })).toBe('Hold fewer than a day ago, 0.03% of supply');
+    expect(change(sold, { decimals: null, supply: null })).toBe('Hold fewer than a day ago, amount unknown');
+    expect(screen(report({ clusters: [], largestHolder: OUTSIDE })).seen()).toContain(' Change Not checked ');
   });
 
   test('доли одни и те же в тексте проверки, в подписи и внизу: текст выводится как есть', () => {
