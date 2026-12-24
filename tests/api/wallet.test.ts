@@ -94,6 +94,83 @@ test("полный отчёт повторяется из кэша, через 5
   expect(query.mock.calls.length).toBeGreaterThan(calls);
 });
 
+test("пересчёт с частичным отказом не затирает более полный отчёт того же кошелька", async () => {
+  let amount = "5000000000";
+  let priced = true;
+  const sui = {
+    query: async (document: string) => document.includes("balances(")
+      ? { checkpoint, address: { balances: { pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ coinType: { repr: "0x2::sui::SUI" }, totalBalance: amount }] } } }
+      : emptySui.query(document),
+    batch: async (items: unknown[]) => items.map(() => ({ symbol: "SUI", decimals: 9, supply: null })),
+  } as unknown as SuiReader;
+  const flaky = {
+    ...market,
+    priceUsd: async () => (priced ? { "0x2::sui::SUI": { usd: 2, volume24hUsd: null } } : {}),
+  } as unknown as MarketData;
+  const get = route(schema, walletHandler({ sui, quoter, market: flaky }), { store: memoryStore() });
+  const read = async () => (await get(new Request(`http://t/api/wallet?address=${recorded.address}`))).json();
+
+  const full = await read();
+  expect(full).toMatchObject({ paperUsd: 10, unpriced: [] });
+  priced = false;
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toEqual(full);
+  // Баланс изменился — прошлый отчёт уже не про этот кошелёк.
+  amount = "4000000000";
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toMatchObject({ paperUsd: 0, unpriced: [{ amount }] });
+  // Цены вернулись — неполный заменяется полным.
+  priced = true;
+  vi.advanceTimersByTime(31_000);
+  expect(await read()).toMatchObject({ paperUsd: 8, unpriced: [] });
+  // Прошлый отчёт старше суток не держим.
+  priced = false;
+  vi.advanceTimersByTime(86_400_000);
+  expect(await read()).toMatchObject({ paperUsd: 0, unpriced: [{ amount }] });
+});
+
+test("к кошельку пришла монета без цены — отдаётся свежий отчёт с ней в unpriced", async () => {
+  const node = (coinType: string) => ({ coinType: { repr: coinType }, totalBalance: "5000000000" });
+  const nodes = [node("0x2::sui::SUI")];
+  const sui = {
+    query: async (document: string) => document.includes("balances(")
+      ? { checkpoint, address: { balances: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } }
+      : emptySui.query(document),
+    batch: async (items: unknown[]) => items.map(() => ({ symbol: "X", decimals: 9, supply: null })),
+  } as unknown as SuiReader;
+  const priced = { ...market, priceUsd: async () => ({ "0x2::sui::SUI": { usd: 2, volume24hUsd: null } }) };
+  const get = route(schema, walletHandler({ sui, quoter, market: priced as unknown as MarketData }), { store: memoryStore() });
+  const read = async () => (await get(new Request(`http://t/api/wallet?address=${recorded.address}`))).json();
+
+  expect(await read()).toMatchObject({ paperUsd: 10, unpriced: [] });
+  nodes.push(node("0x5::spam::SPAM"));
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toMatchObject({ paperUsd: 10, unpriced: [{ coinType: "0x5::spam::SPAM" }] });
+});
+
+test("отказ свечей при пересчёте не затирает отчёт с проверенными сделками", async () => {
+  let down = false;
+  const flaky = {
+    ...market,
+    candles: async (...args: Parameters<MarketData["candles"]>) => {
+      if (down) throw new Error("down");
+      return market.candles(...args);
+    },
+  } as MarketData;
+  const get = route(schema, walletHandler({ sui: recordedSui(), quoter, market: flaky }), { store: memoryStore() });
+  const read = async () =>
+    (await (await get(new Request(`http://t/api/wallet?address=${recorded.address}`))).json()) as WalletReport;
+
+  const first = await read();
+  down = true;
+  vi.advanceTimersByTime(31_000);
+  expect(await read()).toEqual(first);
+  // Контроль: без прошлого отчёта тот же отказ виден в pricesMissing.
+  vi.advanceTimersByTime(86_400_000);
+  expect((await read()).pricesMissing).toBeGreaterThan(first.pricesMissing);
+});
+
 test("пустой кошелёк — нули, а не ошибка", async () => {
   expect(await handle(emptySui)()).toMatchObject({
     status: 200,
