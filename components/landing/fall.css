@@ -1,0 +1,43 @@
+/* Падение: линия цены от «$» первого экрана вниз по странице. Места ставит layout.ts через fall.tsx, координаты — от .drop. */
+.land {
+  /* --at — на какой высоте окна стоит конец линии, в процентах. dvh, а не vh: рядом с ним скрипт берёт innerHeight. */
+  .drop { --at: 52; position: relative; }
+  /* Высота известна до скрипта: от первого экрана до остатка — 200 и 1500 px (top и pxPerUsd в layout.ts), ниже висит сумма. */
+  .fall { --sum: clamp(96px, 14.5vw, 210px); height: calc(1700px + 34px + var(--sum) * .8); padding-top: 34px; }
+  .fall-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .fall-line path { fill: none; stroke: var(--pen); stroke-linecap: round; stroke-linejoin: round; }
+
+  .seller { visibility: hidden; scale: 0; transform-box: fill-box; transform-origin: center; }
+  .seller.is-on { visibility: visible; scale: 1; }
+  .seller circle { fill: var(--ink); }
+  .seller text { fill: var(--on-ink); font: 800 20px/1 var(--font-print); letter-spacing: -.03em; text-anchor: middle; }
+  @media (prefers-reduced-motion: no-preference) {
+    .seller.is-on { transition: scale .26s cubic-bezier(.3, 1.9, .6, 1); }
+  }
+
+  /* Сумма висит на конце линии: «$» — под ним, .23em. Те же числа — в layout.ts. */
+  .fall-sum { position: sticky; top: calc(var(--at) * 1dvh + 34px); width: max-content; min-height: .8em; font-size: var(--sum); line-height: .8; white-space: nowrap; transform-origin: .23em 0; }
+  .fall-sum small { display: inline-block; min-width: 1.45em; margin-left: .28em; font-size: .56em; color: inherit; }
+  .is-still .fall-sum { position: absolute; }
+  .fall-put { position: absolute; font-size: clamp(44px, 5vw, 80px); line-height: .8; white-space: nowrap; }
+
+  .fall-note .ti-pen { position: absolute; white-space: nowrap; }
+  .heard { position: absolute; white-space: nowrap; pointer-events: none; }
+  .heard > div { display: grid; justify-items: start; }
+  .heard .print-lead { line-height: 1.5; }
+  .heard .is-row { grid-template-columns: auto auto; align-items: center; column-gap: .3em; }
+  .heard .is-row .print-lead { grid-column: 1 / -1; }
+  .phrase { font: 800 1em/1 var(--font-print); letter-spacing: -.03em; }
+  .is-tall .phrase > span { display: block; }
+  /* Место под правку и штрихи занято, а видно их после слива. */
+  :is(.heard > div, .fall-note):not(.is-crossed) [data-ink] { visibility: hidden; }
+
+  @media (max-width: 700px) {
+    .drop { --at: 60; }
+    .fall { height: calc(1430px + 34px + var(--sum) * .8); }
+  }
+  /* На узком экране «100x» стоит под остатком: место под неё — до скрипта, точное потом ставит он. */
+  @media (max-width: 511px) {
+    .drop { padding-bottom: min(23.8vw + 20.5px, 124px); }
+  }
+}

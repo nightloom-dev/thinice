@@ -23,3 +23,16 @@ test("лендинг: на 375 px вбок не прокручивается", a
   }));
   expect(width).toBeLessThanOrEqual(375);
 });
+
+test("лендинг: прокрутка доводит падение до последней суммы", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const spoken = await page.getByText(/^You put in \$2,000\. If \d+ linked wallets sell, smallest first/).textContent();
+  const last = spoken!.match(/(\$[\d,]+)\.$/)![1]!;
+  const sum = page.locator(".fall-sum");
+  await expect(sum).toHaveText(/^\$2,000\s*in$/);
+  // Низ падения — на 70 % окна: конец линии (52 %) уже прошёл последний слив, а сумма под ним ещё на экране.
+  await page.evaluate(() => scrollBy(0, document.querySelector(".fall")!.getBoundingClientRect().bottom - innerHeight * 0.7));
+  await expect(sum).toHaveText(`${last}back`);
+  await expect(sum).toBeInViewport({ ratio: 1 });
+});

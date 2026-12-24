@@ -1,9 +1,8 @@
 // Геометрия падения на лендинге: из размеров, снятых со страницы, — линия, точки слива и места фраз. Без DOM и React.
 // Страница и есть график: один доллар — всегда одно число пикселей. Все координаты — от левого верхнего угла блока падения.
 import { usd } from '../ink/pen.ts';
+import type { Step } from './model.ts';
 
-/** Сколько кошельков группы уже продали и сколько после них вернётся. */
-export interface Step { sold: number; usd: number }
 /** Ширина текста размером 1, вместе с межбуквенным интервалом из CSS. */
 export type Measure = (text: string, font: 'print' | 'pen') => number;
 
@@ -35,8 +34,9 @@ export interface Phrase extends Words, Omit<Fitted, 'printBottom'> {
 
 /** Правка крупнее печати, просвет между ними, высота строки пера — в долях своего размера. */
 const penScale = 1.3, gap = 0.3, penLine = 0.82;
-/** Как висит сумма: насколько ниже линии, где у неё «$», сколько занимают «in» и «back», высота цифр. То же — в стилях страницы. */
-const hang = 34, dollar = 0.23, small = 0.97, digits = 0.8;
+/** Как висит сумма: насколько ниже линии, где у неё «$», сколько занимают «in» и «back», высота цифр. То же — в fall.css. */
+export const hang = 34;
+const dollar = 0.23, small = 0.97, digits = 0.8;
 
 const clamp = (min: number, n: number, max: number) => Math.max(min, Math.min(max, n));
 /** Самый крупный; следующий по списку должен быть крупнее в `margin` раз. */
@@ -62,17 +62,29 @@ function heard(steps: Step[], putUsd: number, leftUsd: number): { beside: Words[
 /** Путь SVG и точки на нём: по ним считают длину линии и её место на любой высоте. */
 function trace(start: Point) {
   const at = (p: Point) => p.map((n) => n.toFixed(1)).join(' ');
-  const line = { d: `M${at(start)}`, points: [start] };
+  const line = { d: `M${at(start)}`, points: [start], length: 0 }, lengths = [0];
+  const add = (p: Point) => {
+    const [x, y] = line.points.at(-1)!;
+    lengths.push(line.length += Math.hypot(p[0] - x, p[1] - y));
+    line.points.push(p);
+  };
   return {
     line,
+    /** Где линия впервые доходит до высоты `y` и сколько её до этого места. */
+    along(y: number) {
+      const found = line.points.findIndex((p) => p[1] >= y - 0.1), i = found < 0 ? line.points.length - 1 : found;
+      const b = line.points[i]!, a = line.points[i - 1] ?? b, from = lengths[i - 1] ?? 0;
+      const share = b[1] > a[1] ? clamp(0, (y - a[1]) / (b[1] - a[1]), 1) : 1;
+      return { x: a[0] + (b[0] - a[0]) * share, length: from + (lengths[i]! - from) * share };
+    },
     to(p: Point) {
-      line.points.push(p);
+      add(p);
       line.d += `L${at(p)}`;
     },
     curve(b: Point, c: Point, end: Point) {
       const a = line.points.at(-1)!, parts = 30;
       const mix = (t: number, i: 0 | 1) => (1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * b[i] + 3 * (1 - t) * t ** 2 * c[i] + t ** 3 * end[i];
-      for (let i = 1; i <= parts; i++) line.points.push([mix(i / parts, 0), mix(i / parts, 1)]);
+      for (let i = 1; i <= parts; i++) add([mix(i / parts, 0), mix(i / parts, 1)]);
       line.d += `C${[b, c, end].map(at).join(' ')}`;
     },
   };
@@ -124,7 +136,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   const at = left.map((sum, k): Point => [x0 + k * stride, top + (putUsd - sum) * pxPerUsd]);
   const end = at.at(-1)![1];
 
-  const { line, to, curve } = trace([tip.x, tip.y]);
+  const { line, along, to, curve } = trace([tip.x, tip.y]);
   to(leave);
   curve([x0, leave[1] + turn], [x0, top - before * 0.5], at[0]!);
   at.slice(1).forEach(([x, y], k) => {
@@ -132,14 +144,13 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
     if (k === steps.length - 1) curve([a + stride * 0.6, b], [a + stride * 0.4, y], [x, y]);
     else curve([a + stride * 0.95, b], [x, b + (y - b) * 0.22], [x, y]);
   });
-  const xAt = (y: number) => (line.points.find((p) => p[1] >= y) ?? line.points.at(-1)!)[0];
 
   // Точка стоит там, где шаг начинает продавать: под ней сумма падает до суммы этого шага.
   const biggest = narrow ? 36 : Math.max(42, stroke * 1.7);
   const dots = steps.map(({ sold }, k) => {
-    const label = Math.hypot(measure(String(sold), 'print') * 20, 14) / 2 + 6;   // цифры 20 px, высотой 14, и поле
-    const now = sold - (steps[k - 1]?.sold ?? 0);
-    return { x: at[k]![0], y: at[k]![1], sold, r: Math.max(label, biggest * Math.sqrt(now / final.sold)) };
+    const now = sold - (steps[k - 1]?.sold ?? 0), label = k ? `+${now}` : String(now);   // сколько кошельков продаёт на этом шаге
+    const least = Math.hypot(measure(label, 'print') * 20, 14) / 2 + 6;   // цифры 20 px, высотой 14, и поле
+    return { x: at[k]![0], y: at[k]![1], label, r: Math.max(least, biggest * Math.sqrt(now / final.sold)) };
   });
 
   // Подпись — с той стороны линии, где просторнее, и вся выше первой точки. В одну строку или в две — как крупнее.
@@ -152,16 +163,16 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
     return { rows, size, left: noteRight ? x0 + off : x0 - off - longest * size, top: noteTop, width: longest * size, height: size * tall };
   }))!;
 
-  // Где крупная сумма бывает по пути вниз.
-  const sumTall = page.sum * digits, way: { y: number; from: number; to: number }[] = [];
-  const hangAt = (y: number) => {
-    const wide = page.sum * (measure(usd(Math.min(putUsd, putUsd - (y - top) / pxPerUsd)), 'pen') + small);
-    const from = clamp(0, xAt(y) - dollar * page.sum, width - wide);
-    return { y: y + hang, from, to: from + wide };
+  /** Конец линии на высоте `y`: где он, сколько до него линии, какая сумма на нём висит и какое место она занимает по ширине. */
+  const endAt = (y: number) => {
+    const { x, length } = along(y), sumUsd = clamp(final.usd, putUsd - (y - top) / pxPerUsd, putUsd);
+    const wide = page.sum * (measure(usd(sumUsd), 'pen') + small), from = clamp(0, x - dollar * page.sum, width - wide);
+    return { x, length, sumUsd, from, to: from + wide };
   };
-  for (let y = hero; y < end; y += 5) way.push(hangAt(y));
-  const rest = hangAt(end);
-  way.push(rest);
+  // Где крупная сумма бывает по пути вниз.
+  const sumTall = page.sum * digits, rest = endAt(end), way: { y: number; from: number; to: number }[] = [];
+  for (let y = hero; y < end; y += 5) way.push({ y: y + hang, ...endAt(y) });
+  way.push({ y: end + hang, ...rest });
   const passing = (roof: number, floor: number) => {
     const near = way.filter((s) => s.y + sumTall > roof && s.y < floor);
     return { from: Math.min(...near.map((s) => s.from)), to: Math.max(...near.map((s) => s.to)) };
@@ -171,7 +182,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   const lead = narrow ? 17 : clamp(18, screen * 0.0167, 28), most = clamp(84, width * 0.13, 230), view = page.level - 20;
   const deepest = Math.max(...steps.map((s, k) => left[k]! - s.usd));
   /** Докуда слева свободно всё, что ниже этой высоты: линия и точки идут вниз только вправо. */
-  const freeLeft = (y: number) => Math.min(xAt(y) - half - 2 * airy, ...dots.filter((d) => d.y + d.r > y).map((d) => d.x - d.r - airy));
+  const freeLeft = (y: number) => Math.min(along(y).x - half - 2 * airy, ...dots.filter((d) => d.y + d.r > y).map((d) => d.x - d.r - airy));
   const taken = { left: 0, right: 0 };   // низ последней фразы с каждой стороны
 
   const phrases = beside.flatMap((words, k): Phrase[] => {
@@ -213,7 +224,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   // Линия уходит за край страницы: падение кончилось, остаток — нет.
   to([width + edge, end]);
   return {
-    ...line, stroke, top, end, pxPerUsd, dots, note, lead, phrases,
+    ...line, hero, stroke, top, end, pxPerUsd, dots, note, lead, phrases, endAt,
     below: under ? size * 1.12 + 30 : 0,   // сколько места последняя фраза занимает под суммой
   };
 }
