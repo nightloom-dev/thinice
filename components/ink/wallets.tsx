@@ -233,7 +233,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   /** Кучка, где место круга ничего не значит. */
   const heap = (own: Own[], group: WalletGroup, room: number) => {
     if (combed && own.length) {
-      const { spots, h } = honeycomb(own.map(() => 0.5), room);
+      const { spots, h } = honeycomb(own.map(() => 1 / 2), room);
       const left = Math.min(...spots.map(({ x }) => x)) - target / 2;
       const w = Math.max(...spots.map(({ x }) => x)) + target / 2 - left;
       return { w, h, dots: own.map((wallet, i) => dot(wallet, spots[i]!.x - left, spots[i]!.y + h / 2)) };
