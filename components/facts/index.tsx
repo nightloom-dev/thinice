@@ -79,7 +79,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
       id: 'pool', name: 'Pool', waiting: asking || (!curves && !curve.error), ...(!asking && pool),
       // Источник отказал — «Not reported»: ноль был бы неправдой, а зачёркивать тут нечего.
       plain: !pools.length, says: pools.length ? short(token.data!.liquidity.tvlUsd) : asking ? BLANK : 'Not reported',
-      who: 'Trackers show', long: true,
+      who: 'Trackers show',
       detail: withRetry(<Pool state={state} m={m} />, !!token.error || poolUnsure(state) || (!!(curves || curve.error) && !pool.truth)),
     },
     {

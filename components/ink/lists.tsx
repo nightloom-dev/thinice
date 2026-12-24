@@ -66,12 +66,11 @@ export function EventList({ items, value, onChange, onDone, title = 'Before you 
  * `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки, `waiting` — ждём только эту.
  * `plain` — слева наш счёт, адрес или чужих слов нет: зачёркивать нечего. `small` — слева адрес или счёт: они не крупнее ответа.
  * `none` — печать справа, когда `truth` нет: почему не проверено.
- * `long` — ответ пером бывает на телефоне в две строки: место под вторую занято всегда, и до ответа.
  * `who` — чьи это слова: мелко над ними, где заголовков колонок нет. Видно всегда одно из двух, поэтому и слышно один раз.
  */
 export interface FactRow {
   id: string; name: string; who?: string; says: ReactNode; plain?: boolean; small?: boolean;
-  state?: Ice; truth?: string; none?: ReactNode; long?: boolean; detail?: ReactNode; waiting?: boolean;
+  state?: Ice; truth?: string; none?: ReactNode; detail?: ReactNode; waiting?: boolean;
 }
 /**
  * `waiting` — проверки ещё идут: правая колонка пустая, но место под ответ и «we checked» занято — страница не прыгает.
@@ -83,7 +82,7 @@ export function FactList({ rows, open, onOpen, waiting = false, about = '', says
   return (
     <section className="ti-facts" aria-label={label} aria-busy={waiting || rows.some((row) => row.waiting)}>
       <h2 className="ti-facts-head print-row">{says}<Pen>{rows.some((row) => row.truth !== undefined) ? 'we checked' : '\u00a0'}</Pen></h2>
-      {rows.map(({ id, name, who, says: said, plain, small, state = 'cracks', truth, none = NOT_CHECKED, long, detail, waiting: asked = waiting }) => {
+      {rows.map(({ id, name, who, says: said, plain, small, state = 'cracks', truth, none = NOT_CHECKED, detail, waiting: asked = waiting }) => {
         const shown = open === id;
         const cells = (
           <>
@@ -93,8 +92,8 @@ export function FactList({ rows, open, onOpen, waiting = false, about = '', says
               {truth === undefined || plain ? said : <Struck state={state} small={small}>{said}</Struck>}
             </span>
             {truth === undefined
-              ? <span className={cx('ti-fact-none print-row', long && 'ti-fact-long')}>{asked ? '\u00a0' : none}</span>
-              : <Pen size="total" className={long ? 'ti-fact-long' : undefined}>{state === 'holds' && <Tick />}{truth}</Pen>}
+              ? <span className="ti-fact-none print-row">{asked ? '\u00a0' : none}</span>
+              : <Pen size="total">{state === 'holds' && <Tick />}{truth}</Pen>}
           </>
         );
         return (

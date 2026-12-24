@@ -350,15 +350,14 @@ test('ответ Pool пером не растягивает строку: от 
   const widths = Array.from({ length: 1344 - 700 }, (_, i) => 701 + i);
   expect(widths.filter((width) => rows(width).height > 92)).toEqual([]);
   expect(widths.filter((width) => width >= 1120 && rows(width).n > 1)).toEqual([]);
-  // Столбиком высоту держит сама ячейка ответа: столько строк, сколько он займёт, и ни одной лишней. 280 px — экран 320 px.
-  const held = (width: number) => Number(last(width, /\.ti-fact-long \{ min-height: (\d)lh; \}/) ?? 1);
+  // Столбиком высоту держит сама ячейка ответа: столько строк по 36 px, сколько он займёт, и ни одной лишней. 280 px — экран 320 px.
+  const held = (width: number) => Number(last(width, /\.ti-fact-row > :is\(\.pen-total, \.ti-fact-none\) \{ min-height: (\d+)px; \}/) ?? 36);
   const phones = Array.from({ length: 701 - 280 }, (_, i) => 280 + i);
-  expect(phones.filter((width) => rows(width).n !== held(width))).toEqual([]);
-  // Место одно и то же, пока ждём, с ответом и без него; у соседних строк его нет.
-  for (const part of [{ token: {}, curve: {} }, { curve: {} }, {}, { curve: down }, { curve: { error: { code: 'NO_MARKET', message: 'No market' } } }] satisfies Partial<ScreenState>[]) {
-    expect(cells('Pool', part)).toMatch(/<span class="[^"]*\b(ti-fact-none|pen-total)\b[^"]* ti-fact-long"/);
-    expect(markup(part).match(/ti-fact-long/g)).toHaveLength(1);
-  }
+  expect(phones.filter((width) => rows(width).height - 20 !== held(width))).toEqual([]);
+  // Под это правило ячейка ответа попадает и пока ждём, и с ответом, и без него.
+  const states: Partial<ScreenState>[] = [{ token: {}, curve: {} }, { curve: {} }, {}, { curve: down }, { curve: { error: { code: 'NO_MARKET', message: 'No market' } } }];
+  const cell = (part: Partial<ScreenState>) => [...cells('Pool', part).matchAll(/<span class="[^"]*\b(ti-fact-none|pen-total)\b/g)].map(([, name]) => name);
+  expect(states.map(cell)).toEqual([['ti-fact-none'], ['ti-fact-none'], ['pen-total'], ['ti-fact-none'], ['pen-total']]);
 });
 
 describe('«Try again» внутри строки', () => {
