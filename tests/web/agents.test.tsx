@@ -269,6 +269,8 @@ describe('страница /agents', () => {
 
   test('длинный код прокручивает свой блок, а не страницу; до блока доходит клавиатура', () => {
     expect(css).toMatch(/\.agents \.json \{ overflow-x: auto;/);
+    // Длинная пометка переносится у своего поля, а не уходит за край блока.
+    expect(css).toMatch(/\.json \.ti-pen \{[^}]*white-space: normal;/);
     const blocks = html(<AgentsPage />).match(/<pre[^>]*>/g)!;
     expect(blocks).toHaveLength(2);
     for (const block of blocks) expect(block).toContain('class="json" tabindex="0"');
@@ -301,6 +303,8 @@ describe('страница /agents', () => {
     expect(note({ ...example, verdict: 'solid' }, 'verdict')).toBe('go');
     expect(note(example, 'expectedUsd')).toBe('out of $2,000');
     expect(note(example, 'bestUsd')).toBeUndefined();
+    // Порог не знает о чужих продажах: условие стоит рядом.
+    expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('if you sell first, losing 3% or less');
     expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no size holds');
     // Связь доказана только у cluster (SPEC §6.3).
     const queue = { ...example.queue!, leftUsd: null };

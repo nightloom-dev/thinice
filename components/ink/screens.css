@@ -333,7 +333,8 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .json { font-family: var(--font-print); margin-bottom: var(--space-4); }
 .json div { display: flex; gap: var(--space-4); align-items: baseline; min-height: 31px; }
 .json code { font: 400 18px/31px var(--font-print); white-space: pre; tab-size: 4; }
-.json .ti-pen { line-height: .6; white-space: nowrap; }
+/* A long note takes a second line next to its field. The negative margin keeps a one-line row 31px high. */
+.json .ti-pen { line-height: .9; margin-block: -.15em; white-space: normal; text-wrap: balance; }
 .agents ol { padding-left: 1.3em; } .agents li { margin-bottom: 8px; }
 .try-it { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
 .try-it .ti-field .ti-input { margin-top: var(--space-1); }
@@ -476,7 +477,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .claims, .claims tbody, .claims tr, .claims th, .claims td, .claims td:last-child { display: block; width: auto; } .claims thead { display: none; } .claims tr { padding: 12px 0; border-top: 1px solid var(--line); } .claims th, .claims td { padding: 4px 0; border: 0; }
   .post-end .pen-amount { font-size: 90px; }
   .coins :is(th, td):nth-child(4) { display: none; } .coins :is(th, td):nth-child(n) { width: auto; padding-right: 10px; font-size: 16px; } .coins td.ti-pen:nth-child(n) { font-size: 34px; }
-  .json code { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; } .json div { flex-wrap: wrap; row-gap: 0; min-height: 0; } .json code { line-height: 27px; } .json .ti-pen { line-height: 1; margin-left: 20px; }
+  .json code { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; } .json div { flex-wrap: wrap; row-gap: 0; min-height: 0; } .json code { line-height: 27px; } .json .ti-pen { line-height: 1; margin: 0 0 0 20px; }
   .print-title { font-size: 40px; }
   .btns .ti-btn { flex: 1 1 auto; }
   .slip .stamp { font-size: 64px; }

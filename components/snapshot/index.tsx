@@ -35,8 +35,11 @@ export function condition(card: CardSnapshot) {
   return outcome ? outcomeText(outcome).replace(/^If/, ' if') : ' because sales are blocked';
 }
 
-export const reasonOf = ({ verdict: { reason, preliminary } }: CardSnapshot) =>
-  `${REASON_NAMES[reason.checkId]}: ${reason.text.replace(/\.$/, '')}.${preliminary ? ' Preliminary verdict: linked wallets were not checked.' : ''}`;
+/** Причина вердикта. «Exit queue» — наше внутреннее имя: фраза про очередь понятна и без него. `told` — потеря уже названа рядом, остаётся оговорка. */
+export const reasonOf = ({ verdict: { reason, preliminary } }: CardSnapshot, told = false) => [
+  !told && `${reason.checkId === 'queue' ? '' : `${REASON_NAMES[reason.checkId]}: `}${reason.text.replace(/\.$/, '')}.`,
+  preliminary && 'Preliminary verdict: linked wallets were not checked.',
+].filter(Boolean).join(' ');
 
 export interface Figure { label: string; value: string; note?: string }
 /** Предел входа. Есть ли безопасная сумма, решил сервер (`safe`, ADR-0035); поля нет — верно `iceHoldsUsd`. */
@@ -50,7 +53,7 @@ function iceHolds({ safe, iceHoldsUsd, verdict }: CardSnapshot): Omit<Figure, 'l
 /** Три цифры SPEC §11.3, одни на странице и картинке. Продать нельзя — сумм выхода и предела входа нет. */
 export function figures(card: CardSnapshot): Figure[] {
   const { queueUsd, verdict } = card;
-  const labels = ['Ice holds up to', 'You keep if price returns', 'You keep if linked wallets exit first'] as const;
+  const labels = ['Ice holds up to', 'You keep if price returns', 'You keep if linked wallets sell first'] as const;
   if (unsellable(card)) return labels.map((label) => ({ label, value: 'Can’t be sold' }));
   return [
     { label: labels[0], ...iceHolds(card) },
