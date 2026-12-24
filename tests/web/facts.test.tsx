@@ -109,7 +109,7 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('проверка кошельков не прошла: причина есть, доли нет ни в строке, ни внутри', () => {
-    const why = '3 wallets could not be checked, 2 transactions could not be read in full';
+    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
     for (const [start, left] of [['At least under 0.01% is held by linked wallets, ', ''], ['At least 6.7% is held by linked wallets, ', ''], ['The check is not complete: ', 'The check is not complete: ']]) {
       const detail = `${start}${why}. Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.`;
       const clusters = { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters: [] }) };
@@ -121,7 +121,7 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('проверка неполная, но связанные найдены и держат монеты: перо пишет, сколько их, рядом — чего не хватает; доли нет', () => {
-    const why = '3 wallets could not be checked, 2 transactions could not be read in full';
+    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
     const rest = "Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.";
     const part = (detail: string, ...clusters: Cluster[]) =>
       ({ clusters: { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters }) }, wider: { data: curve } });

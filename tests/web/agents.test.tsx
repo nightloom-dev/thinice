@@ -424,7 +424,7 @@ describe('страница /agents', () => {
     ['Preliminary: still checking linked wallets', 'still looking, ask again'],
     ['Launchpad tokens are not supported yet: the early history is in the bonding curve', 'not checked, see clusters below'],
     ['The first pool of the coin is unknown', 'not checked, see clusters below'],
-    ['At least 1% is held by linked wallets, 3 transactions could not be read in full.', 'not checked, see clusters below'],
+    ['At least 1% is held by linked wallets, 3 transactions came back incomplete.', 'not checked, see clusters below'],
   ])('очереди нет, clusters unknown «%s» — пометка «%s»', (detail, expected) => {
     const checks = example.checks.map((check) => (check.id === 'clusters' ? { ...check, status: 'unknown' as const, detail } : check));
     expect(note({ ...example, queue: null, checks }, 'queue')).toBe(expected);

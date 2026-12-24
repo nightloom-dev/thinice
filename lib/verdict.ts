@@ -63,7 +63,7 @@ export function decide(i: VerdictInput): Verdict {
 
   const clusters = check("clusters");
   if (!clusters) add("cracking", "clusters", `Checking linked wallets for your ${entry}`);
-  else if (clusters.status === "unknown" || (i.clustersSupplyPct !== null && !Number.isFinite(i.clustersSupplyPct))) add("cracking", "clusters", `Could not check linked wallets for your ${entry}`);
+  else if (clusters.status === "unknown" || (i.clustersSupplyPct !== null && !Number.isFinite(i.clustersSupplyPct))) add("cracking", "clusters", `Linked wallets are not fully checked for your ${entry}`);
   if (i.clustersSupplyPct !== null && Number.isFinite(i.clustersSupplyPct) && i.clustersSupplyPct >= CRACKING_CLUSTER_SUPPLY_PCT) {
     add("cracking", "clusters", `Linked wallets hold ${Number(i.clustersSupplyPct.toFixed(2))}% of supply and can sell before your ${entry}`);
   }
