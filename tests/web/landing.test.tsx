@@ -11,6 +11,8 @@ const { token, curve, clusters, coinType } = coins[0]!;
 
 test('заголовок — одна фраза для диктора, сумма — посчитанная по снимку', () => {
   const answer = model({ token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd: putUsd }).answer!;
+  // Без суммы страница и тест одинаково посчитали бы 2000 − null: «bye $2,000».
+  expect(answer.sumUsd).not.toBeNull();
   const lost = usd(putUsd - answer.sumUsd!);
   expect(lost).toMatch(/^\$[\d,]+$/);
   const [, spoken, drawn] = page.match(/<h1><span class="ti-sr">(.*?)<\/span>(<span class="bye" aria-hidden="true">.*?)<\/h1>/)!;
