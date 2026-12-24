@@ -32,9 +32,10 @@ const entry = ({ digest, at }: Pick<Diagnosis, 'digest' | 'at'>) => ({
   href: isValidTransactionDigest(digest) ? `/w/tx/${digest}` : undefined,
 });
 
+/** Сделка под своей ошибкой: колонка уже названа «Lost», поэтому в строке только сумма. */
 const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
   ...entry(trade), what: symbol, note: estimate && 'estimate',
-  ...(costUsd === null ? { print: NOT_CHECKED } : { pen: lossInPen(costUsd) }),
+  ...(costUsd === null ? { print: NOT_CHECKED } : { pen: costUsd || lossInPen(costUsd) }),
 });
 
 /**
@@ -98,12 +99,13 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
   const who = own ? 'you' : 'it';
   // Заголовок и ошибки — только о выбранном периоде: проверено ли в нём всё, знают его сделки (ADR-0034).
   // Списка сделок нет (старый кэш) — судим по счётчикам, хотя они за всю историю.
-  const partly = dated ? dated.some(({ checked }) => !checked) : pricesMissing > 0;
+  const unsure = dated?.filter(({ checked }) => !checked).length ?? 0;
+  const partly = dated ? unsure > 0 : pricesMissing > 0;
   const unmeasured = !dated && thinIceNotMeasured > 0;
   // Ответ — заголовком над всеми ошибками, к которым он относится.
   const others = new Map<string, Diagnosis['kind'][]>();
   for (const kind of KINDS.filter((one) => groups.every((group) => group.kind !== one))) {
-    const says = !report ? '\u00a0' : partly || (unmeasured && kind === 'thin_ice') ? 'Not fully checked:' : 'None found:';
+    const says = !report ? '\u00a0' : partly || (unmeasured && kind === 'thin_ice') ? 'We could not fully check for:' : 'None found:';
     others.set(says, [...(others.get(says) ?? []), kind]);
   }
 
@@ -125,25 +127,29 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
       partly && 'Some trades are not fully checked, so the real total may be higher.',
     ];
 
-  // Счётчики непроверенного отчёт даёт за всю историю, а не за период: всё о ней — одной сноской под списком сделок.
-  const were = (n: number) => `${count(n, 'trade')} ${n === 1 ? 'was' : 'were'}`;
+  // Сноска под списком сделок: сначала о сделках периода, потом обо всей истории — счётчики непроверенного отчёт даёт за неё.
+  const were = (n: number, trades = count(n, 'trade')) => `${trades} ${n === 1 ? 'was' : 'were'}`;
   const gaps = [
     pricesMissing > 0 && `${were(pricesMissing)} only partly checked because price data was missing.`,
     thinIceNotMeasured > 0 && `${were(thinIceNotMeasured)} outside Cetus pools, where “${DIAGNOSES.thin_ice}” is not measured.`,
   ].filter(Boolean).join(' And ');
-  const fine = (
+  const shown = journal?.length && (gaps || unsure > 0)
+    ? `${term}${unsure > 0 ? `${were(unsure, `${unsure} of ${count(journal.length, 'trade')}`)} not` : 'every trade was'} fully checked. ` : '';
+  const note = (shown || gaps) && <p className="fine">{shown}{gaps && `Across all ${HISTORY_DAYS} days: ${gaps}`}</p>;
+  const source = (
     <p className="fine">
-      {gaps && <>Across all {HISTORY_DAYS} days{journal?.length ? ', not only the trades above' : ''}: {gaps}<br /></>}
       {journal && <>We read up to {HISTORY_MAX_TRANSACTIONS} transactions of the last {HISTORY_DAYS} days.<br /></>}
       {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
     </p>
   );
+  const next = <div className="btns"><Button variant="primary" href="/check">Check a trade</Button></div>;
   if (journal?.length === 0) {
     return (
       <>
         <Verdict title={period} say="no trades found" reason={`Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}`} />
-        <div className="btns"><Button variant="primary" href="/check">Check a trade</Button></div>
-        {fine}
+        {next}
+        {note}
+        {source}
       </>
     );
   }
@@ -167,7 +173,7 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
           </ul>
         )}
         {others.size > 0 && (
-          <dl className="unseen print-row">
+          <dl className="unseen print-base">
             {[...others].map(([says, kinds]) => (
               <div key={says}>
                 <dt>{says}</dt>
@@ -178,10 +184,11 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
         )}
       </section>
       {journal && <Journal about={`${report!.address} trades`} rows={journal} />}
+      {report && next}
+      {note}
       {/* Кнопка исчезнет на время загрузки: фокус переходит на ошибки. */}
-      {pricesMissing > 0 && onRetry
-        ? <div className="btns">{fine}<Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>
-        : fine}
+      {pricesMissing > 0 && onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>}
+      {source}
     </>
   );
 }

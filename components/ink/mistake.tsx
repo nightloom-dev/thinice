@@ -26,7 +26,7 @@ export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; de
     <div className="ti-mistake print-base">
       <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} /></svg>
       <p>
-        <b>{DIAGNOSES[kind]}</b>
+        <b className="print-event">{DIAGNOSES[kind]}</b>
         {detail}
         {costUsd === null ? <><br />Cost not checked</> : costUsd !== undefined && <Pen>{lossInPen(costUsd)}</Pen>}
       </p>

@@ -149,7 +149,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
       <h2><Pen>what we see</Pen></h2>
       {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={`${WHY[d.kind](who)} ${NEXT_TIME[d.kind](who)}`} costUsd={told && d.kind === 'thin_ice' ? undefined : d.costUsd} />)}
       {unchecked.length > 0 && (
-        <dl className="unseen print-row">
+        <dl className="unseen print-base">
           {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind](amount !== null)}</dd></div>)}
         </dl>
       )}

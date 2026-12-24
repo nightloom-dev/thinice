@@ -89,6 +89,12 @@ describe('разбор сделки', () => {
     expect(screen({ unchecked: ['overpaid_pool'] })).toMatch(/\$420 lost.*FOMO.*\$420 lost Overpaid pool Not checked/);
   });
 
+  test('найденная ошибка названа крупнее непроверенных: имя — print-event, те — print-base, обычный текст', () => {
+    const out = markup({ unchecked: ['overpaid_pool'] });
+    expect(out).toContain('<b class="print-event">FOMO</b>');
+    expect(out).toContain('<dl class="unseen print-base"><div><dt>Overpaid pool</dt>');
+  });
+
   test('у каждой непроверенной ошибки — название и своё пояснение, чего не хватило, до 12 слов', () => {
     const items = (unchecked: TradeReport['unchecked'], usd: number | null = null) =>
       [...markup({ diagnoses: [], unchecked, swap: { symbol: 'LOFI', side: 'buy', usd } }).matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => [text(m[1]!), text(m[2]!)] as const);
