@@ -467,6 +467,28 @@ describe('широкая карта', () => {
     expect(legend).toContain('The smallest are drawn larger, so you can see them.');
   });
 
+  test.each([true, false])('1200 px, нажатий нет (продать нельзя): круг не мельче 14 px, и легенда об этом пишет; время покупки известно — %s', (known) => {
+    tab.doc.width = 1200;
+    const one = group({ shares: Array.from({ length: 60 }, (_, i) => (i ? 0.0001 : 8)) });
+    const wallets = one.wallets.map((wallet, i) => ({ ...wallet, ...(known && { boughtAt: i % 2 ? new Date(Date.UTC(2026, 11, 20, 0, 0, i)).toISOString() : null }) }));
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    const seen = (shown: WalletGroup) => {
+      flushSync(() => root.render(<WalletMap groups={[shown]} sold={none} />));
+      const dots = box.querySelector('.map-in')!.childNodes[0]!.childNodes.filter(({ attrs }) => attrs.cx).map(({ attrs: { cx, cy, r } }) => ({ x: Number(cx), y: Number(cy), r: Number(r) }));
+      return { dots, legend: box.querySelector('.map-more')!.textContent };
+    };
+    const { dots, legend } = seen({ ...one, wallets });
+    const larger = 'The smallest are drawn larger, so you can see them.';
+    expect(box.querySelectorAll('.w-dot')).toHaveLength(0);
+    expect(dots).toHaveLength(60);
+    expect(Math.min(...dots.map(({ r }) => r))).toBeGreaterThanOrEqual(7);
+    expect(narrowest(dots)).toBeGreaterThanOrEqual(-1e-6);
+    expect(legend).toContain(larger);
+    expect(seen({ ...one, wallets: wallets.slice(0, 1) }).legend).not.toContain(larger);   // увеличивать некого
+    flushSync(() => root.unmount());
+  });
+
   test('1200 px: у мелкой группы видны трое купивших, второе кольцо подписано, остальные посчитаны', () => {
     tab.doc.width = 1200;
     const own = (shares: number[], from: number, bought: number) => group({ id: `g${from}`, shares, from }).wallets

@@ -239,8 +239,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   const total = all.reduce((sum, wallet) => sum + (shown.has(wallet) ? wallet.share : 0), 0);
   const scale = Math.min((small ? 20 : 37) / Math.sqrt(all[0]?.share || 1), timed.length ? Math.sqrt((width * 75) / (total || 1)) : Infinity);
   type Own = (typeof all)[number];
-  const floor = combed || reach ? least : small ? 2.2 : 3;
-  const radius = ({ share }: Own) => Math.max(floor, scale * Math.sqrt(share));
+  const radius = ({ share }: Own) => Math.max(least, scale * Math.sqrt(share));
   const place = (wallet: Own) => Math.max(radius(wallet) + 2, reach / 2);
   const ringed = (group: WalletGroup) => group.linked && group.wallets.length > 1;
   const dot = (wallet: Own, x: number, y: number) => {
@@ -347,7 +346,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   const word = !timed.length && rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller' : 'more';
   const who = [rest.length, word, rest.every(({ group }) => group.linked) && 'linked', rest.length === 1 ? 'wallet is' : 'wallets are'].filter(Boolean).join(' ');
   // Мельчайшие нарисованы крупнее своей доли — подпись про площадь должна это сказать.
-  const raised = floor === least && all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
+  const raised = all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
   return { lanes, marks, sent, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `${who} not drawn.` : null };
 }
 type Field = ReturnType<typeof lay>['others'][number];
