@@ -158,6 +158,8 @@ const Follow = ({ amountUsd, back, when }: { amountUsd: number; back: string; wh
   <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back{when}</span>
 );
 const ifOf = (why: string) => why.replace(/^If/, ' if');
+/** Отказ сети приходит с текстом её ошибки любой длины: в разборе — коротко, целиком он стоит у крупной суммы. */
+const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
 type Model = ReturnType<typeof model>;
 
@@ -212,7 +214,7 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
   const back = exit?.back === undefined ? undefined : inPen(exit.back);
-  const why = exit?.why && `${exit.why.replace(/\.$/, '')}.`;
+  const why = exit?.why && `${shortly(exit.why).replace(/\.$/, '')}.`;
   // Статусы приходят в порядке запроса; чужой цитате статус не отдаём.
   const statuses = claims.map(({ quote }, i) => {
     const answer = explain?.data?.claims[i];
@@ -223,7 +225,7 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
     const status = statuses[claim];
     return { quote, said: status, state: status && GESTURE[status], why: status && WHY[type][status], waiting: !explain };
   };
-  /** Ответ на сумму из поста — с тем же условием, что у суммы внизу. */
+  /** Ответ на сумму из поста — с тем же условием, что в первой строке. */
   const counted = (quote: string) => ({
     quote, said: back ? <>{back}<Back /></> : exit && m?.noMarket ? 'no exit market' : undefined,
     state: exit?.state, why, waiting: !exit,
