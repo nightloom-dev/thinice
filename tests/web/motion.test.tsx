@@ -23,6 +23,7 @@ import { curve, LOFI, token } from '../../e2e/mocks';
 import { SUI_DROP_PCT } from '../../lib/thresholds';
 import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
+import { baseline } from './font.ts';
 
 // Предзагрузка ссылок Next ставит свои таймеры; здесь считаем только таймеры пера.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
@@ -306,6 +307,20 @@ describe('экран токена', () => {
     const narrow = system.match(/^@container \(max-width: (\d+)px\) \{ \.ti-scenario \{ .*font-size: (\d+)px;/m)!;
     expect(Number(narrow[1])).toBeGreaterThan(364);   // столько занимает самый длинный ряд обычным кеглем
     expect(Number(narrow[2])).toBeLessThanOrEqual(17);
+  });
+
+  test('длинное имя исхода переносится: сверху и снизу поровну, кольцо — у первой строки и вторую не задевает', () => {
+    const css = ['tokens', 'system'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
+    const px = (rule: RegExp) => Number(css.match(rule)![1]);
+    const [row, name] = [px(/--row: (\d+)px/), px(/^\.ti-scenario > span:first-child \{ --name: (\d+)px; padding-bottom: calc\(\(var\(--row\) - var\(--stroke-line\) - var\(--name\)\) \/ 2\); line-height: var\(--name\); \}/m)];
+    const pen = baseline('public/fonts/nanum-pen.ttf', px(/^\.pen-value \{.*font-size: (\d+)px/m), px(/^\.ti-scenario \.pen-value \{.*line-height: (\d+)px/m));
+    const size = px(/^@container .*\.ti-scenario \{ .*font-size: (\d+)px/m);
+    const below = (row - 1 - name) / 2, above = pen - baseline('public/fonts/besley-400.ttf', size, name);   // имя и сумма — на одной линии
+    expect(below).toBeGreaterThanOrEqual(0);                                     // ряд в одну строку остаётся `--row`
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+    // Кольцо не растёт с рядом; низ его штриха выше заглавных букв второй строки (они — 0,75 размера над базовой линией).
+    const over = px(/^\.ti-scenario \.ti-mark \{.* top: -6px;.* height: calc\(var\(--row\) - var\(--stroke-line\) \+ (\d+)px\); \}/m);
+    expect(row - 1 + over - 6 + px(/--stroke-ring: (\d+)px/) / 2).toBeLessThanOrEqual(pen + name - size * 0.75);
   });
 
   test.each([

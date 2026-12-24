@@ -70,7 +70,7 @@ main { padding-top: var(--space-4); }
 div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { text-decoration: none; }
 .ti-scenario-none { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
 /* The same line as a sum in pen has, but no width: the words of the row stay where they are and do not wrap sooner. */
-.ti-scenario-none::before { content: "\a0"; display: inline-block; width: 0; font: 38px/46px var(--font-pen); }
+.ti-scenario-none::before { content: "\a0"; display: inline-block; width: 0; font: 38px/39px var(--font-pen); }
 /* The same for the list of events: shorter rows, so the chart and its tags stay in sight. */
 @media (min-width: 1101px) and (pointer: fine) { .check .ti-event { min-height: 37px; } }
 

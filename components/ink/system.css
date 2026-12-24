@@ -124,8 +124,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-scenario:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 /* A phone and the column beside the headline: the longest name, bold, stays on one line with a five-figure sum or «Not checked». */
 @container (max-width: 370px) { .ti-scenario { gap: var(--space-1); font-size: 17px; letter-spacing: -.01em; } }
-.ti-scenario .pen-value { margin-left: auto; line-height: 46px; transform: translateY(5px); }
-.ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(100% + 12px); }
+/* A longer name wraps: the same room above and below it, the sum and the ring stay with its first line, and the second line starts below the ring. */
+.ti-scenario > span:first-child { --name: 40px; padding-bottom: calc((var(--row) - var(--stroke-line) - var(--name)) / 2); line-height: var(--name); }
+.ti-scenario .pen-value { margin-left: auto; line-height: 39px; transform: translateY(5px); }
+.ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(var(--row) - var(--stroke-line) + 12px); }
 
 /* the reader's own scenario: what happens before the sale */
 .ti-events-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; border-bottom: var(--stroke-line) solid var(--line); }
