@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { AggregatorClient } from '@cetusprotocol/aggregator-sdk';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createQuoter } from '../../lib/market.ts';
+import { buildSwap } from '../../lib/swap.ts';
 
 // Настоящий SDK поверх записанных ответов API: подменён только fetch.
 const fixture = (name: string) => readFileSync(`tests/fixtures/cetus/${name}.json`, 'utf8');
@@ -35,6 +37,26 @@ test('ответ разобран в Quote', async () => {
   expect(result).toMatchObject({ amountIn: 1_000_000_000n, amountOut: 556_027n, dexes: ['BOLT'], at: '2026-12-22T12:00:00.000Z' });
   expect(result?.feePct).toBeCloseTo(0.01, 10);
   expect(result?.router).toMatchObject({ paths: [{ provider: 'BOLT' }] });
+});
+
+test.each([
+  ['USDC в USDC', USDC, USDC],
+  ['короткая и полная запись SUI', SUI, `0x${'2'.padStart(64, '0')}::sui::SUI`],
+])('одна и та же монета (%s): сколько вошло, столько и вышло, запроса нет', async (_, from, to) => {
+  expect(await quoter.quote(from, to, 5_000_000_000n)).toEqual({
+    amountIn: 5_000_000_000n, amountOut: 5_000_000_000n, feePct: 0, dexes: [], router: null, at: '2026-12-22T12:00:00.000Z',
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('своп USDC на USDC — отказ, хотя котировка есть', async () => {
+  const sui = { simulate: vi.fn(), query: vi.fn(), batch: vi.fn() };
+  const swap = { sui, quoter, aggregator: new AggregatorClient({}), guardPackageId: `0x${'a'.repeat(64)}` };
+  expect(await buildSwap(swap, { sender: deps.signer, coinType: USDC, amountUsd: 100 })).toEqual({
+    ok: false, reason: 'Cannot buy USDC with USDC',
+  });
+  expect(sui.query).not.toHaveBeenCalled();
+  expect(sui.simulate).not.toHaveBeenCalled();
 });
 
 test('feePct: сплиты взвешены долей входа, второй хоп добавляется', async () => {

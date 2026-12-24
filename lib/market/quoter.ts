@@ -1,5 +1,6 @@
 // Котировки Cetus Aggregator, findRouters (V3). SPEC §6.1, ADR-0005.
 import { AggregatorClient, AggregatorServerErrorCode, Env, getAllProviders, type Path } from '@cetusprotocol/aggregator-sdk';
+import { normalizeStructTag } from '@mysten/sui/utils';
 import type { Quoter } from '../../src/contracts/market.ts';
 import { MAX_CONCURRENT_QUOTES } from '../thresholds.ts';
 import { retry429, UpstreamError } from './retry.ts';
@@ -72,6 +73,10 @@ export function createQuoter({ timeoutMs = 10_000, providers: wanted = getAllPro
 
   return {
     async quote(from, to, amountIn) {
+      // Одна и та же монета: обмена нет, а Cetus на такой запрос отвечает ошибкой, похожей на сбой. Маршрута для swap тоже нет.
+      if (normalizeStructTag(from) === normalizeStructTag(to)) {
+        return { amountIn, amountOut: amountIn, feePct: 0, dexes: [], router: null, at: new Date().toISOString() };
+      }
       const route = await limit(() =>
         retry429(
           () => withTimeout(aggregator.findRouters({ from, target: to, amount: amountIn, byAmountIn: true, providers }), timeoutMs),
