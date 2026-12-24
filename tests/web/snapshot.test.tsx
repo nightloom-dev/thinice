@@ -77,6 +77,8 @@ describe('страница', () => {
 
   test('дата, чекпоинт и время цен', () => {
     expect(text(page())).toMatch(/Snapshot from 2026-12-22 14:32 UTC · Sui checkpoint 123456789 · prices from 2026-12-22 09:10 UTC/);
+    // Без <time> дата и время рвутся при переносе: запрет стоит на нём (screens.css).
+    expect(page()).toMatch(/Snapshot from <time [^>]*>2026-12-22 14:32 UTC<\/time>[^]* from <time [^>]*>2026-12-22 09:10 UTC<\/time>/);
   });
 
   test('Post on X, Save image, Check again', () => {

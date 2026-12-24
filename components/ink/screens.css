@@ -19,7 +19,7 @@ main { padding-top: var(--space-4); }
 .btns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); font-weight: 600; }
 .fine { max-width: 62ch; margin-top: var(--space-2); color: var(--ink-soft); }
-.stamp time { white-space: nowrap; }
+time { white-space: nowrap; }
 .down { flex: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .ringed { position: relative; display: inline-block; padding: 0 2px; }
 .ringed .ti-mark { left: -12px; top: -5px; width: calc(100% + 24px); height: calc(100% + 10px); }

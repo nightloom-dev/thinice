@@ -25,7 +25,7 @@ test('метка источника: время в UTC, чужое имя ист
   expect(label).not.toContain('<img');
   // Дата и время не рвутся: они в одном <time>, а перенос в нём запрещён.
   expect(label).toMatch(/class="[^"]*\bstamp\b[^"]*"[^]*<time [^>]*>2026-12-22 14:32 UTC<\/time>/);
-  expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^\.stamp time \{ white-space: nowrap; \}/m);
+  expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^time \{ white-space: nowrap; \}/m);
 });
 
 test('тип монеты переносится только перед «::»: имя не остаётся без своих двоеточий', () => {
