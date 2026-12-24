@@ -1,4 +1,5 @@
 // Строка Holders: кто может продать раньше, сколько тогда вернётся и почему кошельки считаем связанными (SPEC §5.3).
+import { useState } from 'react';
 import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Cluster } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
@@ -56,10 +57,15 @@ interface Props extends FactProps {
   onToggle: (id: string) => void;      // id — как у events()
 }
 
-/** Спросили заново — место держит прежний отчёт вместе со своими суммами. */
+/**
+ * Спросили заново — место держит прежний отчёт вместе со своими суммами, пока не ответил и /api/token: можно ли продать,
+ * а значит, и есть ли в строке суммы, знает только он. Первая загрузка его не ждёт.
+ */
 export function HeldHolders(props: Props) {
   const { m, state } = props;
-  const { data = m, held } = useHeld({ data: m.report && m, error: state.clusters.error });
+  const [again, setAgain] = useState(false);
+  const { data = m, held } = useHeld({ data: m.report && (m.tokenSettled || !again) ? m : undefined, error: state.clusters.error });
+  if (held && !again) setAgain(true);
   return <Holders {...props} m={data} held={held} />;
 }
 
