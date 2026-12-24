@@ -70,7 +70,7 @@ main { padding-top: var(--space-4); }
 div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { text-decoration: none; }
 .ti-scenario-none { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
 /* The same line as a sum in pen has, but no width: the words of the row stay where they are and do not wrap sooner. */
-.ti-scenario-none::before { content: "\a0"; display: inline-block; width: 0; font: 38px/46px var(--font-pen); }
+.ti-scenario-none::before { content: "\a0"; display: inline-block; width: 0; font: 38px/39px var(--font-pen); }
 /* The same for the list of events: shorter rows, so the chart and its tags stay in sight. */
 @media (min-width: 1101px) and (pointer: fine) { .check .ti-event { min-height: 37px; } }
 
@@ -570,7 +570,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-group > .pen-note { width: fit-content; margin: 10px 0 0; white-space: pre-line; }
 .map-when { flex: 0 0 100%; min-height: 2lh; } .map-when > p { text-align: center; white-space: pre; }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
-.holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .holders .ti-scenario { font-weight: 400; } .map-wait { min-height: 420px; }
+.holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .map-wait { min-height: 420px; }
 .holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }
 .holders details a { display: block; } .map-coin { overflow-wrap: anywhere; }
 @media (max-width: 860px) { .holders .main { min-height: max(336px, 29vw + 113px); } }

@@ -1,12 +1,24 @@
 import { readFileSync } from 'node:fs';
 
-/** Ширина строки размером 1 по таблицам самого шрифта (cmap формата 4 и hmtx): в тестах нет canvas. */
-export function fontWidth(file: string) {
+function open(file: string) {
   const data = new DataView(new Uint8Array(readFileSync(file)).buffer), u16 = (at: number) => data.getUint16(at), u32 = (at: number) => data.getUint32(at);
   const tables = new Map(Array.from({ length: u16(4) }, (_, i) => {
     const at = 12 + i * 16;
     return [String.fromCharCode(...[0, 1, 2, 3].map((j) => data.getUint8(at + j))), u32(at + 8)];
   }));
+  return { data, u16, u32, tables };
+}
+
+/** Где базовая линия в строке высотой `line` у текста размером `size`: по ascender и descender таблицы hhea, как в браузере. */
+export function baseline(file: string, size: number, line: number) {
+  const { data, u16, tables } = open(file), hhea = tables.get('hhea')!, em = u16(tables.get('head')! + 18);
+  const [up, down] = [data.getInt16(hhea + 4), -data.getInt16(hhea + 6)].map((units) => (units! / em) * size) as [number, number];
+  return (line - up - down) / 2 + up;
+}
+
+/** Ширина строки размером 1 по таблицам самого шрифта (cmap формата 4 и hmtx): в тестах нет canvas. */
+export function fontWidth(file: string) {
+  const { u16, u32, tables } = open(file);
   const [head, hhea, hmtx, cmap] = ['head', 'hhea', 'hmtx', 'cmap'].map((name) => tables.get(name)!) as [number, number, number, number];
   const map = Array.from({ length: u16(cmap + 2) }, (_, i) => cmap + u32(cmap + 8 + i * 8)).find((at) => u16(at) === 4)!;
   const segments = u16(map + 6) / 2, ends = map + 14, starts = ends + segments * 2 + 2, deltas = starts + segments * 2, offsets = deltas + segments * 2;

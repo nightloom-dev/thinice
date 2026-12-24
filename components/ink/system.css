@@ -117,15 +117,16 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-amount-line .ti-tick { width: .86em; height: 1em; margin: 0; }
 .ti-amount .pen-amount { white-space: nowrap; }
 
-/* scenarios */
+/* scenarios: the ring alone marks the chosen row. Bold words are wider, wrap sooner and push the rows below. */
 .ti-scenarios { container-type: inline-size; display: flex; flex-direction: column; margin: 0 16px; }
 .ti-scenario { position: relative; display: flex; align-items: baseline; gap: 10px; min-height: var(--row); padding: 0; border: 0; border-bottom: var(--stroke-line) solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
-.ti-scenario[aria-pressed="true"] { font-weight: 700; }
 .ti-scenario:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-/* A phone and the column beside the headline: the longest name, bold, stays on one line with a five-figure sum or «Not checked». */
+/* A phone and the column beside the headline: the longest name stays on one line with a five-figure sum or «Not checked» in a list of 327 px and wider. */
 @container (max-width: 370px) { .ti-scenario { gap: var(--space-1); font-size: 17px; letter-spacing: -.01em; } }
-.ti-scenario .pen-value { margin-left: auto; line-height: 46px; transform: translateY(5px); }
-.ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(100% + 12px); }
+/* A longer name wraps: the same room above and below it, the sum and the ring stay with its first line, and the second line starts below the ring. */
+.ti-scenario > span:first-child { --name: 40px; padding-bottom: calc((var(--row) - var(--stroke-line) - var(--name)) / 2); line-height: var(--name); }
+.ti-scenario .pen-value { margin-left: auto; line-height: 39px; transform: translateY(5px); }
+.ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(var(--row) - var(--stroke-line) + 12px); }
 
 /* the reader's own scenario: what happens before the sale */
 .ti-events-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; border-bottom: var(--stroke-line) solid var(--line); }
