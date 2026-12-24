@@ -117,7 +117,7 @@ describe('нажатие на кошелёк', () => {
     for (const address of [wallet(1), wallet(3)]) map.tap(address);
     expect(map.phrase()).toBe(`3 of 4 linked wallets sell first, ${after(3_000_000)}`);
     map.tap(wallet(4));
-    const ready = model(map.state).outcomes.find((o) => o.name === 'Linked wallets dump first')!;
+    const ready = model(map.state).outcomes.find((o) => o.name === 'Linked wallets sell first')!;
     expect(map.phrase()).toBe(`4 linked wallets sell first, ${usd(ready.usd!)} back`);
     expect(ready.usd).toBe(queueUsd(curve, 1_000, toTokens(LINKED.tokens, 9)));
     map.tap(wallet(4));
@@ -141,7 +141,7 @@ describe('нажатие на кошелёк', () => {
     expect(map.phrase()).toBe(`4 linked wallets sell first, ${after(4_000_000)}`);
     map.row('all');
     expect(map.phrase()).toBe(`7 wallets sell first, ${usd(model(map.state).outcomes.find((o) => o.id === 'all')!.usd!)} back`);
-    expect(map.markup()).toMatch(/aria-pressed="true"><span>All of them</);
+    expect(map.markup()).toMatch(/aria-pressed="true"><span>All big sellers</);
     map.row('all');
     expect(map.phrase()).toContain('You sell first');
     map.row('creator-2');
@@ -257,7 +257,7 @@ describe('данных нет или мало', () => {
   test('группа всё продала — не продавец, но названа', () => {
     const map = screen(report({ clusters: [LINKED, { ...LINKED, id: 'linked-3', wallets: range(30, 3), tokens: '0', supplyPct: 0 }] }));
     expect(map.seen()).toContain('1 group holds nothing now');
-    expect(map.seen()).not.toContain('All of them');
+    expect(map.seen()).not.toContain('All big sellers');
   });
 
   test('источник отказал или проверка не прошла — «not checked», причина и повтор', () => {

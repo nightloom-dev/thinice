@@ -12,7 +12,7 @@ import { Verdict } from '../../components/ink/text.tsx';
 import { lastStep } from '../../components/ink/chart.tsx';
 import { eventsOf, inTurn, screenEvents } from '../../components/token-screen/scenario.ts';
 import { TokenView } from '../../components/token-screen/view';
-import { usd } from '../../components/ui';
+import { outcomeText, usd } from '../../components/ui';
 import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
@@ -191,8 +191,8 @@ test('кластеры ещё грузятся: сумма и предварит
   expect(level(markup)).toMatch(/^Thin ice\. Your sale lowers the price by [\d.]+%, .* Preliminary: still checking linked wallets\.$/);
   // Строки продавцов стоят до ответа — пустые, а не «Not checked».
   expect(ways(markup).slice(0, 4)).toEqual([
-    { name: 'You sell first', sum: '$967', on: true }, { name: 'Linked wallets dump first', sum: '', on: false },
-    { name: 'Largest holder dumps first', sum: '', on: false }, { name: 'All big sellers dump first', sum: '', on: false },
+    { name: 'You sell first', sum: '$967', on: true }, { name: 'Linked wallets sell first', sum: '', on: false },
+    { name: 'Largest holder sells first', sum: '', on: false }, { name: 'All big sellers sell first', sum: '', on: false },
   ]);
   expect(model(state({ clusters: {} })).outcomes.map((o) => o.id)).toEqual(['you']);
 });
@@ -291,7 +291,7 @@ describe('стоимость группы из кривой (ADR-0015, ADR-0018)
     const big = { clusters: { data: report(coins(Math.ceil(top) * 2)) } };
     expect(model(state(big)).recurve).toBe(true);
     expect(model(state(big)).valueLoading).toBe(true);
-    expect(ways(render(big))[1]).toEqual({ name: 'Linked wallets dump first', sum: '', on: false });
+    expect(ways(render(big))[1]).toEqual({ name: 'Linked wallets sell first', sum: '', on: false });
     expect(text(render(big))).not.toContain('outside the measured range');
 
     const wider = { ...curve, sell: [...curve.sell, { tokens: top * 4, usd: 55_000 }] };
@@ -325,7 +325,7 @@ describe('четыре исхода (ADR-0027)', () => {
     expect(m.outcomes.map((o) => o.id)).toEqual(['you', 'linked', 'holder', 'all']);
     expect(m.outcomes.find((o) => o.id === 'all')!.tokens).toBe(1_500_000);
     expect(m.answer).toMatchObject({ estimate: true, worst: { outcome: 'all' } });
-    expect(main(render({ clusters: { data: both }, outcome: 'all' }))).toMatch(/and all of them sell first\..*Estimate · This is the worst case · /);
+    expect(main(render({ clusters: { data: both }, outcome: 'all' }))).toMatch(/and all big sellers sell first\..*Estimate · This is the worst case · /);
   });
 
   test('группы нет — её исхода нет; держатель внутри группы — его исхода нет; продавец один — «All» нет', () => {
@@ -356,7 +356,7 @@ describe('четыре исхода (ADR-0027)', () => {
     expect(m.x).toEqual({ source: 'preset', supplyPct: 1 });
     expect(m.outcomes.map((o) => o.id)).toEqual(['you', 1]);
     const markup = render({ clusters: { data: NONE }, outcome: 1 });
-    expect(ways(markup).map((o) => o.name)).toEqual(['You sell first', '1% of supply dumps first', 'SUI falls 10%']);
+    expect(ways(markup).map((o) => o.name)).toEqual(['You sell first', '1% of supply sells first', 'SUI falls 10%']);
     expect(ways(markup)[1]).toMatchObject({ on: true, sum: usd(sumOf(m, 1)!) });
     expect(main(markup)).toContain('and 1% of supply is sold first');
     expect(text(fact(markup, 'Holders'))).toContain('no links found');
@@ -435,8 +435,8 @@ describe('четыре исхода (ADR-0027)', () => {
 
   test('нет продавца — нет и его исхода; проверка не прошла — «no links found» не говорим', () => {
     const names = (clusters: ClusterReport) => ways(render({ clusters: { data: clusters } })).map((o) => o.name);
-    expect(names(NONE)).toEqual(['You sell first', '1% of supply dumps first', 'SUI falls 10%']);
-    expect(names(both)).toEqual(['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All big sellers dump first', '1% of supply dumps first', 'SUI falls 10%']);
+    expect(names(NONE)).toEqual(['You sell first', '1% of supply sells first', 'SUI falls 10%']);
+    expect(names(both)).toEqual(['You sell first', 'Linked wallets sell first', 'Largest holder sells first', 'All big sellers sell first', '1% of supply sells first', 'SUI falls 10%']);
     const failed = { ...NONE, check: { ...NONE.check, status: 'unknown' as const } };
     expect(text(render({ clusters: { data: failed } }))).not.toContain('no links found');
     expect(text(fact(render({ clusters: { data: failed } }), 'Holders'))).toContain('Not checked');
@@ -606,7 +606,7 @@ describe('кошельки проверены не до конца', () => {
     const found = report(tokens);
     return { ...found, check: { ...found.check, status: 'unknown', detail: 'At least 0.8% is held together' }, largestHolder: { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 } };
   };
-  const names = ['You sell first', 'Linked wallets dump first', 'Largest holder dumps first', 'All big sellers dump first'];
+  const names = ['You sell first', 'Linked wallets sell first', 'Largest holder sells first', 'All big sellers sell first'];
 
   test('исход — «You sell first»; у группы и у «All big sellers» — «Not checked», и «Worst case» не назван', () => {
     for (const data of [partial(), partial('0'), { ...partial(), clusters: [] }]) {
@@ -616,7 +616,7 @@ describe('кошельки проверены не до конца', () => {
         expect(ways(markup).slice(0, 4).map((o) => o.name)).toEqual(names);
         expect(ways(markup).filter((o) => o.on).map((o) => o.name)).toEqual(['You sell first']);
         expect(ways(markup).slice(1, 4).map((o) => o.sum === 'Not checked')).toEqual([true, false, true]);
-        expect(markup.split('Linked wallets dump first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
+        expect(markup.split('Linked wallets sell first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
         expect(main(markup)).toContain('and you sell first.');
         expect(main(markup)).not.toMatch(/worst case/i);
       }
@@ -646,7 +646,7 @@ test('связанная группа всё продала, как у US: ст�
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
   const sold = { data: { ...report('0'), largestHolder: holder } };
   const markup = render({ clusters: sold, outcome: 'linked' });
-  expect(ways(markup).slice(0, 3).map((o) => [o.name, o.on])).toEqual([['You sell first', true], ['Largest holder dumps first', false], ['1% of supply dumps first', false]]);
+  expect(ways(markup).slice(0, 3).map((o) => [o.name, o.on])).toEqual([['You sell first', true], ['Largest holder sells first', false], ['1% of supply sells first', false]]);
   expect(model(state({ clusters: sold })).base).toEqual({ source: 'holder' });
   expect(model(state({ clusters: { data: report('0') } })).base).toEqual({ source: 'preset', supplyPct: 1 });
 });
@@ -654,17 +654,19 @@ test('связанная группа всё продала, как у US: ст�
 test('«Worst case» называет условие: кто продаёт раньше', () => {
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
   const worst = (data: ClusterReport) => main(render({ clusters: { data }, outcome: 'you' })).match(/Worst case \$[\d,]+ (.*?) ·/)![1];
-  expect(worst({ ...report(coins(1_000_000)), largestHolder: holder })).toBe('if all of them sell first');
+  expect(worst({ ...report(coins(1_000_000)), largestHolder: holder })).toBe('if all big sellers sell first');
   expect(worst(report(coins(1_000_000)))).toBe('if 3 wallets sell first');
   expect(worst({ ...NONE, largestHolder: holder })).toBe('if 1 wallet sells first');
 });
 
+const print = fontWidth('public/fonts/besley-400.ttf');
+/** Сколько строк займёт текст; `measure` — ширина строки размером 1. */
+const lines = (words: string, size: number, width: number, measure = print) => words.split(' ').reduce(([n, line], word) => {
+  const next = line ? `${line} ${word}` : word;
+  return measure(next) * size > Math.min(width, 62 * print('0') * size) ? [n + 1, word] as const : [n, next] as const;
+}, [1, ''] as readonly [number, string])[0];
+
 test('место под фразой — ровно под самый длинный текст: ответ ничего не сдвигает, и пустоты больше строки нет', () => {
-  const print = fontWidth('public/fonts/besley-400.ttf');
-  const lines = (words: string, size: number, width: number) => words.split(' ').reduce(([n, line], word) => {
-    const next = line ? `${line} ${word}` : word;
-    return print(next) * size > Math.min(width, 62 * print('0') * size) ? [n + 1, word] as const : [n, next] as const;
-  }, [1, ''] as readonly [number, string])[0];
   // Правила `.under` по порядку: последнее подходящее главнее.
   const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.under \{ min-height: ([\d.]+)lh/gm)]
     .map(([, media, lh]) => ({ max: Number(media?.match(/^\(max-width: (\d+)px\)/)?.[1] ?? Infinity), px: Number(lh) * 21.6 }));
@@ -679,12 +681,31 @@ test('место под фразой — ровно под самый длинн
       return { level: level(markup), fine: text(markup.match(/<\/p><p class="fine">(.*?)<\/p>/)?.[1] ?? '') };
     }))));
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы. Кроме телефонов — первая ширина после каждого правила.
-  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [366, 326], [375, 335], [390, 350], [430, 390], [461, 421], [500, 460], [861, 467]] as const) {
+  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [375, 335], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [861, 467]] as const) {
     const held = rules.filter(({ max }) => screen <= max).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, источник — 16 px и 12 px над ним, у обоих line-height 1.35.
     const tallest = Math.max(...seen.map((s) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0)));
     expect([screen, tallest <= held, held - tallest < 24.3]).toEqual([screen, true, true]);
   }
+});
+
+test('место под потерей и безубытком: любой исход помещается при любой потере', () => {
+  const bold = fontWidth('public/fonts/besley-800.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  const rules = [...css.matchAll(/^(?:@container \(max-width: (\d+)px\) \{ )?main > \.check > \.main \.print-lead \{ min-height: calc\((\d) \* 1\.35em \+ 8px\)/gm)]
+    .map(([, max, rows]) => ({ max: Number(max ?? Infinity), rows: Number(rows) }));
+  const short = (['you', 'linked', 'holder', 'all', 1] as const).flatMap((id) => [950, 570, 90, 10, 1].flatMap((back) => {
+    const lead = html(<Verdict token="LOFI" amount={1_000} back={back} breakEven={(1_000 / back - 1) * 100} reason={`${outcomeText(id).replace(/^If/, 'if')}.`} />);
+    const [, loss, reason, even, rise, up] = lead.match(/<b>(.*?)<\/b> (.*?)<span class="ti-even">(.*?) <span class="ti-nowrap">(.*?) <span[^>]*>(.*?)<\/span>/)!;
+    // Потеря — жирным, рост — пером в 1,75 размера и в одной строке со словом «rise».
+    const first = (line: string) => print(line) + (line.startsWith(loss!) ? bold(loss!) - print(loss!) : 0);
+    const last = (line: string) => (line.endsWith('#') ? print(line.slice(0, -1) + `${rise} `) + pen(text(up!)) * 1.75 : print(line));
+    return Array.from({ length: 241 }, (_, i) => 280 + i)
+      .filter((width) => lines(`${loss} ${reason}`, 18, width, first) + lines(`${even} #`, 18, width, last) > rules.filter(({ max }) => width <= max).at(-1)!.rows)
+      .map((width) => `${id} ${loss} ${width}`);
+  }));
+  expect(rules).toHaveLength(4);
+  expect(short).toEqual([]);
 });
 
 test('«Fix this trade» и «Share» ждут суммы, как «Watch»', () => {

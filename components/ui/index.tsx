@@ -31,7 +31,7 @@ const SELLS_FIRST = {
   you: 'you sell first',
   linked: 'linked wallets sell first',
   holder: 'the largest holder sells first',
-  all: 'all of them sell first',
+  all: 'all big sellers sell first',
 };
 type Seller = keyof typeof SELLS_FIRST | number;
 /** Кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». */
