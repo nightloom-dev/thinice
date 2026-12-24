@@ -6,7 +6,9 @@
   .crash ul { border-bottom: var(--stroke-line) solid var(--line); }
   .crash li { display: grid; grid-template-columns: 34% 24% 1fr auto; align-items: center; min-height: clamp(92px, 9.4vw, 140px); border-top: var(--stroke-line) solid var(--line); }
   .crash .coin, .crash .put { justify-self: start; font: 800 min(4.1vw, 62px)/1.1 var(--font-print); letter-spacing: -.03em; white-space: nowrap; }
-  .crash .coin { text-decoration-thickness: 1px; text-underline-offset: .14em; }
+  .crash .coin { position: relative; z-index: 1; text-decoration-thickness: 1px; text-underline-offset: .14em; }
+  /* Нажать можно на 44 px и там, где буквы ниже; высоту строки это не меняет. Без z-index сумма под монетой закрыла бы низ. */
+  .crash .coin::after { content: ""; position: absolute; inset: 50% -6px auto; height: max(100%, var(--control)); transform: translateY(-50%); }
   .crash .ti-mark { --ink-for: .25s; }
   .crash [data-ink-live="through"] { --ink-for: .4s; }
   .crash .ti-tick { --ink-at: .25s; --ink-for: .15s; }
