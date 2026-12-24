@@ -68,9 +68,10 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
   const withRetry = (detail: ReactNode, failed: boolean) => <>{detail}<Retry failed={failed} onRetry={onRetry} /></>;
   const rows: (FactRow & { id: FactId })[] = [
     {
-      id: 'holders', name: 'Holders', waiting: counting, ...holdersAnswer(m, clusters.error?.message),
-      // Счёт наш, а не трекера: черта читалась бы как «посчитали неверно». Проверить не удалось — причина справа.
+      id: 'holders', name: 'Holders', waiting: counting,
+      // Счёт наш, а не трекера: черта читалась бы как «посчитали неверно». Проверить не удалось — причина справа; нашли часть — слева.
       plain: true, small: true, says: checked ? `${counted.analysedWallets} wallets checked` : counting ? BLANK : '',
+      ...holdersAnswer(m, clusters.error?.message),
       detail: withRetry(<HeldHolders {...{ coinType, state, m, shown, onToggle }} />, !counting && !checked),
     },
     {
@@ -83,7 +84,8 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
     },
     {
       id: 'contract', name: 'Contract', waiting: asking, ...contractAnswer(token.data),
-      small: true, says: <CoinType>{coinType.split('::')[0]!}</CoinType>,
+      // Слева адрес, а не утверждение: зачёркнутый читался бы как неверный.
+      plain: true, small: true, says: <CoinType>{coinType.split('::')[0]!}</CoinType>,
       detail: withRetry(<Contract coinType={coinType} state={state} />,
         !!token.error || (!!token.data && unknown([...token.data.rights.checks, token.data.sellable]))),
     },
