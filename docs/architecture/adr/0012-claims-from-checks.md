@@ -22,6 +22,10 @@
 - `ExplainInput.checks?: Check[]`. Обещание `safety` сверяем с `mint`, `freeze`, `upgrade`, `sellable`; `holders` — с
   `clusters`; `liquidity` — с `sellable`. Есть `danger` или `warn` — `contradicted`; все `ok` — `supported`; есть
   `unknown` или проверок не передали — `not checkable`. `price_target` и `other` — всегда `not checkable`.
+- Уточнение 2026-12-24 (thinice-sdo): `ok` у `upgrade` значит «не опасно», а не «обновить нельзя». Обещание `safety`, где
+  названо обновление («not upgradeable», «immutable»), при `ok` и живом `UpgradeCap` — `contradicted`. Живой ли он, `ai`
+  узнаёт из `detail`: там нет «cannot be upgraded». Поля в контракте не добавляем; тексты связывает тест в `tests/rights`.
+  Сама проверка, вердикт и AC-1 не меняются.
 - `depthUsd`: `0` — цена падает раньше первой точки сетки, на экране «under $50»; `null` — глубже сетки, «over» и
   последняя точка. На мелких пулах величина завышена интерполяцией, поэтому рядом ставим «≈»
   или слово «about» (в рукописном и печатном шрифте ADR-0031 знака «≈» нет).
