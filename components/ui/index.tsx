@@ -39,6 +39,8 @@ export const outcomeText = (id: keyof typeof SELLS_FIRST | number, analysedOnly 
 
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 export const mapHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`;
+/** Сумма из такого адреса; её нет или это не сумма — undefined. */
+export const readAmount = (asked: unknown) => (Number.isFinite(Number(asked)) && Number(asked) > 0 ? Number(asked) : undefined);
 
 /** Время в UTC, чтобы сервер и браузер нарисовали одно и то же. */
 export const utc = (at: string) => `${at.slice(0, 16).replace('T', ' ')} UTC`;
