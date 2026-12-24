@@ -4,6 +4,7 @@
 // из-за non-scaling-stroke длина считается в пикселях экрана. Обёртки друг в друга не вкладываем; можно только в ту,
 // что сама ещё ждёт (`answer={null}`).
 // Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
+// Число в нём — своё время жеста в мс: шестидесяти крестам карты одного штриха мало.
 // `data-ink-on` — штрих у линии (`line`): в очереди не стоит, начинается, когда линия нарисована на эту долю, 0–1.
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
 // `cssMs` — исключение: время штрихов стоит в CSS экрана, очередь не считаем. Так первый экран пишет сам HTML сервера.
@@ -23,8 +24,9 @@ function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
   const dots = inks.filter((el) => el.dataset.ink === 'dot').length;
   const all = inks.map((el) => {
     const ink = el.dataset.ink as Ink;
-    const whole = ink === 'dot' ? ink : el.closest('[data-ink-whole]');
-    const ms = ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink];
+    const whole = ink === 'dot' ? ink : el.closest<HTMLElement>('[data-ink-whole]');
+    const own = whole === 'dot' ? 0 : Number(whole?.dataset.inkWhole);
+    const ms = own || (ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink]);
     const parts = whole === 'dot' ? dots : whole?.querySelectorAll('[data-ink]').length ?? 1;
     return { el, ink, whole, on: el.dataset.inkOn, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: ms / parts };
   });

@@ -508,12 +508,12 @@ describe('карта кошельков', () => {
   const wallets = Array.from({ length: 390 }, (_, i) => wallet(i + 1));
   const group: Cluster = { id: 'linked-1', kind: 'linked', wallets, links: [], tokens: '4000000000000000', supplyPct: 6.7, netChange24h: '0', valueUsd: null };
   // У каждого теста своя монета: показанный ответ второй раз не пишется.
-  const map = (name: string, sold: string[] = []) => {
+  const map = (name: string, sold: string[] | null = [], linked = group) => {
     const state: ScreenState = {
       token: { data: token() }, curve: { data: curve }, wider: { data: curve }, amountUsd: 1_000,
-      clusters: { data: { check: { id: 'clusters', status: 'warn', title: '', detail: '', source: '' }, clusters: [group], largestHolder: null, analysedWallets: 400, stamp: curve.stamp } },
+      clusters: { data: { check: { id: 'clusters', status: 'warn', title: '', detail: '', source: '' }, clusters: [linked], largestHolder: null, analysedWallets: 400, stamp: curve.stamp } },
     };
-    return <MapView coinType={name} state={state} sold={new Set(sold)} onSold={() => {}} onRetry={() => {}} />;
+    return <MapView coinType={name} state={state} sold={sold && new Set(sold)} onSold={() => {}} onRetry={() => {}} />;
   };
   const inked = (box: El) => box.querySelector('.map')!.querySelectorAll('[data-ink]');
   const phrase = (box: El) => box.querySelector('.ti-verdict')!.textContent;
@@ -534,6 +534,26 @@ describe('карта кошельков', () => {
     wait(1_300);
     expect([page.writing(), inked(page.box)]).toEqual([undefined, []]);
     expect(mount(map('open')).writing()).toBeUndefined();
+  });
+
+  test('открылась с вычеркнутой группой: кружки, кольца с подписями, затем кресты — всё за 1,2 с, сумма верна с начала', () => {
+    // Четверти кошельков монету переслали: у группы два кольца и две подписи.
+    const members = wallets.map((address, i) => ({ address, tokens: '10000000000000', boughtAt: i % 4 ? new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() : null }));
+    const page = mount(map('sold at once', null, { ...group, members }));
+    const of = (...inks: string[]) => inked(page.box).filter((el) => inks.includes(el.attrs['data-ink']!));
+    const [dots, hoops, crosses] = [of('dot'), of('ring', 'word'), of('strike')];
+    expect([dots.length, hoops.length, crosses.length]).toEqual([dots.length, 4, dots.length]);
+    expect(dots.length).toBeGreaterThan(30);
+    const begins = (marks: El[]) => Math.min(...marks.map((el) => ms(el, '--ink-at')));
+    expect(begins(hoops)).toBeGreaterThanOrEqual(ends(dots));
+    expect(begins(crosses)).toBeGreaterThanOrEqual(ends(hoops));
+    expect(ends(crosses)).toBeLessThanOrEqual(1_200);
+    // Крестам хватает времени, чтобы их было видно: не меньше пятой части записи.
+    expect(ends(crosses) - begins(crosses)).toBeGreaterThanOrEqual(240);
+    const said = phrase(page.box);
+    expect(said).toMatch(/^390 linked wallets sell first,.*\$\d+ back/);
+    wait(1_300);
+    expect([page.writing(), inked(page.box), phrase(page.box)]).toEqual([undefined, [], said]);
   });
 
   test('390 кошельков вычёркиваются по одному за 0,5 с, фраза с суммой меняется один раз — после последнего', () => {
@@ -592,6 +612,10 @@ describe('карта кошельков', () => {
     page.show(map('reduced', wallets));
     expect([page.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
     expect(phrase(page.box)).toContain('390 linked wallets sell first');
+    const opened = mount(map('reduced, sold at once', null));
+    expect([opened.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
+    expect(phrase(opened.box)).toContain('390 linked wallets sell first');
+    expect(opened.box.querySelector('.map')!.querySelectorAll('[pathLength]')).toHaveLength(60 + 1);   // кресты и кольцо
   });
 });
 

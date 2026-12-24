@@ -41,13 +41,12 @@ const report = (part: Partial<ClusterReport> = {}): ClusterReport => ({
 });
 const three = report({ clusters: [LINKED, CREATOR], largestHolder: OUTSIDE });
 
-/** Экран с нажатиями: `onSold` меняет то, с чем рисуем в следующий раз. */
-function screen(clusters: ClusterReport | ScreenState['clusters'] = report(), part: Partial<ScreenState> = {}) {
+/** Экран с нажатиями: `onSold` меняет то, с чем рисуем в следующий раз. Начинаем с «Nobody»; `null` — карта только открылась. */
+function screen(clusters: ClusterReport | ScreenState['clusters'] = report(), part: Partial<ScreenState> = {}, sold: ReadonlySet<string> | null = new Set()) {
   const state: ScreenState = {
     // wider — тот же ответ: сетка из фикстуры покрывает не всех продавцов сразу, и экран ждал бы вторую кривую (ADR-0015).
     token: { data: token() }, curve: { data: curve }, wider: { data: curve }, clusters: 'check' in clusters ? { data: clusters } : clusters, amountUsd: 1_000, ...part,
   };
-  let sold: ReadonlySet<string> = new Set();
   const onRetry = vi.fn();
   const props = () => ({ coinType: LOFI, state, sold, onSold: (next: ReadonlySet<string>) => { sold = next; }, onRetry });
   const find = <P,>(type: unknown) => elements(() => MapView(props())).filter((node) => node.type === type) as unknown as ReactElement<P>[];
@@ -61,7 +60,52 @@ function screen(clusters: ClusterReport | ScreenState['clusters'] = report(), pa
     button: (name: string) => elements(() => MapView(props())).find(({ props: p }) => p.children === name && p.onClick)!.props.onClick!({} as never),
   };
 }
+const opened = (clusters?: ClusterReport | ScreenState['clusters'], part?: Partial<ScreenState>) => screen(clusters, part, null);
 const after = (tokens: number) => `${usd(queueUsd(curve, 1_000, tokens)!)} back`;
+
+describe('карта открылась', () => {
+  test('вычеркнута крупнейшая связанная группа: сумма и строка — как у исхода, с которым открыт экран токена', () => {
+    const map = opened(report({ clusters: [LINKED, { ...LINKED, id: 'linked-3', wallets: range(30, 3), tokens: coins(1_000_000), supplyPct: 1.7 }, CREATOR] }));
+    const outcome = model(map.state).outcomes.find(({ id }) => id === 'linked')!;
+    expect(map.phrase()).toBe(`4 linked wallets sell first, ${usd(outcome.usd!)} back`);
+    expect(map.markup()).toMatch(/aria-pressed="true"><span>4 linked wallets</);
+    expect(map.markup().match(/aria-pressed="true"/g)).toHaveLength(1 + LINKED.wallets.length);
+    expect(map.markup().match(/data-ink="strike"/g)).toHaveLength(LINKED.wallets.length);
+  });
+
+  test('нажатия идут от неё: вернуть один кошелёк, «Nobody», повтор строки', () => {
+    const map = opened(three);
+    map.tap(wallet(4));
+    expect(map.phrase()).toBe(`3 of 4 linked wallets sell first, ${after(3_000_000)}`);
+    const none = opened(three);
+    none.button('Nobody');
+    expect(none.phrase()).toBe(`You sell first, ${after(0)}`);
+    expect(none.markup()).not.toMatch(/aria-pressed="true"|data-ink="strike"/);
+    const again = opened(three);
+    again.row('linked-1');
+    expect(again.phrase()).toBe(`You sell first, ${after(0)}`);
+  });
+
+  test('проверка не удалась, монеты группы проданы, связанной группы нет, продать нельзя — никто не вычеркнут', () => {
+    const failed = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
+    const t = token();
+    const stuck = { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const, detail: 'A test sale failed' } } } };
+    for (const map of [
+      opened(failed), opened(report({ check: status('unknown', 'Started on a launchpad'), clusters: [] })),
+      opened(report({ clusters: [{ ...LINKED, tokens: '0', supplyPct: 0 }], largestHolder: OUTSIDE })),
+      opened(report({ clusters: [CREATOR] })), opened(three, stuck),
+    ]) {
+      expect(map.markup()).not.toMatch(/aria-pressed="true"|data-ink="strike"/);
+      expect(map.phrase()).not.toMatch(/linked wallets sell/);
+    }
+  });
+
+  test('проверили не всех, но группа найдена — вычеркнута, как и на экране токена', () => {
+    const map = opened(report({ check: status('unknown', 'At least 6.7% is held by linked wallets, some were not checked') }));
+    expect(map.phrase()).toBe(`4 linked wallets sell first, ${after(4_000_000)}`);
+    expect(map.seen()).toContain('Not checked. At least 6.7% is held by linked wallets');
+  });
+});
 
 describe('нажатие на кошелёк', () => {
   test('меняет сумму без сети: часть группы — поровну, вся — как у готового исхода', () => {
@@ -125,6 +169,7 @@ describe('нажатие на кошелёк', () => {
     expect(ten.markup).toContain('<span>The creator’s group, 10 wallets</span>');
     expect(ten.markup).toContain('aria-label="The creator’s group, 10 wallets"');
     expect(text(ten.markup)).toContain('the creator’s group, 10 wallets 1.7%');
+    expect(text(ten.markup)).toContain('What links 10 wallets in the creator’s group Direct token transfer');
     ten.map.tap(wallet(20));
     expect(ten.map.phrase()).toMatch(/^1 of the creator’s group sells first, /);
     ten.map.tap(wallet(21));
@@ -156,7 +201,7 @@ describe('почему и что сейчас', () => {
   test('один владелец — только при сильных связях всей группы', () => {
     const seen = screen(three).seen();
     expect(seen).toContain('Why 4 wallets are one owner Shared funding source Direct token transfer');
-    expect(seen).toContain('What links 1 other wallet to the creator Direct token transfer');
+    expect(seen).toContain('What links 2 wallets in the creator’s group Direct token transfer');
     expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
     expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Similar buy size');
@@ -165,6 +210,15 @@ describe('почему и что сейчас', () => {
 
   test('что делают: доля, стоимость и изменение за сутки', () => {
     expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once In 24 hours Down 1\.5K tokens/);
+  });
+
+  test('доли одни и те же в тексте проверки, в подписи и внизу: текст выводится как есть', () => {
+    const detail = '0.01% of the supply is held by linked wallets. 5 wallets checked';
+    const map = screen(report({ check: status('warn', detail), clusters: [{ ...LINKED, supplyPct: 0.0131 }] }));
+    expect(map.seen()).toContain(detail);
+    expect(map.seen()).toContain('Still hold 0.01% of supply');
+    expect(map.markup()).toContain('circled as one group, 0.01% of supply');
+    expect(map.markup()).not.toContain('0.0131');
   });
 
   test('обозреватель — только для настоящих адресов', () => {

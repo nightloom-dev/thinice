@@ -189,6 +189,14 @@ describe('карта по времени покупки', () => {
     expect(text(markup)).toContain('Left to right: when it first bought.');
   });
 
+  test('у связанной группы два кольца — правое подписано; одно кольцо или без колец — подписи нет', () => {
+    const second = 'same group, got coins by transfer';
+    const said = (wallets: [number, number | null][], over?: Partial<WalletGroup>) => text(map([timed(wallets, over)]));
+    expect(said([[4, 0], [3, 20], [2, null], [1, null]])).toContain(second);
+    for (const wallets of [[[4, 0], [3, 20]], [[4, null], [3, null]], [[4, 0]]] as [number, number | null][][]) expect(said(wallets)).not.toContain(second);
+    expect(said([[4, 0], [3, 20], [2, null]], { id: 'holder', linked: false })).not.toContain(second);
+  });
+
   test('порядок появления — общий на все группы; после первого письма кружки не движутся', () => {
     const groups = [timed([[4, 0], [3, 20]]), timed([[2, 10], [1, 30]], { id: 'creator' }, 10)];
     expect([...map(groups).matchAll(/data-ink-order="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([0, 2, 1, 3]);

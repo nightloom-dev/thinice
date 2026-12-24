@@ -575,7 +575,9 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .map-more { margin-top: var(--space-2); }
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }
-.map-group > .pen-note { width: fit-content; margin: 10px 0 0; white-space: pre-line; }
+.map-notes { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.map-notes > .pen-note { margin: 10px 0 0; white-space: pre-line; }
+.map-notes > .map-second { min-width: min-content; margin-left: auto; text-align: center; }
 .map-when { flex: 0 0 100%; min-height: 2lh; } .map-when > p { text-align: center; white-space: pre; }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
 .holders .main { min-height: min(29vw + 15px, 400px); } .holders .outs { min-height: 180px; } .map-wait { min-height: 420px; }
