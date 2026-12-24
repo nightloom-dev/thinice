@@ -20,16 +20,17 @@ function sellerFirst({ state, m: { x, partial } }: FactProps) {
   return partial ? 'linked wallets we found sell first' : sellsFirst('linked');
 }
 
-export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'who' | 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
+/** `open` — строка раскрыта: звать открыть её уже незачем. */
+export function simulationFact({ state, m }: FactProps, open: boolean): Pick<FactRow, 'who' | 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
   const proof = proofOf(state, m);
   const seller = sellerFirst({ state, m });
-  // До симуляции — сумма по кривой. Ещё считаем — пустые строки той же высоты: «No sum yet» сказать рано.
+  // До симуляции — сумма по кривой. Ещё считаем — пустые строки той же высоты: «Not checked» сказать рано.
   const counting = m.valueLoading || (!m.counted && !state.clusters.error);
-  const none = counting ? { who: BLANK, says: BLANK } : { who: 'No sum yet', says: `if ${seller}` };
+  const none = counting ? { who: BLANK, says: BLANK } : { who: NOT_CHECKED, says: `if ${seller}` };
   const formula = (sum: string) => ({ who: `If ${seller},`, says: `our formula says ${sum}` });
   const said = m.formulaUsd === null ? none : formula(usd(m.formulaUsd));
   const { data } = proof ?? {};
-  if (!data?.ok || data.curveUsd === null) return { ...said, waiting: !!proof && !data && !proof.error, none: proof ? undefined : 'open to run it' };
+  if (!data?.ok || data.curveUsd === null) return { ...said, waiting: !!proof && !data && !proof.error, none: proof ? undefined : open ? BLANK : 'open to run it' };
   // Формула наша, но здесь проверяют её саму: черта и значит «посчитали неверно».
   // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.
   const agreed = data.leftUsd === null ? null : data.curveUsd - Math.abs(data.curveUsd - data.leftUsd);

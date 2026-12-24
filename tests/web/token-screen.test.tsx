@@ -16,6 +16,7 @@ import { eventsOf, inTurn, screenEvents } from '../../components/token-screen/sc
 import { TokenView } from '../../components/token-screen/view';
 import { outcomeText, usd } from '../../components/ui';
 import { queueUsd, sell } from '../../lib/curve.ts';
+import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, CurveResponse, QueueSource, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
@@ -60,6 +61,11 @@ const real = (i: number): Partial<ScreenState> => {
 const deep = real(3), lofi = real(0);
 // В снимке от группы LOFI остался один адрес из 390.
 lofi.clusters!.data!.clusters[0]!.wallets = Array.from({ length: 390 }, (_, n) => `0xb${n}`);
+/** DEEP, у которого дошли все проверки: вердикт solid. */
+const safeDeep = (supplyPct = 54.435): Partial<ScreenState> => {
+  const { check, clusters: [creator], ...rest } = deep.clusters!.data!;
+  return { ...deep, clusters: { data: { ...rest, check: { ...check, status: 'ok' }, clusters: [{ ...creator!, supplyPct }] } } };
+};
 const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
   const t = token();
@@ -744,12 +750,15 @@ test('место под фразой — ровно под самый длинн
   const two = under(render({ clusters: { data: { ...group, clusters: [crowd(1_390, 16.69), crowd(120, 11.24)], check: { ...group.check, status: 'unknown' } } },
     base: { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1390' }, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } } }));
   expect(two.level).toBe('Danger. At least 1510 linked wallets hold 27.93% of supply, and not every wallet was checked.');
+  // «Safe.» с долей создателя: DEEP со всеми проверками, на любую сумму и при любом исходе.
+  const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
+  for (const s of safe) expect(s.level).toMatch(/^Safe\. .*The creator holds 54\.44% of supply\.$/);
   // Суммы нет — нет и источника под вердиктом.
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
-    })))).concat(group390, two);
+    })))).concat(group390, two, safe);
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
   for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
@@ -982,6 +991,19 @@ describe('ответ и причины', () => {
     }
     // Кривой нет: на экране вердикта нет, а в модели он не зелёный.
     expect(model(state({ ...clean, curve: down, amountUsd: 100 })).verdict).toMatchObject({ level: 'cracking', reason: { checkId: 'exit', lossUsd: null } });
+  });
+
+  test('у «Safe.» есть причина, а с крупной долей создателя — и она; уровень от неё не меняется', () => {
+    expect(level(render({ clusters: { data: NONE }, amountUsd: 100 }))).toMatch(/^Safe\. Your sale lowers the price by [\d.]+%, and the pool fee is 0\.25%\.$/);
+    for (const [supplyPct, said] of [[54.435, ' The creator holds 54.44% of supply.'], [CRACKING_CLUSTER_SUPPLY_PCT, ' The creator holds 5% of supply.'], [4.99, '']] as const) {
+      const part = safeDeep(supplyPct);
+      expect(model(state(part)).verdict!.level).toBe('solid');
+      expect(level(render({ ...part, outcome: 'you' })).replace(/[\d.]+%, and the pool fee is [\d.]+%/, '#')).toBe(`Safe. Your sale lowers the price by #.${said}`);
+      // Во фразе другой исход — причина всё равно есть.
+      expect(level(render({ ...part, outcome: 1 })).slice('Safe. '.length, -said.length || undefined)).toMatch(/^If price returns .*\.$/);
+    }
+    // Вердикт не solid — причина прежняя, без доли создателя.
+    expect(level(render({ clusters: { data: { ...report(coins(1_000_000), 'creator'), clusters: [{ ...report(coins(1_000_000), 'creator').clusters[0]!, supplyPct: 40 }] } } }))).not.toContain('The creator holds');
   });
 
   test('продать нельзя или нет рынка — No way out и что делать; купить не предлагаем', () => {
@@ -1228,6 +1250,11 @@ describe('режим «Holding»', () => {
     expect(render()).toMatch(/<select aria-label="Buying or holding">/);
     expect(render({ curve: down })).not.toContain('aria-label="Buying or holding"');
     expect(main(render({ curve: down }))).toMatch(/^Buying LOFI/);
+    // Место под треугольник занято до выбора: ответ не переносит заголовок на вторую строку.
+    const printed = (part: Partial<ScreenState>) => render({ ...deep, ...part }).match(/<h1.*?<br\/>/)![0]
+      .replace(/ style="[^"]*"|<select.*?<\/select>|<\/?span[^>]*>/g, '').replace(/^<h1[^>]*>/, '');
+    expect(printed({ curve: {}, wider: undefined })).toBe(printed({}));
+    expect(printed({}).match(/<svg/g)).toHaveLength(2);
     const onHolding = vi.fn();
     pick({ holding: Q }, onHolding)!('buying');
     expect(onHolding).toHaveBeenCalledExactlyOnceWith(undefined);

@@ -263,7 +263,7 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Contract', { token: { data: rights({ mint: 'danger', sellable: 'danger' }) } }).says).toContain('cannot be sold');
     // Одно не проверено — «nothing dangerous» сказать нельзя; найденное плохое это не прячет.
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
-    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('can mint more');
+    expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('a contract controls minting');
     expect(fact('Contract', { token: down })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
     expect(fact('Contract', { token: {} })).toEqual({ says: 'Contract 0xf22d…7503', tick: false });
     // Зачёркнутый адрес читался бы как неверный: черты нет, каким бы ни был ответ. Напечатан он мельче ответа, как адреса везде.
@@ -304,16 +304,21 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(holder({ scannedAt: at })).toBe(`${sum(2_000_000, 1_000, 'the largest holder sells')} open to run it`);
     expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11, 1_000, '1% of supply sells')} open to run it`);
     const partial = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Two wallets did not answer') });
-    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation No sum yet if linked wallets we found sell first open to run it');
+    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation Not checked if linked wallets we found sell first open to run it');
     expect(fact('Simulation', { ...proof(), clusters: { data: partial } }).says).toContain('If linked wallets we found sell first, our formula says $967.74');
-    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «No sum yet» говорить рано: место под обе строки пустое.
+    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «Not checked» говорить рано: место под обе строки пустое.
     for (const part of [{ curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation No sum yet if linked wallets sell first open to run it');
+      expect(fact('Simulation', part).says).toBe('Simulation Not checked if linked wallets sell first open to run it');
     }
     for (const part of [{ clusters: {} }, { curve: {} }, { token: {} }]) {
       expect(fact('Simulation', part).says).toBe('Simulation open to run it');
       expect(cells('Simulation', part)).toContain('<span class="print-base"><span class="ti-fact-who print-base">\u00a0 </span>\u00a0</span>');
     }
+    // Строка уже раскрыта — звать открыть её незачем; место справа занято.
+    const open = markup({}, 'simulation');
+    expect(open).toContain('aria-label="Live simulation"');
+    expect(open).not.toContain('open to run it');
+    expect(open.split('>Simulation</span>')[1]).toMatch(/^.*?<span class="ti-fact-none print-row">\u00a0<\/span>/);
     // Формула — не ответ: кегль как у адреса в Contract, а не как у сумм трекера.
     for (const part of [{}, { curve: {} }, proof()]) {
       expect(cells('Simulation', part)).toContain('<span class="print-base">');

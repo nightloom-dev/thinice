@@ -90,7 +90,7 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
         !!token.error || (!!token.data && unknown([...token.data.rights.checks, token.data.sellable]))),
     },
     // Симуляция и объяснение — про покупку: в «Holding» их нет.
-    ...(buying ? [{ id: 'simulation' as const, name: 'Simulation', small: true, ...simulationFact({ state, m }), detail: <Simulation state={state} m={m} onCheck={onCheck} /> }] : []),
+    ...(buying ? [{ id: 'simulation' as const, name: 'Simulation', small: true, ...simulationFact({ state, m }, open === 'simulation'), detail: <Simulation state={state} m={m} onCheck={onCheck} /> }] : []),
   ];
   return (
     <>

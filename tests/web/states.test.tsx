@@ -89,7 +89,7 @@ async function open(part: Partial<typeof routes> = {}) {
 const pass = async (ms: number) => { vi.advanceTimersByTime(ms); await settle(); };
 
 describe('ждём', () => {
-  const POOL = 'The printed part comes first, the corrections a moment later.';
+  const POOL = 'Pool depth first, then the wallets.';
   const PAPER = 'Every way it can go, one after another.';
   test.each<[string, string, Partial<Record<Route, () => Promise<Response>>>]>([
     ['reading the pool', POOL, { token: waits, curve: waits, clusters: waits }],
