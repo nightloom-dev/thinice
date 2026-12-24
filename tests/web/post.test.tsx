@@ -45,8 +45,12 @@ const explained: ExplainResponse = {
 };
 const error: ApiError['error'] = { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer. Try again.' };
 
-const render = (part: Partial<Checked> = {}) =>
+const drawn = (part: Partial<Checked> = {}) =>
   html(<PostView checked={{ text: post, coin, claims, explain: { data: explained }, state, ...part }} onRetry={() => {}} />);
+/** Невидимая копия самого длинного ответа под разбором: она только держит место. */
+const spare = /<div class="held" aria-hidden="true">(.*?)<\/div>(?=<\/div><div><div class="btns">)/;
+/** Что видит человек: без этой копии. */
+const render = (part: Partial<Checked> = {}) => drawn(part).replace(spare, '');
 /** Заголовок экрана: на странице он один. */
 const title = (part: Partial<Checked> = {}) => {
   const found = [...html(<PostTitle checked={{ text: post, coin, claims, explain: { data: explained }, state, ...part }} />).matchAll(/<h1[^>]*>(.*?)<\/h1>/g)];
@@ -59,8 +63,8 @@ const struck = (markup: string) => [...markup.split('What comes back')[0]!.match
 const rows = (markup: string) => [...markup.matchAll(/<li class="tw">.*?<\/li>/g)].map(([row]) => row);
 const print = fontWidth('public/fonts/besley-400.ttf');
 /** Сколько строк займёт печатный текст размера `size` в колонке `box`. */
-const lines = (words: string, box: number, size = 16) => words.split(' ').reduce(({ count, at }, word) => {
-  const wide = print(word) * size, space = print(' ') * size;
+const lines = (words: string, box: number, size = 16, width = print) => words.split(' ').reduce(({ count, at }, word) => {
+  const wide = width(word) * size, space = print(' ') * size;
   return at && at + space + wide > box ? { count: count + 1, at: wide } : { count, at: at + (at ? space : 0) + wide };
 }, { count: 1, at: 0 }).count;
 /** Колонка страницы на экране шириной `screen`: поля — из `.ti-page`, их сверяет тест места под пояснение. */
@@ -394,23 +398,28 @@ describe('первая строка', () => {
     }
   });
 
-  test('сеть не даёт продать — в разборе коротко, текст её ошибки только у крупной суммы', () => {
-    const blockedBy = (detail: string) => {
+  test('сеть не даёт продать — везде коротко, текст её ошибки любой длины свёрнут под разбором', () => {
+    const blockedBy = (detail: string, words = aped) => {
       const data = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail } };
       const part = { state: { ...state, token: { data } } };
-      const markup = render({ text: aped, ...part });
-      return { said: first(part), row: text(rows(markup).at(-1)!), held: text(/<p class="held".*?<\/p>/.exec(markup)![0]), end: text(markup.split('What comes back')[1]!) };
+      const markup = render({ text: words, ...part });
+      return { said: first(part), row: text(rows(markup).at(-1)!), held: text(/<p class="held".*?<\/p>/.exec(markup)?.[0] ?? ''), end: markup.split('What comes back')[1]! };
     };
     const detail = `The network rejects a buy and an immediate sale: ${'MoveAbort in 0x2::coin::split, '.repeat(9)}code 7`;
     const { said, row, held, end } = blockedBy(detail);
     expect(said).toBe('Follow it with $500 and $0 comes back. The network blocks selling it.');
     expect(said.length).toBeLessThan(held.length);
     expect(row).toBe('Aped $500 $0 back The network blocks selling it.');
-    expect(end).toContain(detail);
+    for (const [markup, shown] of [[end, 'Buying LOFI. The network blocks selling it'], [blockedBy(detail, post).end, 'Buying LOFI. The network blocks selling it $500 $0 back']] as const) {
+      expect(markup).toContain(`<details><summary>What the network answered</summary><p>${detail}</p></details>`);
+      expect(text(markup.replace(/<details>.*?<\/details>/, ''))).toMatch(new RegExp(`^"> ${shown.replaceAll('$', '\\$')} Check this trade`));
+    }
     // Начало этой фразы пишет проверка: сменится там — длинный текст вернётся в первую строку.
     expect(readFileSync('lib/simulate/sellable.ts', 'utf8')).toContain('`The network rejects ');
     // Рынка нет — сеть ни при чём.
-    expect(blockedBy('No market to sell this coin').said).toContain('$0 comes back. No market to sell this coin.');
+    const { said: none, end: market } = blockedBy('No market to sell this coin');
+    expect(none).toContain('$0 comes back. No market to sell this coin.');
+    expect(market).not.toContain('<details>');
   });
 
   test('пока суммы нет — место под фразу занято строкой, которую не видно и не слышно', () => {
@@ -437,7 +446,7 @@ describe('первая строка', () => {
     }
     expect(held({ text: post })).toBeUndefined();
     const css = readFileSync('components/ink/screens.css', 'utf8');
-    expect(css).toContain(':is(.post-from, .post-title) > * { grid-area: 1 / 1; } :is(.post-from, .post-title) > .held { visibility: hidden; }');
+    expect(css).toContain(':is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; } :is(.post-from, .post-title, .post-sum) > .held { visibility: hidden; }');
   });
 
   test('«5k» без знака доллара — та же фраза и своя строка с суммой назад', () => {
@@ -632,31 +641,59 @@ describe('сумма под разбором', () => {
     for (const part of [{ curve: { error } }, { curve: { error: { code: 'NO_MARKET' as const, message: '' } } }]) expect(money(part)).not.toContain('back');
   });
 
-  test('место под ответ занято сразу: кнопки под ним не сдвигаются ни на одном экране, с суммой в посте и без неё', () => {
+  test('место под ответ занято сразу: кнопки под ним не сдвигаются ни на одном экране, с длинным именем монеты и с коротким, с суммой в посте и без неё', () => {
     const css = readFileSync('components/ink/screens.css', 'utf8');
     // Кнопки — под текстом слева, а не сбоку от него.
     expect(css).toMatch(/^\.post-end \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/m);
-    const [, base, sum] = /^\.post-sum \{ --sum: 0px; min-height: calc\((\d)lh \+ var\(--sum\)\); \} \.post-sum\.is-whole \{ --sum: (\d+)px; \}$/m.exec(css)!;
-    const kept = until(css, '.post-sum');
-    expect(kept).toHaveLength(3);
+    // Ответ и копия, которая держит место, — в одной ячейке; числом высоту не задаём.
+    expect(css).toContain(':is(.post-title, .post-sum) { display: grid; grid-template-columns: minmax(0, 1fr); }');
+    expect(css).not.toMatch(/\.post-sum[^{}]*\{[^}]*height/);
     const pen = fontWidth('public/fonts/nanum-pen.ttf'), row = 19 * 1.35;
-    for (const whole of [true, false]) {
-      // Самый длинный ответ: группа в 1000 кошельков, проверили не всех, источник — «Cetus Aggregator».
-      const markup = render({ text: whole ? post : `${post}. Aped $500`, state: { ...state!, clusters: { error } } }).split('What comes back')[1]!;
-      expect(markup).toContain(whole ? '<div class="post-sum print-row is-whole" role="status">' : '<div class="post-sum print-row" role="status">');
-      const [even, linked, source] = [/<span class="ti-even">.*?<\/p>/, /<p>Linked .*?<\/p>/, /<p class="fine">.*?<\/p>/].map((part) => text(part.exec(markup)![0])) as [string, string, string];
-      const rise = /[\d.,]+%$/.exec(even)![0];
-      for (const screen of screens) {
-        const box = column(screen);
-        // Отступы: 8 px у безубытка, 12 px у источника.
-        let need = 8 + 12 + row * (1 + lines(even.replace(rise, ''), box - pen(rise) * 19 * 1.75, 19) + lines(linked, box, 19) + lines(source.replace('Sui GraphQL', 'Cetus Aggregator'), box, 19));
-        if (whole) {
-          const label = 'Buying LOFI. If price returns to where it was before you bought and 1000 linked wallets sell first:';
-          need += lines(label, box, 18) * 18 * 1.35 + 14 + Math.min(86, screen * 0.21) * 1.2 + 14 + 0.7 * (screen > 860 ? 120 : screen > 420 ? 90 : screen * 0.21);
-        }
-        const rows = parseFloat((kept.findLast(({ px }) => screen <= px)?.value ?? `calc(${base}lh`).replace('calc(', ''));
-        expect(need, `${screen} px, ${whole ? 'без суммы в посте' : 'с суммой'}`).toBeLessThanOrEqual(rows * row + (whole ? Number(sum) : 0));
+    // «rise 18%» не рвётся: печатное слово и число пером в 1.75 раза крупнее.
+    const even = (word: string) => { const [said, ...rise] = word.split('\u00a0'); return print(said!) + (rise.length ? print(' ') + pen(rise.join(' ')) * 1.75 : 0); };
+    /** Высота ответа на экране шириной `screen`; отступы: 8 px у безубытка, 12 px у источника, 22 px у раскрытия. */
+    const tall = (block: string, screen: number) => {
+      const box = column(screen);
+      const [amount = ''] = /<div class="ti-amount">.*?<\/div>/.exec(block) ?? [];
+      const label = text(/<p class="print-text">.*?<\/p>/.exec(amount)?.[0] ?? '');
+      let height = amount && lines(label, box, 18) * 18 * 1.35 + 14 + Math.min(86, screen * 0.21) * 1.2 + 14 + 0.7 * (screen > 860 ? 120 : screen > 420 ? 90 : screen * 0.21);
+      const rest = block.replace(amount, '').replace(/<details><summary>(.*?)<\/summary>.*?<\/details>/, (_, words: string) => { height = Number(height) + 22 + row * lines(words, box, 19); return ''; });
+      height = Number(height) + (rest.includes('<button') ? row : 0);
+      for (const [p, name = ''] of rest.matchAll(/<p(?: class="([^"]*)")?[^>]*>.*?<\/p>/g)) {
+        const [, rise] = /<span class="ti-nowrap">(.*?)<\/p>/.exec(p) ?? [];
+        if (rise) height += row + 8 + row * lines(`To break even, the price has to ${text(rise).replaceAll(' ', '\u00a0')}`, box, 19, even);
+        else if (name.includes('ti-pen')) height += 36 * 0.8;
+        else if (name === 'fine') height += 12 + row * lines(text(p), Math.min(box, 62 * print('0') * 19), 19);
+        else height += row * lines(text(p), box, 19);
       }
+      return height;
+    };
+    const stamp = { ...curve.stamp, source: 'Cetus Aggregator' };
+    /** Вернётся в `less` раз меньше: у безубытка бывает и «18%», и «about 1,000×». */
+    const poorer = (less: number) => ({ ...state!, clusters: { error }, curve: { data: { ...curve, stamp, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / less })) } } });
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: `The network rejects a buy and an immediate sale: ${'MoveAbort '.repeat(99)}` } };
+    const answers: Partial<Checked>[] = [
+      { state: undefined }, { explain: undefined }, ...[1, 3, 1_000].map((less) => ({ state: poorer(less) })),
+      { state: { ...state!, token: { data: blocked } } }, { state: { ...state!, curve: { error } } }, { state: { ...state!, curve: { error: { code: 'NO_MARKET', message: 'No market for this coin' } } } },
+    ];
+    const [short, long] = [LOFI, `0x${'8'.repeat(64)}::fartcoin::FARTCOIN`];
+    const kept = (coinType: string, words: string) => spare.exec(drawn({ text: words, coin: { ...coin, coinType } }))![1]!;
+    for (const words of [post, `${post}. Aped $500`]) {
+      for (const coinType of [short, long]) {
+        const place = kept(coinType, words);
+        // Копия не зависит от того, что уже пришло: место одно с первой секунды.
+        const seen = answers.map((part) => {
+          const markup = drawn({ text: words, coin: { ...coin, coinType }, ...part });
+          expect(spare.exec(markup)![1]).toBe(place);
+          return /<div class="post-sum print-row" role="status"><div>(.*?)<\/div><div class="held"/.exec(markup)![1]!;
+        });
+        expect(seen[2]).toMatch(/To break even.*Linked wallets were not checked\..*Cetus Aggregator/);
+        for (const screen of screens) {
+          for (const answer of seen) expect(tall(answer, screen), `${screen} px, ${coinType}: ${text(answer)}`).toBeLessThanOrEqual(tall(place, screen));
+        }
+      }
+      // Источник с длинным именем занимает вторую строку и на широком экране.
+      expect(tall(kept(long, words), 1_200) - tall(kept(short, words), 1_200)).toBeCloseTo(row);
     }
   });
 
