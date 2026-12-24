@@ -216,14 +216,14 @@ describe('лёд', () => {
     expect(text(render(over))).not.toMatch(/ice holds up to|Buy safely/);
   });
 
-  test.each([['продать нельзя', { checks: clean({}, { sellable: 'danger' }).checks }], ['рынка нет', { curves: null }]] as [string, Given][])(
-    '%s — заштрихована вся линейка', (_, over) => {
-      const from = (markup: string) => Number(markup.match(/ti-hatch-wide" d="M(\d+)/)![1]);
-      expect(from(render(over))).toBeLessThan(20);
-      expect(from(render())).toBeGreaterThan(200);
-      expect(limit(render(over))).toBe('no amount is safe here');
-      expect(valueText(render(over))).toBe('$1,000, No way out');
-    });
+  test('продать нельзя — заштрихована вся линейка', () => {
+    const over = { checks: clean({}, { sellable: 'danger' }).checks };
+    const from = (markup: string) => Number(markup.match(/ti-hatch-wide" d="M(\d+)/)![1]);
+    expect(from(render(over))).toBeLessThan(20);
+    expect(from(render())).toBeGreaterThan(200);
+    expect(limit(render(over))).toBe('no amount is safe here');
+    expect(valueText(render(over))).toBe('$1,000, No way out');
+  });
 
   test('очередь за кластером ломает лёд и при малой потере', () => {
     expect(valueText(render({ amountUsd: 100, clusterTokens: 100_000, clustersSupplyPct: 1 }))).toBe('$100, Thin ice');
@@ -298,9 +298,9 @@ test('потеря меньше процента — безубыток с де�
 describe('без посчитанной суммы число не пишем', () => {
   test.each([
     ['загрузка', { curves: undefined }, 'selling it on paper', 1],
-    ['рынка нет', { curves: null }, 'no exit market No market', 1],
     ['сумма вне сетки', { amountUsd: 90_000 }, 'we can’t tell This amount is outside the measured range', 1],
-    // Пул не ответил — выбирать сумму не из чего: вместо линейки повтор запроса.
+    // Рынка нет или пул не ответил — выбирать сумму не из чего: линейки нет.
+    ['рынка нет', { curves: null }, 'no exit market No market', 0],
     ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, '&lt;b&gt;Router timed out&lt;/b&gt; Try again', 0],
     ['ошибка при старых кривых', { error: 'Router timed out' }, 'Router timed out Try again', 0],
   ] as [string, Given, string, number][])('%s', (_, over, reason, rulers) => {

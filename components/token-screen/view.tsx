@@ -76,6 +76,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const failed = curve.error && !m.noMarket;
   // Кривой нет, и продажи не закрыты: сказать о сумме нечего — ни вердикта, ни графика, ни линейки.
   const noAnswer = failed && !unsellable;
+  // Рынка нет — кривой тоже нет: «No way out» с причиной остаётся, а графику и линейке считать нечего.
+  const noSums = noAnswer || m.noMarket;
   const limited = curve.error?.code === 'RATE_LIMITED';
   const old = ageMs >= SCREEN_STALE_MS;
 
@@ -308,7 +310,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               coinType, symbol, amountUsd: paidUsd, tokens: got !== undefined && m.decimals !== null ? toTokens(got, m.decimals) : undefined,
             })} />
         )}
-        {!noAnswer && <div className="wide beside" ref={chart}>
+        {!noSums && <div className="wide beside" ref={chart}>
           <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setOpened(true)}
             budgetMs={opened ? penMs.change : penMs.chart} afterMs={opened ? 0 : penMs.chartAfter}>
             <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
@@ -321,7 +323,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           </Writing>
         </div>}
         {/* Прячем, а не убираем: после плана фокус возвращается на кнопку, которая его открыла. */}
-        {buying && !noAnswer && (
+        {buying && !noSums && (
           <div className="wide" hidden={planOpen}>
             <div className="tools">
               <AmountRuler label="How much you buy" value={state.amountUsd} onChange={(value) => { setStill(true); move(value); }} safeUpTo={m.safeUpTo} word={word} />
