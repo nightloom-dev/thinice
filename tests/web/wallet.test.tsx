@@ -226,7 +226,7 @@ describe('кошелёк', () => {
     expect(text(month)).toContain('4 trades, $432 lost to mistakes In the last 30 days: 2 mistakes in 2 trades.');
     expect(journal(month)).toEqual({
       rows: [
-        '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Not checked',
+        '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Amount not checked',
         '2026-12-02 Bought DEAD Overpaid pool, estimate $900 $12 lost', '2026-12-01 Bought LOFI FOMO $5,000 $420 lost',
       ],
       ticks: [true, true, false, false],
@@ -234,7 +234,7 @@ describe('кошелёк', () => {
     expect([...list.matchAll(/href="([^"]*)"/g)].map(([, href]) => href)).toEqual([5, 4, 2, 1].map((n) => `/w/tx/${digest(n)}`));
     const week = habits(TRADED, 7);
     expect(text(week)).toContain('2 trades, no mistakes found');
-    expect(journal(week).rows).toEqual(['2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Not checked']);
+    expect(journal(week).rows).toEqual(['2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Amount not checked']);
     expect(text(habits({ ...TRADED, trades: TRADED.trades!.slice(0, 1) }, 7))).toContain('1 trade, no mistakes found');
     expect(habits({ ...TRADED, trades: [trade(5, '2026-12-20T10:00', { digest: '../../t/0x2' })] }, 7)).not.toContain('<a ');
   });
