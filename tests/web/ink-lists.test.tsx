@@ -27,7 +27,7 @@ const rows = (markup: string, start = '<tr') => markup.split(start).slice(1).map
 
 const WAYS = [
   { id: 'you', label: 'You sell first', back: 940 },
-  { id: 'all', label: 'All of them sell first', back: 0.4 },
+  { id: 'all', label: 'All big sellers sell first', back: 0.4 },
   { id: 'holder', label: 'Largest holder sells first', back: null },
   { id: 5, label: '5% of supply is sold first' },
 ];
@@ -42,7 +42,7 @@ test('исходы: выбор отдаёт id, выбранный отмече�
   expect(shown.match(/ti-stroke-ring/g)).toHaveLength(1);
   expect(text(shown)).toContain('You sell first $940');
   // Меньше доллара — не ноль.
-  expect(text(shown)).toContain('All of them sell first under $1');
+  expect(text(shown)).toContain('All big sellers sell first under $1');
 });
 
 test('исход без суммы не нажимается: ждём — пусто, посчитать не удалось — «Not checked»', () => {

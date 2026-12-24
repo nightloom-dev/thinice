@@ -195,7 +195,7 @@ describe('список «Before you sell»', () => {
     }
     // 1% есть среди готовых исходов — отмечен он.
     page.click('ti-text', 'Done');
-    expect(page.marked()).toEqual(['1% of supply dumps first']);
+    expect(page.marked()).toEqual(['1% of supply sells first']);
   });
 });
 
@@ -212,7 +212,7 @@ describe('чёрные метки', () => {
     expect(page.said()).toContain(sum);
     page.key('When you sell', 'ArrowLeft', 2);           // группа продаёт уже после тебя
     expect(page.said()).toContain(`${back(HOLDER)} back`);
-    expect(page.marked()).toEqual(['Largest holder dumps first']);
+    expect(page.marked()).toEqual(['Largest holder sells first']);
     expect(page.tags()).toContain('When: 3 linked wallets sell 20 h');
   });
 
@@ -220,7 +220,7 @@ describe('чёрные метки', () => {
     const page = await open('linked-1.3_sui.6_sell.11');
     expect(page.marked()).toEqual([]);
     page.key('When: SUI', 'Delete');
-    expect(page.marked()).toEqual(['Linked wallets dump first']);
+    expect(page.marked()).toEqual(['Linked wallets sell first']);
     expect(page.said()).toContain(`${back(GROUP)} back`);
     expect(page.find('ti-scenario', 'Linked wallets').textContent).toContain(back(GROUP));
     expect(tab.doc.activeElement?.attrs['aria-label']).toBe('When: 3 linked wallets sell');   // фокус не потерян
@@ -230,7 +230,7 @@ describe('чёрные метки', () => {
     expect(page.tags()).toEqual(['When you sell 24 h']);
     // Готовый исход — уже не свой сценарий: меток и строки в адресе нет.
     page.click('ti-scenario', 'All big sellers');
-    expect(page.marked()).toEqual(['All big sellers dump first']);
+    expect(page.marked()).toEqual(['All big sellers sell first']);
     expect(page.tags()).toEqual([]);
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(page.own()).toBeNull();
@@ -241,10 +241,10 @@ describe('чёрные метки', () => {
     const before = asked.length;
     page.click('ti-fact-row', 'Holders');
     page.click('ti-btn', 'Put on the chart');            // группа уже на графике: кнопка — у держателя
-    expect(page.marked()).toEqual(['All big sellers dump first']);
+    expect(page.marked()).toEqual(['All big sellers sell first']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     page.click('ti-btn', 'Take off the chart');          // первая — у группы
-    expect(page.marked()).toEqual(['Largest holder dumps first']);
+    expect(page.marked()).toEqual(['Largest holder sells first']);
     page.click('own-open', 'Make your own');
     expect(page.ticked()).toEqual(['The largest among analysed wallets sells']);
     expect(asked).toHaveLength(before);
@@ -390,7 +390,7 @@ describe('переходы внутри приложения', () => {
     asked = [];
     await page.go('?amount=1000');
     expect(page.said()).toContain(`${back(GROUP)} back`);
-    expect(page.marked()).toEqual(['Linked wallets dump first']);
+    expect(page.marked()).toEqual(['Linked wallets sell first']);
     expect(page.tags()).toEqual([]);
 
     await page.go(before);
@@ -451,7 +451,7 @@ describe('переходы внутри приложения', () => {
     page.click('ti-scenario', 'All big sellers');
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(refuse).toHaveBeenCalledOnce();
-    expect(page.marked()).toEqual(['All big sellers dump first']);
+    expect(page.marked()).toEqual(['All big sellers sell first']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     expect(page.tags()).toEqual([]);
   });

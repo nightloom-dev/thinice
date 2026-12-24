@@ -109,12 +109,12 @@ main > .check .ti-busy.ti-pen { margin-left: .2em; font-size: .58em; }
    Under the sum: the reason and the break-even, 2 + 1 lines on a wide screen, 4 + 2 on a phone. */
 main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 @container (max-width: 510px) { main > .check > .main .print-lead { min-height: calc(4 * 1.35em + 8px); } }
-@container (max-width: 395px) { main > .check > .main .print-lead { min-height: calc(5 * 1.35em + 8px); } }
+@container (max-width: 410px) { main > .check > .main .print-lead { min-height: calc(5 * 1.35em + 8px); } }
 @container (max-width: 365px) { main > .check > .main .print-lead { min-height: calc(6 * 1.35em + 8px); } }
 /* Below it: the verdict in words and the source, as tall as the longest of them (token-screen.test.tsx counts the lines). */
 .under { min-height: 5lh; }
 @media (max-width: 460px) { .under { min-height: 6.1lh; } }
-@media (max-width: 365px) { .under { min-height: 7.1lh; } }
+@media (max-width: 381px) { .under { min-height: 7.1lh; } }
 @media (max-width: 327px) { .under { min-height: 8.2lh; } }
 /* The outcomes: six rows while the sellers are on their way. A holder inside a group or no group at all means fewer, in the same place. */
 main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }

@@ -237,7 +237,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
     return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
-  // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает две строки (screens.css, `.under`).
+  // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает не больше трёх строк (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
     : worst.outcome === 'linked' && group ? `${group.wallets.length} wallets sell first` : sellsFirst(worst.outcome));
   const post = explain?.post;

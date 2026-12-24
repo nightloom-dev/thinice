@@ -54,7 +54,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const told = written ?? sold;
 
   const rows = sellers.map((seller) => ({ id: seller.id, label: capital(seller.pen), who: everyone([seller]) }));
-  if (sellers.length > 1) rows.push({ id: 'all', label: 'All of them', who: everyone(sellers) });
+  if (sellers.length > 1) rows.push({ id: 'all', label: 'All big sellers', who: everyone(sellers) });
   const active = sellers.filter(({ wallets }) => wallets.some((address) => sold.has(address)));
   const whole = active.every((seller) => isWhole(seller, sold));
   let chosen: string | null = null;

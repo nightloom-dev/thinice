@@ -44,8 +44,8 @@ export const NO_DECIMALS = 'Token decimals are unknown, so coin amounts cannot b
 export const OUT_OF_RANGE = 'This amount is outside the measured range.';
 
 export const outcomeName = (id: OutcomeId) =>
-  typeof id === 'number' ? `${id}% of supply dumps first`
-    : { you: 'You sell first', linked: 'Linked wallets dump first', holder: 'Largest holder dumps first', all: 'All big sellers dump first' }[id];
+  typeof id === 'number' ? `${id}% of supply sells first`
+    : { you: 'You sell first', linked: 'Linked wallets sell first', holder: 'Largest holder sells first', all: 'All big sellers sell first' }[id];
 
 export type Tone = 'bad' | 'warn' | 'unknown' | 'ok';
 
