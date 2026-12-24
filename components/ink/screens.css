@@ -165,7 +165,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .deep li { min-height: 81px; } .deep li > :not(u) { white-space: nowrap; }
 .sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
 .detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
-.detail > p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
+.detail > .pools-at + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
 .detail summary { padding: 11px 0; cursor: pointer; } .detail details li { line-height: 32px; }
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail a { color: inherit; }
 .pools-box { container-type: inline-size; overflow-x: auto; }
@@ -176,7 +176,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
   .pools :is(th, td) { padding: 0; border: 0; overflow-wrap: anywhere; }
   .pools :is(thead, tbody) tr > :nth-child(2) { grid-area: 2 / 1; } .pools :is(thead, tbody) tr > :nth-child(3) { grid-area: 2 / 2 / auto / -1; }
 }
-/* «Try again» under the proof; pressed, it leaves its place empty. So does the pool table: the last one lies unseen under «Reading the pools…». */
+/* «Try again» under the proof; pressed, it leaves its place empty. So do the wallets and the pool table: the last ones lie unseen under «Checking linked wallets…» and «Reading the pools…». */
 .detail + .after { margin-top: calc(-1 * var(--space-2)); } .ti-fact .is-empty { visibility: hidden; }
 .pools-at { display: grid; grid-template-columns: minmax(0, 1fr); } .pools-at > * { grid-area: 1 / 1; }
 .explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }

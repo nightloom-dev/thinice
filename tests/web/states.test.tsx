@@ -307,6 +307,56 @@ describe('внутри строки фактов', () => {
     for (const words of old.slice(0, 3)) expect(screen.row('Contract')).not.toMatch(words);
   });
 
+  test.each(['Try again', 'Check again'])('Holders: ждём ответ после «%s» — прежний отчёт невидимо держит место, его кнопки не нажимаются', async (button) => {
+    // Кошельки проверены не до конца — в строке есть «Try again»; «Check again» появляется, когда ответ устарел.
+    const partly = { ...clusters, check: { ...clusters.check, status: 'unknown', detail: 'Two wallets did not answer' } };
+    const screen = await open({ clusters: answers(partly) });
+    await screen.unfold('Holders');
+    await pass(SCREEN_STALE_MS);
+    const row = screen.row('Holders');
+    const old = [/Two wallets did not answer/, /What comes back if they sell first/, /0\.4% of supply/, /Worth: \$/, /Out of your \$1,000/, /Addresses \(2\)/, /Open the map/];
+    for (const words of old) expect(row).toMatch(words);
+    expect(screen.empty()).toEqual([]);
+    const put = () => screen.buttons('Put on the chart').map((b) => 'disabled' in b.attrs);
+    expect(put()).toEqual([false]);
+    const addresses = () => all(screen.head('Holders').closest('.ti-fact')!, 'DETAILS')[0];
+    const list = addresses()!;
+
+    let answer!: (response: Response) => void;
+    const ask = async (name: string) => {
+      routes.clusters = () => new Promise((done) => { answer = done; });
+      await screen.press(name);
+      expect(screen.row('Holders')).toContain('Checking linked wallets…');
+    };
+    // «Unknown» и отказ загрузчик спрашивает ещё раз сам: ответ на повтор тот же.
+    const reply = async (route: () => Promise<Response>) => {
+      routes.clusters = route;
+      answer(await route());
+      await settle();
+    };
+    await ask(button);
+    const unseen = () => screen.empty().join(' ');
+    // Суммы и время кривой — тоже прежние: высота та же, хотя кривая уже ответила заново.
+    for (const words of [...old, /Try again/]) expect(unseen()).toMatch(words);
+    expect(unseen()).not.toContain('Checking linked wallets…');
+    expect(put()).toEqual([true]);
+
+    await reply(answers(partly));
+    expect(screen.empty()).toEqual([]);
+    expect(screen.row('Holders')).toBe(row);
+    expect(put()).toEqual([false]);
+    // Список адресов тот же: раскрытый человеком не закрылся.
+    expect(addresses()).toBe(list);
+
+    // Отказ занял место отчёта: следующий запрос прежний не возвращает.
+    await ask('Try again');
+    await reply(down);
+    expect(screen.row('Holders')).toContain('Not checked. Data source is unavailable');
+    await ask('Try again');
+    expect(screen.empty()).toEqual(['Try again']);
+    for (const words of old) expect(screen.row('Holders')).not.toMatch(words);
+  });
+
   test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
     const screen = await open({ token: answers(many()) });
     await screen.unfold('Pool');
