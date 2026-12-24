@@ -174,7 +174,8 @@ export function loopAround(circles: Circle[]) {
   const f = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   return `M${f(ends[0]!.x, ends[0]!.y)}${ends.slice(1).map((to, i) => {
     const from = ends[i]!;
-    const bend = Math.sqrt((to.x - from.x) ** 2 + (to.y - from.y) ** 2) * 0.35;   // дуга вокруг одного круга выходит круглой
+    // Дуга вокруг одного круга выходит круглой. Длинный отрезок изгибаем не сильнее 10 px: иначе петля выйдет за поле, на подписи.
+    const bend = Math.min(Math.sqrt((to.x - from.x) ** 2 + (to.y - from.y) ** 2) * 0.35, 10);
     return `C${f(from.x + from.along[0] * bend, from.y + from.along[1] * bend)} ${f(to.x - to.along[0] * bend, to.y - to.along[1] * bend)} ${f(to.x, to.y)}`;
   }).join('')}`;
 }
