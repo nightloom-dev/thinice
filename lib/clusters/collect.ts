@@ -15,17 +15,18 @@ interface BalanceChanges {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
   nodes: { owner: { address: string } | null; amount: string; coinType: { repr: string } }[];
 }
-interface Tx {
-  digest: string;
-  sender: { address: string } | null;
-  effects: { checkpoint: { sequenceNumber: number }; balanceChanges: BalanceChanges };
-}
+interface Tx { digest: string; effects: { balanceChanges: BalanceChanges } }
+interface Sent { sender: { address: string } | null }
+interface Dated { effects: { checkpoint: { sequenceNumber: number } } }
+type PoolTx = Tx & Sent & Dated & { effects: { timestamp: string } };
 
 const balanceChanges = (after = '') =>
   `balanceChanges(first:${GRAPHQL_PAGE}${after}){pageInfo{hasNextPage endCursor} nodes{owner{address} amount coinType{repr}}}`;
-const TX = `nodes{digest sender{address} effects{checkpoint{sequenceNumber} ${balanceChanges()}}}`;
-// Время нужно только сделкам пула: в пачках по адресам оно лишь удлиняло бы запрос (GRAPHQL_BODY_MAX_BYTES).
-type PoolTx = Tx & { effects: { timestamp: string } };
+// Отправителя и чекпоинт просит только тот, кто их читает: каждый байт удлиняет пачку, и у монеты с длинным именем она
+// раньше делится пополам (GRAPHQL_BODY_MAX_BYTES). Поэтому и в запросах балансов нет пробелов между полями.
+const SENDER = 'sender{address} ';
+const CHECKPOINT = 'checkpoint{sequenceNumber} ';
+const txNodes = (sender: string, checkpoint: string) => `nodes{digest ${sender}effects{${checkpoint}${balanceChanges()}}}`;
 const SUI = normalizeStructTag('0x2::sui::SUI');
 const GAS_NOISE_MIST = BigInt(GAS_NOISE_SUI * 1e9);
 // Модули пулов DEX из GeckoTerminal. Всё остальное на месте пула — кривая лаунчпада.
@@ -138,30 +139,59 @@ async function earlyBuyers(sui: Reader, readRest: ReadRest, pool: string, coin: 
   let opened: number | null = null;   // чекпоинт первой транзакции пула
   let moved = 0;   // транзакции, где монета сменила владельца
   let after: string | null = null;
+  const moves = (tx: Tx) => isCut(tx) || changes(tx).some((c) => c.coin === coin);
+  /** Сколько монеты получил отправитель; null — его изменение осталось за обрезом. */
+  const bought = (tx: PoolTx) => {
+    const own = changes(tx).filter((c) => c.owner === tx.sender?.address && c.coin === coin);
+    return isCut(tx) && !own.length ? null : own.reduce((sum, c) => sum + c.amount, 0n);
+  };
+  /**
+   * Обрезанные сделки страницы, от которых ещё зависит список покупателей. Сначала по одной на отправителя: если она
+   * окажется покупкой, остальные его сделки читать незачем. Затем все оставшиеся разом, чтобы не ждать узел по одной.
+   */
+  const undecided = (nodes: PoolTx[], tried: Set<Tx>) => {
+    const settled = new Set(buyers.keys());
+    const cut: Tx[] = [];
+    let seen = moved;
+    for (const tx of nodes) {
+      if (seen >= EARLY_TRANSACTIONS || settled.size >= EARLY_BUYERS_MAX) break;
+      if (moves(tx)) seen++;
+      const address = tx.sender?.address;
+      if (!address || settled.has(address)) continue;
+      const amount = bought(tx);
+      if (amount === null && !tried.has(tx)) cut.push(tx);
+      if (amount === null ? !tried.size : amount > 0n) settled.add(address);
+    }
+    return cut;
+  };
   for (let page = 0; !launchpad && page < EARLY_PAGES_MAX; page++) {
     const data: {
       object?: { asMoveObject: { contents: { type: { repr: string } } } | null } | null;
       transactions: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: PoolTx[] };
     } = (await Promise.all([page ? false : opening.then((yes) => { launchpad = yes; }), sui.query<typeof data>(
       `query($pool: SuiAddress!, $after: String) { ${page ? '' : 'object(address: $pool) { asMoveObject { contents { type { repr } } } }'}
-        transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } nodes { effects { timestamp } } ${TX} } }`,
+        transactions(first: ${GRAPHQL_PAGE}, after: $after, filter: { affectedObject: $pool }) { pageInfo { hasNextPage endCursor } nodes { effects { timestamp } } ${txNodes(SENDER, CHECKPOINT)} } }`,
       { pool, after },
     )]))[1];
     const type = data.object?.asMoveObject?.contents.type.repr;
     if (!isCurve && type !== undefined && !DEX_POOL.test(type)) launchpad = true;
     if (launchpad) break;
     opened ??= data.transactions.nodes[0]?.effects.checkpoint.sequenceNumber ?? null;
-    const own = (tx: Tx) => changes(tx).filter((c) => c.owner === tx.sender?.address && c.coin === coin);
-    await readRest(data.transactions.nodes.filter((tx) => tx.sender && !buyers.has(tx.sender.address) && !own(tx).length));
-    for (const tx of data.transactions.nodes) {
+    const { nodes } = data.transactions;
+    const tried = new Set<Tx>();
+    for (let cut = undecided(nodes, tried); cut.length; cut = undecided(nodes, tried)) {
+      for (const tx of cut) tried.add(tx);
+      await readRest(cut);
+    }
+    for (const tx of nodes) {
       const address = tx.sender?.address;
       const checkpoint = tx.effects.checkpoint.sequenceNumber;
       if (moved >= EARLY_TRANSACTIONS) break;
-      if (isCut(tx) || changes(tx).some((c) => c.coin === coin)) moved++;
+      if (moves(tx)) moved++;
       if (!address || buyers.has(address) || buyers.size >= EARLY_BUYERS_MAX) continue;
-      const amount = own(tx).reduce((sum, c) => sum + c.amount, 0n);
-      if (amount > 0n) buyers.set(address, { address, checkpoint, boughtAt: tx.effects.timestamp, amount });
-      else if (isCut(tx) && !own(tx).length) truncated++;
+      const amount = bought(tx);
+      if (amount === null) truncated++;
+      else if (amount > 0n) buyers.set(address, { address, checkpoint, boughtAt: tx.effects.timestamp, amount });
     }
     const { hasNextPage, endCursor } = data.transactions.pageInfo;
     if (!hasNextPage || buyers.size >= EARLY_BUYERS_MAX || moved >= EARLY_TRANSACTIONS) break;
@@ -175,9 +205,9 @@ async function earlyBuyers(sui: Reader, readRest: ReadRest, pool: string, coin: 
  * покупателя не видно, — первым мог быть её отправитель: источник неизвестен (truncated).
  */
 async function firstFunders(sui: Reader, readRest: ReadRest, addresses: string[]) {
-  const found = await sui.batch<string, { transactions: { nodes: Tx[] } }>(
+  const found = await sui.batch<string, { transactions: { nodes: (Tx & Sent)[] } }>(
     addresses,
-    (a) => `${at(a)}{transactions(first:${FIRST_TRANSACTIONS_PER_ADDRESS},relation:AFFECTED){${TX}}}`,
+    (a) => `${at(a)}{transactions(first:${FIRST_TRANSACTIONS_PER_ADDRESS},relation:AFFECTED){${txNodes(SENDER, '')}}}`,
     ADDRESS_BATCH,
   );
   const own = (tx: Tx, address: string) => changes(tx).filter((c) => c.owner === address && c.coin === SUI);
@@ -230,11 +260,11 @@ async function follow(sui: Reader, readRest: ReadRest, start: Wallet[], coin: st
   let truncated = 0;
   for (let hop = 0; hop <= TRANSFER_HOPS_MAX && front.length; hop++) {
     const last = hop === TRANSFER_HOPS_MAX;   // дальше не идём: нужен только баланс
-    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; asObject?: object | null; transactions?: { nodes: Tx[] }; earlier?: { nodes: Tx[] } }>(
+    const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; asObject?: object | null; transactions?: { nodes: (Tx & Dated)[] }; earlier?: { nodes: (Tx & Dated)[] } }>(
       front,
-      ({ address, after, before }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance} asObject{address}${last ? '' :
-        ` transactions(first:${SENT_PER_WALLET},relation:SENT${after === null ? '' : `,filter:{afterCheckpoint:${after}}`}){${TX}}`}${before === undefined ? '' :
-        ` earlier:transactions(last:${SENT_PER_WALLET},relation:SENT,filter:{beforeCheckpoint:${before}}){${TX}}`}}`,
+      ({ address, after, before }) => `${at(address)}{balance(coinType:${JSON.stringify(coin)}){totalBalance}asObject{address}${last ? '' :
+        `transactions(first:${SENT_PER_WALLET},relation:SENT${after === null ? '' : `,filter:{afterCheckpoint:${after}}`}){${txNodes('', CHECKPOINT)}}`}${before === undefined ? '' :
+        `earlier:transactions(last:${SENT_PER_WALLET},relation:SENT,filter:{beforeCheckpoint:${before}}){${txNodes('', CHECKPOINT)}}`}}`,
       ADDRESS_BATCH,
     );
     const sent = front.map((_, i) => [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]);
@@ -263,7 +293,7 @@ async function follow(sui: Reader, readRest: ReadRest, start: Wallet[], coin: st
 /** Только балансы: получателям сверх лимита на переход, иначе доли групп занижены. */
 async function balancesOf(sui: Reader, addresses: string[], coin: string) {
   const found = await sui.batch<string, { balance: { totalBalance: string } | null; asObject?: object | null }>(
-    addresses, (a) => `${at(a)}{balance(coinType:${JSON.stringify(coin)}){totalBalance} asObject{address}}`, ADDRESS_BATCH,
+    addresses, (a) => `${at(a)}{balance(coinType:${JSON.stringify(coin)}){totalBalance}asObject{address}}`, ADDRESS_BATCH,
   );
   return {
     balances: addresses.map((a, i): [string, bigint] => [a, BigInt(found[i]?.balance?.totalBalance ?? 0)]),
@@ -301,7 +331,7 @@ export async function pageBack<N>(
 export async function recipients(sui: Reader, addresses: string[]): Promise<Map<string, string[]>> {
   const found = new Map(addresses.map((a) => [a, new Set<string>()]));
   const cut = new Set<string>();
-  await pageBack<Tx>(sui, addresses, 'relation:SENT', TX, (address, txs) => {
+  await pageBack<Tx>(sui, addresses, 'relation:SENT', txNodes('', ''), (address, txs) => {
     const got = found.get(address)!;
     for (const tx of txs) {
       if (isCut(tx)) cut.add(address);
