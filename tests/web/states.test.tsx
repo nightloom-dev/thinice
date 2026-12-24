@@ -357,6 +357,46 @@ describe('внутри строки фактов', () => {
     for (const words of old) expect(screen.row('Holders')).not.toMatch(words);
   });
 
+  test.each(['Try again', 'Check again'])('Holders: монету нельзя продать, после «%s» кошельки ответили раньше монеты — прежний отчёт держит место до ответа о монете', async (button) => {
+    const partly = { ...clusters, check: { ...clusters.check, status: 'unknown', detail: 'Two wallets did not answer' } };
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger', detail: 'A test sale failed' } };
+    const screen = await open({ token: answers(blocked), clusters: answers(partly) });
+    await screen.unfold('Holders');
+    await pass(SCREEN_STALE_MS);
+    const sums = /What comes back if they sell first|Put on the chart|Out of your|Worth: /;
+    expect(screen.row('Holders')).toContain('Who can sell before you');
+    expect(screen.row('Holders')).not.toMatch(sums);
+
+    let answer!: (response: Response) => void;
+    routes.token = () => new Promise((done) => { answer = done; });
+    // Проверенный до конца отчёт загрузчик отдаёт сразу, ответа о монете не ждёт.
+    routes.clusters = answers(clusters);
+    await screen.press(button);
+    expect(screen.row('Holders')).toContain('Checking linked wallets…');
+    expect(screen.row('Holders')).not.toMatch(sums);
+    expect(screen.empty().join(' ')).toMatch(/Two wallets did not answer.*Who can sell before you/s);
+
+    answer(Response.json(blocked));
+    await settle();
+    expect(screen.row('Holders')).toContain('Analysed');
+    expect(screen.row('Holders')).toContain('Who can sell before you');
+    expect(screen.row('Holders')).not.toMatch(sums);
+    expect(screen.empty()).toEqual(['Try again']);
+  });
+
+  test('Holders: первая загрузка ответа о монете не ждёт, а её отчёт при повторе тоже держит место', async () => {
+    // Пул отказал — «Try again» стоит на экране раньше, чем ответили о монете.
+    const screen = await open({ token: waits, curve: down });
+    await screen.unfold('Holders');
+    expect(screen.row('Holders')).toContain('What comes back if they sell first');
+    expect(screen.empty()).toEqual([]);
+
+    routes.clusters = waits;
+    await screen.press('Try again');
+    expect(screen.row('Holders')).toContain('Checking linked wallets…');
+    expect(screen.empty().join(' ')).toContain('What comes back if they sell first');
+  });
+
   test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
     const screen = await open({ token: answers(many()) });
     await screen.unfold('Pool');
