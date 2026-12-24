@@ -178,6 +178,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-range::-moz-range-thumb { width: 44px; height: 70px; border: 0; background: none; cursor: grab; }
 .ti-ruler-ends { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
 .ti-ruler-ends .pen-small { font-size: clamp(25px, 4.2cqw, 30px); white-space: nowrap; }
+/* «any amount holds if you sell first» does not fit between the ends on a phone: there the words always have a line of their own. */
+@container (max-width: 420px) { .ti-ruler-ends { flex-wrap: wrap; } .ti-ruler-ends > :nth-child(2) { order: 1; flex-basis: 100%; text-align: center; } }
 .ti-hatch-narrow { display: none; }
 @container (max-width: 520px) { .ti-hatch-wide { display: none; } .ti-hatch-narrow { display: inline; } .ti-ruler-track { --tag-pad: 18px; } }
 

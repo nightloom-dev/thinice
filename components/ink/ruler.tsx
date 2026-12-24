@@ -82,7 +82,7 @@ export function AmountRuler({ value, onChange, safeUpTo, min = SLIDER_MIN_USD, m
   const from = known ? (place(safeUpTo, stops) * axis) / 100 : axis;
   const half = `calc(${(usd(value).length * 0.31).toFixed(2)}em + var(--tag-pad))`;
   // Пока считаем, место под ответ пером уже занято.
-  const says = !known ? '\u00a0' : safeUpTo >= max ? 'holds any amount here' : safeUpTo >= min ? `ice holds up to ${usdFloor(safeUpTo)}` : 'no amount is safe here';
+  const says = !known ? '\u00a0' : safeUpTo >= max ? 'any amount holds if you sell first' : safeUpTo >= min ? `ice holds up to ${usdFloor(safeUpTo)}` : 'no amount is safe here';
   return (
     <div className="ti-ruler print-base">
       <div className="ti-ruler-track">

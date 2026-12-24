@@ -2,7 +2,7 @@
 // Данные приходят аргументом, считает model(). Своё — только то, что открыто, и выбранное событие мира.
 import { useEffect, useRef, useState } from 'react';
 import { buy, priceDropPct } from '../../lib/curve';
-import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
+import { CRACKING_CLUSTER_SUPPLY_PCT, SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import { Claims, Tweet } from '../claims';
 import { Facts } from '../facts';
 import { short } from '../facts/parts.tsx';
@@ -148,7 +148,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const long = !buying || symbol.length > 5;      // с двумя треугольниками шесть букв крупным кеглем в строку не входят
   const coin = (
     <>
-      {buying && bought === null ? 'Buying' : (
+      {/* Выбора ещё нет, но место под его треугольник занято: с ним «Buying DEEP» на телефоне — уже две строки. Мышь слово не замечает: менять нечего. */}
+      {buying && bought === null ? <span className="ti-pick" style={{ pointerEvents: 'none' }}>Buying<span style={{ visibility: 'hidden' }}><Triangle /></span></span> : (
         <Pick label="Buying or holding" value={buying ? 'buying' : 'holding'} options={[{ id: 'buying', label: 'Buying' }, { id: 'holding', label: 'Holding' }]}
           onChange={(id) => onHolding(id === 'holding' ? bought! : undefined)} />
       )}{' '}
@@ -183,7 +184,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usd(amountUsd)}</Sum> : usd(amountUsd)}</>;
   const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
   // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
-  const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'The printed part comes first, the corrections a moment later.'] as const
+  const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'Pool depth first, then the wallets.'] as const
     : clusters.data || clusters.error ? ['selling it on paper', 'Every way it can go, one after another.'] as const
       : ['reading the holders', 'Looking for wallets with one owner.'] as const;
   // Черта под фразой: сколько ответов пришло, а не сколько прошло времени.
@@ -242,8 +243,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
   const named = linked.some(holds) ? linked.filter(holds) : linked;
   const wallets = named.reduce((sum, c) => sum + c.wallets.length, 0);
+  const creatorPct = m.counted?.clusters.find((c) => c.kind === 'creator')?.supplyPct ?? 0;
   /** Почему такой вердикт. Причина — тот же исход, что во фразе: вместо его суммы, второй раз, — факт за ней. */
-  const because = ({ level, reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
+  const because = ({ reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
     // «Sales are blocked» уже во фразе, а чего ждём — сразу после слова.
     if (unsellable || (preliminary && checkId === 'clusters')) return '';
     // Причина — готовая фраза. Имя проверки только там, где без него не ясно, о каком праве речь: «The supply can be increased».
@@ -261,7 +263,6 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     }
     // Пока считаем, за причиной идёт ещё одна фраза: с фактом они помещаются на своё место при любом исходе.
     if (!gesture || checkId !== 'exit' || (value !== 'you' && !preliminary)) return reason;
-    if (level === 'solid') return '';
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
     return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
@@ -285,7 +286,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           <div className="under">
             {!noAnswer && (
               <p className="level print-text" role="status" aria-label="Verdict">
-                {verdict ? <><b>{word}.</b>{because(verdict)}{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : '\u00a0'}
+                {verdict ? <><b>{word}.</b>{because(verdict)}{verdict.level === 'solid' && creatorPct >= CRACKING_CLUSTER_SUPPLY_PCT && ` The creator holds ${sharePct(creatorPct)} of supply.`}{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : '\u00a0'}
               </p>
             )}
             {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}

@@ -13,7 +13,8 @@ export function contractAnswer(data?: Pick<TokenResponse, 'rights' | 'sellable'>
   const checks = [data.sellable, ...data.rights.checks];
   const found = (status: Check['status']) => checks.find((check) => check.status === status);
   const bad = found('danger') ?? found('warn');
-  if (bad) return { truth: CAN[bad.id], state: bad.status === 'danger' ? 'through' : 'cracks' };
+  // TreasuryCap у контракта — ещё не «can mint more»: выпускает он по своим правилам.
+  if (bad) return { truth: bad.id === 'mint' && bad.status === 'warn' ? 'a contract controls minting' : CAN[bad.id], state: bad.status === 'danger' ? 'through' : 'cracks' };
   // Не проверено хотя бы одно — «nothing dangerous» сказать нельзя.
   return found('unknown') ? {} : { truth: 'nothing dangerous', state: 'holds' };
 }

@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AmountRuler, STOPS, stopsOf } from '../../components/ink/ruler.tsx';
 import { TimeRuler, TimeTags, type TimeTag } from '../../components/ink/time.tsx';
 import { elements } from './elements';
+import { fontWidth } from './font.ts';
 import { text } from './text';
 
 const attr = (markup: string, name: string) => [...markup.matchAll(new RegExp(` ${name}="([^"]*)"`, 'g'))].map((m) => m[1]!);
@@ -41,7 +43,20 @@ describe('линейка суммы', () => {
     expect(ruler({ safeUpTo: 20_000 })).not.toContain('ti-stroke-hatch');
     expect(label({ safeUpTo: 0 })).toContain('no amount is safe here');
     expect(label({ safeUpTo: 475.9 })).toContain('ice holds up to $475 ');   // не завышаем
-    expect(label({ safeUpTo: 20_000 })).toContain('holds any amount here');
+    expect(label({ safeUpTo: 20_000 })).toContain('any amount holds if you sell first');
+  });
+
+  test('самая длинная подпись — в одну строку: между краями или, на телефоне, на своей', () => {
+    const css = readFileSync('components/ink/system.css', 'utf8');
+    const [, least, share, most] = css.match(/^\.ti-ruler-ends \.pen-small \{ font-size: clamp\((\d+)px, ([\d.]+)cqw, (\d+)px\); white-space: nowrap; \}$/m)!.map(Number);
+    const own = Number(css.match(/^@container \(max-width: (\d+)px\) \{ \.ti-ruler-ends \{ flex-wrap: wrap; \} \.ti-ruler-ends > :nth-child\(2\) \{ order: 1; flex-basis: 100%;/m)![1]);
+    const [pen, print] = ['nanum-pen', 'besley-400'].map((font) => fontWidth(`public/fonts/${font}.ttf`)) as [ReturnType<typeof fontWidth>, ReturnType<typeof fontWidth>];
+    const says = Math.max(...['any amount holds if you sell first', 'ice holds up to $19,500', 'no amount is safe here'].map(pen));
+    // Линейка — экран без полей по 20 px: 360, 375 и 430, край правила, широкий экран.
+    for (const width of [320, 335, 390, own, own + 1, 595, 720, 956]) {
+      const ends = width > own ? (print('$100') + print('$20,000')) * 16 + 2 * 8 : 0;
+      expect([width, says * Math.min(most!, Math.max(least!, (share! * width) / 100)) + ends <= width]).toEqual([width, true]);
+    }
   });
 
   test('не посчитали — ни штриховки, ни обещаний', () => {
