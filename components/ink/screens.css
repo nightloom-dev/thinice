@@ -549,7 +549,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 /* watching */
 .log.is-list th small { display: block; margin-top: 4px; } .log.is-list th a { color: inherit; text-underline-offset: 5px; text-decoration-thickness: 1px; }
 /* Two lines under the name: what we found, then the short address. */
-.watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { font: inherit; } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
+.watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { font: inherit; } .watching .ti-log th .print-row { color: var(--ink); } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
 .watching .ti-log-do .ti-text { display: block; margin: 16px 0 0 auto; white-space: nowrap; }
 :is(.watching, .after):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
 /* A narrow list has no column heads: the sum stands under the note and says itself what it is. */

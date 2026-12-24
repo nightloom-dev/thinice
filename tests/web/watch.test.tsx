@@ -173,6 +173,10 @@ describe('было — стало', () => {
     const found = compare(SNAPSHOT, { ...SNAPSHOT, backUsd: null, rights: { ...SNAPSHOT.rights, mint: 'unknown' } });
     expect(found.changes).toEqual([]);
     expect(inWords(found, 'Data source is unavailable')).toBe('Could not compare: mint rights, what comes back. Data source is unavailable');
+    const why = 'Linked wallets were not fully checked.';
+    const both = { ...SNAPSHOT, linkedPct: null, rights: { ...SNAPSHOT.rights, mint: 'unknown' as const } };
+    expect(inWords(compare(SNAPSHOT, both), why)).toBe(`Could not compare: mint rights. ${why}`);
+    expect(inWords(compare({ ...SNAPSHOT, linkedPct: null }, SNAPSHOT))).toBe('Could not compare: linked wallets.');
   });
 
   test('чего не знали в первый раз, сравниваем со следующей проверкой', () => {
@@ -200,13 +204,46 @@ describe('вкладка Watching', () => {
     expect(say(600, 400)).toContain('Watching 2 coins, more comes back from 1 $200 more comes back than at first.');
     // И те и другие: потеря названа, итог по всем с ней не спорит.
     expect(say(300, 900)).toContain('Watching 2 coins, less comes back from 1 $400 more comes back in total than at first.');
-    expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed The list is kept');
+    expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed News on 1 coin.');
+  });
+
+  test('право стало хуже — заголовок об этом, деньги во фразе; в строке право отдельно и печатью, не серым', () => {
+    const rights = (part: Partial<Snapshot['rights']>) => ({ rights: { ...SNAPSHOT.rights, ...part } });
+    const markup = list(coin({ backUsd: 103 }), coin(rights({ mint: 'warn' }), { coinType: '0x2::b::B' }));
+    expect(text(markup)).toContain('Watching 2 coins, rights got worse on 1 $297 less comes back than at first.');
+    expect(markup).toContain('<span class="print-row">Mint rights: Warning now, it was OK.</span>');
+    expect(text(markup)).toContain('Mint rights: Warning now, it was OK. If you buy for $500. 0x2::b::B $400 Stop');
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.watching .ti-log th .print-row { color: var(--ink); }');
+    expect(text(list(coin(rights({ upgrade: 'danger' }))))).toContain('rights got worse on 1');
+    // Стало лучше — не тревога, но в строке названо так же.
+    const better = list(coin({ ...rights({ upgrade: 'ok' }), backUsd: 103 }));
+    expect(text(better)).toContain('Watching 1 coin, less comes back from 1');
+    expect(better).toContain('<span class="print-row">Upgrade rights: OK now, it was Warning.</span>');
+  });
+
+  test('новостей во фразе столько же, сколько на вкладке, и сказано, у скольких меньше', () => {
+    const mint = { rights: { ...SNAPSHOT.rights, mint: 'warn' as const } };
+    put(coin({ backUsd: 103 }));
+    put(coin(mint, { coinType: '0x2::b::B' }));
+    const said = () => [mount(<WalletTabs value="watching" own base="/w" />).textContent, text(list(...readCoins()))];
+    let [tab, phrase] = said();
+    expect(tab).toContain('Watching 2 new');
+    expect(phrase).toContain('$297 less comes back than at first. News on 2 coins, less from 1 of them.');
+    closeNews('0x2::b::B');
+    [tab, phrase] = said();
+    expect(tab).toContain('Watching 1 new');
+    expect(phrase).toContain('$297 less comes back than at first. News on 1 coin, less from it.');
+    closeNews(LOFI);
+    [tab, phrase] = said();
+    expect(tab).not.toContain('new');
+    expect(phrase).toContain('$297 less comes back than at first. The list is kept only in this browser.');
   });
 
   test('в строке — короткий тип и короткая причина: ни полного адреса, ни служебного текста проверки', () => {
     const now = snapshot(reports({ clusters: { data: clusters(30, 'unknown') } }), COIN);
     const markup = list(coin(now));
-    expect(text(markup)).toContain(`Linked wallets were not fully checked. ${SHORT} `);
+    // Причина сама называет связанные кошельки: второй раз подряд их нет.
+    expect(text(markup)).toContain(`If you buy for $500. More comes back. Linked wallets were not fully checked. ${SHORT} `);
     expect(text(markup)).not.toContain('Holders were not read');
     expect(text(markup)).not.toContain(LOFI);
     expect(markup).toContain(`<code title="${LOFI}">`);
@@ -314,9 +351,16 @@ describe('новость под шапкой', () => {
     expect(box.textContent).toContain('LOFI: Linked wallets now hold 5% of supply, not 12%.');
   });
 
-  test('у сумм — условие «if you sell first»; без сумм условия нет', () => {
+  test('у сумм — за что они и условие «if you sell first»; без сумм условия нет', () => {
     put(coin({ backUsd: 103 }));
-    expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $400 $103 back if you sell first.');
+    expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $400 $103 back for $500, if you sell first.');
+    // Куплено здесь: сумма — за купленное, а не за новую покупку, как у «You sell first» на экране монеты.
+    put(coin({ backUsd: 103 }, { boughtAt: START }));
+    const bought = mount(<News />);
+    expect(bought.textContent).toContain('LOFI: Less comes back. $400 $103 back for what you bought, if you sell first.');
+    // На телефоне слова о сумме остаются только программе чтения с экрана: строка не выше прежней.
+    expect(bought.querySelector('.is-told')!.textContent).toBe('Less comes back.');
+    expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/@media \(max-width: 720px\) \{[^@]*\.ti-notice \.is-told \{ position: absolute;/);
     put(coin({ linkedPct: 12 }));
     expect(mount(<News />).textContent).not.toContain('sell first');
   });

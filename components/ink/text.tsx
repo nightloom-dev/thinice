@@ -177,7 +177,7 @@ function Dots({ shares, sold }: { shares: number[]; sold: number }) {
 }
 
 type NoticeProps = {
-  title: string; children?: ReactNode; actions?: ReactNode; label?: string;
+  title: ReactNode; children?: ReactNode; actions?: ReactNode; label?: string;
   /** Доли связанных кошельков; кто продал — первыми, их `sold`. */
   wallets?: number[]; sold?: number;
 } & (
