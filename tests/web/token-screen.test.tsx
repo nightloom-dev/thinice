@@ -20,7 +20,7 @@ import { curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { ClusterReport, CurveResponse, QueueSource, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { fontWidth } from './font.ts';
-import { text } from './text';
+import { rightsAnswers, text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
@@ -204,7 +204,7 @@ test('обещания из поста: пояснения — по ответу
   const claims = (part: Partial<ScreenState>) => text(render({ explain, ...part }).match(/<section class="detail" aria-label="Claims in the post".*?<\/section>/)![0]);
   const lp = { id: 'lp', status: 'ok', title: 'Liquidity', detail: 'Burned', source: 'Sui GraphQL' } as const;
   const seen = claims({ token: { data: { ...token(), lp } } });
-  expect(seen).toContain('supported Minting: this check found no problem.');
+  expect(seen).toContain('supported No one can mint more.');
   expect(seen).toContain('We can’t confirm a lock. Who holds the liquidity is under Pool below.');
   const markup = render({ explain });
   expect(markup.indexOf('aria-label="Claims in the post"')).toBeLessThan(markup.indexOf('>Pool</span>'));
@@ -765,7 +765,7 @@ test('место под обещаниями поста — под самый д
   const lp = { ...token(), lp: { id: 'lp' as const, status: 'ok' as const, title: 'Liquidity', detail: '', source: 'Sui GraphQL' } };
   const whys = [...new Set((['safety', 'holders', 'liquidity', 'price_target', 'other'] as const).flatMap((type) => statuses.flatMap((status) =>
     ['Mint is renounced', 'liquidity is locked', 'liquidity is $5M deep', 'safe'].flatMap((quote) =>
-      [token('danger'), token('unknown'), lp, undefined].map((data) => whyOf({ quote, type }, status, data, 'below'))))))];
+      [token('danger'), token('unknown'), lp, undefined, ...rightsAnswers()].map((data) => whyOf({ quote, type }, status, data, 'below'))))))];
   // Обещаний в ответе не больше 50 (/api/explain).
   const heads = [1, 2, 50].flatMap((of) => [0, 1, of - 1, of].flatMap((n) => statuses.map((status) =>
     headline(Array.from({ length: of }, (_, i) => (i < n ? status : 'not checkable'))))));

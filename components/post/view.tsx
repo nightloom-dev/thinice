@@ -7,13 +7,13 @@ import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Pen, Struck, Tick } from '../ink/marks.tsx';
-import { cx, type Ice, iceOf, inPen } from '../ink/pen.ts';
+import { cx, type Ice, iceOf, inPen, pct } from '../ink/pen.ts';
 import { Amount, Back, evenLine, parseUsd } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
 import { POST_CUT } from '../post-memo';
 import { TokenCard } from '../snapshot/dialog';
-import { model, outcomeLevel, type ScreenState } from '../token-screen/model';
+import { largestLinked, model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
 import { CoinType, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
 
@@ -154,25 +154,31 @@ function Pending({ checked: { coin, claims, explain }, onRetry }: { checked: Che
   return claims.length && !explain ? <Pen as="p">checking the claims</Pen> : null;
 }
 
-/** Сколько вернётся с суммой из поста. Условие стоит один раз — у крупной суммы внизу. */
+/** Сколько вернётся с суммой из поста. Условие — рядом, второй раз внизу его нет. */
 const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
   <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back.</span>
 );
+/** Самое длинное условие: держит место, пока настоящего нет. */
+const LONGEST = `${outcomeText('linked', false, false, 1_000)}.`;
 /** Отказ сети приходит с текстом её ошибки любой длины: в разборе — коротко, целиком он стоит у крупной суммы. */
 const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
 type Model = ReturnType<typeof model>;
 
 /** Сколько вернётся и при каком условии — та же сумма, с которой откроется экран токена. Без `back` — почему её нет. */
-function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, ownUsd, unsellable }: Model): { back?: number; state?: Ice; why?: string } {
+function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, ownUsd, unsellable, counted }: Model): { back?: number; state?: Ice; why?: string } {
   if (unsellable) return { back: 0, state: 'through', why: token.data!.sellable.detail };
   if (curve.error) return { why: curve.error.message };
   if (!verdict || answer.sumUsd === null || answer.shown === undefined) return { why: answer.reason };
   const level = outcomeLevel(amountUsd, answer.sumUsd, ownUsd, answer.shown !== 'you');
-  return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why: outcomeText(answer.shown, answer.analysedOnly) };
+  const why = outcomeText(answer.shown, answer.analysedOnly, false, largestLinked(counted)?.wallets.length);
+  return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why };
 }
 
-function Money({ coinType, state, m, onRetry }: { coinType: string; state?: ScreenState; m?: Model; onRetry: () => void }) {
+/** Сумма крупно. `above` — в посте есть сумма, и условие стоит рядом с ней наверху; `waiting` — там его ещё нет. */
+function Money({ coinType, state, m, above, waiting, onRetry }: {
+  coinType: string; state?: ScreenState; m?: Model; above: boolean; waiting: boolean; onRetry: () => void;
+}) {
   if (!state || !m) return <Pen as="p">reading the pool</Pen>;
   const { amountUsd } = state;
   const { answer, info, noMarket, unsellable } = m;
@@ -182,11 +188,13 @@ function Money({ coinType, state, m, onRetry }: { coinType: string; state?: Scre
   if (noMarket) return <p>{why}</p>;
   if (state.curve.error) return <Failed onRetry={onRetry}>{why}</Failed>;
   if (back === undefined) return <p><b>{NOT_CHECKED}</b> {why}</p>;
+  // Без условия сумма не стоит ни секунды: ждём, пока оно появится наверху.
+  if (waiting) return <Pen as="p">checking the claims</Pen>;
   return (
     <>
-      <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />
+      <Amount label={above ? buying : `${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />
       {/* Про ту же сумму, что рядом: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
-      <p>{evenLine((amountUsd / back - 1) * 100)}</p>
+      <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
       {(state.clusters.data?.check.status ?? 'unknown') === 'unknown' && <p>Linked wallets were not checked.</p>}
       {answer.stamp && <p className="fine"><StampLabel stamp={answer.stamp} /> · <CoinType>{coinType}</CoinType></p>}
     </>
@@ -203,7 +211,7 @@ function OutcomeChart({ state: { token: { data: token }, amountUsd }, m }: { sta
   return <WhatIfChart bare liquidity={token.liquidity} curves={curves} scenario={scenario} events={events} at={at} />;
 }
 
-/** Что известно о посте: строки, статусы и итог. `title` — ответ в заголовок экрана, нет — ещё ждём; `note` — что к нему добавить. */
+/** Что известно о посте: строки, статусы и итог. `title` — ответ в заголовок экрана, нет — ещё ждём; `lead` — строка под ним; `note` — что к нему добавить. */
 function read(checked: Checked) {
   const { claims = [], coin, state } = checked;
   const text = checked.text.slice(0, AI_MAX_CHARS);
@@ -215,8 +223,9 @@ function read(checked: Checked) {
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
   const back = exit?.back === undefined ? undefined : inPen(exit.back);
-  // Почему суммы нет или она $0. Условие «if price returns…» сюда не идёт: оно внизу.
-  const why = exit?.why && (back === undefined || m?.unsellable) ? `${shortly(exit.why).replace(/\.$/, '')}.` : undefined;
+  // Одни слова на два случая: почему суммы нет или она $0 — и при каком условии она вернётся.
+  const words = exit?.why && `${shortly(exit.why).replace(/\.$/, '')}.`;
+  const [why, condition] = back === undefined || m?.unsellable ? [words, undefined] : [undefined, words];
   // Статусы приходят в порядке запроса; чужой цитате статус не отдаём.
   const statuses = claims.map(({ quote }, i) => {
     const answer = explain?.data?.claims[i];
@@ -224,27 +233,35 @@ function read(checked: Checked) {
   });
   const money = coin && hasSum && back && <Follow amountUsd={coin.amountUsd} back={back} />;
   const [answer, match] = headline(statuses).split(', and ');
-  let title: ReactNode, note: ReactNode = <>{money} {money && why}</>;
+  let title: ReactNode, lead: ReactNode, note: ReactNode = <>{money} {money && words}</>;
   if (coin && checked.claims && !claims.length) title = 'We found no claims in this post.';
   else if (explain?.data && statuses.includes('contradicted')) title = answer;
   // Ничего не опровергнуто — первыми деньги: «проверили, сходится» в заголовке читалось бы как одобрение.
-  else if (explain?.data && money) [title, note] = [money, <>{why} {headline(statuses)}</>];
+  else if (explain?.data && money) [title, lead, note] = [money, condition, <>{why} {headline(statuses)}</>];
   else if (explain?.data) [title, note] = [match ? `${answer}.` : answer, match && match[0]!.toUpperCase() + match.slice(1)];
-  return { ...post, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, title, note };
+  return { ...post, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, title, lead, note };
 }
 
 /** Заголовок экрана: вопрос, а после проверки — ответ на него. Место под оба занято сразу: поле под ними не сдвигается. */
 export function PostTitle({ checked }: { checked: Checked | null }) {
-  const title = checked && read(checked).title;
+  const { title, lead } = checked ? read(checked) : {};
   const Question = title ? 'p' : 'h1';
   return (
     <div className="post-title" aria-live="polite">
-      {title && <h1 className="print-title">{title}</h1>}
+      {title && (
+        <div>
+          <h1 className="print-title">{title}</h1>
+          {lead && <p className="print-lead">{lead}</p>}
+        </div>
+      )}
       <div className={title ? 'held' : undefined} aria-hidden={title ? true : undefined}>
         <Question className="print-title">Is what the post says true?</Question>
         <p className="print-lead">We check each claim against the chain.</p>
       </div>
-      <p className="print-title held" aria-hidden="true"><Follow amountUsd={10_000} back={usd(10_000)} /></p>
+      <div className="held" aria-hidden="true">
+        <p className="print-title"><Follow amountUsd={10_000} back={usd(10_000)} /></p>
+        <p className="print-lead">{LONGEST}</p>
+      </div>
     </div>
   );
 }
@@ -263,17 +280,15 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
     state: exit?.state, why, waiting: !exit,
   });
   const size = cx('tw-line', text.length > usualLength && 'is-long');
+  const waiting = hasSum && !ready;
   return (
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status">
           <div><Pending checked={{ ...checked, explain }} onRetry={onRetry} /> {note}</div>
-          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего «Only …»: одно обещание не проверено. */}
+          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего деньги с условием. */}
           {coin && hasSum && (
-            <p className="held" aria-hidden="true">
-              <Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} />{' '}
-              {headline(claims.map((_, i) => (i || claims.length === 1 ? 'supported' : undefined)))}
-            </p>
+            <p className="held" aria-hidden="true"><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} /> {LONGEST}</p>
           )}
         </div>
         <Writing answer={ready ? `post ${JSON.stringify([text, explain?.data?.claims, hasSum && back])}` : null} budgetMs={2_000}>
@@ -310,13 +325,13 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
       </section>
       {coin && (
         <section className="post-end" aria-label="What comes back">
-          <div className="post-sum print-row" role="status"><Money coinType={coin.coinType} state={state} m={m} onRetry={onRetry} /></div>
+          <div className="post-sum print-row" role="status"><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
           <div>
             <TokenCard {...coin} label="Share">
               <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>
             </TokenCard>
           </div>
-          {state && m && <OutcomeChart state={state} m={m} />}
+          {state && m && !waiting && <OutcomeChart state={state} m={m} />}
         </section>
       )}
     </>
