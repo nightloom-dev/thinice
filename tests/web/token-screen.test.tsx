@@ -45,6 +45,11 @@ const ways = (markup: string) => [...markup.matchAll(/<(div|button)[^>]*class="t
 const fact = (markup: string, name: string) => markup.split('<div class="ti-fact">').find((row) => row.includes(`>${name}</span>`))!;
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const noMarket = { error: { code: 'NO_MARKET', message: 'No market for this coin' } } as const;
+/** Продажи закрыты. */
+const trap = () => {
+  const t = token();
+  return { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
+};
 const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
   const t = token();
@@ -198,7 +203,7 @@ describe('отказ одного маршрута не ломает остал�
     expect(chart({ token: {}, curve: {}, clusters: {} })).toBe('What if');
     expect(chart({ curve: {} })).not.toContain('The next 24 hours');
     expect(chart({ token: down })).toContain('Price history: Not checked');
-    expect(chart({ curve: noMarket })).toContain('The next 24 hours: Not checked');
+    expect(chart({ ...trap(), curve: down })).toContain('The next 24 hours: Not checked');
   });
   test('кривая отказала: ни вердикта, ни графика, ни линейки, ни своего сценария; вернулась или продать нельзя — всё на месте', () => {
     const parts = ['aria-label="Verdict"', 'class="ti-chart', 'class="ti-ruler', '>Make your own<'];
@@ -241,6 +246,19 @@ describe('отказ одного маршрута не ломает остал�
     const markup = render({ curve: { error: { code: 'NO_MARKET', message: 'No market for this coin' } } });
     expect(main(markup)).toContain('no exit market No market for this coin');
     expect(text(markup)).not.toMatch(/didn’t answer|Try again/);
+  });
+  test('рынка нет — ни графика, ни линейки: считать нечего; вердикт, причина и факты на месте', () => {
+    for (const part of [{}, { holding: 5 }, { fixUsd: 500 }, trap()]) {
+      const markup = render({ ...part, curve: noMarket });
+      for (const gone of ['class="ti-chart', 'The next 24 hours', 'class="ti-ruler', 'type="range"']) expect(markup).not.toContain(gone);
+      expect(level(markup)).toMatch(/^No way out\./);
+      expect(text(markup)).toContain('What to do');
+      expect(markup.match(/class="ti-fact-row"/g)).toHaveLength('holding' in part ? 3 : 4);
+      expect(text(fact(markup, 'Pool'))).toContain('no exit market');
+      expect(text(fact(markup, 'Holders'))).toContain('3 linked wallets');
+      expect(text(fact(markup, 'Contract'))).toContain('token' in part ? 'cannot be sold' : 'nothing dangerous');
+    }
+    expect(main(render({ curve: noMarket }))).toContain('no exit market No market for this coin No way out.');
   });
 });
 
@@ -784,10 +802,6 @@ describe('вердикт не зависит от переключателя «�
 
 describe('ответ и причины', () => {
   const answer = (part: Partial<ScreenState> = {}) => main(render(part));
-  const trap = () => {
-    const t = token();
-    return { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
-  };
   const unverified = (): TokenResponse => {
     const t = token();
     return { ...t, sellable: { ...t.sellable, status: 'unknown', detail: 'No test sale' } };
@@ -829,10 +843,10 @@ describe('ответ и причины', () => {
       const markup = render(part);
       expect(level(markup)).toMatch(/^No way out\./);
       expect(text(markup)).toContain('What to do Don’t buy it.');
-      expect(text(markup)).toContain('no amount is safe here');
       expect(text(markup)).not.toMatch(/ice holds up to|Fix this trade|Buy safely/);
       expect(ways(markup)).toEqual([]);
     }
+    expect(text(render(trap()))).toContain('no amount is safe here');
   });
 
   test('продать нельзя — главная сумма $0, как на карточке; сумм выхода на экране нет', () => {
@@ -909,6 +923,7 @@ describe('ответ и причины', () => {
     expect(limit({ curve: {} })).toBeUndefined();
     expect(limit({ curve: down })).toBeNull();
     expect(limit(trap())).toBe(0);
+    expect(limit({ curve: noMarket })).toBe(0);
   });
 });
 
