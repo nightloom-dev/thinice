@@ -109,8 +109,8 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('проверка кошельков не прошла: причина есть, доли нет ни в строке, ни внутри', () => {
-    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
-    for (const [start, left] of [['At least under 0.01% is held by linked wallets, ', ''], ['At least 6.7% is held by linked wallets, ', ''], ['The check is not complete: ', 'The check is not complete: ']]) {
+    const why = '3 wallets could not be checked, and we could not read 2 transactions, so some links may be missing';
+    for (const [start, left] of [['At least under 0.01% is held by linked wallets. ', ''], ['At least 6.7% is held by linked wallets. ', ''], ['The check is not complete: ', 'The check is not complete: ']]) {
       const detail = `${start}${why}. Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.`;
       const clusters = { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters: [] }) };
       expect(fact('Holders', { clusters })).toEqual({ says: `Holders Not checked. ${left}${why}`, tick: false });
@@ -121,13 +121,13 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('проверка неполная, но связанные найдены и держат монеты: перо пишет, сколько их, рядом — чего не хватает; доли нет', () => {
-    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
+    const why = '3 wallets could not be checked, and we could not read 2 transactions, so some links may be missing';
     const rest = "Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.";
     const part = (detail: string, ...clusters: Cluster[]) =>
       ({ clusters: { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters }) }, wider: { data: curve } });
     const pair: Cluster = { ...LINKED, id: 'g2', wallets: [4, 5].map(wallet), tokens: coins(1_000) };
     // У крошечной группы доля округляется до нуля, и маршрут начинает причину теми же словами: дважды они не стоят.
-    for (const start of ['At least 6.7% is held by linked wallets, ', 'The check is not complete: ']) {
+    for (const start of ['At least 6.7% is held by linked wallets. ', 'The check is not complete: ']) {
       const found = part(`${start}${why}. ${rest}`, LINKED);
       expect(fact('Holders', found)).toEqual({ says: `Holders The check is not complete. ${why}. at least 3 linked wallets`, tick: false });
       expect(judged(found)).toBe('cracks');
@@ -149,13 +149,13 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('проверка неполная, а найденные всё продали, как у DEEP: перо говорит это, «Not checked» со ссылкой на них не спорит', () => {
-    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
+    const why = '3 wallets could not be checked, and we could not read 2 transactions, so some links may be missing';
     const part = (start: string, ...clusters: Cluster[]) =>
       ({ clusters: { data: report({ check: check('clusters', 'unknown', 'Linked wallets', `${start}${why}. Checked 40 early buyers.`), clusters }) }, wider: { data: curve } });
     const sold: Cluster = { ...LINKED, id: 'sold', tokens: '0', supplyPct: 0 };
     const pair: Cluster = { ...sold, id: 'pair', wallets: [4, 5].map(wallet) };
     const creator: Cluster = { ...LINKED, id: 'c', kind: 'creator', wallets: [wallet(6)] };
-    for (const start of ['The check is not complete: ', 'At least 6.7% is held by linked wallets, ']) {
+    for (const start of ['The check is not complete: ', 'At least 6.7% is held by linked wallets. ']) {
       for (const [n, clusters] of [[3, [sold]], [5, [sold, pair]], [3, [creator, sold]]] as const) {
         const found = part(start, ...clusters);
         expect(fact('Holders', found)).toEqual({ says: `Holders The check is not complete. ${why}. the ${n} found have sold`, tick: false });
@@ -583,7 +583,7 @@ describe('Token rights', () => {
     expect(inside).toContain('Freezing OK No deny list');
     expect(inside).toContain('Upgrades OK The package cannot change the token');
     expect(inside).toContain('Sellable OK A test sale went through');
-    expect(inside).toContain('UpgradeCap is held by the creator');
+    expect(inside).toContain('The creator can still change the code, but not the supply or balances.');
     expect(inside).not.toMatch(/Warning|Danger/);
     expect(links(whole)).toEqual([
       `https://suiscan.xyz/mainnet/coin/${encodeURIComponent(LOFI)}`, `https://suiscan.xyz/mainnet/account/${token().rights.creator}`,

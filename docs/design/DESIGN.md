@@ -242,8 +242,9 @@ lock.» и где видно её владельцев. Фраза без обе
 
 Меняешь имя — правь `e2e/` в той же задаче и пиши об этом в причине закрытия. Новое имя должно проверять то же самое.
 
-- `region`: Token rights (Minting, Freezing, Upgrades; «OK», «Danger»; «UpgradeCap is held by the creator»), Live simulation,
-  Explanation («template», «written by AI»), Claims in the post (supported, contradicted, not checkable), Mistakes
+- `region`: Token rights (Minting, Freezing, Upgrades; «OK», «Danger»; «The creator can still change the code,
+  but not the supply or balances»), Live simulation, Explanation («template», «written by AI»),
+  Claims in the post (supported, contradicted, not checkable), Mistakes
 - `status` «Verdict» со словом solid, cracking или broken; `group` «You keep if price returns»; один `slider` с `aria-valuetext`
 - Кнопки: «Check against live network state», «Share», «Fix this trade», «Connect wallet»; без кошелька нет «Sign…»
 - Тексты: «if price recovers between steps», «On paper», «In hand», «no exit market», подвал
