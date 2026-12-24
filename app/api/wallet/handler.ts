@@ -20,9 +20,13 @@ const ttlOf = (r: WalletReport) =>
     ? WALLET_PARTIAL_CACHE_TTL_SEC
     : WALLET_CACHE_TTL_SEC;
 
-// Чего в отчёте не хватает. Постоянные причины дают те же числа при каждом пересчёте и сравнению не мешают.
-const gaps = (r: WalletReport) =>
-  [r.unpriced.length, r.pricesMissing, r.trades?.filter((t) => !t.checked).length ?? 0];
+// Чего в `r` не хватает против прошлых позиций. Постоянные причины дают те же числа при каждом пересчёте и сравнению
+// не мешают; новая монета без цены (airdrop, обмена нет) — не отказ источника.
+const gaps = (r: WalletReport, positions: WalletReport["positions"]) => {
+  const lost = new Set(r.unpriced.map((c) => c.coinType));
+  return [positions.filter((p) => lost.has(p.coinType)).length, r.pricesMissing,
+    r.trades?.filter((t) => !t.checked).length ?? 0];
+};
 
 /**
  * Частичный отказ источника не бросает исключения: пересчёт, который только хуже прошлого отчёта по тому же
@@ -30,8 +34,8 @@ const gaps = (r: WalletReport) =>
  */
 function fuller(fresh: WalletReport, old: WalletReport | null): WalletReport {
   if (!old || Date.now() - Date.parse(old.stamp.at) >= STALE_TTL_SEC * 1000) return fresh;
-  const before = gaps(old);
-  const after = gaps(fresh);
+  const before = gaps(old, old.positions);
+  const after = gaps(fresh, old.positions);
   if (after.some((n, i) => n < before[i]!) || !after.some((n, i) => n > before[i]!)) return fresh;
   // Монета без цены лежит в unpriced, а не пропадает: нет прошлой позиции или есть новая — кошелёк изменился.
   // Мелочь дешевле порога в отчёт не входит, поэтому списки unpriced целиком не сравниваем.
