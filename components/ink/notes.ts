@@ -11,6 +11,8 @@ export interface Note {
   h: number;
   /** Где подписи место: над точкой или справа от неё. */
   side: 'over' | 'right';
+  /** Та же подпись уже: её берём, только если целая строка встала бы заметно дальше (на 48 px и больше). */
+  narrow?: Pick<Note, 'text' | 'w' | 'h'>;
 }
 export interface Placed extends Note { left: number; top: number }
 interface Box { x0: number; x1: number; y0: number; y1: number }
@@ -26,24 +28,27 @@ const along = ([ax, ay]: Point, [bx, by]: Point, t: number): Point => [ax + (bx 
 export function placeNotes(notes: Note[], box: Box, ink: Point[], thin: Point[]): Placed[] {
   // ponytail: перебор сетки, до 5 млн сравнений на график; станет тесно — искать место только вокруг точки.
   const placed: Placed[] = [];
-  for (const n of notes) {
-    let best: { cost: number; left: number; top: number } | undefined;
-    const last = Math.max(box.x0, box.x1 - n.w);
-    for (let col = 0, left = box.x0; ; left = Math.min(last, box.x0 + ++col * 10)) {
-      for (let top = box.y0; top <= box.y1 - n.h; top += 8) {
-        if (placed.some((o) => left < o.left + o.w + 24 && left + n.w + 24 > o.left && top < o.top + o.h + 6 && top + n.h + 6 > o.top)) continue;
-        const under = (gap: number) => ([x, y]: Point) => x > left - gap && x < left + n.w + gap && y > top - gap && y < top + n.h + gap;
-        if (ink.some(under(6))) continue;
-        const away = Math.hypot(n.x - between(n.x, left, left + n.w), n.y - between(n.y, top, top + n.h));
-        const cost = Math.abs(away - 16)
-          + (n.side === 'right' && left < n.x ? 40 + (n.x - left) / 6 : 0)
-          + (n.side === 'over' && top + n.h > n.y ? 30 : 0)
-          + thin.filter(under(4)).length * 18;
-        if (!best || cost < best.cost) best = { cost, left, top };
+  for (const wanted of notes) {
+    let best: { cost: number; note: Placed } | undefined;
+    for (const n of [wanted, ...(wanted.narrow ? [{ ...wanted, ...wanted.narrow }] : [])]) {
+      const last = Math.max(box.x0, box.x1 - n.w);
+      for (let col = 0, left = box.x0; ; left = Math.min(last, box.x0 + ++col * 10)) {
+        for (let top = box.y0; top <= box.y1 - n.h; top += 8) {
+          if (placed.some((o) => left < o.left + o.w + 24 && left + n.w + 24 > o.left && top < o.top + o.h + 6 && top + n.h + 6 > o.top)) continue;
+          const under = (gap: number) => ([x, y]: Point) => x > left - gap && x < left + n.w + gap && y > top - gap && y < top + n.h + gap;
+          if (ink.some(under(6))) continue;
+          const away = Math.hypot(n.x - between(n.x, left, left + n.w), n.y - between(n.y, top, top + n.h));
+          const cost = Math.abs(away - 16)
+            + (n === wanted ? 0 : 48)
+            + (n.side === 'right' && left < n.x ? 40 + (n.x - left) / 6 : 0)
+            + (n.side === 'over' && top + n.h > n.y ? 30 : 0)
+            + thin.filter(under(4)).length * 18;
+          if (!best || cost < best.cost) best = { cost, note: { ...n, left, top } };
+        }
+        if (left >= last) break;
       }
-      if (left >= last) break;
     }
-    if (best) placed.push({ ...n, left: best.left, top: best.top });
+    if (best) placed.push(best.note);
   }
   return placed;
 }

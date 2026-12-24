@@ -380,6 +380,17 @@ describe('экран', () => {
     expect(hooks.push).not.toHaveBeenCalled();
   });
 
+  test('поле растёт по тексту от трёх строк до десяти, ответ стоит под ним в потоке, а не поверх страницы', () => {
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    const field = /^\.post-ask\.find \.ti-input \{([^}]*)\}/m.exec(css)![1]!;
+    for (const rule of ['height: auto', 'field-sizing: content', 'min-height: calc(3lh + 20px)', 'max-height: calc(10lh + 20px)', 'overflow-y: auto']) expect(field).toContain(rule);
+    // 20px — поля и рамка самого поля.
+    expect(/^\.big \.ti-input \{[^}]*padding-block: (\d+)px/m.exec(css)![1]).toBe('9');
+    const answer = /^\.post-ask > \.hint \{([^}]*)\}/m.exec(css)![1]!;
+    for (const rule of ['position: static', 'grid-column: 1 / -1', 'max-height: none', 'overflow: visible']) expect(answer).toContain(rule);
+    expect(css).toMatch(/^\.hint \{ position: absolute;/m);      // в шапке и на старте это по-прежнему список поверх страницы
+  });
+
   test('ссылка на X — подсказка под полем, кошелёк — его экран', async () => {
     resolve = () => ({ kind: 'paste_text' });
     enter('https://x.com/a/status/1');

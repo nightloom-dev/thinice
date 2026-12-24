@@ -257,7 +257,10 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .claims .pen-total { font-weight: 400; width: 38%; }
 .post-end { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-4); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .post-end .pen-amount { font-size: 120px; line-height: .7; }
-.post-ask.find .ti-input { height: auto; overflow-y: auto; }
+/* The field is as tall as the post, from three lines to ten; 20px is its padding and border. */
+.post-ask.find .ti-input { height: auto; min-height: calc(3lh + 20px); max-height: calc(10lh + 20px); overflow-y: auto; field-sizing: content; }
+/* Not a list over the page but its answer: it stands under the field and moves the rest down. */
+.post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
 .post-from { min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
