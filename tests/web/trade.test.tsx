@@ -19,6 +19,8 @@ const REPORT: TradeReport = {
 };
 const markup = (patch: Partial<TradeReport> = {}, mine = false) => html(<Trade report={{ ...REPORT, ...patch }} mine={mine} />);
 const screen = (patch: Partial<TradeReport> = {}, mine = false) => text(markup(patch, mine));
+/** Чужая сделка без кнопки в конце: та говорит читателю о его следующей сделке, а не об этом кошельке. */
+const theirs = (patch: Partial<TradeReport>) => screen(patch).replace('Check your next trade', '');
 /** Заголовок: чем зачеркнута сумма, видно по числу штрихов. */
 const headline = (patch: Partial<TradeReport> = {}) => /<h1.*?<\/h1>/.exec(markup(patch))![0];
 const [FOMO] = REPORT.diagnoses as [Diagnosis];
@@ -41,7 +43,7 @@ describe('разбор сделки', () => {
     const own = screen(tilt, true);
     expect(own).toMatch(/How it trades Watching Wallet 0xa1.*Your wallet 0xa1.*You bought near.*at a loss you bought again/);
     expect(own).not.toMatch(/this wallet|\bit bought/i);
-    expect(screen(tilt)).not.toMatch(/\byour?\b/i);
+    expect(theirs(tilt)).not.toMatch(/\byour?\b/i);
   });
 
   test('ответа нет — чей кошелёк, неизвестно: вкладок не видно, место под них занято', () => {
@@ -171,6 +173,12 @@ describe('разбор сделки', () => {
     expect(out).not.toMatch(/what we see|Not checked|Paid|Got/);
   });
 
+  test('после разбора — следующий шаг на /check, рядом с «View transaction»; не обмен — шага нет', () => {
+    const step = /<a class="[^"]*ti-btn-primary" href="\/check">Check your next trade<\/a><a [^>]*>View transaction</;
+    for (const patch of [{}, { diagnoses: [] }, { swap: { symbol: 'LOFI', side: 'sell' as const, usd: null } }]) expect(markup(patch)).toMatch(step);
+    expect(markup({ swap: null, diagnoses: [] })).not.toContain('/check');
+  });
+
   test('загрузка, неизвестный digest и ошибка источника', () => {
     expect(text(html(<Trade />))).toContain('Loading trade…');
     const again = () => {};
@@ -218,7 +226,7 @@ describe('подробности сделки (ADR-0032)', () => {
     ]);
     expect(rows(markup(sell))[0]).toEqual(['It sold for', '$300']);
     expect(chart(markup(patch, true))).toContain('. you bought, $900, ');
-    expect(screen(patch)).not.toMatch(/\byour?\b/i);
+    expect(theirs(patch)).not.toMatch(/\byour?\b/i);
   });
 
   test('сдвиг не измерен, комиссия неизвестна — слова, а не 0%', () => {

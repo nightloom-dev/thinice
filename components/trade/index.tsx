@@ -196,6 +196,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
       <div className="trade-end">
         <p className="fine"><StampLabel stamp={stamp} /></p>
         <div className="btns">
+          {swap && <Button variant="primary" href="/check">Check your next trade</Button>}
           <Button variant="text" href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">View transaction</Button>
         </div>
       </div>
