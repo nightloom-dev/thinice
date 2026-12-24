@@ -37,6 +37,7 @@ describe('объяснение', () => {
     expect(text(markup)).toBe(
       `Explanation ${label} Cracking: read the risks. You keep: $955. Prices in this text · 2026-12-22 11:58 UTC`,
     );
+    expect(markup).toContain('<time dateTime="2026-12-22T11:58:00Z">2026-12-22 11:58 UTC</time>');
   });
 
   test('суммы — как на экране: без центов, меньше доллара — не ноль; проценты и слова не тронуты', () => {
