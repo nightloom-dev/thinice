@@ -8,7 +8,7 @@ import type { CSSProperties } from 'react';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
 import { count, type Ice, iceState, inPen, pct, shortAddress, STROKE, usd, usdSmall } from '../ink/pen.ts';
 import { utc } from '../ui';
-import { condition, type Figure, figures, mainSum, reasonOf, summary, symbolOf, wordOf } from './index';
+import { BEFORE, condition, type Figure, figures, mainSum, preliminaryText, reasonText, summary, symbolOf, wordOf } from './index';
 
 /** Всё, что на картинке. `stamps` — тип монеты, время и чекпоинт: только им можно быть мельче 22 px. `reply` — текст поста к ней. */
 export interface Drawing {
@@ -21,13 +21,18 @@ const EMOJI = /\p{Extended_Pictographic}|\p{RI}|\p{EMod}|[\u{E0020}-\u{E007F}]|\
 
 export function tokenDrawing(card: CardSnapshot): Drawing {
   const { sumUsd, outcome, state } = mainSum(card);
-  // Причина о том же исходе, что и фраза, назвала бы ту же потерю второй раз.
-  const told = outcome ? { linked: 'queue', you: 'exit' }[outcome] : 'sellable';
+  const cause = reasonText(card);
+  const loss = `${pct(sumUsd / card.amountUsd - 1)}${condition(card)}.`;
+  // Крупно — причина вердикта, под ней потеря. Причина о том же исходе назвала бы ту же потерю второй раз: тогда крупно сама потеря.
+  const told = card.verdict.reason.checkId === (outcome ? { linked: 'queue', you: 'exit' }[outcome] : 'sellable');
+  // Куда вернётся цена, говорим один раз: сказала причина — в потере коротко, сноски к цифре нет.
+  const place = ` ${BEFORE.toLowerCase()}`;
   return {
     title: `Buying ${symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}`, lead: 'for ',
     amountUsd: card.amountUsd, backUsd: sumUsd, state,
-    says: `${wordOf(card)}. ${pct(sumUsd / card.amountUsd - 1)}${condition(card)}.`,
-    why: reasonOf(card, card.verdict.reason.checkId === told), figures: figures(card),
+    says: `${wordOf(card)}. ${told ? loss : cause}`,
+    why: `${told ? '' : cause.includes(place) ? loss.replace(place, '') : loss}${preliminaryText(card)}`.trim(),
+    figures: figures(card).map((figure) => (figure.note === BEFORE ? { ...figure, note: undefined } : figure)),
     stamps: [card.coinType, `Checked ${utc(card.createdAt)} · Sui checkpoint ${card.checkpoint} · prices from ${utc(card.pricesAt)}`],
     reply: summary(card),
   };
@@ -71,8 +76,8 @@ export function CardImage({ drawing, colors, site }: { drawing: Drawing; colors:
   const { title, lead = '', amountUsd, backUsd, state, says, why, figures, foot = [], stamps } = drawing;
   const back = `${inPen(backUsd)} back`;
   // Кегль один на обе строки: такой, чтобы длинная влезла. Рукописный — в 1.42 раза крупнее, буквы в нём вдвое уже.
-  // Под суммами ещё и причина — заголовок мельче, иначе строки сошлись бы.
-  const n = Math.max(48, Math.min(why ? 90 : 104, Math.floor(1060 / Math.max(ems(title), ems(lead + usd(amountUsd)) + 0.4 + 1.42 * 0.58 * ems(back)))));
+  // Чем больше строк под суммами, тем мельче заголовок, иначе они сошлись бы.
+  const n = Math.max(48, Math.min(why ? 84 : figures ? 96 : 104, Math.floor(1060 / Math.max(ems(title), ems(lead + usd(amountUsd)) + 0.4 + 1.42 * 0.58 * ems(back)))));
   // Под суммами три цифры — строки плотнее и выше; без них воздух, как в макете.
   const [base, row] = figures ? [40 + n * 0.75, n * 1.3] : [152, 152];
   const [width, height] = [ems(usd(amountUsd)) * n * 1.08, n * 1.25];
@@ -93,8 +98,8 @@ export function CardImage({ drawing, colors, site }: { drawing: Drawing; colors:
       </div>
       {/* Картинку смотрят в ленте телефона, втрое мельче: 22 px — нижняя граница для всего, кроме `stamps`. */}
       <div style={{ ...column, position: 'absolute', left: 58, right: 58, bottom: 36, gap: 12, color: 'var(--ink-soft)', fontSize: 22, lineHeight: 1.3 }}>
-        <div style={{ color: 'var(--ink)', fontSize: 30 }}>{says}</div>
-        {why && <div style={{ display: 'block', lineClamp: 2 }}>{why}</div>}
+        <div style={{ color: 'var(--ink)', fontSize: figures ? 40 : 30, lineHeight: 1.2 }}>{says}</div>
+        {why && <div>{why}</div>}
         {figures && (
           <div style={{ display: 'flex', gap: 28 }}>
             {figures.map(({ label, value, note }, i) => (

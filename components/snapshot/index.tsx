@@ -1,4 +1,5 @@
 // Карточка `/v/[id]` (SPEC §11.3): снимок из readCard, цифры не пересчитываются. Всё приходит аргументом.
+import { CRACKING_LOSS_PCT } from '../../lib/thresholds.ts';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { REASON_NAMES } from '../figures';
 import { Button } from '../ink/forms.tsx';
@@ -35,19 +36,24 @@ export function condition(card: CardSnapshot) {
   return outcome ? outcomeText(outcome).replace(/^If/, ' if') : ' because sales are blocked';
 }
 
-/** Причина вердикта. «Exit queue» — наше внутреннее имя: фраза про очередь понятна и без него. `told` — потеря уже названа рядом, остаётся оговорка. */
-export const reasonOf = ({ verdict: { reason, preliminary } }: CardSnapshot, told = false) => [
-  !told && `${reason.checkId === 'queue' ? '' : `${REASON_NAMES[reason.checkId]}: `}${reason.text.replace(/\.$/, '')}.`,
-  preliminary && 'Preliminary verdict: linked wallets were not checked.',
-].filter(Boolean).join(' ');
+/** Причина вердикта одним предложением. */
+export const reasonText = ({ verdict }: CardSnapshot) => `${verdict.reason.text.replace(/\.$/, '')}.`;
+export const preliminaryText = ({ verdict }: CardSnapshot) => (verdict.preliminary ? ' Preliminary verdict: linked wallets were not checked.' : '');
+/** Причина с именем проверки. «Exit queue» — наше внутреннее имя: фраза про очередь понятна и без него. */
+const namedReason = (card: CardSnapshot) => {
+  const { checkId } = card.verdict.reason;
+  return `${checkId === 'queue' ? '' : `${REASON_NAMES[checkId]}: `}${reasonText(card)}${preliminaryText(card)}`;
+};
 
 export interface Figure { label: string; value: string; note?: string }
+/** Куда возвращается цена: сноска к «You keep if price returns». */
+export const BEFORE = 'To where it was before you bought';
 /** Предел входа. Есть ли безопасная сумма, решил сервер (`safe`, ADR-0035); поля нет — верно `iceHoldsUsd`. */
-function iceHolds({ safe, iceHoldsUsd, verdict }: CardSnapshot): Omit<Figure, 'label'> {
+function iceHolds({ safe, iceHoldsUsd }: CardSnapshot): Omit<Figure, 'label'> {
   if (safe) return { value: safe === 'none' ? 'No amount is safe' : 'Not checked' };
   if (iceHoldsUsd === null) return { value: 'Ice doesn’t hold', note: 'Even the smallest entry loses too much if price returns.' };
-  // Порог не знает о чужих продажах: вердикт не solid — рядом условие.
-  return { value: usdFloor(iceHoldsUsd), note: verdict.level === 'solid' ? undefined : 'If you sell first' };
+  // Порог не знает о чужих продажах: условие «if you sell first» — в сноске.
+  return { value: usdFloor(iceHoldsUsd), note: `The most you can put in and lose ${CRACKING_LOSS_PCT}% or less if you sell first` };
 }
 
 /** Три цифры SPEC §11.3, одни на странице и картинке. Продать нельзя — сумм выхода и предела входа нет. */
@@ -57,7 +63,7 @@ export function figures(card: CardSnapshot): Figure[] {
   if (unsellable(card)) return labels.map((label) => ({ label, value: 'Can’t be sold' }));
   return [
     { label: labels[0], ...iceHolds(card) },
-    { label: labels[1], value: usd(card.returnedUsd), note: 'If price returns to where it was before you bought' },
+    { label: labels[1], value: usd(card.returnedUsd), note: BEFORE },
     // Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков.
     queueUsd !== null ? { label: labels[2], value: usd(queueUsd) } : {
       label: labels[2], value: 'Not checked', note: verdict.preliminary ? 'Linked wallets were not checked.'
@@ -93,7 +99,7 @@ export function Snapshot({ card, error, url }: Props) {
     <>
       <Verdict title={<>Buying <span className="lost-name">{symbol}</span><br />for</>} amount={card.amountUsd} back={sumUsd} state={state}
         long={symbol.length > 7} reason={`${condition(card).trim()}.`} />
-      <p className="level print-text" role="status" aria-label="Verdict"><b>{wordOf(card)}.</b> {reasonOf(card)}</p>
+      <p className="level print-text" role="status" aria-label="Verdict"><b>{wordOf(card)}.</b> {namedReason(card)}</p>
       <dl className="figures">
         {figures(card).map(({ label, value, note }) => (
           <div key={label}>
@@ -104,7 +110,7 @@ export function Snapshot({ card, error, url }: Props) {
           </div>
         ))}
       </dl>
-      <p className="fine">
+      <p className="fine lost-name">
         Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time> · Sui checkpoint {card.checkpoint} · prices
         from <time dateTime={card.pricesAt}>{utc(card.pricesAt)}</time>. The numbers do not update.<br />
         <code>{typeParts(card.coinType)}</code>
