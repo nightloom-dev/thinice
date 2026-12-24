@@ -109,10 +109,23 @@ describe('edges', () => {
     }
     const last = c.sell.at(-1)!.tokens;
     expect(sell(c, last * 1.001)).toBeNull();
-    expect(sell(c, c.sell[0]!.tokens / 2)).toBeNull();
+    for (const tokens of [-1, NaN]) expect(sell(c, tokens)).toBeNull();
     expect(queueUsd(c, 1_000, last)).toBeNull();
     expect(queueBestUsd(c, 1_000, last * 1.001)).toBeNull();
     expect(depthUsd(c, 10)).toBeNull();
+  });
+
+  test('below the first point S keeps its average price and meets the grid without a step down', () => {
+    const { tokens, usd } = c.sell[0]!;
+    close(sell(c, tokens / 2), usd / 2, 1e-12);
+    const around = [1e-9, 0.5, 0.999, 1 - 1e-12, 1, 1 + 1e-12, 1.001].map((share) => sell(c, share * tokens)!);
+    expect(around).toEqual([...around].sort((a, b) => a - b));
+    expect(around[0]).toBeGreaterThan(0);
+  });
+
+  // A linked group left with a few coins: selling them first changes nothing for the user.
+  test.each([1e-9, 0.2, 1])('queue behind %d tokens is the same sum as selling first', (x) => {
+    expect(Math.abs(queueUsd(c, 1_000, x)! - returnedUsd(c, 1_000)!)).toBeLessThan(0.01);
   });
 
   test.each([1_000, 2_000])('depth below the first grid point is 0, not null: $%d per side', (usd) => {
