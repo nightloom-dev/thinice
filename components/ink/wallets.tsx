@@ -27,6 +27,7 @@ const clear = 5;                        // от круга до середины
 const gutter = 16;                      // между временем покупки и теми, кому монету переслали
 const passed = 'got it\nby transfer';   // на широкой карте — в одну строку
 const second = 'same group, got coins by transfer';
+const again = 'by transfer';            // у следующих групп: «та же группа» второй раз читалась бы как «та же, что выше»
 
 /** `home` — где круг хотел бы стоять по горизонтали; нет — в середине. */
 interface Circle { x: number; y: number; r: number; home?: number }
@@ -149,7 +150,8 @@ function honeycomb(ats: number[], width: number) {
   return { spots: spots.map(({ x, y }) => ({ x, y: y - (top + bottom) / 2 })), h: spots.length ? bottom - top + target + 14 : 0, from, to: from + span };
 }
 
-const quarter: Point[] = [[0, -1], [0.38, -0.92], [0.71, -0.71], [0.92, -0.38]];
+// Стороны сот смотрят на 0, 30, 60 и 90°. Направления стоят посередине между ними: у каждой стороны петля изогнута с обоих концов.
+const quarter: Point[] = [[0.26, -0.97], [0.71, -0.71], [0.97, -0.26]];
 const sides = [...quarter, ...quarter.map(([x, y]): Point => [-y, x]), ...quarter.map(([x, y]): Point => [-x, -y]), ...quarter.map(([x, y]): Point => [y, -x])];
 /** Петля от руки вокруг самих кружков, а не мест под палец: с каждой стороны касается крайнего, концы пера расходятся. */
 export function loopAround(circles: Circle[]) {
@@ -158,7 +160,7 @@ export function loopAround(circles: Circle[]) {
     const reach = ({ x, y, r }: Circle) => x * dx + y * dy + r;
     const last = circles.reduce((best, circle) => (reach(circle) > reach(best) ? circle : best));
     const away = last.r + loose;
-    return { x: last.x + dx * away, y: last.y + dy * away, along: [-dy, dx] as const, loose, reach: reach(last) };
+    return { x: last.x + dx * away, y: last.y + dy * away, along: [-dy, dx] as const, loose, reach: reach(last), swell: Math.max(1, (target / 2 - last.r) * 0.8) };
   };
   type End = ReturnType<typeof outside>;
   /** Дальше от `from` к `to`. У широкого низкого ряда между ними бывает ещё один крайний кружок: прямая его срезает — идём и через него. */
@@ -174,9 +176,11 @@ export function loopAround(circles: Circle[]) {
   const f = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   return `M${f(ends[0]!.x, ends[0]!.y)}${ends.slice(1).map((to, i) => {
     const from = ends[i]!;
-    // Дуга вокруг одного круга выходит круглой. Длинный отрезок изгибаем не сильнее 10 px: иначе петля выйдет за поле, на подписи.
-    const bend = Math.min(Math.sqrt((to.x - from.x) ** 2 + (to.y - from.y) ** 2) * 0.35, 10);
-    return `C${f(from.x + from.along[0] * bend, from.y + from.along[1] * bend)} ${f(to.x - to.along[0] * bend, to.y - to.along[1] * bend)} ${f(to.x, to.y)}`;
+    const [x, y] = [to.x - from.x, to.y - from.y];
+    const long = Math.sqrt(x * x + y * y);
+    // Дуга вокруг одного круга выходит круглой, длинная сторона — слегка выпуклой: не дальше `swell`, иначе петля выйдет за поле, на подписи.
+    const [a, b] = [from, to].map(({ along, swell }) => Math.min(long * 0.35, (swell * long) / Math.abs(along[0] * y - along[1] * x))) as [number, number];
+    return `C${f(from.x + from.along[0] * a, from.y + from.along[1] * a)} ${f(to.x - to.along[0] * b, to.y - to.along[1] * b)} ${f(to.x, to.y)}`;
   }).join('')}`;
 }
 
@@ -405,6 +409,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
     if (next) event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('.w-dot')[dots.indexOf(next)]!.focus();
   };
   const seen = [...lanes, ...others].flatMap(({ dots }) => dots).find(({ address }) => address === look);
+  const firstTwin = lanes.findIndex(({ twin }) => twin);
   /** `lane` — номер ряда на карте со временем. Шкала стоит под кружками первого: видно, к какой колонке относится каждое слово. */
   const draw = (field: Field, lane?: number) => {
     const stop = field.dots.find(({ address }) => address === stops[field.group.id]) ?? field.dots[0];
@@ -428,7 +433,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
           <div className="map-in map-when">
             {lane === 0 && marks.map(({ text, ...at }) => <p key={text} style={at}>{text}</p>)}
             {sent && (field.twin
-              ? <Pen as="p" ink={!written} className="map-sent" style={{ width: sent.width }}>{second}</Pen>
+              ? <Pen as="p" ink={!written} className="map-sent" style={{ width: sent.width }}>{lane === firstTwin ? second : again}</Pen>
               : <p className="map-sent" style={{ width: sent.width }}>{sent.text}</p>)}
           </div>
         )}
@@ -439,6 +444,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
   };
   return (
     <div className="map print-base">
+      {onPress && <p className="fine">Press a wallet to make it sell before you, press a crossed-out one to undo.</p>}
       <div className="map-groups" ref={box}>
         {lanes.map(draw)}
         {others.map((field) => draw(field))}
@@ -450,9 +456,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
       </p>
       {onPress && (
         <p className="map-foot">
-          {seen
-            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells first. Press to undo.' : 'Press it to make it sell.'}</>
-            : 'Press a wallet to make it sell before you, press a crossed-out one to undo.'}
+          {seen && <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells first. Press to undo.' : 'Press it to make it sell.'}</>}
         </p>
       )}
     </div>

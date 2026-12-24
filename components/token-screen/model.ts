@@ -183,7 +183,9 @@ export function model(s: ScreenState) {
   const bid = curve.data?.sell[0];
   const ask = curve.data?.buy[0];
   const midUsd = bid && ask ? Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : null;
-  const worthUsd = holding === undefined ? s.amountUsd : midUsd && holding * midUsd;
+  /** Сколько монеты стоят на бумаге, а не сколько за них дадут. null — цены нет. */
+  const paperUsd = (tokens: number) => midUsd && tokens * midUsd;
+  const worthUsd = holding === undefined ? s.amountUsd : paperUsd(holding);
   const amountUsd = worthUsd ?? 0;          // только для расчётов ниже: decide() на нуле говорит «не посчитать»
   const recurve = needsWiderCurve(s);
   const info = token.data?.rights.token;
@@ -346,8 +348,8 @@ export function model(s: ScreenState) {
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     ownUsd,
-    /** Монеты крупнейшей группы по той же цене, что у монет на руках: сколько они стоят на бумаге, а не сколько за них дадут. */
-    groupPaperUsd: clusterTokens && midUsd && clusterTokens * midUsd,
+    /** Цена на бумаге — одна у монет на руках, у крупнейшей группы и у каждого продавца на карте. */
+    paperUsd, groupPaperUsd: clusterTokens && paperUsd(clusterTokens),
     /** Сумма по кривой за продавцом `x`: её и сверит симуляция. null — не посчитать или показывать нельзя. */
     formulaUsd: unsellable || !queueReady || (x.source !== 'preset' && !counted) ? null
       : afterOthers(ahead(x.source === 'preset' ? x.supplyPct : x.source === 'cluster' ? 'linked' : 'holder')),

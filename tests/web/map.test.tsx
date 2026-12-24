@@ -3,11 +3,12 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { MapView } from '../../components/map';
 import { ScenarioList } from '../../components/ink/lists.tsx';
-import { usd } from '../../components/ink/pen.ts';
+import { short } from '../../components/facts/parts.tsx';
+import { usd, usdSmall } from '../../components/ink/pen.ts';
 import { WalletMap } from '../../components/ink/wallets.tsx';
 import { model, type ScreenState, toTokens } from '../../components/token-screen/model';
 import { events } from '../../components/token-screen/scenario.ts';
-import { queueUsd } from '../../lib/curve.ts';
+import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport } from '../../src/contracts';
 import { elements } from './elements';
@@ -222,8 +223,36 @@ describe('почему и что сейчас', () => {
     expect(screen(report({ clusters: [weak] })).seen()).not.toContain('one owner');
   });
 
-  test('что делают: доля, стоимость и изменение за сутки', () => {
-    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once Change Hold 1\.5K tokens fewer than a day ago, under 0\.01% of supply/);
+  test('что делают: доля, обе стоимости с подписями и изменение за сутки', () => {
+    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply On paper \$[\d.]+[KM]? If sold at once \$[\d,]+ Change Hold 1\.5K tokens fewer than a day ago, under 0\.01% of supply/);
+  });
+
+  test('на бумаге — та же сумма, что на экране токена, разом — по кривой; цены нет — «Not checked»', () => {
+    const map = screen(three);
+    const sums = (markup: string) => [...markup.matchAll(/<span>(?:On paper|If sold at once)<\/span><b>(.*?)<\/b>/g)].map((m) => m[1]);
+    const { groupPaperUsd, paperUsd } = model(map.state);
+    const tokens = [4_000_000, 1_000_000, 2_000_000];
+    expect(groupPaperUsd).toBe(paperUsd(tokens[0]!));
+    expect(sums(map.markup())).toEqual(tokens.flatMap((n) => [short(paperUsd(n)!), usdSmall(sell(curve, n)!)]));
+    const t = token();
+    const blind = screen(three, { token: { data: { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null } } } } });
+    expect(sums(blind.markup())).toEqual(Array(6).fill('Not checked'));
+  });
+
+  test('как искали связи — под «How we link wallets»; почему не проверили — видно сразу; пока ждём, раскрывать нечего', () => {
+    const method = 'Same funding source. Coins sent to each other';
+    const parts = (is: Check['status'], detail: string) => {
+      const [open, folded] = screen(report({ check: status(is, detail) })).markup().split('<summary>How we link wallets</summary>');
+      return [text(open!), folded && text(folded.split('</details>')[0]!)];
+    };
+    const [open, folded] = parts('warn', method);
+    expect(open).not.toContain('funding');
+    expect(folded).toBe(method);
+    const [why, rest] = parts('unknown', `Some wallets were not checked. ${method}`);
+    expect(why).toContain('Not checked. Some wallets were not checked.');
+    expect(rest).toBe(method);
+    expect(parts('unknown', 'Some wallets were not checked')[1]).toBeUndefined();
+    expect(screen({}).markup()).not.toContain('How we link wallets');
   });
 
   test('изменение за сутки — в монетах и долей выпуска; чего не знаем, то не пишем', () => {
@@ -267,7 +296,10 @@ describe('почему и что сейчас', () => {
     expect(markup).toContain('role="toolbar" aria-label="1 wallet, 2% of supply"');
     expect(text(markup)).toContain('the creator’s 2 wallets 1.7%');
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
-    expect(text(markup)).toContain(LOFI);
+    // Тип монеты короткий, как везде; целиком — в подсказке и в ссылке.
+    expect(text(markup)).toMatch(/LOFI: 0x\w{4}…\w{4}::LOFI::LOFI/);
+    expect(text(markup)).not.toContain(LOFI);
+    expect(markup).toContain(`title="${LOFI}"`);
   });
 });
 
