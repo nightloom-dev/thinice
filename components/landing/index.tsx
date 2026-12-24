@@ -6,6 +6,7 @@ import { Button } from '../ink/forms';
 import { Pen, Struck, Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
 import { day, tokenHref, usd } from '../ui';
+import { Crash } from './crash';
 import { Fall, Raised } from './fall';
 import { coins, fall, putUsd, rows } from './model';
 
@@ -71,6 +72,7 @@ export function Landing() {
       <main>
         {/* Группы нет — падать нечему. */}
         {steps.length ? <Fall putUsd={putUsd} steps={steps}>{hero}</Fall> : hero}
+        <Crash />
         <Asked source={`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`} href={check} />
       </main>
     </div>

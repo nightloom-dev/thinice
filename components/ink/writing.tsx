@@ -112,10 +112,10 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart,
   return stop;
 }
 
-/** Рисует один штрих сразу, остальное стоит на месте. Возвращает «дописать мгновенно». */
-function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
+/** Рисует один штрих сразу, остальное стоит на месте; с `cssMs` его длительность — тоже из CSS экрана. Возвращает «дописать мгновенно». */
+function redraw(root: HTMLElement, el: HTMLElement | SVGElement, cssMs?: number) {
   el.style.setProperty('--ink-at', '0ms');
-  el.style.setProperty('--ink-for', `${strokeMs.strike}ms`);
+  if (cssMs === undefined) el.style.setProperty('--ink-for', `${strokeMs.strike}ms`);
   // Как в write: вид сменился дважды подряд — второй раз рисуем на том же элементе с начала.
   void root.offsetWidth;
   el.setAttribute('data-ink-now', '');
@@ -123,7 +123,7 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement) {
     clearTimeout(timer);
     el.removeAttribute('data-ink-now');
   };
-  const timer = setTimeout(stop, strokeMs.strike + 100);
+  const timer = setTimeout(stop, (cssMs ?? strokeMs.strike) + 100);
   return stop;
 }
 
@@ -205,7 +205,7 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
     const kind = live.current.kind = el?.dataset.inkLive;
     if (!el || !before || kind === before) return;
     stop?.();
-    if (still && !reducedMotion()) live.current.stop = redraw(root.current!, el);
+    if (still && !reducedMotion()) live.current.stop = redraw(root.current!, el, cssMs);
   });
   return <As ref={(el: HTMLElement | null) => { root.current = el; }} className={className} data-writing={writes ? 'on' : undefined}>{children}</As>;
 }

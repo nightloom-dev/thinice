@@ -1,0 +1,112 @@
+// «Crash-test it before you buy» на лендинге. Числа берём из снимка: его перезаписывают.
+import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup as html } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+import { STOPS } from '../../components/ink/ruler';
+import { Crash } from '../../components/landing/crash';
+import { coins, putUsd, rows } from '../../components/landing/model';
+import { tokenHref, usd, usdSmall } from '../../components/ui';
+import { browser, type El } from './dom';
+
+vi.mock('next/link', () => ({ default: ({ href, className, children }: { href: string; className: string; children: ReactNode }) => <a href={href} className={className}>{children}</a> }));
+const tab = browser();
+// Наблюдатель у Writing один на всё время жизни модуля, поэтому и `show` один на файл.
+let show: (target: El) => void;
+
+/** Секция в браузере. `seen` — строка попала на экран. */
+function open() {
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: unknown[]) => void) { show = (target) => callback([{ target, isIntersecting: true }]); }
+    observe() {}
+    unobserve() {}
+  });
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const box = tab.doc.createElement('div');
+  const root = createRoot(box as unknown as Element);
+  flushSync(() => root.render(<Crash />));
+  const lines = () => box.querySelectorAll('.coin').map((el) => el.parentElement!);
+  return {
+    box, fetch, lines,
+    seen: (i: number) => flushSync(() => show(lines()[i]!)),
+    drag: (amountUsd: number) => {
+      const range = box.querySelector('.ti-range') as unknown as Record<string, { onChange: (event: unknown) => void }>;
+      const { onChange } = range[Object.keys(range).find((key) => key.startsWith('__reactProps'))!]!;
+      flushSync(() => onChange({ target: { value: String(STOPS.indexOf(amountUsd)) } }));
+    },
+    /** Что видно в строках: монета, ссылка, сумма, штрих, галочка, сколько вернётся, причина. */
+    read: () => lines().map((el) => ({
+      symbol: el.querySelector('.coin')!.textContent, href: el.querySelector('.coin')!.attrs.href, put: el.querySelector('.put')!.textContent,
+      ice: el.querySelector('[data-ink-live]')?.attrs['data-ink-live'], solid: el.querySelector('.ti-tick') !== null,
+      back: el.querySelector('.ti-pen')?.textContent, reason: el.querySelector('.reason')!.textContent,
+    })),
+    close: () => flushSync(() => root.unmount()),
+  };
+}
+const wait = (ms: number) => flushSync(() => vi.advanceTimersByTime(ms));
+const expected = (amountUsd: number) => rows(coins, amountUsd).map(({ symbol, sumUsd, ice, solid, reason }, i) => ({
+  symbol, ice, solid, reason, href: tokenHref(coins[i]!.coinType, amountUsd), put: usd(amountUsd), back: `${usdSmall(sumUsd!)} back`,
+}));
+
+test('четыре строки по снимку на $2,000, линейка меняет все сразу и без сети', () => {
+  const page = open();
+  expect(page.read()).toEqual(expected(putUsd));
+  expect(page.read()).toHaveLength(4);
+  const before = page.read();
+  page.drag(500);
+  expect(page.read()).toEqual(expected(500));
+  page.read().forEach((row, i) => expect(row.back).not.toBe(before[i]!.back));
+  expect(page.fetch).not.toHaveBeenCalled();
+  page.close();
+});
+
+test('US: на $2,000 черта без галочки, на $500 подчёркнута и с галочкой', () => {
+  const page = open();
+  const us = () => page.read().find((row) => row.symbol === 'US')!;
+  expect(us()).toMatchObject({ ice: 'cracks', solid: false });
+  page.drag(500);
+  expect(us()).toMatchObject({ ice: 'holds', solid: true, reason: 'Creator holds 40%' });
+  page.close();
+});
+
+test('строку пишет показ, до которой не долистали — ждёт и под пальцем; штрих рисуется только со сменой вида', () => {
+  const page = open();
+  const us = page.read().findIndex((row) => row.symbol === 'US');
+  const now = () => page.lines().map((el) => el.querySelector('[data-ink-now]') !== null);
+  const state = () => page.lines().map((el) => el.attrs['data-writing']);
+  expect(state()).toEqual(['wait', 'wait', 'wait', 'wait']);
+  page.seen(us);
+  expect(state()[us]).toBe('on');
+  wait(1000);
+  expect(state().map((at, i) => at === (i === us ? undefined : 'wait'))).toEqual([true, true, true, true]);
+
+  page.drag(1000);   // вид тот же
+  expect(now()).toEqual([false, false, false, false]);
+  page.drag(500);
+  expect(now()).toEqual(coins.map((_, i) => i === us));
+  expect(state().filter((at) => at === 'wait')).toHaveLength(3);
+  wait(1000);
+  expect(now()).toEqual([false, false, false, false]);
+  page.close();
+});
+
+test('линейка без штриховки: сколько безопасно, у четырёх монет разное', () => {
+  const markup = html(<Crash />);
+  expect(markup).toContain('aria-label="You put in"');
+  expect(markup).not.toContain('ti-hatch');
+});
+
+test('суммы нет — «Not checked» без штриха и без галочки', () => {
+  const { curve } = coins[0]!;
+  const { sell } = curve;
+  curve.sell = [];
+  try {
+    const row = html(<Crash />).match(/<li.*?<\/li>/s)![0];
+    expect(row).toContain('Not checked');
+    expect(row).not.toMatch(/data-ink|ti-pen|ti-tick/);
+  } finally {
+    curve.sell = sell;
+  }
+});

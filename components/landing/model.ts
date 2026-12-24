@@ -1,5 +1,6 @@
 // Расчёт лендинга (DESIGN.md «Лендинг `/`») поверх снимка components/demo/snapshot.json: сеть не нужна, React нет.
 import { queueUsd, returnedUsd } from '../../lib/curve.ts';
+import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Snapshot } from '../demo';
 import recorded from '../demo/snapshot.json';
 import { count, type Ice, iceOf, lossLevel } from '../ink/pen.ts';
@@ -47,13 +48,16 @@ export const rows = (coins: Snapshot[], amountUsd: number) => coins.map(({ token
   });
   const solid = verdict?.level === 'solid';
   const linked = count(sells.length, 'linked wallet');
+  const creator = clusters.clusters.find((c) => c.kind === 'creator');
   const groupTakesMore = shown === 'linked' && ownUsd !== null && sumUsd !== null && ownUsd - sumUsd > amountUsd - ownUsd;
   const reason = groupTakesMore ? linked
     : token.rights.checks.some((c) => c.id === 'mint' && c.status === 'danger') ? 'Can mint more'
       : ownUsd !== null && lossLevel(amountUsd, ownUsd) !== 'solid' ? 'Thin pool'
         : clusters.check.status === 'unknown' ? 'Linked wallets not checked'
-          // Группа есть, но потеря мала и без неё: «No linked wallets» было бы неправдой.
-          : sells.length ? linked : 'No linked wallets';
+          // Потеря мала и без них, но «No linked wallets» было бы неправдой: крупная доля у создателя, группа с остатком, пустая группа.
+          : creator && creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? `Creator holds ${Math.round(creator.supplyPct)}%`
+            : sells.length ? linked
+              : clusters.clusters.some((c) => c.kind === 'linked') ? 'Linked wallets hold 0%' : 'No linked wallets';
   return {
     symbol: token.rights.token.symbol, sumUsd, solid, reason,
     ice: sumUsd === null ? undefined : iceOf(outcomeLevel(amountUsd, sumUsd, ownUsd, shown !== 'you'), !solid),

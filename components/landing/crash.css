@@ -1,0 +1,31 @@
+/* Лендинг, «Crash-test it before you buy»: линейка суммы и четыре монеты. Время штрихов — как в landing.css, всё вместе — cssMs в crash.tsx. */
+.land {
+  .crash { padding-top: clamp(100px, 12vw, 180px); }
+  .crash .ti-ruler { margin: clamp(48px, 6vw, 96px) 0 clamp(20px, 2vw, 32px); }
+  .crash .ti-ruler-ends { display: none; }
+  .crash ul { border-bottom: var(--stroke-line) solid var(--line); }
+  .crash li { display: grid; grid-template-columns: 34% 24% 1fr auto; align-items: center; min-height: clamp(92px, 9.4vw, 140px); border-top: var(--stroke-line) solid var(--line); }
+  .crash .coin, .crash .put { justify-self: start; font: 800 min(4.1vw, 62px)/1.1 var(--font-print); letter-spacing: -.03em; white-space: nowrap; }
+  .crash .coin { text-decoration-thickness: 1px; text-underline-offset: .14em; }
+  .crash .ti-mark { --ink-for: .25s; }
+  .crash [data-ink-live="through"] { --ink-for: .4s; }
+  .crash .ti-tick { --ink-at: .25s; --ink-for: .15s; }
+  .crash .ti-pen { --ink-at: .4s; --ink-for: .35s; font-size: min(6.4vw, 106px); line-height: .7; white-space: nowrap; }
+  .crash .ti-back { font-size: .56em; }
+  .crash .print-lead { font-size: clamp(16px, 2.2vw, 32px); }
+  .crash .reason { padding-left: 16px; text-align: right; text-wrap: balance; }
+
+  @media (min-width: 1000px) {
+    .crash .ti-ruler { zoom: 1.5; }
+  }
+  @media (max-width: 700px) {
+    .crash li { grid-template-columns: 1fr auto; align-content: center; gap: 0 12px; min-height: 128px; padding: 18px 0; }
+    .crash .coin, .crash .put { font-size: min(32px, 8.1vw); }
+    .crash .ti-pen { justify-self: end; font-size: min(50px, 12.6vw); }
+    .crash .print-lead { justify-self: end; font-size: 18px; }
+    .crash .reason { grid-area: 1 / 2; padding-left: 0; }
+  }
+  @media (max-width: 350px) {
+    .crash .print-lead { font-size: 16px; }
+  }
+}
