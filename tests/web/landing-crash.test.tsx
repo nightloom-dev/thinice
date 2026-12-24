@@ -1,4 +1,5 @@
 // «Crash-test it before you buy» на лендинге. Числа берём из снимка: его перезаписывают.
+import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -109,4 +110,10 @@ test('суммы нет — «Not checked» без штриха и без гал
   } finally {
     curve.sell = sell;
   }
+});
+
+test('у ссылки-монеты цель не меньше 44 px, и сумма под ней её не закрывает', () => {
+  const css = readFileSync('components/landing/crash.css', 'utf8');
+  expect(css).toMatch(/\.coin \{ position: relative; z-index: 1;/);
+  expect(css).toMatch(/\.coin::after \{[^}]*height: max\(100%, var\(--control\)\)/);
 });
