@@ -30,7 +30,7 @@ describe('разбор сделки', () => {
     const out = screen();
     expect(out).toContain('Bought LOFI for $900 $420 lost to FOMO');
     expect(out).toContain('As it went Buy LOFI When 2026-12-01 10:00 UTC Wallet This wallet 0xa1…0xa1 Paid $900');
-    expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. \$420 lost/);
+    expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. Next time, look at the day’s range before buying\. \$420 lost/);
     expect(out).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
     expect(out).not.toContain('Not checked');
     expect(out).toMatch(/^In hand now How it trades Wallet 0xa1…0xa1 Bought/);
@@ -50,6 +50,23 @@ describe('разбор сделки', () => {
     const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
     for (const out of [html(<Trade />), html(<Trade error={error} />)]) expect(out).toMatch(/<div class="trade-tabs is-empty"><div class="ti-tabs-line/);
     expect(markup()).not.toContain('is-empty');
+  });
+
+  test('у каждой ошибки — совет к следующей сделке: себе — «you buy», чужому кошельку — без «you»', () => {
+    const advice = (mine: boolean) => (['thin_ice', 'fomo', 'tilt', 'overpaid_pool'] as const)
+      .map((kind) => /Next time, [^.]*\./.exec(screen({ diagnoses: [{ ...FOMO, kind }] }, mine))?.[0]);
+    const [size, fee] = ['Next time, buy less or split the buy.', 'Next time, set a lower pool fee limit in the order.'];
+    expect(advice(false)).toEqual([size, 'Next time, look at the day’s range before buying.', 'Next time, wait before buying again.', fee]);
+    expect(advice(true)).toEqual([size, 'Next time, look at the day’s range before you buy.', 'Next time, wait before you buy again.', fee]);
+    expect(screen({ diagnoses: [], unchecked: ['fomo'] })).not.toContain('Next time');
+  });
+
+  test('«for» и сумма не расходятся по строкам: с потерей и без неё; суммы нет — нет и «for»', () => {
+    const kept = (patch: Partial<TradeReport> = {}) => text(/<span class="ti-nowrap">.*$/.exec(headline(patch))?.[0] ?? '');
+    expect(kept()).toMatch(/^for \$900/);
+    expect(headline()).toMatch(/<span class="ti-nowrap">for <span class="ti-struck">\$900/);
+    expect(headline({ diagnoses: [] })).toContain('<span class="ti-nowrap">for $900</span>');
+    expect(text(headline({ swap: { symbol: 'LOFI', side: 'buy', usd: null } }))).toBe('Bought LOFI $420 lost to FOMO');
   });
 
   test('проверено всё, диагнозов нет', () => {
@@ -139,7 +156,7 @@ describe('разбор сделки', () => {
     const patch = { diagnoses: [{ ...FOMO, costUsd: 0 }] };
     const out = screen(patch);
     expect(out).toContain('it cost nothing This time the mistake did not cost money.');
-    expect(out).toContain('fast price rise. cost nothing');
+    expect(out).toContain('fast price rise. Next time, look at the day’s range before buying. cost nothing');
     expect(out).not.toMatch(/\$0|lost|price fell/);
     expect(headline(patch)).not.toContain('<path');
   });
@@ -239,17 +256,21 @@ describe('подробности сделки (ADR-0032)', () => {
     expect(out[2]).toEqual(['Pool fee', 'Not checked']);
   });
 
-  test('слишком большая покупка: её цена — в заголовке, под ним и строкой под сдвигом цены; в «what we see» — если заголовок о другой', () => {
+  test('слишком большая покупка: её цена — в заголовке и строкой под сдвигом цены; в «what we see» — если заголовок о другой', () => {
     const moved = (diagnoses: Diagnosis[], movedPct: number | null = 6.92) =>
       rows(markup({ ...patch, diagnoses, detail: { ...detail, movedPct } })).slice(1, -2).map((row) => row.join(' '));
     const thin = (costUsd: number): Diagnosis => ({ ...FOMO, kind: 'thin_ice', costUsd });
     // Через сутки дороже: «потеряно» и «больше» рядом не спорят, потому что сказано, за что эти $11.
     const swap = { symbol: 'LOFI', side: 'buy' as const, usd: 346 };
     const out = screen({ ...patch, swap, diagnoses: [thin(11.4)] });
-    expect(out).toContain('$11 lost to its size Its own buy moved the price. That cost $11, whatever the price did later.');
+    expect(out).toContain('$11 lost to its size This wallet’s own buy moved the price, whatever it did later.');
     expect(out).toMatch(/24 hours later .*\$104 more/);
-    expect(out.match(/\$11\b/g)).toHaveLength(3);
-    expect(screen({ ...patch, swap, diagnoses: [thin(11.4)] }, true)).toContain('Your own buy moved the price. That cost $11, whatever');
+    // Сумма — в заголовке и в таблице, фраза под заголовком её не повторяет; таблицы нет — только в заголовке.
+    expect(out.match(/\$11\b/g)).toHaveLength(2);
+    expect(screen({ ...patch, swap, diagnoses: [thin(11.4)] }, true)).toContain('$11 lost to its size Your own buy moved the price, whatever it did later.');
+    const bare = screen({ swap, diagnoses: [thin(11.4)] });
+    expect(bare).toContain('$11 lost to its size This wallet’s own buy moved the price, whatever it did later.');
+    expect(bare.match(/\$11\b/g)).toHaveLength(1);
     expect(out).toMatch(/Too big The buy was large for this pool and pushed its own price up\./);
     const both = screen({ ...patch, diagnoses: [FOMO, thin(30)] });
     expect(both).not.toContain('own buy moved');
@@ -352,6 +373,38 @@ describe('подробности сделки (ADR-0032)', () => {
         }
       }
     }
+  });
+
+  test('штрих от подписи к кольцу не задевает чужих свечей, на какой час ни пришлась сделка', () => {
+    const shapes = {
+      'волна': (i: number) => [0.05 + 0.012 * Math.sin((i - 23) / 5), 0.0505 + 0.012 * Math.sin((i - 23) / 5)],
+      'пила': (i: number) => [i % 3 ? 0.03 : 0.06, i % 2 ? 0.07 : 0.045],
+      'обвал': (i: number) => (i < 24 ? [0.08, 0.07 + (i % 4) / 200] : [0.03, 0.02 + (i % 3) / 200]),
+    };
+    let drawn = 0;
+    for (const [name, shape] of Object.entries(shapes)) {
+      const list = candles.map((c, i) => ({ ...c, open: shape(i)[0]!, close: shape(i)[1]! }));
+      for (const width of [335, 760, 1200]) {
+        for (let i = 0; i < list.length; i++) {
+          const out = html(<TradeDay candles={list} at={list[i]!.at} symbol="LOFI" pen="bought, $346" width={width} />);
+          expect(out, `${name}, ${width} px, час ${i}`).toContain('ti-chart-note');
+          const line = /ti-stroke-hatch" d="M([\d.-]+) ([\d.-]+)Q([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)"/.exec(out)?.slice(1).map(Number);
+          if (!line) continue;
+          drawn++;
+          const [ax, ay, bx, by, cx, cy] = line as [number, number, number, number, number, number];
+          const others = [...out.matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)].map((m) => m.slice(1).map(Number) as [number, number, number, number])
+            .filter(([x]) => Math.abs(x - i * Math.min(44, width / 48) - 1) > 1);
+          expect(others).toHaveLength(47);
+          // Половина толщины штриха — 1.25 px.
+          const hit = Array.from({ length: 41 }, (_, k) => k / 40).some((t) => {
+            const [px, py] = [(1 - t) ** 2 * ax + 2 * t * (1 - t) * bx + t * t * cx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * by + t * t * cy];
+            return others.some(([x, y, w, h]) => px > x - 1.25 && px < x + w + 1.25 && py > y - 1.25 && py < y + h + 1.25);
+          });
+          expect(hit, `${name}, ${width} px, час ${i}`).toBe(false);
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(50);
   });
 
   test('цена не менялась или сделка новее последней свечи — график рисуется', () => {

@@ -160,6 +160,8 @@ const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
 );
 /** Самое длинное условие: держит место, пока настоящего нет. */
 const LONGEST = `${outcomeText('linked', false, false, 1_000)}.`;
+/** «Сходится» рядом с большой потерей или без суммы читалось бы как одобрение. */
+const NOT_PRICE = ' It says nothing about the price.';
 /** Отказ сети приходит с текстом её ошибки любой длины: в разборе — коротко, целиком он стоит у крупной суммы. */
 const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
@@ -175,7 +177,7 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why };
 }
 
-/** Сумма крупно. `above` — в посте есть сумма, и условие стоит рядом с ней наверху; `waiting` — там его ещё нет. */
+/** Сумма крупно, доля и безубыток. `above` — в посте есть сумма: она с условием уже стоит наверху, и здесь её нет; `waiting` — там условия ещё нет. */
 function Money({ coinType, state, m, above, waiting, onRetry }: {
   coinType: string; state?: ScreenState; m?: Model; above: boolean; waiting: boolean; onRetry: () => void;
 }) {
@@ -184,16 +186,16 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   const { answer, info, noMarket, unsellable } = m;
   const { back, state: ice, why } = exitOf(state, m);
   const buying = `Buying ${info?.symbol ?? 'this token'}.`;
-  if (unsellable) return <Amount label={`${buying} ${why}`} amount={amountUsd} back={0} state={ice} />;
+  if (unsellable) return above ? <p>{buying} {why}</p> : <Amount label={`${buying} ${why}`} amount={amountUsd} back={0} state={ice} />;
   if (noMarket) return <p>{why}</p>;
   if (state.curve.error) return <Failed onRetry={onRetry}>{why}</Failed>;
   if (back === undefined) return <p><b>{NOT_CHECKED}</b> {why}</p>;
-  // Без условия сумма не стоит ни секунды: ждём, пока оно появится наверху.
+  // Без суммы и условия доля не стоит ни секунды: ждём, пока они появятся наверху.
   if (waiting) return <Pen as="p">checking the claims</Pen>;
   return (
     <>
-      <Amount label={above ? buying : `${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />
-      {/* Про ту же сумму, что рядом: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
+      {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />}
+      {/* Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
       <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
       {(state.clusters.data?.check.status ?? 'unknown') === 'unknown' && <p>Linked wallets were not checked.</p>}
       {answer.stamp && <p className="fine"><StampLabel stamp={answer.stamp} /> · <CoinType>{coinType}</CoinType></p>}
@@ -233,12 +235,14 @@ function read(checked: Checked) {
   });
   const money = coin && hasSum && back && <Follow amountUsd={coin.amountUsd} back={back} />;
   const [answer, match] = headline(statuses).split(', and ');
+  // Плохой выход — суммы нет или уровень `broken`, а это жест `through`.
+  const but = match && exit && (exit.back === undefined || exit.state === 'through') ? NOT_PRICE : '';
   let title: ReactNode, lead: ReactNode, note: ReactNode = <>{money} {money && words}</>;
   if (coin && checked.claims && !claims.length) title = 'We found no claims in this post.';
   else if (explain?.data && statuses.includes('contradicted')) title = answer;
   // Ничего не опровергнуто — первыми деньги: «проверили, сходится» в заголовке читалось бы как одобрение.
-  else if (explain?.data && money) [title, lead, note] = [money, condition, <>{why} {headline(statuses)}</>];
-  else if (explain?.data) [title, note] = [match ? `${answer}.` : answer, match && match[0]!.toUpperCase() + match.slice(1)];
+  else if (explain?.data && money) [title, lead, note] = [money, condition, <>{why} {headline(statuses)}{but}</>];
+  else if (explain?.data) [title, note] = [match ? `${answer}.` : answer, match && match[0]!.toUpperCase() + match.slice(1) + but];
   return { ...post, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, title, lead, note };
 }
 
@@ -286,9 +290,12 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status">
           <div><Pending checked={{ ...checked, explain }} onRetry={onRetry} /> {note}</div>
-          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего деньги с условием. */}
+          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего деньги с условием или отказ сети с итогом проверки. */}
           {coin && hasSum && (
-            <p className="held" aria-hidden="true"><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} /> {LONGEST}</p>
+            <>
+              <p className="held" aria-hidden="true"><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} /> {LONGEST}</p>
+              <p className="held" aria-hidden="true">{shortly('The network rejects')}. {headline([...claims.map(() => 'supported' as const), 'not checkable'])}{NOT_PRICE}</p>
+            </>
           )}
         </div>
         <Writing answer={ready ? `post ${JSON.stringify([text, explain?.data?.claims, hasSum && back])}` : null} budgetMs={2_000}>
@@ -325,7 +332,7 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
       </section>
       {coin && (
         <section className="post-end" aria-label="What comes back">
-          <div className="post-sum print-row" role="status"><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
+          <div className={cx('post-sum print-row', !hasSum && 'is-whole')} role="status"><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
           <div>
             <TokenCard {...coin} label="Share">
               <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>

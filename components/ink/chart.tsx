@@ -328,7 +328,8 @@ export function TradeDay({ candles, at, symbol, pen, width: W }: TradeChartProps
   const ink = [[[x - rx, mid], [x + rx, mid]] satisfies Point[], ...candles.map((c): Point[] => [[X(c.at) + half, y(c.open)], [X(c.at) + half, y(c.close)]])]
     .flatMap((body) => curveDots(body, 12));
   const notes = placeNotes([{ id: 'trade', text, x, y: mid - ry, w: penWidth(text, size), h: size * 0.8 + 4, side: 'over' }],
-    { x0: 0, x1: W, y0: 4, y1: axis - 4 }, ink, []);
+    // Подпись — только над кольцом или под ним: столбец часа сделки свободен, и штрих в нём чужих свечей не касается.
+    { x0: Math.max(0, x - penWidth(text, size)), x1: Math.min(W, x + penWidth(text, size)), y0: 4, y1: axis - 4 }, ink, []);
 
   const { price } = start(candles);
   const day = (time: string) => time.slice(0, 10);
@@ -339,7 +340,7 @@ export function TradeDay({ candles, at, symbol, pen, width: W }: TradeChartProps
         aria-label={`${symbol} by the hour, ${utc(first.at)} to ${utc(last.at)}: price ${price(first.open)}, then ${price(last.close)}. ${pen}, ${utc(at)}`}>
         <Candles list={candles.map((c) => ({ x: X(c.at), from: c.open, to: c.close }))} pitch={pitch} y={y} />
         <path className="ti-stroke ti-stroke-ring" d={ringAt(x, mid, rx, ry)} />
-        {/* Свечи штриху не мешают: без него подпись не связать с кольцом. Нет его, только когда она вплотную. Подпись снизу — ведём к низу кольца. */}
+        {/* Штриха нет, только когда подпись вплотную к кольцу. Подпись снизу — ведём к низу кольца. */}
         <path className="ti-stroke ti-stroke-hatch" d={notes.map((n) => leader(n.top + n.h / 2 > mid ? { ...n, y: mid + ry } : n, [], [], 20)).join('')} />
       </svg>
       {/* Подпись повторяет aria-label: вслух — один раз. */}

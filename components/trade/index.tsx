@@ -13,7 +13,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { StampLabel, utc } from '../ui';
-import { DIAGNOSES, LOST_TO, NEEDS, WHY } from '../wallet/diagnoses';
+import { DIAGNOSES, LOST_TO, NEEDS, NEXT_TIME, WHY } from '../wallet/diagnoses';
 import { WalletTabs } from '../wallet/tabs';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
@@ -42,7 +42,7 @@ function finding({ diagnoses, unchecked }: TradeReport, mine: boolean): { say: s
   // Ниже стоит цена через сутки, и бывает, что она выше: без этой фразы «потеряно» ей противоречит.
   const told = worst.kind === 'thin_ice';
   const notes = [
-    told && `${mine ? 'Your' : 'Its'} own buy moved the price. That cost ${usdSmall(cost)}, whatever the price did later.`,
+    told && `${mine ? 'Your' : 'This wallet’s'} own buy moved the price, whatever it did later.`,
     partial && 'The cost of tilt is not counted: it depends on later sales.',
     others.length > 0 && 'Only the costliest mistake is counted.',
     worst.estimate && 'This is an estimate.',
@@ -147,7 +147,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
   const seen = swap && (
     <section className="seen" aria-label="Mistakes">
       <h2><Pen>what we see</Pen></h2>
-      {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={WHY[d.kind](who)} costUsd={told && d.kind === 'thin_ice' ? undefined : d.costUsd} />)}
+      {diagnoses.map((d) => <Mistake key={d.kind} kind={d.kind} detail={`${WHY[d.kind](who)} ${NEXT_TIME[d.kind](who)}`} costUsd={told && d.kind === 'thin_ice' ? undefined : d.costUsd} />)}
       {unchecked.length > 0 && (
         <dl className="unseen print-row">
           {unchecked.map((kind) => <div key={kind}><dt>{DIAGNOSES[kind]}</dt><dd>Not checked. {NEEDS[kind](amount !== null)}</dd></div>)}
@@ -163,9 +163,9 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
         <Verdict
           title={(
             <>
-              {buy ? 'Bought' : 'Sold'} <span className="lost-name">{swap.symbol}</span>
+              {buy ? 'Bought' : 'Sold'} <span className="lost-name">{swap.symbol}</span>{' '}
               {/* Ошибка есть, поэтому галочки «держит» не бывает даже при малой потере. */}
-              {amount !== null && <> for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</>}
+              {amount !== null && <span className="ti-nowrap">for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</span>}
             </>
           )}
           say={say} reason={note}

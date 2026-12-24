@@ -107,14 +107,14 @@ describe('карточка монеты', () => {
     await until(() => expect(page.find('IMG')).toBeDefined());
   });
 
-  test('главная кнопка — Post on X, остальные следом; что картинку вставляют самому — сказано до них', async () => {
+  test('первой и главной — Copy picture, за ней Post on X; что картинку вставляют самому — сказано до них', async () => {
     const page = await open();
     waiting[1]!.answer(picture('ok'));
     await until(() => expect(page.find('IMG')).toBeDefined());
     const dialog = page.find('DIALOG')!;
-    expect(dialog.querySelectorAll('.ti-btn').map((el) => el.textContent)).toEqual(['Post on X', 'Copy picture', 'Copy text', 'Save PNG']);
-    expect(dialog.querySelectorAll('.ti-btn-primary').map((el) => el.textContent)).toEqual(['Post on X']);
-    expect(dialog.textContent).toContain('Copy the picture first, then paste it into the post.Post on X');
+    expect(dialog.querySelectorAll('.ti-btn').map((el) => el.textContent)).toEqual(['Copy picture', 'Post on X', 'Copy text', 'Save PNG']);
+    expect(dialog.querySelectorAll('.ti-btn-primary').map((el) => el.textContent)).toEqual(['Copy picture']);
+    expect(dialog.textContent).toContain('Copy the picture first, then paste it into the post.Copy picture');
   });
 
   test('Copy text и Copy picture кладут в буфер текст и PNG; запрет — словами', async () => {

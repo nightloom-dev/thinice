@@ -151,6 +151,8 @@ test("AC-10: на 375 px разбор поста с длинной цитато�
   await page.getByRole("textbox", { name: "Text of an X post" }).fill(`$LOFI ${quote}. Aping $20000`);
   await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByRole("link", { name: "Check this trade" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "What comes back" })).toContainText("back");
+  // Сумма назад — у фразы поста, под разбором — доля и безубыток.
+  await expect(page.getByRole("listitem").filter({ hasText: "Aping $20000" })).toContainText(/\$[\d,]+ back/);
+  await expect(page.getByRole("region", { name: "What comes back" })).toContainText("To break even");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
