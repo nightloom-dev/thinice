@@ -32,10 +32,10 @@ describe('права и продаваемость', () => {
     const markup = render(sample());
     expect(markup).toContain('aria-label="Token rights"');
     expect(items(markup)).toEqual([
-      'Minting OK No one can mint more Source: Sui GraphQL',
-      'Freezing OK No deny list Source: Sui GraphQL',
-      'Upgrades OK The package cannot change the token Source: Sui GraphQL',
-      'Sellable OK A test sale went through Source: Sui GraphQL',
+      'Minting OK No one can mint more. Source: Sui GraphQL',
+      'Freezing OK No deny list. Source: Sui GraphQL',
+      'Upgrades OK The package cannot change the token. Source: Sui GraphQL',
+      'Sellable OK A test sale went through. Source: Sui GraphQL',
     ]);
     expect(markup).toContain(`<p>${NOTE}</p>`);
     expect(text(markup)).toContain('Sui GraphQL · 2026-12-22 12:00 UTC');
@@ -47,7 +47,7 @@ describe('права и продаваемость', () => {
     ['unknown', 'Not checked', 'The TreasuryCap was not found: it may be wrapped'],
   ] as const)('AC-2: %s — слово и причина', (status, word, reason) => {
     const markup = render(sample(check('mint', 'Minting', reason, status)));
-    expect(items(markup)[0]).toBe(`Minting ${word} ${reason} Source: Sui GraphQL`);
+    expect(items(markup)[0]).toBe(`Minting ${word} ${reason}. Source: Sui GraphQL`);
   });
 
   test('загрузка', () => {
@@ -58,7 +58,7 @@ describe('права и продаваемость', () => {
   test('ошибка источника', () => {
     const failed = render(undefined, { code: 'UPSTREAM_UNAVAILABLE', message: 'Sui GraphQL did not answer' });
     expect(items(failed).map((item) => item.trim())).toEqual(
-      ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => `${title} Not checked Sui GraphQL did not answer`));
+      ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => `${title} Not checked Sui GraphQL did not answer.`));
   });
 
   test('чужой текст выводится текстом', () => {

@@ -195,7 +195,10 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       onOutcome={(outcome) => patch({ outcome })}
       onHolding={(holding) => patch({ holding })}
       onCheck={check}
-      onExplain={() => patch({ explainUsd: state.amountUsd })}
+      onExplain={() => {
+        setOpened({ ...opened });   // повтор после отказа — на ту же сумму: без нового объекта эффект не сработал бы
+        patch({ explainUsd: state.amountUsd });
+      }}
     />
   );
 }

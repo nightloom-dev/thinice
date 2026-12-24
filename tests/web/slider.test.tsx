@@ -321,7 +321,7 @@ describe('ползунок и план покупки отвечают один�
 
   test.each([['Thin ice', undefined], ['Danger', 300]] as const)('группа 6.7%%, %s: сумму никто не называет безопасной, план не спорит с вердиктом', (word, queueUsd) => {
     const shown = screen(6.7, queueUsd);
-    const plan = shown.slice(shown.indexOf('Order Close'), shown.indexOf('A tracker says'));
+    const plan = shown.slice(shown.indexOf('Order Close'), shown.indexOf('Facts we checked'));
     expect(shown.slice(0, shown.indexOf('Order Close'))).toContain(word);
     expect(plan).toContain('No amount is safe here');
     expect(plan).not.toMatch(/Danger|Thin ice|No way out/);

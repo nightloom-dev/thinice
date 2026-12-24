@@ -175,9 +175,9 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .deep li { min-height: 81px; } .deep li > :not(u) { white-space: nowrap; }
 .sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
 .detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
-.detail > .pools-at + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
+.detail.pools-at p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
 .detail summary { padding: 11px 0; cursor: pointer; } .detail details li { line-height: 32px; }
-.detail :is(p, code) { overflow-wrap: anywhere; } .detail a { color: inherit; }
+.detail :is(p, code) { overflow-wrap: anywhere; } .detail code { font: inherit; } .detail a { color: inherit; }
 .pools-box { container-type: inline-size; overflow-x: auto; }
 /* Five columns need about 430px. Narrower, a pool takes two lines: the pair and the fee go under the DEX. The 6px keep the focus line whole. */
 @container (max-width: 480px) {
@@ -224,7 +224,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .words { padding-top: var(--space-4); }
 .words .print-lead { line-height: 1.8; max-width: 1000px; }
 .words .pick { font-weight: 700; }
-.words .btns { margin-top: var(--space-3); }
+:is(.words, .explained) .btns { margin-top: var(--space-3); }
 .slip h2:focus { outline: 0; }
 .slip dd.long { white-space: normal; overflow-wrap: anywhere; }
 .slip .alts { flex-wrap: wrap; }
@@ -589,7 +589,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .watching .ti-log-do .ti-text { display: block; margin: 16px 0 0 auto; white-space: nowrap; }
 /* Two in a row: their 44px touch areas must not overlap. */
 .watching .ti-log-do .ti-text + .ti-text { margin-top: 24px; }
-:is(.watching, .after):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
+:is(.watching, .after, .explained):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
 /* A narrow list has no column heads: the sum stands under the note and says itself what it is. */
 @container (max-width: 820px) {
   .watching .ti-log tbody :is(th, th + td) { grid-column: 1 / -1; grid-row: auto; } .watching .ti-log tbody th + td { margin-top: 12px; }

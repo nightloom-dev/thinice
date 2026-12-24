@@ -12,7 +12,7 @@ import { model, type ScreenState } from '../../components/token-screen/model';
 import { events } from '../../components/token-screen/scenario.ts';
 import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
 import { CHECKPOINT, curve, LOFI, simulation, token } from '../../e2e/mocks';
-import type { Check, Cluster, ClusterReport, ExplainResponse, Status, TokenResponse } from '../../src/contracts';
+import type { Check, Cluster, ClusterReport, ErrorCode, ExplainResponse, Status, TokenResponse } from '../../src/contracts';
 import { fontWidth } from './font.ts';
 import { text } from './text.ts';
 
@@ -278,34 +278,41 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 
   test('Simulation', () => {
-    expect(fact('Simulation', proof())).toEqual({ says: 'Simulation Our formula says $967.74 the network says $967.70', tick: true });
-    expect(fact('Simulation', proof({ ...simulation, leftUsd: 600 } as typeof simulation))).toEqual({ says: 'Simulation Our formula says $967.74 the network says $600.00', tick: false });
+    expect(fact('Simulation', proof())).toEqual({ says: 'Simulation If linked wallets sell first, our formula says $967.74 the network says $967.70', tick: true });
+    expect(fact('Simulation', proof({ ...simulation, leftUsd: 600 } as typeof simulation))).toEqual({ says: 'Simulation If linked wallets sell first, our formula says $967.74 the network says $600.00', tick: false });
     // Сеть дала больше: формула ошиблась в девять раз, это не «сошлось».
     const paid = (curveUsd: number, leftUsd: number) => proof({ ...simulation, curveUsd, leftUsd } as typeof simulation);
-    expect(fact('Simulation', paid(100, 900))).toEqual({ says: 'Simulation Our formula says $100.00 the network says $900.00', tick: false });
+    expect(fact('Simulation', paid(100, 900))).toEqual({ says: 'Simulation If linked wallets sell first, our formula says $100.00 the network says $900.00', tick: false });
     for (const [leftUsd, how] of [[900, 'through'], [110, 'cracks'], [90, 'cracks'], [102, 'holds'], [98, 'holds']] as const) {
       expect([leftUsd, gesture('Simulation', paid(100, leftUsd))]).toEqual([leftUsd, [how]]);
     }
     const asked = (answer: object) => fact('Simulation', { proof: { amountUsd: 1_000, x: BASE, ...answer } });
     // До симуляции — сумма по кривой за тем же продавцом, которого она проверит.
-    const sum = (tokens: number, amountUsd = 1_000) => `Simulation Our formula says ${money(queueUsd(curve, amountUsd, tokens)!)}`;
+    const sum = (tokens: number, amountUsd = 1_000, who = 'linked wallets sell') => `Simulation If ${who} first, our formula says ${money(queueUsd(curve, amountUsd, tokens)!)}`;
     const none = { says: `${sum(4_000_000)} Not checked`, tick: false };
     // Не запускали — это не «не смогли проверить».
-    expect(fact('Simulation')).toEqual({ says: `${sum(4_000_000)} not run yet`, tick: false });
+    expect(fact('Simulation')).toEqual({ says: `${sum(4_000_000)} open to run it`, tick: false });
     expect(asked(down)).toEqual(none);
     expect(asked({ data: { ok: false, reason: 'No pool', curveUsd: null, leftUsd: null, at } })).toEqual(none);
     expect(asked({}).says).toBe(sum(4_000_000));
     // Ответ про другую сумму к этой не относится.
-    expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} not run yet`);
-    expect(fact('Simulation', { clusters: { data: { ...NONE, largestHolder: HOLDER } } }).says).toBe(`${sum(2_000_000)} not run yet`);
-    expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11)} not run yet`);
-    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «no sum» говорить рано: место под строку пустое.
+    expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} open to run it`);
+    // Главная сумма экрана — за «You sell first», а эта — за другим продавцом: он назван и когда выбран не он.
+    expect(fact('Simulation', { outcome: 'you' }).says).toBe(`${sum(4_000_000)} open to run it`);
+    const holder = (part: object) => fact('Simulation', { clusters: { data: { ...NONE, largestHolder: { ...HOLDER, ...part } } } }).says;
+    expect(holder({})).toBe(`${sum(2_000_000, 1_000, 'the largest holder among analysed wallets sells')} open to run it`);
+    expect(holder({ scannedAt: at })).toBe(`${sum(2_000_000, 1_000, 'the largest holder sells')} open to run it`);
+    expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11, 1_000, '1% of supply sells')} open to run it`);
+    const partial = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Two wallets did not answer') });
+    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation No sum yet if linked wallets we found sell first open to run it');
+    expect(fact('Simulation', { ...proof(), clusters: { data: partial } }).says).toContain('If linked wallets we found sell first, our formula says $967.74');
+    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «No sum yet» говорить рано: место под обе строки пустое.
     for (const part of [{ curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation Our formula has no sum for this outcome not run yet');
+      expect(fact('Simulation', part).says).toBe('Simulation No sum yet if linked wallets sell first open to run it');
     }
     for (const part of [{ clusters: {} }, { curve: {} }, { token: {} }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation not run yet');
-      expect(cells('Simulation', part)).toContain('<span class="print-base">\u00a0</span>');
+      expect(fact('Simulation', part).says).toBe('Simulation open to run it');
+      expect(cells('Simulation', part)).toContain('<span class="print-base"><span class="ti-fact-who print-base">\u00a0 </span>\u00a0</span>');
     }
     // Формула — не ответ: кегль как у адреса в Contract, а не как у сумм трекера.
     for (const part of [{}, { curve: {} }, proof()]) {
@@ -315,13 +322,24 @@ describe('закрытые строки: хорошо, плохо, не пров
   });
 });
 
-test('Simulation без суммы: фраза в одну строку, как и с суммой, — и на экране 375 px', () => {
-  const phrase = 'Our formula has no sum for this outcome';
-  expect(fact('Simulation', { curve: down }).says).toContain(phrase);
+test('Simulation: продавец и формула — на двух строках, на экране 375 px — самое большее на трёх, и место под них занято до ответа', () => {
+  const size = fontWidth('public/fonts/besley-400.ttf');
   // Строка таблицы на таком экране — 335 px; мелкая печать занимает её всю, место под стрелкой пустое.
-  expect(fontWidth('public/fonts/besley-400.ttf')(phrase) * 16).toBeLessThanOrEqual(335);
+  const lines = (phrase: string) => phrase.split(' ').reduce(([n, line], word) => {
+    const next = line ? `${line} ${word}` : word;
+    return size(next) * 16 > 335 ? [n + 1, word] as const : [n, next] as const;
+  }, [1, ''] as readonly [number, string])[0];
+  const tall = (part: Partial<ScreenState>) => {
+    const [, who, says] = /<span class="ti-fact-who print-base">(.*?) <\/span>(.*?)<\/span>/.exec(cells('Simulation', part))!;
+    return lines(who!) + lines(says!);
+  };
+  const holder = { data: { ...NONE, largestHolder: HOLDER } };
+  expect([{}, { curve: down }, { outcome: 1 as const }, { clusters: holder }].map(tall)).toEqual([2, 2, 2, 3]);
   expect(readFileSync('components/ink/tokens.css', 'utf8')).toMatch(/^\.print-base \{[^}]*font-size: 16px;/m);
-  expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/^@container \(max-width: 700px\) \{\n(?: {2}.*\n)*? {2}\.ti-fact-row > \.print-base \{ grid-column: 1 \/ -1; \}$/m);
+  const css = readFileSync('components/ink/system.css', 'utf8');
+  expect(css).toMatch(/^@container \(max-width: 700px\) \{\n(?: {2}.*\n)*? {2}\.ti-fact-row > \.print-base \{ grid-column: 1 \/ -1; \}$/m);
+  expect(css).toMatch(/^\.ti-fact-who \{[^}]*margin-bottom: 4px;/m);
+  expect(css).toMatch(/^@container \(max-width: 477px\) \{.* \.ti-fact-row > \.print-base:has\(\.ti-fact-who\) \{ min-height: calc\(3lh \+ 4px\); \} \}$/m);
 });
 
 test('ответ Pool пером не растягивает строку: от 1200 px экрана он в одну строку, уже — самое большее в две, на телефоне место под обе занято до ответа', () => {
@@ -397,8 +415,10 @@ describe('«Try again» внутри строки', () => {
     };
     const lofi = data('turbos-finance', null);
     expect(again('pool', lofi)).toBe(0);
-    // Причина остаётся на экране: пропадает только кнопка.
-    expect(shown(lofi, 'pool').match(/Not checked/g)).toHaveLength(2);
+    // Причина остаётся на экране: пропадает только кнопка. Комиссии нет у источника — слово то же, что в таблице пулов.
+    expect(shown(lofi, 'pool')).toContain('Pool fee Not reported Not reported.');
+    expect(shown(lofi, 'pool')).toContain('Liquidity concentration Not checked No data.');
+    expect(shown(lofi, 'pool').match(/Not checked/g)).toHaveLength(1);
     // Каждая причина — только о своей проверке.
     expect([again('pool', data('turbos-finance', 0.25)), again('pool', data('cetus', 0.25)), again('pool', data('cetus', null))]).toEqual([0, 1, 1]);
     // Источник отказал: лента сделок, кривая или сами пулы.
@@ -415,13 +435,17 @@ describe('Holders внутри', () => {
     const data = report({ clusters: [LINKED, { ...LINKED, id: 'g2', tokens: '0' }], largestHolder: HOLDER });
     const inside = shown({ clusters: { data }, wider: { data: curve } }, 'holders');
     expect(inside).toContain('What comes back if they sell first');
-    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K fewer than a day ago, under 0\\.01% of supply Worth: \\$[\\d,]+ \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
+    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K tokens fewer than a day ago, under 0\\.01% of supply Worth \\$[\\d,]+ if sold at once \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
     expect(inside).toContain('1 more group holds nothing now');
     expect(inside).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
     expect(inside).toContain('Wallets analysed: 100');
+    // Как считали — после таблиц и мелко; чего не хватает в проверке — до них.
+    const noted = (status: Check['status']) => markup({ clusters: { data: { ...data, check: check('clusters', status, 'Linked wallets', 'We read the first buyers') } }, wider: { data: curve } }, 'holders');
+    expect(noted('ok')).toMatch(/Open the map.*<p class="fine">We read the first buyers\.<\/p>/s);
+    expect(noted('unknown')).toMatch(/<p>The check is not complete\. We read the first buyers\.<\/p>.*What comes back.*Open the map/s);
     // Полный обход: держатель действительно крупнейший, время обхода названо.
     const scanned = shown({ clusters: { data: { ...data, largestHolder: { ...HOLDER, scannedAt: at } } }, wider: { data: curve } }, 'holders');
     expect(scanned).toContain('Largest holder: 0x0909…0909 holds 2% of supply. Full holder scan · 2026-12-22 12:00 UTC');
@@ -521,10 +545,10 @@ describe('Pool внутри', () => {
     const inside = shown(part, 'pool');
     expect(inside).toContain('Shown by trackers $120,000');
     expect(inside).toContain('DEX Pair Fee TVL 24h volume cetus (main) LOFI / SUI 0.25% $120,000 $80,000');
-    expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity Source: Sui GraphQL');
+    expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity. Source: Sui GraphQL');
     expect(inside).toContain('Volume quality Not checked No trade data for the last 24 hours');
     expect(inside).toContain('Entry timing OK Mid-range');
-    expect(inside).toContain('24h range: price at 50% · 7d range: price at 50% · 4h change: +1%');
+    expect(inside).toContain('7d range: price at 50%');
     expect(links(markup(part, 'pool'))).toEqual([`https://suiscan.xyz/mainnet/object/${token().liquidity.mainPool}`]);
     // Пулов несколько — объём за сутки назван и вместе: в закрытую строку он не помещается.
     const { liquidity } = token();
@@ -555,7 +579,7 @@ describe('Token rights', () => {
   test('AC-1: всё «OK», UpgradeCap — пояснение, ссылки на монету и создателя', () => {
     const whole = markup({}, 'contract');
     const inside = region(whole, 'Token rights');
-    expect(inside).toContain('Minting OK No one can mint more Source: Sui GraphQL');
+    expect(inside).toContain('Minting OK No one can mint more. Source: Sui GraphQL');
     expect(inside).toContain('Freezing OK No deny list');
     expect(inside).toContain('Upgrades OK The package cannot change the token');
     expect(inside).toContain('Sellable OK A test sale went through');
@@ -585,7 +609,7 @@ describe('Token rights', () => {
 describe('Live simulation', () => {
   test('AC-5: формула, сеть, разница, чекпоинт и пул из ответа', () => {
     const inside = region(markup(proof(), 'simulation'), 'Live simulation');
-    expect(inside).toContain('For $1,000, with the linked wallets sold first');
+    expect(inside).toContain('For $1,000, if linked wallets sell first');
     expect(inside).toContain('Our formula, same pool $967.74 The network $967.70 Difference $0.04');
     expect(inside).toContain(`Checkpoint ${CHECKPOINT.toLocaleString('en-US')}`);
     expect(inside).toContain('Sui GraphQL simulation · 2026-12-22 12:00 UTC');
@@ -597,7 +621,7 @@ describe('Live simulation', () => {
       const whole = markup(part, 'simulation');
       return whole.slice(whole.indexOf('aria-label="Live simulation"'));
     };
-    expect(region(markup({}, 'simulation'), 'Live simulation')).toBe('For $1,000, with the linked wallets sold first Check against live network state');
+    expect(region(markup({}, 'simulation'), 'Live simulation')).toBe('For $1,000, if linked wallets sell first Check against live network state');
     const names = ['Our formula, same pool', 'The network', 'Difference', 'Checkpoint', 'Pool'];
     const running = inside({ proof: { amountUsd: 1_000, x: BASE } });
     expect(region(running, 'Live simulation')).not.toContain('Not checked');
@@ -657,6 +681,14 @@ describe('Explanation', () => {
     expect(stale).not.toContain('Selling moves');
     expect(region(markup(), 'Explanation')).toContain('Writing…');
     expect(region(markup({ explain: { amountUsd: 1_000, ...down } }), 'Explanation')).toContain('No explanation. Data source is unavailable');
+  });
+
+  test('отказ: «Try again» — только если повтор может помочь', () => {
+    const refused = (code: ErrorCode) => region(markup({ explain: { amountUsd: 1_000, error: { code, message: 'No luck' } } }), 'Explanation');
+    for (const code of ['UPSTREAM_UNAVAILABLE', 'RATE_LIMITED'] as const) expect(refused(code)).toBe('Explanation No explanation. No luck Try again');
+    for (const code of ['INVALID_INPUT', 'TOKEN_NOT_FOUND', 'NO_MARKET'] as const) expect(refused(code)).toBe('Explanation No explanation. No luck');
+    // Ждём, ответили или сумма уже другая — повторять нечего.
+    for (const part of [{}, explain(), { explain: { amountUsd: 500, ...down } }]) expect(region(markup(part), 'Explanation')).not.toContain('Try again');
   });
 });
 

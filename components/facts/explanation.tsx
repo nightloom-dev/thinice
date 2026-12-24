@@ -2,6 +2,7 @@
 import type { ExplainResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
+import { UNKNOWN } from '../smart-input';
 import { BADGES, usdSmall, utc } from '../ui';
 import { BLANK, type FactProps } from './parts.tsx';
 
@@ -15,10 +16,20 @@ export function Explanation({ state: { explain, amountUsd }, m: { verdict }, onE
   const data = stale ? undefined : explain?.data;
   const error = stale ? undefined : explain?.error;
   return (
-    <section className="detail explained" aria-label="Explanation" aria-busy={!stale && !data && !error}>
+    <section className="detail explained" tabIndex={-1} aria-label="Explanation" aria-busy={!stale && !data && !error}>
       <h2 className="print-row">Explanation <Pen size="small">{data ? LABEL[data.by] : BLANK}</Pen></h2>
       {stale && <Button onClick={onExplain}>Explain this amount</Button>}
       {!stale && !data && <p role="status">{error ? `No explanation. ${error.message}` : 'Writing…'}</p>}
+      {/* Высота абзаца занята заранее: кнопка появляется и исчезает, а страница стоит. */}
+      {error && !UNKNOWN.includes(error.code) && (
+        <div className="btns">
+          <Button size="sm" onClick={(event) => {
+            // Кнопка исчезнет на время загрузки: фокус переходит на сам абзац.
+            event.currentTarget.closest<HTMLElement>('.explained')!.focus({ preventScroll: true });
+            onExplain();
+          }}>Try again</Button>
+        </div>
+      )}
       {/* Экран судит и по точным котировкам, поэтому вердикты могут разойтись. */}
       {data && verdict && verdict.level !== data.level && (
         <p role="note">

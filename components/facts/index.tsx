@@ -1,4 +1,4 @@
-// «A tracker says / we checked» (DESIGN.md «Факты»): слева печать — что видно в трекере, справа пером — что нашли мы.
+// «Facts / we checked» (DESIGN.md «Факты»): слева печать — что видно и без нас или даёт наша формула, справа пером — что нашли мы.
 // Доказательства — внутри строк, под ними Explanation. Данные и открытая строка приходят аргументом.
 import { type ReactNode, useState } from 'react';
 import type { Check } from '../../src/contracts';

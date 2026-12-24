@@ -223,7 +223,7 @@ describe('почему и что сейчас', () => {
   });
 
   test('что делают: доля, стоимость и изменение за сутки', () => {
-    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once Change Hold 1\.5K fewer than a day ago, under 0\.01% of supply/);
+    expect(screen().seen()).toMatch(/What they are doing now Still hold 6\.7% of supply Worth \$[\d,]+ if sold at once Change Hold 1\.5K tokens fewer than a day ago, under 0\.01% of supply/);
   });
 
   test('изменение за сутки — в монетах и долей выпуска; чего не знаем, то не пишем', () => {
@@ -233,12 +233,12 @@ describe('почему и что сейчас', () => {
       return screen(report({ clusters: [{ ...LINKED, wallets, netChange24h }] }), { token: { data } }).markup().match(/<span>Change<\/span><b>(.*?)<\/b>/)![1];
     };
     const sold = `-${coins(300_000)}`;
-    expect(change(sold)).toBe('Hold 300K fewer than a day ago, 0.03% of supply');
-    expect(change(sold, {}, [wallet(1)])).toBe('Holds 300K fewer than a day ago, 0.03% of supply');
-    expect(change(coins(20_000_000))).toBe('Hold 20M more than a day ago, 2% of supply');
+    expect(change(sold)).toBe('Hold 300K tokens fewer than a day ago, 0.03% of supply');
+    expect(change(sold, {}, [wallet(1)])).toBe('Holds 300K tokens fewer than a day ago, 0.03% of supply');
+    expect(change(coins(20_000_000))).toBe('Hold 20M tokens more than a day ago, 2% of supply');
     expect(change('0')).toBe('Hold as many as a day ago');
-    expect(change(sold, { supply: null })).toBe('Hold 300K fewer than a day ago');
-    expect(change(sold, { supply: '0' })).toBe('Hold 300K fewer than a day ago');
+    expect(change(sold, { supply: null })).toBe('Hold 300K tokens fewer than a day ago');
+    expect(change(sold, { supply: '0' })).toBe('Hold 300K tokens fewer than a day ago');
     expect(change(sold, { decimals: null })).toBe('Hold fewer than a day ago, 0.03% of supply');
     expect(change(sold, { decimals: null, supply: null })).toBe('Hold fewer than a day ago, amount unknown');
     expect(screen(report({ clusters: [], largestHolder: OUTSIDE })).seen()).toContain(' Change Not checked ');

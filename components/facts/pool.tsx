@@ -5,7 +5,7 @@ import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Curves } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { cx, pct, usd } from '../ink/pen.ts';
+import { cx, usd } from '../ink/pen.ts';
 import type { ScreenState } from '../token-screen/model';
 import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, Source, useHeld } from './parts.tsx';
 
@@ -34,8 +34,6 @@ export const poolChecks = ({ token: { data }, holding }: ScreenState) => (data
   ? [data.liquidity.feeCheck, data.lp, data.volume, holding === undefined ? data.liquidity.entry?.check : undefined].filter((check) => check !== undefined)
   : []);
 
-const range = (at: number | null) => (at === null ? 'not available' : `price at ${at.toFixed(0)}%`);
-
 export function Pool({ state, m }: FactProps) {
   const { token, curve, holding } = state;
   const [all, setAll] = useState(false);
@@ -50,8 +48,10 @@ export function Pool({ state, m }: FactProps) {
   // Полоса — доля от объявленного TVL; глубже сетки — вся.
   const width = (sold: number | null) => (sold === null ? 100 : Math.min(100, (sold / tvlUsd!) * 100 || 0));
   const entry = holding === undefined ? report?.entry : undefined;
+  // Комиссии нет у самого источника: в таблице пулов и в проверке это одно слово.
+  const noFee = pools.some(({ address, feePct }) => address === report!.mainPool && feePct === null);
   const checks = data
-    ? poolChecks({ ...state, token: { data } })
+    ? poolChecks({ ...state, token: { data } }).map((check) => ({ ...check, none: check.id === 'pool_fee' && noFee ? 'Not reported' : undefined }))
     : ['Pool fee', 'Liquidity concentration', 'Volume quality', ...(holding === undefined ? ['Entry timing'] : [])].map((title) => ({ title }));
   return (
     <div className="detail">
@@ -113,10 +113,9 @@ export function Pool({ state, m }: FactProps) {
         </div>
       </div>
       <Checks checks={checks} error={token.error?.message} held={!!held} />
+      {/* Сутки и 4 часа уже названы в «Entry timing». */}
       {entry && entry.check.status !== 'unknown' && (
-        <p className={cx('fine', held)}>
-          24h range: {range(entry.range24hPct)} · 7d range: {range(entry.range7dPct)} · 4h change: {entry.change4hPct === null ? 'not available' : pct(entry.change4hPct / 100)}
-        </p>
+        <p className={cx('fine', held)}>7d range: {entry.range7dPct === null ? 'not available' : `price at ${entry.range7dPct.toFixed(0)}%`}</p>
       )}
     </div>
   );

@@ -301,7 +301,7 @@ test('симуляция рядом с кривой того же пула — �
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const proof = { amountUsd: 1_000, x, data: { ...simulation, at } };
   const seen = text(fact(render({ proof }), 'Simulation'));
-  expect(seen).toContain('Our formula says $967.74');
+  expect(seen).toContain('If linked wallets sell first, our formula says $967.74');
   expect(seen).toContain('the network says $967.70');
   // Для другой суммы старый результат не показываем.
   expect(render({ amountUsd: 2_000, proof })).not.toContain('$967.70');

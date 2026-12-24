@@ -35,12 +35,12 @@ const clusters = {
   clusters: [{ id: '1', kind: 'linked', wallets: [WALLET, LOFI], links: [], tokens: '4000000000000000', supplyPct: 0.4, netChange24h: '0', valueUsd: null }],
   largestHolder: null, analysedWallets: 100, stamp: curve.stamp,
 };
-type Route = 'token' | 'curve' | 'clusters';
+type Route = 'token' | 'curve' | 'clusters' | 'explain';
 const waits = () => new Promise<Response>(() => {});
 const answers = (body: unknown) => () => Promise.resolve(Response.json(body));
 const fails = (code: ErrorCode, message: string) => () => Promise.resolve(Response.json({ error: { code, message } }, { status: 502 }));
 const down = fails('UPSTREAM_UNAVAILABLE', 'Data source is unavailable');
-let routes: Record<Route, () => Promise<Response>>;
+let routes: Record<Exclude<Route, 'explain'>, () => Promise<Response>> & Partial<Record<Route, () => Promise<Response>>>;
 let asked: string[];
 let unmount = () => {};
 
@@ -262,7 +262,7 @@ describe('внутри строки фактов', () => {
     await ask();
     expect(rows()).toBe(19);
     // Старых чисел не видно: ни таблицы с кнопкой, ни проверок, ни момента входа.
-    for (const old of [/dex19\./, /Show fewer/, /Source: /, /24h range: /]) expect(unseen()).toMatch(old);
+    for (const old of [/dex19\./, /Show fewer/, /Source: /, /7d range: /]) expect(unseen()).toMatch(old);
     expect(unseen()).not.toContain('Pool fee');
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.ti-fact .is-empty { visibility: hidden; }');
     expect(screen.row('Pool')).toMatch(/Shown by trackers\s*Price falls 10%/);
@@ -328,7 +328,7 @@ describe('внутри строки фактов', () => {
     await screen.unfold('Holders');
     await pass(SCREEN_STALE_MS);
     const row = screen.row('Holders');
-    const old = [/Two wallets did not answer/, /What comes back if they sell first/, /0\.4% of supply/, /Worth: \$/, /Out of your \$1,000/, /Addresses \(2\)/, /Open the map/];
+    const old = [/Two wallets did not answer/, /What comes back if they sell first/, /0\.4% of supply/, /Worth \$/, /Out of your \$1,000/, /Addresses \(2\)/, /Open the map/];
     for (const words of old) expect(row).toMatch(words);
     expect(screen.empty()).toEqual([]);
     const put = () => screen.buttons('Put on the chart').map((b) => 'disabled' in b.attrs);
@@ -377,7 +377,7 @@ describe('внутри строки фактов', () => {
     const screen = await open({ token: answers(blocked), clusters: answers(partly) });
     await screen.unfold('Holders');
     await pass(SCREEN_STALE_MS);
-    const sums = /What comes back if they sell first|Put on the chart|Out of your|Worth: /;
+    const sums = /What comes back if they sell first|Put on the chart|Out of your|Worth/;
     expect(screen.row('Holders')).toContain('Who can sell before you');
     expect(screen.row('Holders')).not.toMatch(sums);
 
@@ -409,6 +409,24 @@ describe('внутри строки фактов', () => {
     await screen.press('Try again');
     expect(screen.row('Holders')).toContain('Checking linked wallets…');
     expect(screen.empty().join(' ')).toContain('What comes back if they sell first');
+  });
+
+  test('Explanation: отказ — «Try again» спрашивает только объяснение, на ту же сумму; фокус остаётся в абзаце', async () => {
+    const screen = await open({ explain: down });
+    expect(screen.says()).toContain('No explanation. Data source is unavailable');
+    asked = [];
+    let answer!: (response: Response) => void;
+    routes.explain = () => new Promise((done) => { answer = done; });
+    await screen.press('Try again');
+    expect(asked).toEqual(['explain']);
+    expect(screen.says()).toContain('Writing…');
+    expect(screen.buttons('Try again')).toHaveLength(0);
+    expect(tab.doc.activeElement!.textContent).toMatch(/^Explanation/);
+
+    answer(Response.json({ text: 'Start small.', by: 'template', level: 'solid', pricesAt: null, claims: [] }));
+    await settle();
+    expect(screen.says()).toContain('Start small.');
+    expect(screen.says()).not.toContain('No explanation');
   });
 
   test('«Show all 19 pools» раскрывает таблицу и сворачивает обратно', async () => {
