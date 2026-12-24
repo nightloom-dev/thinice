@@ -153,10 +153,10 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const unknown = run?.exitUsd === null ? NOT_CHECKED : '';       // не посчитали — печатью: перо только для своих чисел
   const size = small ? 27 : 36;
   const box = { x0: nowX + 6, x1: W - (poolW ? 158 : 0), y0: small ? 40 : 30, y1: bottom - 4 };
-  const note = (id: string, words: string, x: number, yy: number, side: Note['side'], more = ''): Note => {
-    const text = wrap(words, box.x1 - box.x0, size) + (more && `\n${penText(more)}`);
-    return { id, text, x, y: yy, side, w: Math.max(penWidth(text, size), printWidth(id === 'sell' ? unknown : '')), h: size * 0.8 * text.split('\n').length + 4 };
-  };
+  const sized = (text: string, least = 0) => ({ text, w: Math.max(penWidth(text, size), least), h: size * 0.8 * text.split('\n').length + 4 });
+  const note = (id: string, words: string, x: number, yy: number, side: Note['side'], more = ''): Note => ({
+    id, x, y: yy, side, ...sized(wrap(words, box.x1 - box.x0, size) + (more && `\n${penText(more)}`), printWidth(id === 'sell' ? unknown : '')),
+  });
   const back = run && (unknown || inPen(run.exitUsd!));
   const sold = run?.blocked ? 'you can’t sell' : `you sell, ${back}`;
   const ink = [line, after, cross || ring ? [[end[0] - 13, end[1]], [(cross ?? end)[0] + 14, end[1]]] satisfies Point[] : []].flatMap((part) => curveDots(part, 6));
@@ -164,7 +164,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   // Важное первым: ему достаётся лучшее место. Почему продать нельзя — сразу после своей продажи.
   const cause = (m: typeof marks[number]) => Number(!!run?.blocked && m.e.kind === 'block');
   const wanted = (falls: boolean) => (notSent ? [note('sent', notSent.pen, end[0] + 20, end[1], 'right')] : !run ? [] : [
-    note('sell', unknown ? 'you sell' : sold, end[0], end[1] - 14, 'over', unknown && ' '),
+    // Цена упала незадолго до продажи: между линией и краем целой строке тесно, а в две она у своей точки.
+    { ...note('sell', unknown ? 'you sell' : sold, end[0], end[1] - 14, 'over', unknown && ' '), narrow: unknown ? undefined : sized(sold.replace(', ', ',\n')) },
     ...[...marks].sort((a, b) => cause(b) - cause(a)).map((m) => note(m.e.id, m.e.pen, m.x, m.y, 'right', falls && m.fell ? `price ${m.fell}` : '')),
     ...(holding || priceAt(0) === null ? [] : [note('buy', 'you buy', X(0), spot(0, priceAt(0)!)[1] - 6, 'over')]),
   ]);

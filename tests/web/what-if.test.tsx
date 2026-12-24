@@ -213,6 +213,17 @@ describe('подписи и линия цены', () => {
       }
     }
   });
+
+  // Экран поста: 335 px — график на телефоне в 375.
+  test.each([335, 1120, 1195].flatMap((width) => [7, 50, 99].map((drop) => ({ width, drop }))))('$width px, падение на $drop%: своя продажа подписана у своей точки', ({ width, drop }) => {
+    const group = seller('linked-1', '390 linked wallets sell', '390 linked wallets', 1e6 * (1 / Math.sqrt(1 - drop / 100) - 1));
+    const markup = chart({ curves: deep, before: [group] }, width);
+    const [sale] = notes(markup);
+    expect(sale!.words.replace('\n', ' ')).toMatch(/^you sell, (under )?\$[\d,]+$/);
+    const [x, y] = markup.match(/ti-stroke-pen" d="[^"]* ([\d.]+) ([\d.]+)"/)!.slice(1).map(Number) as [number, number];
+    const gap = (at: number, from: number, size: number) => Math.max(from - at, 0, at - from - size);
+    expect(Math.hypot(gap(x, sale!.x, sale!.w), gap(y, sale!.y, sale!.h))).toBeLessThan(48);
+  });
 });
 
 test('таблица для чтения с экрана: время, что происходит, цена', () => {
