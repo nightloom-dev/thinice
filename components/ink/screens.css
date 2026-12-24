@@ -179,7 +179,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 /* «Try again» under the proof; pressed, it leaves its place empty. So do the wallets and the pool table: the last ones lie unseen under «Checking linked wallets…» and «Reading the pools…». */
 .detail + .after { margin-top: calc(-1 * var(--space-2)); } .ti-fact .is-empty { visibility: hidden; }
 .pools-at { display: grid; grid-template-columns: minmax(0, 1fr); } .pools-at > * { grid-area: 1 / 1; }
-.explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }
+.explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; margin-top: var(--space-4); }
 /* The pen opens the answer from left to right, so its box is as wide as its words. */
 .ti-fact-row > .pen-total { justify-self: start; }
 /* A line unfolds in .18s; cut only on the way, so rings and focus lines keep their ends. */
@@ -521,7 +521,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .outs-head { font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .proof { margin-top: var(--space-4); } .proof h3 { font-weight: 700; } .proof .why { margin-top: 8px; }
 .facts-2 li { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--space-2); }
-.own-open + .map-open { display: block; width: max-content; margin-top: 16px; }
+.own-open + .map-open { display: block; width: max-content; margin-top: 24px; }
 .map-more { margin-top: var(--space-2); }
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }

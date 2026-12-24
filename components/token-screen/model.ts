@@ -182,8 +182,8 @@ export function model(s: ScreenState) {
   // От чего считается потеря: сумма покупки, а в «Holding» — монеты по середине между ценой покупки и продажи (A-46).
   const bid = curve.data?.sell[0];
   const ask = curve.data?.buy[0];
-  const worthUsd = holding === undefined ? s.amountUsd
-    : bid && ask ? holding * Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : null;
+  const midUsd = bid && ask ? Math.sqrt((ask.usd / ask.tokens) * (bid.usd / bid.tokens)) : null;
+  const worthUsd = holding === undefined ? s.amountUsd : midUsd && holding * midUsd;
   const amountUsd = worthUsd ?? 0;          // только для расчётов ниже: decide() на нуле говорит «не посчитать»
   const recurve = needsWiderCurve(s);
   const info = token.data?.rights.token;
@@ -346,6 +346,8 @@ export function model(s: ScreenState) {
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     ownUsd,
+    /** Монеты крупнейшей группы по той же цене, что у монет на руках: сколько они стоят на бумаге, а не сколько за них дадут. */
+    groupPaperUsd: clusterTokens && midUsd && clusterTokens * midUsd,
     /** Сумма по кривой за продавцом `x`: её и сверит симуляция. null — не посчитать или показывать нельзя. */
     formulaUsd: unsellable || !queueReady || (x.source !== 'preset' && !counted) ? null
       : afterOthers(ahead(x.source === 'preset' ? x.supplyPct : x.source === 'cluster' ? 'linked' : 'holder')),

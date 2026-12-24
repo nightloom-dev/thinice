@@ -71,8 +71,10 @@ async function open(part: Partial<typeof routes> = {}) {
     says: () => box.textContent,
     part: (name: string) => box.querySelectorAll(`.${name}`)[0]!.textContent,
     row: (name: string) => box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(name))!.textContent,
-    async press(name: string) {
-      click(box, buttons(name)[0]!);
+    /** Кнопки одной строки фактов: такая же бывает и под исходами. */
+    inRow: (row: string, name: string) => all(box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(row))!, 'BUTTON').filter((b) => buttons(name).includes(b)),
+    async press(name: string, button = buttons(name)[0]!) {
+      click(box, button);
       await settle();
     },
     /** Кнопка самой строки фактов: ею строку раскрывают. */
@@ -191,20 +193,32 @@ describe('источник не ответил', () => {
     expect(screen.row('Contract')).not.toContain('Not checked');
     expect(screen.part('main')).toContain(' back');
   });
+
+  test('под исходами — причина и «Try again»: спрашивает заново, фокус остаётся в списке, приходит ответ — строка пуста', async () => {
+    const screen = await open({ clusters: down });
+    expect(screen.part('outs')).toMatch(/Wallets were not checked\.\s*Try again/);
+
+    asked = [];
+    routes.clusters = answers(clusters);
+    await screen.press('Try again');
+    expect(asked).toEqual(expect.arrayContaining(['token', 'curve', 'clusters']));
+    expect(tab.doc.activeElement!.attrs.class).toBe('outs');
+    expect(screen.part('outs')).not.toMatch(/Not checked|not checked|Try again/);
+  });
 });
 
 describe('внутри строки фактов', () => {
   test('«Try again» спрашивает заново: место под кнопкой остаётся, фокус — на строке', async () => {
     const screen = await open({ clusters: down });
-    expect(screen.buttons('Try again')).toEqual([]);
+    expect(screen.inRow('Holders', 'Try again')).toHaveLength(0);
     await screen.unfold('Holders');
-    expect(screen.buttons('Try again')).toHaveLength(1);
+    expect(screen.inRow('Holders', 'Try again')).toHaveLength(1);
     expect(screen.empty()).not.toContain('Try again');
 
     asked = [];
     let answer!: (response: Response) => void;
     routes.clusters = () => new Promise((done) => { answer = done; });
-    await screen.press('Try again');
+    await screen.press('Try again', screen.inRow('Holders', 'Try again')[0]);
     expect(asked).toEqual(expect.arrayContaining(['token', 'curve', 'clusters']));
     expect(screen.empty()).toContain('Try again');
     expect(tab.doc.activeElement).toBe(screen.head('Holders'));
@@ -219,7 +233,7 @@ describe('внутри строки фактов', () => {
     await pass(SCREEN_STALE_MS);
     await screen.press('Check again');
     expect(screen.empty()).not.toContain('Try again');
-    expect(screen.buttons('Try again')).toHaveLength(1);
+    expect(screen.inRow('Holders', 'Try again')).toHaveLength(1);
   });
 
   /** Монета с 19 пулами: таблица показывает пять, остальные — по кнопке. */
