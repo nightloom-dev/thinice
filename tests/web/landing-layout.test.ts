@@ -9,13 +9,16 @@ const besley = fontWidth('public/fonts/besley-800.ttf'), nanum = fontWidth('publ
 const measure: Measure = (text, font) => (font === 'pen' ? nanum(text) : besley(text) - 0.03 * text.length);
 
 const dollar = { lean: 0.158, reach: 0.12, ink: 0.061 };
-/** Размеры первого экрана макета в окнах 1280×720 и 390×844. */
-const desktop: Measured = { width: 1195, edge: 42.6, hero: 648, sum: 185.6, level: 374, narrow: false, portrait: false, tip: { x: 485, y: 346, em: 359, ...dollar } };
-const phone: Measured = { width: 350, edge: 20, hero: 780, sum: 96, level: 506, narrow: true, portrait: true, tip: { x: 40.7, y: 373, em: 176.7, ...dollar } };
+/** Размеры первого экрана в окнах 1280×720, 390×844 и в стоячих 1024×1366 и 1440×2560. */
+const desktop: Measured = { width: 1195, edge: 42.6, hero: 648, sum: 185.6, level: 374, narrow: false, portrait: false, still: false, tip: { x: 485, y: 346, em: 359, ...dollar } };
+const phone: Measured = { width: 350, edge: 20, hero: 780, sum: 96, level: 506, narrow: true, portrait: true, still: false, tip: { x: 40.7, y: 373, em: 176.7, ...dollar } };
+const tablet: Measured = { width: 956, edge: 34.1, hero: 1294, sum: 148.5, level: 710, narrow: false, portrait: true, still: false, tip: { x: 107, y: 951, em: 464, ...dollar } };
+const monitor: Measured = { width: 1344, edge: 48, hero: 2488, sum: 208.8, level: 1331, narrow: false, portrait: true, still: false, tip: { x: 150.4, y: 1325, em: 652.6, ...dollar } };
 
 const steps = (...pairs: [sold: number, usd: number][]): Step[] => pairs.map(([sold, usd]) => ({ sold, usd }));
 const lofi = steps([84, 1507], [87, 1110], [91, 644], [95, 379], [103, 120], [112, 19]);
 const pair = steps([1, 1100], [2, 707]);
+const groups: [string, Step[]][] = [['LOFI', lofi], ['группа из двух', pair], ['крошечный первый слив', steps([1, 1990], [2, 1000], [3, 950])]];
 const fall = (page: Measured, sold: Step[]) => layout(page, 2_000, sold, measure)!;
 
 interface Box { left: number; top: number; width: number; height: number }
@@ -25,7 +28,7 @@ const away = ({ left, top, width, height }: Box, x: number, y: number) =>
   Math.hypot(Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
 
 describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (_, page) => {
-  describe.each([['LOFI', lofi], ['группа из двух', pair], ['крошечный первый слив', steps([1, 1990], [2, 1000], [3, 950])]])('%s', (_name, sold) => {
+  describe.each(groups)('%s', (_name, sold) => {
     const g = fall(page, sold);
 
     test('высота пропорциональна доллару, точка стоит на сумме до своей продажи', () => {
@@ -132,6 +135,23 @@ describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (
     expect(Math.max(...dots.map((dot) => dot.r))).toBe(dots[0]!.r);
     const [third, rest] = fall(page, steps([5, 1500], [15, 900])).dots;
     expect(rest!.r / third!.r).toBeCloseTo(Math.sqrt(2), 6);
+  });
+});
+
+describe.each([['1280×720', desktop], ['390×844', phone], ['1024×1366', tablet], ['1440×2560', monitor]])('без движения, %s', (_, page) => {
+  test.each([...groups, ['один кошелёк', steps([2, 900])]] as typeof groups)('%s: обе суммы, подпись и фразы не налезают друг на друга, на точки и линию', (_name, sold) => {
+    const g = fall({ ...page, still: true }, sold), put = g.put!, rest = g.endAt(g.end);
+    expect(put.width).toBeCloseTo(measure('$2,000 in', 'pen') * put.size, 6);
+    expect(put.left + put.width).toBeLessThanOrEqual(page.width);
+    g.dots.forEach((dot) => expect(away(put, dot.x, dot.y)).toBeGreaterThan(dot.r));
+    g.points.forEach(([x, y]) => expect(away(put, x, y)).toBeGreaterThan(g.stroke / 2));
+    const boxes: Box[] = [put, { left: rest.from, top: g.end + hang, width: rest.to - rest.from, height: page.sum * 0.8 }, g.note, ...g.phrases];
+    boxes.forEach((box, i) => boxes.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false)));
+  });
+
+  test('LOFI: вложенная сумма фраз не вытесняет', () => {
+    const texts = (still: boolean) => fall({ ...page, still }, lofi).phrases.map((p) => p.truth);
+    expect(texts(true)).toEqual(texts(false));
   });
 });
 

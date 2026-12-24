@@ -19,7 +19,7 @@
   .fall-sum { position: sticky; top: calc(var(--at) * 1dvh + 34px); width: max-content; min-height: .8em; font-size: var(--sum); line-height: .8; white-space: nowrap; transform-origin: .23em 0; }
   .fall-sum small { display: inline-block; min-width: 1.45em; margin-left: .28em; font-size: .56em; color: inherit; }
   .is-still .fall-sum { position: absolute; }
-  .fall-put { position: absolute; font-size: clamp(44px, 5vw, 80px); line-height: .8; white-space: nowrap; }
+  .fall-put { position: absolute; line-height: .8; white-space: nowrap; }
 
   .fall-note .ti-pen { position: absolute; white-space: nowrap; }
   .heard { position: absolute; white-space: nowrap; pointer-events: none; }
