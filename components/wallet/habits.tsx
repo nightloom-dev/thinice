@@ -16,12 +16,13 @@ const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
 
 /**
  * Та же сумма, что mistakesUsd отчёта, но за период; модуль wallet серверный, экрану его брать нельзя (INV-20).
+ * Складываем округлённое, как в строках: «$7» и «$11» — это $18. Меньше доллара в строке — «under $1», его не округляем.
  * `null` — есть непосчитанный убыток, а остального меньше доллара: такую сумму не называем.
  */
 function cost(diagnoses: Diagnosis[]): number | null {
   const worst = new Map<string, number>();
   for (const { digest, costUsd } of diagnoses) worst.set(digest, Math.max(costUsd ?? 0, worst.get(digest) ?? 0));
-  const sum = [...worst.values()].reduce((all, value) => all + value, 0);
+  const sum = [...worst.values()].reduce((all, value) => all + (value < 1 ? value : Math.round(value)), 0);
   return sum < 1 && diagnoses.some(({ costUsd }) => costUsd === null) ? null : sum;
 }
 
@@ -39,7 +40,8 @@ const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
 /** Строка журнала: `found` — ошибки этой сделки. Галочка — ошибок нет и проверено всё; в старом кэше `checked` нет (ADR-0034). */
 function traded({ symbol, side, usd, checked, ...trade }: NonNullable<WalletReport['trades']>[number], found: Diagnosis[]): LogRow {
   const lost = cost(found);
-  const estimate = found.some((diagnosis) => diagnosis.estimate && diagnosis.costUsd === lost);
+  const most = Math.max(...found.map(({ costUsd }) => costUsd ?? 0));
+  const estimate = lost !== null && found.some((diagnosis) => diagnosis.estimate && diagnosis.costUsd === most);
   return {
     ...entry(trade), what: `${side === 'buy' ? 'Bought' : 'Sold'} ${symbol}`,
     note: [...found.map(({ kind }) => DIAGNOSES[kind]), estimate && 'estimate'].filter(Boolean).join(', '),
@@ -83,31 +85,38 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
     const found = recent.filter((diagnosis) => diagnosis.kind === kind);
     return { kind, found, usd: cost(found) };
   }).filter(({ found }) => found.length > 0).sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0));
-  const others = KINDS.filter((kind) => groups.every((group) => group.kind !== kind));
 
   const who = own ? 'you' : 'it';
   // Счётчики непроверенного отчёт даёт за всю историю, а не за выбранный период: так и говорим.
-  const whole = `all ${HISTORY_DAYS} days we read`;
   const unmeasured = (kind: Diagnosis['kind']) => kind === 'thin_ice' && thinIceNotMeasured > 0
-    && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in ${whole}.`;
+    && `Not measured for ${count(thinIceNotMeasured, 'trade')} outside Cetus pools in all ${HISTORY_DAYS} days we read.`;
+  // Один ответ на несколько ошибок — одна строка.
+  const others = new Map<string, string[]>();
+  for (const kind of KINDS.filter((one) => groups.every((group) => group.kind !== one))) {
+    const says = !report ? '\u00a0' : unmeasured(kind) || (pricesMissing > 0 ? `Not fully checked in all ${HISTORY_DAYS} days.` : 'None found.');
+    others.set(says, [...(others.get(says) ?? []), DIAGNOSES[kind]]);
+  }
 
   const period = `${own ? 'Your' : 'Its'} last ${days} days`;
   // Старый кэш списка сделок не знает: в заголовке остаётся период.
   const title = journal ? `${count(journal.length, 'trade')},` : period;
   const partly = pricesMissing > 0
-    && `Of ${whole}, ${count(pricesMissing, 'trade')} ${pricesMissing === 1 ? 'was' : 'were'} only partly checked: price data was missing.`;
+    && `Over ${HISTORY_DAYS} days: ${count(pricesMissing, 'trade')} ${pricesMissing === 1 ? 'was' : 'were'} only partly checked because price data was missing.`;
   const say = recent.length === 0 ? (partly ? 'not fully checked' : 'no mistakes found')
     : lost === null ? 'cost not checked'
       : lost === 0 ? 'mistakes cost nothing' : `${usdSmall(lost)} lost to mistakes`;
-  const reason = recent.length === 0
-    ? [partly || `In the analysed trades of the last ${days} days.`, partly && 'There may be mistakes we did not see.']
+  // Две фразы, у каждой свой срок: найденное — за период, непроверенное — за всю историю. Срок из заголовка не повторяем.
+  const term = journal ? `In the last ${days} days: ` : '';
+  const seen = recent.length === 0
+    ? [partly ? term && `${term}nothing found.` : `In the analysed trades of the last ${days} days.`]
     : [
-      `${journal ? `${period}: ` : ''}${count(recent.length, 'mistake')} in ${count(wrong, 'trade')}.`,
+      `${term}${count(recent.length, 'mistake')} in ${count(wrong, 'trade')}.`,
       recent.length > wrong && 'A trade with more than one mistake counts once, by the costliest.',
       recent.some(({ estimate }) => estimate) && 'Some of the cost is an estimate.',
       recent.some(({ costUsd }) => costUsd === null) && 'The cost of tilt is not counted: it depends on later sales.',
-      partly, partly && 'The real total may be higher.',
     ];
+  const unseen = partly && `${partly} ${recent.length === 0 ? 'There may be mistakes we did not see.' : 'The real total may be higher.'}`;
+  const [first, second] = [seen.filter(Boolean).join(' '), unseen].filter(Boolean);
 
   const fine = (
     <p className="fine">
@@ -128,7 +137,7 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
   return (
     <>
       <section aria-label="Mistakes" aria-busy={!report || undefined}>
-        {report ? <Verdict title={title} say={say} reason={reason.filter(Boolean).join(' ')} />
+        {report ? <Verdict title={title} say={say} reason={<>{first}{second && <><br />{second}</>}</>} />
           : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
         {report && groups.length > 0 && (
           <ul className="mistakes">
@@ -143,14 +152,9 @@ export function Habits({ report, days, own }: { report?: WalletReport; days: num
             ))}
           </ul>
         )}
-        {others.length > 0 && (
+        {others.size > 0 && (
           <dl className="unseen print-row">
-            {others.map((kind) => (
-              <div key={kind}>
-                <dt>{DIAGNOSES[kind]}</dt>
-                <dd>{report ? unmeasured(kind) || (pricesMissing > 0 ? `Not fully checked in all ${HISTORY_DAYS} days.` : 'None found.') : '\u00a0'}</dd>
-              </div>
-            ))}
+            {[...others].map(([says, names]) => <div key={says}><dt>{names.join(', ')}</dt><dd>{says}</dd></div>)}
           </dl>
         )}
       </section>

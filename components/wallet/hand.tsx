@@ -16,18 +16,18 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string | und
 }
 
 /** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, а без пути выхода срока нет. */
-function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
+function exitDays({ note, paperUsd, volume24hUsd }: Position, own: boolean): string | undefined {
   if (!volume24hUsd || note === 'no exit market') return undefined;
   const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
-  return days > 1 ? `Over ${days.toLocaleString('en-US')} days at ${EXIT_VOLUME_PCT}% of a day’s trading` : undefined;
+  return days > 1 ? `Takes ${days.toLocaleString('en-US')} days if ${own ? 'you sell' : 'it sells'} ${EXIT_VOLUME_PCT}% of daily volume a day` : undefined;
 }
 
 /** Называем долю не меньше той, чью продажу экран монеты считает отдельным исходом: «1% of supply sells». */
 const share = ({ supplyPct }: Position) =>
-  (supplyPct != null && supplyPct >= QUEUE_PRESETS_PCT[2] ? `holds ${sharePct(supplyPct)} of supply` : undefined);
+  (supplyPct != null && supplyPct >= QUEUE_PRESETS_PCT[2] ? `Holds ${sharePct(supplyPct)} of supply` : undefined);
 
 const why = (position: Position, own: boolean) =>
-  [loss(position, own), exitDays(position), share(position)].filter(Boolean).join('\n');
+  [loss(position, own), exitDays(position, own), share(position)].filter(Boolean).join('\n');
 
 /** Пустая таблица, пока отчёт в пути: место под ответ занято заранее. */
 const BLANK: Holding[] = [1, 2, 3, 4, 5].map((id) => ({ id: `${id}`, token: '\u00a0', address: <code>{'\u00a0'}</code>, why: '\u00a0' }));

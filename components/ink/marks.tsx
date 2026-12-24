@@ -85,10 +85,11 @@ type StruckBy =
  */
 export function Struck({ amountUsd, backUsd, state, blocked, small, live, children }: StruckBy & { small?: boolean; live?: boolean; children?: ReactNode }) {
   const how = state ?? iceState(amountUsd, backUsd, blocked);
+  const scribble = small && how === 'through';
   return (
     <span className="ti-struck">
       {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
-      {how === 'around' ? <Around /> : <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} live={live ? how : undefined} />}
+      {how === 'around' ? <Around /> : <Over d={STROKE[scribble ? 'throughSmall' : how]} ring={how === 'ring'} width={scribble ? '1.5px' : small ? '2px' : undefined} live={live ? how : undefined} />}
     </span>
   );
 }
