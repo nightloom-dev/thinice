@@ -5,6 +5,7 @@ import recorded from '../../components/demo/snapshot.json';
 import { fall, rows } from '../../components/landing/model';
 import { model } from '../../components/token-screen/model';
 import { returnedUsd } from '../../lib/curve.ts';
+import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds';
 import type { Status } from '../../src/contracts';
 
 // Снимок перезаписывают: ожидания считаем из него же, чисел не пишем.
@@ -21,6 +22,11 @@ function withGroup(coin: Snapshot, holds: number[], status: Status = 'ok'): Snap
   const group = { ...lofi.clusters.clusters.find((c) => c.kind === 'linked')!, tokens, supplyPct: 0.1, wallets: [] };
   const clusters = { ...coin.clusters, check: { ...coin.clusters.check, status }, clusters: holds.length ? [group] : [], largestHolder: null };
   return { ...coin, sells, clusters };
+}
+/** Та же монета, у создателя и его кошельков столько процентов выпуска. */
+function withCreator(coin: Snapshot, supplyPct: number): Snapshot {
+  const creator = { ...coins[2]!.clusters.clusters.find((c) => c.kind === 'creator')!, supplyPct };
+  return { ...coin, clusters: { ...coin.clusters, clusters: [creator, ...coin.clusters.clusters] } };
 }
 function withMint(coin: Snapshot, status: Status): Snapshot {
   const [mint, ...others] = coin.token.rights.checks;
@@ -121,6 +127,20 @@ describe('rows', () => {
   test('ничего не нашли — «No linked wallets» с галочкой; группа, которая почти не мешает, названа', () => {
     expect(row(withGroup(deep, []), 100)).toMatchObject({ reason: 'No linked wallets', ice: 'holds', solid: true });
     expect(row(withGroup(deep, [1, 1, 1]), 100)).toMatchObject({ reason: '3 linked wallets', ice: 'holds', solid: true });
+  });
+
+  test('крупная доля у создателя названа раньше кошельков: «No linked wallets» рядом с ней — неправда', () => {
+    for (const holds of [[], [1, 1, 1]]) {
+      expect(row(withCreator(withGroup(deep, holds), CRACKING_CLUSTER_SUPPLY_PCT), 100).reason).toBe(`Creator holds ${CRACKING_CLUSTER_SUPPLY_PCT}%`);
+    }
+    expect(row(withCreator(withGroup(deep, []), 39.85), 100)).toMatchObject({ reason: 'Creator holds 40%', ice: 'holds', solid: true });
+    expect(row(withCreator(withGroup(deep, []), CRACKING_CLUSTER_SUPPLY_PCT - 1), 100).reason).toBe('No linked wallets');
+    expect(row(withCreator(withGroup(deep, [], 'unknown'), 54), 100).reason).toBe('Linked wallets not checked');
+  });
+
+  test('группы нашли, но остатки у всех нулевые — так и сказано', () => {
+    const empty = { ...withGroup(deep, [0]), sells: [] };
+    expect(row(empty, 100)).toMatchObject({ reason: 'Linked wallets hold 0%', ice: 'holds', solid: true });
   });
 
   test('суммы нет — нет и штриха', () => {
