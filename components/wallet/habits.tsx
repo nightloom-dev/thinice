@@ -36,15 +36,15 @@ const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
   ...(costUsd === null ? { print: NOT_CHECKED } : { pen: lossInPen(costUsd) }),
 });
 
-/** Строка журнала: `found` — ошибки этой сделки, `checked` — без них она точно чистая. */
-function traded({ symbol, side, usd, ...trade }: NonNullable<WalletReport['trades']>[number], found: Diagnosis[], checked: boolean): LogRow {
+/** Строка журнала: `found` — ошибки этой сделки. Галочка — ошибок нет и проверено всё; в старом кэше `checked` нет (ADR-0034). */
+function traded({ symbol, side, usd, checked, ...trade }: NonNullable<WalletReport['trades']>[number], found: Diagnosis[]): LogRow {
   const lost = cost(found);
   const estimate = found.some((diagnosis) => diagnosis.estimate && diagnosis.costUsd === lost);
   return {
     ...entry(trade), what: `${side === 'buy' ? 'Bought' : 'Sold'} ${symbol}`,
     note: [...found.map(({ kind }) => DIAGNOSES[kind]), estimate && 'estimate'].filter(Boolean).join(', '),
     print: usd === null ? '—' : usdSmall(usd),
-    ...(found.length > 0 ? { mark: 'ring', pen: lost === null ? 'cost not checked' : lossInPen(lost) } : { ok: checked }),
+    ...(found.length > 0 ? { mark: 'ring', pen: lost === null ? 'cost not checked' : lossInPen(lost) } : { ok: checked === true }),
   };
 }
 
@@ -71,15 +71,12 @@ function Journal({ rows, about }: { rows: LogRow[]; about: string }) {
 /** `report` нет — отчёт ещё в пути: четыре ошибки уже стоят на месте, без слов и сумм. Период считается назад от времени отчёта. */
 export function Habits({ report, days, own }: { report?: WalletReport; days: number; own: boolean }) {
   const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
-  const ago = (hours: number) => (stamp ? Date.parse(stamp.at) - hours * HOUR_MS : 0);
-  const inPeriod = ({ at }: { at: string }) => Date.parse(at) >= ago(days * 24);
+  const since = stamp ? Date.parse(stamp.at) - days * 24 * HOUR_MS : 0;
+  const inPeriod = ({ at }: { at: string }) => Date.parse(at) >= since;
   const recent = diagnoses.filter(inPeriod).reverse();
   const lost = cost(recent);
   const wrong = new Set(recent.map(({ digest }) => digest)).size;
-  // Какие именно сделки проверены не полностью, отчёт не говорит: есть хоть одна — галочки нет ни у кого.
-  // У покупки моложе суток FOMO ещё не проверить, и в счётчиках отчёта её нет.
-  const journal = trades?.filter(inPeriod).map((trade) => traded(trade, recent.filter(({ digest }) => digest === trade.digest),
-    pricesMissing + thinIceNotMeasured === 0 && (trade.side === 'sell' || Date.parse(trade.at) <= ago(24))));
+  const journal = trades?.filter(inPeriod).map((trade) => traded(trade, recent.filter(({ digest }) => digest === trade.digest)));
 
   // Самая дорогая ошибка первой, ненайденные в конце.
   const groups = KINDS.map((kind) => {
