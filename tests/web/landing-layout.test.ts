@@ -1,0 +1,123 @@
+import { describe, expect, test } from 'vitest';
+import { layout, type Measure, type Measured, type Step } from '../../components/landing/layout.ts';
+import { fontWidth } from './font';
+
+const besley = fontWidth('public/fonts/besley-800.ttf'), nanum = fontWidth('public/fonts/nanum-pen.ttf');
+/** Как на странице: у печати межбуквенный интервал −0.03em. */
+const measure: Measure = (text, font) => (font === 'pen' ? nanum(text) : besley(text) - 0.03 * text.length);
+
+const dollar = { lean: 0.158, reach: 0.12, ink: 0.061 };
+/** Размеры первого экрана макета в окнах 1280×720 и 390×844. */
+const desktop: Measured = { width: 1195, edge: 42.6, hero: 648, sum: 185.6, level: 374, narrow: false, portrait: false, tip: { x: 485, y: 346, em: 359, ...dollar } };
+const phone: Measured = { width: 350, edge: 20, hero: 780, sum: 96, level: 506, narrow: true, portrait: true, tip: { x: 40.7, y: 373, em: 176.7, ...dollar } };
+
+const steps = (...pairs: [sold: number, usd: number][]): Step[] => pairs.map(([sold, usd]) => ({ sold, usd }));
+const lofi = steps([84, 1507], [87, 1110], [91, 644], [95, 379], [103, 120], [112, 19]);
+const pair = steps([1, 1100], [2, 707]);
+const fall = (page: Measured, sold: Step[]) => layout(page, 2_000, sold, measure)!;
+
+interface Box { left: number; top: number; width: number; height: number }
+const overlap = (a: Box, b: Box) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+/** Расстояние от точки до ближайшего места прямоугольника. */
+const away = ({ left, top, width, height }: Box, x: number, y: number) =>
+  Math.hypot(Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
+
+describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (_, page) => {
+  describe.each([['LOFI', lofi], ['группа из двух', pair], ['крошечный первый слив', steps([1, 1990], [2, 1000], [3, 950])]])('%s', (_name, sold) => {
+    const g = fall(page, sold);
+
+    test('высота пропорциональна доллару, точка стоит на сумме до своей продажи', () => {
+      const before = [2_000, ...sold.map((s) => s.usd)];
+      g.dots.forEach((dot, k) => expect(dot.y).toBeCloseTo(g.top + (2_000 - before[k]!) * g.pxPerUsd, 6));
+      expect(g.end).toBeCloseTo(g.top + (2_000 - before.at(-1)!) * g.pxPerUsd, 6);
+      expect(g.dots.map((dot) => dot.sold)).toEqual(sold.map((s) => s.sold));
+    });
+
+    test('линия и точки идут вниз и вправо, точки — на линии и в ширине страницы, конец линии — у края окна', () => {
+      g.dots.forEach((dot, k) => {
+        const next = g.dots[k + 1] ?? { x: Infinity, y: g.end };
+        expect(next.x).toBeGreaterThan(dot.x);
+        expect(next.y).toBeGreaterThan(dot.y);
+        expect(dot.x - dot.r).toBeGreaterThanOrEqual(0);
+        expect(dot.x + dot.r).toBeLessThanOrEqual(page.width);
+        expect(g.points.some(([x, y]) => Math.hypot(x - dot.x, y - dot.y) < 0.01)).toBe(true);
+      });
+      g.points.slice(1).forEach(([x, y], i) => {
+        expect(x).toBeGreaterThanOrEqual(g.points[i]![0] - 1e-6);
+        expect(y).toBeGreaterThanOrEqual(g.points[i]![1] - 1e-6);
+      });
+      expect(g.points.at(-1)![0]).toBeGreaterThanOrEqual(page.width + page.edge);
+      expect(g.d).toMatch(/^M[\d.]+ [\d.]+(?:[LC][\d. ]+)+$/);
+    });
+
+    test('фразы и подпись не налезают друг на друга, на точки и линию и не выходят за край', () => {
+      const boxes: Box[] = [g.note, ...g.phrases];
+      boxes.forEach((box, i) => {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.left + box.width).toBeLessThanOrEqual(page.width + 1e-6);
+        boxes.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false));
+        g.dots.forEach((dot) => expect(away(box, dot.x, dot.y)).toBeGreaterThan(dot.r));
+        g.points.forEach(([x, y]) => expect(away(box, x, y)).toBeGreaterThan(g.stroke / 2));
+      });
+    });
+
+    test('места хватает словам: ширина рамки — не меньше печати и правки', () => {
+      for (const { way, plain, struck, truth, size, pen, indent, width } of g.phrases) {
+        const parts = plain ? [plain, struck.join(' ')] : struck, print = (text: string) => measure(text, 'print') * size, said = measure(truth, 'pen') * pen;
+        const needs = way === 'row' ? print(parts.join(' ')) + said : Math.max(...(way === 'tall' ? parts : [parts.join(' ')]).map(print), indent + said);
+        expect(width).toBeGreaterThanOrEqual(needs - 1e-6);
+      }
+    });
+
+    test('фразу перечёркивают не раньше, чем её видно, и до конца линии', () => {
+      for (const { shownAt, crossedAt } of g.phrases) {
+        expect(crossedAt).toBeGreaterThanOrEqual(shownAt);
+        expect(crossedAt).toBeLessThan(g.end);
+      }
+    });
+  });
+
+  test('LOFI: все шесть фраз и наши правки к ним', () => {
+    expect(fall(page, lofi).phrases.map((p) => [p.name, [p.plain, ...p.struck].filter(Boolean).join(' '), p.truth])).toEqual([
+      ['Alerts', 'HODL', '87 of 112 sold'], ['Holders', 'You’re early', 'last'], ['X posts', 'Trust me, bro', 'fact-checked'],
+      ['Bad price', 'Buy the dip', 'cancelled'], ['Agents', 'Let AI trade', 'ask us first'], [undefined, '100x', '0.01x'],
+    ]);
+  });
+
+  test('шагов меньше — фраз меньше, «100x» всегда у конца', () => {
+    expect(fall(page, pair).phrases.map((p) => p.truth)).toEqual(['2 of 2 sold', '0.35x']);
+    expect(fall(page, steps([2, 900])).phrases.map((p) => p.struck)).toEqual([['100x']]);
+    for (const sold of [lofi, pair]) expect(fall(page, sold).phrases.at(-1)!.top).toBeGreaterThan(fall(page, sold).end);
+  });
+
+  test('сливу не хватает места — фразы рядом нет, остальные на месте', () => {
+    const g = fall(page, steps([1, 1100], [2, 1090], [3, 700]));
+    expect(g.phrases.map((p) => p.struck[0])).toEqual(['HODL', '100x']);
+    expect(g.phrases.every((p) => p.size >= g.lead)).toBe(true);
+  });
+
+  test('точка вмещает своё число и растёт с корнем из проданных на шаге', () => {
+    const { dots } = fall(page, lofi);
+    dots.forEach((dot) => expect(dot.r).toBeGreaterThan((measure(String(dot.sold), 'print') * 20) / 2 + 4));
+    expect(Math.max(...dots.map((dot) => dot.r))).toBe(dots[0]!.r);
+    const [third, rest] = fall(page, steps([5, 1500], [15, 900])).dots;
+    expect(rest!.r / third!.r).toBeCloseTo(Math.sqrt(2), 6);
+  });
+});
+
+test('последняя фраза: рядом с остатком, на телефоне — под ним, и место под неё посчитано', () => {
+  const wide = fall(desktop, lofi), small = fall(phone, lofi), last = small.phrases.at(-1)!;
+  expect(wide.below).toBe(0);
+  expect(last.top).toBeGreaterThan(small.end + phone.sum * 0.8);
+  expect(small.below).toBeGreaterThanOrEqual(last.height);
+});
+
+test('остаток к вложенному: две значащие цифры, не меньше «0.01x»', () => {
+  const truth = (usd: number) => fall(desktop, steps([2, usd])).phrases.at(-1)!.truth;
+  expect([1, 19, 109, 707, 1_900].map(truth)).toEqual(['0.01x', '0.01x', '0.055x', '0.35x', '0.95x']);
+});
+
+test('группы нет или она ничего не отнимает — рисовать нечего', () => {
+  expect(layout(desktop, 2_000, [], measure)).toBeNull();
+  expect(layout(desktop, 2_000, steps([2, 2_000]), measure)).toBeNull();
+});
