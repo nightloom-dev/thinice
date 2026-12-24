@@ -171,16 +171,16 @@ exit market», причина и «No way out», графика и линейк�
 Вкладки: **In hand now**, **How it trades**, у своего кошелька ещё **Watching**. `/w` без кошелька — «needs your wallet» и поле адреса.
 
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
-  от двух — одна раскрывающаяся строка «8 coins not checked».
+  от двух — одна раскрывающаяся строка «8 coins not checked. No price or no exit quote right now».
   В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («45 days to sell at 5% of daily volume»), если он
-  больше дня, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
+  больше дня, а позиция — от `GRID_MIN_USD`, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
   на руки больше чем на 3 % выше бумаги — «Sells for 5% more than on paper».
   У «is the market» сразу сказано, что своя же продажа уронит цену.
 - How it trades: 30 дней, можно 7; число сделок и пером — сумма ошибок. Найденная ошибка — рисунок (`Mistake`), цена «$420 lost» и
-  её сделки; остальные из четырёх — печатью: название с пояснением (`MEANS`) и ответ, одинаковый — один на всех. Итог складываем из
+  её сделки; остальные из четырёх — печатью: ответ заголовком, под ним его ошибки с пояснением (`MEANS`). Итог складываем из
   округлённых сумм строк. Заголовок и ошибки — только за выбранный период; проверено ли в нём всё, знают его сделки
-  (`checked`): не всё — «Not fully checked.», а не «None found.». Всё про 90 дней — одна сноска под списком сделок («Of all trades
-  in the last 90 days, 21 were only partly checked…»), рядом с ней «Try again».
+  (`checked`): не всё — «Not fully checked:», а не «None found:». Всё про 90 дней — одна сноска под списком сделок («Across all
+  90 days, not only the trades above: 21 trades were only partly checked…»), рядом с ней «Try again».
   Ниже — все сделки периода, десять и «Show all»: с ошибкой — кольцо и её цена, без ошибок и с `checked: true` — галочка
   (ADR-0034). Проверено не всё или поля нет (старый кэш) — без знака.
   Сумм нет у трёх сделок и больше — одна фраза над списком, в строках мелко «No amount» (вслух — «Amount not checked»).
@@ -200,11 +200,12 @@ exit market», причина и «No way out», графика и линейк�
 ### Past trade `/w/tx/[digest]`
 
 Сверху вкладки кошелька этой сделки. Есть `TradeReport.detail` — график `TradeChart` (часы за сутки до и после, час сделки в
-кольце, меньше двух свечей — без графика) и таблица `.log.is-receipt`: «You paid», «Your buy moved the price», «Pool fee»,
+кольце, меньше двух свечей — без графика) и таблица `.log.is-receipt`: «You paid», «Your buy moved the price», «Cost of moving
+the price» (пером, если «Too big» дала сумму), «Pool fee»,
 «24 hours later» — те же токены по цене через сутки, пером разница с заплаченным. Нет — чек «As it went». Ниже «What we see»:
 ошибки с ценой и пункты `unchecked` (чего не хватило — до 12 слов, `NEEDS`) с «Try again». Сколько вернулось и «что если» — L-10.
-Заголовок называет самую дорогую ошибку: «$11 lost to a thin pool». Это «Too big» — под заголовком «Your own buy moved the price.
-That cost $11, whatever the price did later.», и больше этой суммы нигде нет. Дороже другая — «cost about $11» стоит у сдвига цены в таблице. В конце у обмена — «Check your next trade», ведёт на `/check`.
+Заголовок называет самую дорогую ошибку: «$11 lost to its size». Это «Too big» — под заголовком «Your own buy moved the price.
+That cost $11, whatever the price did later.», а в «What we see» сумму не повторяем. В конце у обмена — «Check your next trade», ведёт на `/check`.
 
 ### X post `/post`
 

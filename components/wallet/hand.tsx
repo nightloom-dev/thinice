@@ -1,5 +1,5 @@
 // Вкладка «In hand now»: сколько кошелёк стоит на экране и сколько вернётся, если продать всё. Чистый вид, без запросов.
-import { CRACKING_LOSS_PCT, DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
+import { CRACKING_LOSS_PCT, DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, GRID_MIN_USD, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
 import type { Position, WalletReport } from '../../src/contracts';
 import { type Holding, HoldingsTable } from '../ink/lists';
 import { count, iceState, sharePct } from '../ink/pen';
@@ -20,9 +20,9 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
   return `Sells for ${Math.round(Math.abs(gained)).toLocaleString('en-US')}% ${gained > 0 ? 'more' : 'less'} than on paper`;
 }
 
-/** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, а без пути выхода срока нет. */
+/** Сколько дней продавать, если брать `EXIT_VOLUME_PCT` оборота в день (ADR-0032). Один день — не новость, без пути выхода срока нет, а меньше `GRID_MIN_USD` продажу не считает и кривая. */
 function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
-  if (!volume24hUsd || note === 'no exit market') return undefined;
+  if (!volume24hUsd || note === 'no exit market' || paperUsd < GRID_MIN_USD) return undefined;
   const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
   return days > 1 ? `${days.toLocaleString('en-US')} days to sell at ${EXIT_VOLUME_PCT}% of daily volume` : undefined;
 }

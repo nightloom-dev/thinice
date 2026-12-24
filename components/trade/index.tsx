@@ -23,7 +23,7 @@ export async function loadTrade(digest: string, request: typeof fetch = fetch): 
   return data ? { report: data } : { error };
 }
 
-/** Слова пером в заголовке и пояснение печатью: сколько стоила ошибка и чего мы не знаем. `told` — цену «Too big» назвали оба, ниже её не повторяем. */
+/** Слова пером в заголовке и пояснение печатью: сколько стоила ошибка и чего мы не знаем. `told` — цену «Too big» назвали оба, в «what we see» её не повторяем. */
 function finding({ diagnoses, unchecked }: TradeReport, mine: boolean): { say: string; note?: string; cost: number | null; told?: boolean } {
   if (diagnoses.length === 0) {
     return unchecked.length > 0
@@ -78,14 +78,14 @@ function Went({ name, when, note, children }: { name: string; when?: ReactNode; 
 }
 
 /** Чек с подробностями (ADR-0032). Сделку закрытия мы не знаем: «Came back» и «Result» здесь нет (LATER.md, L-10). */
-function WentTable({ report, detail, buy, mine, told }: { report: TradeReport; detail: Detail; buy: boolean; mine: boolean; told?: boolean }) {
+function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail: Detail; buy: boolean; mine: boolean }) {
   const { at, swap, diagnoses } = report;
   const { movedPct, poolFeePct } = detail;
   const amount = swap?.usd ?? null;
   const later = dayLater(report, detail);
   // Разница — между теми же округлёнными суммами, что стоят на экране.
   const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
-  const thinIce = !told && diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
+  const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
   const fee = poolFeePct === null ? 'Not checked' : percent(poolFeePct);
   return (
     <table className="log is-receipt">
@@ -96,9 +96,9 @@ function WentTable({ report, detail, buy, mine, told }: { report: TradeReport; d
         </Went>
         <Went name={`${mine ? 'Your' : 'Its'} ${buy ? 'buy' : 'sale'} moved the price`}>
           {movedPct === null ? 'Not measured' : percent(Math.abs(movedPct))}
-          {/* Во что обошёлся этот сдвиг: та же сумма, что у «Too big» в «what we see». В заголовке она уже есть — здесь её нет. */}
-          {movedPct !== null && thinIce ? <Pen>{`cost ${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
         </Went>
+        {/* Откуда сумма в заголовке или у «Too big»: это цена сдвига строкой выше. */}
+        {movedPct !== null && thinIce ? <Went name="Cost of moving the price"><Pen>{usdSmall(thinIce)}</Pen></Went> : null}
         <Went name="Pool fee">
           {poolFeePct !== null && diagnoses.some((d) => d.kind === 'overpaid_pool')
             ? <><Struck state="cracks" small>{fee}</Struck><Pen>another takes less</Pen></>
@@ -178,7 +178,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
             <TradeChart candles={detail.candles} at={at} symbol={swap.symbol}
               pen={`${mine ? 'you ' : ''}${buy ? 'bought' : 'sold'}${amount === null ? '' : `, ${inPen(amount)}`}`} />
           )}
-          <WentTable {...{ report, detail, buy, mine, told }} />
+          <WentTable {...{ report, detail, buy, mine }} />
           {seen}
         </>
       ) : (

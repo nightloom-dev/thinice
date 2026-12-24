@@ -132,7 +132,7 @@ describe('разбор сделки', () => {
   test('заголовок называет ошибку, у каждого вида — своя фраза', () => {
     const says = (kind: Diagnosis['kind']) => text(headline({ diagnoses: [{ ...FOMO, kind, costUsd: 11 }] })).split('$900 ')[1];
     expect((['thin_ice', 'fomo', 'tilt', 'overpaid_pool'] as const).map(says))
-      .toEqual(['$11 lost to a thin pool', '$11 lost to FOMO', '$11 lost to tilt', '$11 lost to a costly pool']);
+      .toEqual(['$11 lost to its size', '$11 lost to FOMO', '$11 lost to tilt', '$11 lost to a costly pool']);
   });
 
   test('цена 0: потери нет, сумма не зачёркнута; FOMO не обещает падения', () => {
@@ -239,25 +239,28 @@ describe('подробности сделки (ADR-0032)', () => {
     expect(out[2]).toEqual(['Pool fee', 'Not checked']);
   });
 
-  test('слишком большая покупка: её цена — в заголовке и под ним, больше нигде; не самая дорогая — рядом со сдвигом цены', () => {
+  test('слишком большая покупка: её цена — в заголовке, под ним и строкой под сдвигом цены; в «what we see» — если заголовок о другой', () => {
     const moved = (diagnoses: Diagnosis[], movedPct: number | null = 6.92) =>
-      rows(markup({ ...patch, diagnoses, detail: { ...detail, movedPct } }))[1]![1];
+      rows(markup({ ...patch, diagnoses, detail: { ...detail, movedPct } })).slice(1, -2).map((row) => row.join(' '));
     const thin = (costUsd: number): Diagnosis => ({ ...FOMO, kind: 'thin_ice', costUsd });
     // Через сутки дороже: «потеряно» и «больше» рядом не спорят, потому что сказано, за что эти $11.
     const swap = { symbol: 'LOFI', side: 'buy' as const, usd: 346 };
     const out = screen({ ...patch, swap, diagnoses: [thin(11.4)] });
-    expect(out).toContain('$11 lost to a thin pool Its own buy moved the price. That cost $11, whatever the price did later.');
+    expect(out).toContain('$11 lost to its size Its own buy moved the price. That cost $11, whatever the price did later.');
     expect(out).toMatch(/24 hours later .*\$104 more/);
-    expect(out.match(/\$11\b/g)).toHaveLength(2);
+    expect(out.match(/\$11\b/g)).toHaveLength(3);
     expect(screen({ ...patch, swap, diagnoses: [thin(11.4)] }, true)).toContain('Your own buy moved the price. That cost $11, whatever');
     expect(out).toMatch(/Too big The buy was large for this pool and pushed its own price up\./);
     const both = screen({ ...patch, diagnoses: [FOMO, thin(30)] });
     expect(both).not.toContain('own buy moved');
     expect(both.match(/\$30\b/g)).toHaveLength(2);
-    expect(moved([FOMO, thin(30)])).toBe('6.92% cost about $30');
-    expect(moved([FOMO, thin(0.4)])).toBe('6.92% cost under $1');
-    for (const none of [[], [FOMO], [thin(0)], [thin(11.4)]]) expect(moved(none)).toBe('6.92%');
-    expect(moved([thin(11.4)], null)).toBe('Not measured');
+    const line = 'Its buy moved the price 6.92%';
+    expect(moved([thin(11.4)])).toEqual([line, 'Cost of moving the price $11']);
+    expect(moved([FOMO, thin(30)])).toEqual([line, 'Cost of moving the price $30']);
+    expect(moved([FOMO, thin(0.4)])).toEqual([line, 'Cost of moving the price under $1']);
+    // Суммы нет — нет и строки.
+    for (const none of [[], [FOMO], [thin(0)]]) expect(moved(none)).toEqual([line]);
+    expect(moved([thin(11.4)], null)).toEqual(['Its buy moved the price Not measured']);
   });
 
   test('комиссия зачёркнута, только если за пул переплачено', () => {

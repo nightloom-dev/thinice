@@ -8,9 +8,9 @@ export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'Overpaid pool',
 };
 
-/** Ошибка в заголовке разбора: «$11 lost to a thin pool». */
+/** Ошибка в заголовке разбора: «$11 lost to its size». */
 export const LOST_TO: Record<Diagnosis['kind'], string> = {
-  thin_ice: 'a thin pool',
+  thin_ice: 'its size',
   fomo: 'FOMO',
   tilt: 'tilt',
   overpaid_pool: 'a costly pool',
