@@ -300,6 +300,12 @@ describe('экран токена', () => {
     const line = system.match(/^\.ti-scenario \.pen-value \{.*line-height: (\d+px)/m)![1];
     // Ширины у невидимой строки нет: иначе длинное название на телефоне переносится раньше.
     expect(css).toContain(`.ti-scenario-none::before { content: "\\a0"; display: inline-block; width: 0; font: ${size}/${line} var(--font-pen); }`);
+    // Список у фразы — 340 px, на телефоне 375 px — 335: здесь длинные названия набраны мельче, чтобы ряд не стал двойным.
+    expect(css).toMatch(/^\.check \{.*grid-template-columns: minmax\(0, 1fr\) 340px;/m);
+    expect(system).toMatch(/^\.ti-scenarios \{ container-type: inline-size;/m);
+    const narrow = system.match(/^@container \(max-width: (\d+)px\) \{ \.ti-scenario \{ .*font-size: (\d+)px;/m)!;
+    expect(Number(narrow[1])).toBeGreaterThan(364);   // столько занимает самый длинный ряд обычным кеглем
+    expect(Number(narrow[2])).toBeLessThanOrEqual(17);
   });
 
   test.each([

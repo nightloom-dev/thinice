@@ -209,9 +209,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
   const stamp = scenario?.stamp ?? (custom ? m.curves?.stamp : answer.stamp);
   const { worst } = answer;
-  // Причина вердикта — тот же исход, что во фразе: его сумму второй раз не пишем, остаётся слово.
-  const repeats = !!gesture && verdict!.reason.lossUsd !== null
-    && ((verdict!.reason.checkId === 'queue' && value === 'linked') || (verdict!.reason.checkId === 'exit' && value === 'you'));
+  // Причина вердикта — тот же исход, что во фразе: его сумму второй раз не пишем, остаётся слово. «Sales are blocked» — тоже причина.
+  const repeats = unsellable || (!!gesture && verdict!.reason.lossUsd !== null
+    && ((verdict!.reason.checkId === 'queue' && value === 'linked') || (verdict!.reason.checkId === 'exit' && value === 'you')));
   const group = largestLinked(m.counted);
   const post = explain?.post;
 

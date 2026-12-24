@@ -716,6 +716,8 @@ describe('ответ и причины', () => {
   test('продать нельзя — главная сумма $0, как на карточке; сумм выхода на экране нет', () => {
     expect(answer(trap())).toContain('$0 back −100% because sales are blocked.');
     expect(answer(trap())).not.toMatch(/worst case|sells? first|break even/i);
+    // Причину назвала фраза: у вердикта остаётся слово.
+    expect(level(render(trap()))).toBe('No way out.');
     const m = model(state(trap()));
     expect(m.answer).toMatchObject({ sumUsd: 0, shown: undefined, worst: undefined });
     const seen = text(render(trap()));
