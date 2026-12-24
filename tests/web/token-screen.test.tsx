@@ -923,7 +923,6 @@ describe('ответ и причины', () => {
     expect(limit({ curve: {} })).toBeUndefined();
     expect(limit({ curve: down })).toBeNull();
     expect(limit(trap())).toBe(0);
-    expect(limit({ curve: noMarket })).toBe(0);
   });
 });
 

@@ -320,7 +320,7 @@ export function model(s: ScreenState) {
   const refused = noSafeAmount(safetyOf(checks), sellFirst);
   /** Предел линейки: 0 — безопасной суммы нет, null — не проверено, undefined — ещё считаем. */
   let safeUpTo: number | null | undefined;
-  if (noMarket || (tokenSettled && refused && !refused.unknown)) safeUpTo = 0;
+  if (tokenSettled && refused && !refused.unknown) safeUpTo = 0;
   else if (s.curve.error) safeUpTo = null;
   else if (curves && tokenSettled && (counted || clusters.error)) safeUpTo = refused ? null : curves.iceHoldsUsd ?? 0;
   const ownUsd = outcomes.find((o) => o.id === 'you')!.usd;
