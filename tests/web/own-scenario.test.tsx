@@ -60,7 +60,7 @@ beforeEach(() => {
 async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, down = '' }: { mint?: Status; amountUsd?: number; served?: number; down?: string } = {}) {
   const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
   search = url.search;
-  const location = { href: url.href };
+  const location = { href: url.href, origin: url.origin };
   // Как в Next: window.location меняется сразу, useSearchParams — позже (transition), а страницу сервер не пересобирает.
   const history = { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; } };
   Object.assign(window, { location, history });
@@ -465,7 +465,8 @@ describe('адрес пишется после остановки', () => {
   };
   /** Клик слушает документ: всплытия в этом DOM нет, событие отправляем ему сами. */
   const clickOn = (target: El, keys: object = {}) => flushSync(() => { tab.doc.dispatchEvent(Object.defineProperty(Object.assign(new Event('click'), keys), 'target', { value: target })); });
-  const link = (href = 'https://thinice.test/w') => Object.assign(tab.doc.createElement('a'), { attrs: { href }, href });
+  const link = (href = 'https://thinice.test/w', attrs: { target?: string; download?: string } = {}) =>
+    Object.assign(tab.doc.createElement('a'), { attrs: { href, ...attrs }, href, origin: new URL(href).origin, target: attrs.target ?? '' });
 
   test('сколько бы меток ни сдвинули подряд — запись одна, с последним сценарием', async () => {
     const { page, write } = await moved();
@@ -491,6 +492,74 @@ describe('адрес пишется после остановки', () => {
     clickOn(link());
     await page.settle(5_000);
     expect(write).toHaveBeenCalledOnce();
+  });
+
+  test('щёлкнули по ссылке, страница в пути: ни сдвиг метки, ни линейка, отпущенная до клика, переход не отменяют', async () => {
+    const { page, write } = await moved();
+    clickOn(link());
+    expect(write).toHaveBeenCalledOnce();
+    page.key('When: 3 linked', 'ArrowRight');
+    await page.settle(5_000);
+    expect(write).toHaveBeenCalledOnce();
+
+    const again = await open(OWN);
+    const late = vi.spyOn(again.history, 'replaceState');
+    again.drag('10');
+    clickOn(link());
+    await again.settle(5_000);
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  test('ссылка из списка монет: выбор запомнен уже после клика, экран открыт заново — переход всё равно не отменяем', async () => {
+    const { page, write } = await moved();
+    clickOn(link(page.location.href.replace(/&own=.*/, '')));
+    flushSync(() => savePost(LOFI, undefined, 1_000));
+    expect(page.tags()).toEqual([]);
+    write.mockClear();
+    page.click('own-open', 'Make your own');
+    page.click('ti-event', 'SUI falls');
+    await page.settle(5_000);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['в новой вкладке', 'https://thinice.test/w', { target: '_blank' }],
+    ['на файл', 'https://thinice.test/v/1/opengraph-image', { download: 'thinice.png' }],
+    ['на чужой сайт', 'https://www.geckoterminal.com', {}],
+  ])('ссылка %s — не переход роутера: сценарий пишется и дальше', async (_, href, attrs) => {
+    const { page } = await moved();
+    clickOn(link(href, attrs));
+    expect(page.own()).toBe('linked-1.3_sell.9');
+    page.key('When: 3 linked', 'ArrowRight');
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(page.own()).toBe('linked-1.4_sell.9');
+  });
+
+  test('запись перед уходом сама привела на адрес ссылки: он уже не сменится — сценарий снова пишется', async () => {
+    const page = await open(OWN);
+    const to = page.location.href.replace(/&own=.*/, '');
+    page.click('ti-scenario', 'All of them');
+    clickOn(link(to));
+    expect(page.location.href).toBe(to);
+    page.click('own-open', 'Make your own');
+    page.click('ti-event', 'SUI falls');
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(page.own()).toContain('sui.');
+  });
+
+  test.each(['ссылка', 'поиск'])('%s на адрес, который читается так же, и «Назад»: сценарий снова пишется', async (way) => {
+    const page = await open();
+    await page.go('?amount=1000&from=x');
+    const before = page.location.href;
+    const to = before.replace('&from=x', '');
+    if (way === 'поиск') await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+    else clickOn(link(to));
+    await page.go(to);
+    await page.go(before);
+    page.click('own-open', 'Make your own');
+    page.click('ti-event', 'SUI falls');
+    await page.settle(EXACT_QUOTE_DELAY_MS);
+    expect(page.own()).toContain('sui.');
   });
 
   test('ссылка на ещё прежний адрес раньше паузы: открыт он, сдвиг не записан; в новой вкладке — экран не трогаем', async () => {
