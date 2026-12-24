@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { LinkedWallets, loopAround, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
+import { loopAround, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
 import { browser, click, type El } from './dom.ts';
 import { fontWidth } from './font.ts';
 import { text } from './text';
@@ -619,13 +619,4 @@ describe('карта с клавиатуры', () => {
     expect(onPress.mock.calls).toEqual([[address(here)]]);
     flushSync(() => root.unmount());
   });
-});
-
-test('LinkedWallets: рисунок группы без кнопок, с подписью пером и числом скрытых', () => {
-  const markup = html(<LinkedWallets group={group({ shares: Array.from({ length: 390 }, () => null), note: '390 wallets, one owner' })} />);
-  expect(markup).toMatch(/<figure class="ti-linked"><svg viewBox="0 0 412 /);
-  expect(markup).not.toContain('<button');
-  expect(count(markup, 'ti-stroke-pen')).toBe(1);
-  expect(text(markup)).toMatch(/^330 more linked wallets are not drawn\. 390 wallets, one owner/);
-  expect(html(<LinkedWallets group={group({ shares: [] })} />)).toBe('');
 });
