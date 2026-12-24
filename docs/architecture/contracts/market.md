@@ -11,7 +11,7 @@ interface Quote {
   amountIn: bigint; amountOut: bigint;
   feePct: number;            // f из SPEC §6.2: комиссия маршрута за одну сторону
   dexes: string[];
-  router: unknown;           // ответ findRouters (V3), нужен только swap
+  router: unknown;           // ответ findRouters (V3), нужен только swap; null — from и to одна монета
   at: string;
 }
 
@@ -35,4 +35,5 @@ interface TokenHit { coinType: string; symbol: string; liquidityUsd: number; cre
 
 - На `429` — повтор с паузой до 2 раз, потом исключение `UPSTREAM_UNAVAILABLE`; старый кэш отдаёт `api`.
 - «Нет маршрута» (`null`) и «сбой API» (исключение) различаются: первое — `danger`, второе — `unknown` (SPEC §5.2).
+- Одна и та же монета в `from` и `to` (USDC → USDC): обмена нет, `amountOut = amountIn`, `feePct: 0`, `dexes: []`, `router: null`; запрос к Cetus не уходит.
 - `symbol` и `pair` — недоверенный текст (INV-16).
