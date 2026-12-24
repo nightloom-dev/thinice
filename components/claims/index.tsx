@@ -1,6 +1,6 @@
 // Пост из X: цитата и блок «Claims in the post» (SPEC §8.2, AC-6). Обещания — печатью, жест — наш ответ (ADR-0031).
 import type { ReactNode } from 'react';
-import type { Explanation, ParsedInput } from '../../src/contracts';
+import type { CheckId, Explanation, ParsedInput, Status, TokenResponse } from '../../src/contracts';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
 import { count, STROKE } from '../ink/pen.ts';
@@ -19,7 +19,7 @@ const MARK: Record<ClaimStatus, ReactNode> = {
 // Что стоит за словом: какие проверки отвечают за тему обещания (ADR-0012).
 const words = (supported: string, contradicted: string, unchecked: string): Record<ClaimStatus, string> =>
   ({ supported, contradicted, 'not checkable': unchecked });
-export const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
+const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
   safety: words(
     'The mint, freeze, upgrade and sell checks found no problem.',
     'At least one of the mint, freeze, upgrade or sell checks raised a flag.',
@@ -38,6 +38,26 @@ export const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
   price_target: words('', '', 'A price forecast. Nothing on chain can check it.'),
   other: words('', '', 'We have no check for this kind of claim.'),
 };
+
+// Одна проверка прав вместо общей фразы о четырёх: в цитате названо только это право.
+const RIGHT = words('this check found no problem.', 'this check raised a flag.', 'this check could not run.');
+const NAMED: Partial<Record<CheckId, RegExp>> = { mint: /mint/i, freeze: /fr(?:ee|o)z/i, upgrade: /upgrad/i };
+const MEANS: Record<Status, ClaimStatus> = { ok: 'supported', warn: 'contradicted', danger: 'contradicted', unknown: 'not checkable' };
+const LIQUIDITY = /\b(?:liquidity|lps?|pools?)\b/i;
+
+/** Пояснение к статусу. `token` — ответ о монете: с ним видно, какое право названо и есть ли что смотреть в Pool. */
+export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp'>): string {
+  if (type === 'other' && LIQUIDITY.test(quote)) {
+    const holders = token?.lp && token.lp.status !== 'unknown';
+    return `We can’t confirm a lock.${holders ? ' Who holds the liquidity is under Pool in the full check.' : ''}`;
+  }
+  if (type === 'safety') {
+    const [right, ...others] = token?.rights.checks.filter(({ id }) => NAMED[id]?.test(quote)) ?? [];
+    // Статус решила другая из четырёх проверок — называть эту нельзя.
+    if (right && !others.length && MEANS[right.status] === status) return `${right.title}: ${RIGHT[status]}`;
+  }
+  return WHY[type][status];
+}
 
 /** Текст поста; цитаты обещаний подчёркнуты. Текст недоверенный: только как текст (INV-16). */
 export function Tweet({ post: { text, claims, truncated } }: { post: Post }) {
@@ -76,12 +96,12 @@ export function Claims({ data, claims = [], error }: { data?: Explanation['claim
       <h2 className="print-row">{data?.length ? headline(data.map(({ status }) => status)) : 'Claims in the post'}</h2>
       <ul className="rights">
         {rows.map(({ quote, status }, i) => {
-          const type = claims.find((claim) => claim.quote === quote)?.type;
+          const claim = claims.find((claim) => claim.quote === quote);
           return (
             <li key={i}>
               <q>{quote}</q>
               <span className="ans">{status ? MARK[status] : error === undefined ? '\u00a0' : NOT_CHECKED}</span>
-              <p>{status && type ? WHY[type][status] : '\u00a0'}</p>
+              <p>{status && claim ? whyOf(claim, status) : '\u00a0'}</p>
             </li>
           );
         })}

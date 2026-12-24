@@ -247,9 +247,10 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
 .post-from { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
-/* The checks and the money read as one sentence. Its longest form lies unseen in the same cell and keeps the place. */
-.post-from > * { grid-area: 1 / 1; } .post-from > .held { visibility: hidden; } .post-from h2 { display: inline; }
-.post-from .pen-value { line-height: .5; vertical-align: -.1em; }
+/* The answer takes the place of the question, and the money adds to it. The longest form of both lies unseen in the same cell and keeps the place. */
+.post-title { display: grid; grid-template-columns: minmax(0, 1fr); }
+:is(.post-from, .post-title) > * { grid-area: 1 / 1; } :is(.post-from, .post-title) > .held { visibility: hidden; }
+:is(.post-from, .post-title) .pen-value { line-height: .5; vertical-align: -.1em; } .post-title .pen-value { font-size: 1.4em; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
 .tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
