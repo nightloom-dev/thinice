@@ -17,7 +17,7 @@ const group = (name: string, kind: Cluster['kind'], type: Cluster['links'][numbe
 };
 const CLUSTERS = [group('a', 'linked', 'funding'), group('b', 'linked', 'size'), group('c', 'creator', 'transfer')];
 const REPORT: ClusterReport = {
-  check: { id: 'clusters', status: 'warn', title: 'Linked wallets', detail: 'One group holds 12% of supply', source: 'Sui GraphQL' },
+  check: { id: 'clusters', status: 'warn', title: 'Linked wallets', detail: '6% of the supply is held by linked wallets. Checked 30 early buyers.', source: 'Sui GraphQL' },
   clusters: CLUSTERS, largestHolder: null, analysedWallets: 30,
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
@@ -55,7 +55,7 @@ describe('граф кластеров', () => {
     expect(shown).toContain('Why 10 wallets are one owner Funded from the same source');
     expect(shown).toContain('What links 10 wallets Bought almost equal amounts');
     expect(shown).toContain('What links the creator’s 10 wallets They sent this coin to each other');
-    expect(shown).toContain('One group holds 12% of supply');
+    expect(shown).toContain('How we link wallets Checked 30 early buyers.');
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
   });
 

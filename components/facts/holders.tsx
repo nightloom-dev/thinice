@@ -25,7 +25,7 @@ export function oneOwner({ wallets, links }: Cluster) {
 }
 
 /** Почему не проверено, по фразам и без долей: доля из неполной проверки читалась бы как ответ. */
-const reasons = (detail: string) => detail.split('. ')
+export const reasons = (detail: string) => detail.split('. ')
   .map((phrase) => phrase.split(', ').filter((part) => !part.includes('%')).join(', ')).filter(Boolean);
 const whyNot = (detail: string) => <>{NOT_CHECKED}. <small>{reasons(detail)[0]}</small></>;
 /** Проверка неполная, но кого-то нашла. Причина от маршрута бывает с теми же словами впереди: второй раз их не пишем. */
