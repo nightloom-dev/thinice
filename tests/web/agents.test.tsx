@@ -418,6 +418,8 @@ describe('страница /agents', () => {
     // Порог не знает о чужих продажах: условие стоит рядом.
     expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('holds if you sell first');
     expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no size holds');
+    const unchecked = example.checks.map((check) => (check.id === 'clusters' ? { ...check, status: 'unknown' as const } : check));
+    expect(note({ ...example, iceHoldsUsd: 0, checks: unchecked }, 'iceHoldsUsd')).toBe('not checked, no safe size');
     // Связь доказана только у cluster (SPEC §6.3).
     const queue = { ...example.queue!, leftUsd: null };
     expect(note(example, 'source')).toBe('linked wallets');

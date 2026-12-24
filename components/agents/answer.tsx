@@ -7,6 +7,7 @@ import { Button } from '../ink/forms';
 import { Over, Pen } from '../ink/marks';
 import { cx, STROKE } from '../ink/pen';
 import type { Remote } from '../load';
+import { safetyOf } from '../safe';
 import { BADGES, typeParts, usdCents, utc } from '../ui';
 import recorded from './example.json';
 
@@ -122,7 +123,9 @@ export function noted(answer: CheckResult): Line[] {
     'exit.expectedUsd': `out of ${usdCents(answer.amountUsd)}`,
     'exit.breakevenPct': exit.breakevenPct > 0 ? 'to get it all back' : undefined,
     // Порог не знает о чужих продажах: без условия он спорил бы с «no amount is safe» на экране монеты.
-    iceHoldsUsd: iceHoldsUsd > 0 ? 'holds if you sell first' : 'no size holds',
+    iceHoldsUsd: iceHoldsUsd > 0 ? 'holds if you sell first'
+      // Ноль бывает и без расчёта: пока не всё проверено, безопасной суммы не называем.
+      : safetyOf(checks) === 'unknown' ? 'not checked, no safe size' : 'no size holds',
     queue: queue ? undefined : noQueue(checks),
     'queue.source': queue?.source === 'cluster' ? 'linked wallets' : 'largest among analysed wallets',
     'queue.leftUsd': queue?.leftUsd === null ? 'not counted, not zero' : 'if they sell first',
