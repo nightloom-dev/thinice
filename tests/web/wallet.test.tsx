@@ -4,6 +4,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import type { Tabs } from '../../components/ink/forms';
 import { loadWallet, Wallet, WalletHome, WalletScreen } from '../../components/wallet';
+import { MEANS } from '../../components/wallet/diagnoses';
 import { Habits } from '../../components/wallet/habits';
 import { mistakesUsd } from '../../lib/wallet/diagnose';
 import type { WalletReport } from '../../src/contracts';
@@ -38,6 +39,7 @@ const REPORT: WalletReport = {
   pricesMissing: 0,
   stamp: { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z' },
 };
+const MARKET = 'This wallet is the market: its own sale drops the price by more than 50%';
 /** Две монеты без цены. */
 const TWO = [...REPORT.unpriced, { coinType: `0x${'7'.repeat(64)}::x::X`, symbol: 'X', amount: '1' }];
 const view = (report: WalletReport, rest: Partial<ComponentProps<typeof Wallet>> = {}) =>
@@ -50,8 +52,12 @@ const habits = (report: WalletReport, days: number) => html(<Habits report={repo
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
   says: text(item!.split('<table')[0]!), trades: rows(item!).map((cells) => cells.join(' ')),
 }));
-/** Чего не нашли или не проверили: строка печатью, название и ответ. */
-const others = (out: string) => [...out.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, says]) => text(`${name} ${says}`));
+/** Чего не нашли или не проверили: названия через запятую и общий ответ. Пояснения у названий — отдельно, в `means`. */
+const others = (out: string) => [...out.matchAll(/<div>((?:<dt>.*?<\/dt>)+)<dd>(.*?)<\/dd>/g)]
+  .map(([, names, says]) => text(`${[...names!.matchAll(/<dt>(.*?) <span>/g)].map(([, name]) => name).join(', ')} ${says}`));
+const means = (out: string) => [...out.matchAll(/<dt>(.*?) <span>(.*?)<\/span><\/dt>/g)].map(([, name, says]) => `${name}: ${says}`);
+/** Две фразы под заголовком. */
+const reason = (out: string) => /<div class="print-lead">(.*?)<\/div>/.exec(out)![1]!.split(/<br\s*\/?>/).map(text);
 /** Журнал всех сделок: строки и у каких из них галочка. */
 const journal = (out: string) => {
   const table = out.split('aria-label="All trades"')[1] ?? '';
@@ -84,7 +90,7 @@ describe('кошелёк', () => {
     expect(text(out)).toContain('Your wallet shows $5,300 $3,378 back −36% if you sell everything now. The rest only exists on the screen.');
     expect(text(out)).toContain('LP positions, staking and lending are not counted.');
     expect(text(out)).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
-    expect(text(out)).toContain('Your wallet is the market');
+    expect(text(out)).toContain('Your wallet is the market: your own sale drops the price by more than 50%');
     expect(text(out)).toMatch(/In hand now How it trades Watching Wallet 0xa1a1…a1a1/);
   });
 
@@ -94,7 +100,7 @@ describe('кошелёк', () => {
       expect(text(out)).not.toMatch(/\byou(r)?\b|Watching/i);
     }
     expect(text(view(REPORT))).toContain('This wallet shows $5,300 $3,378 back −36% if it sells everything now.');
-    expect(text(view(REPORT))).toContain('This wallet is the market');
+    expect(text(view(REPORT))).toContain(MARKET);
     const fresh = { ...REPORT, stamp: { ...REPORT.stamp, at: '2026-12-03T00:00:00Z' } };
     expect(text(view(fresh, { tab: 'trades' }))).toMatch(/Its last 30 days .* It bought near the top/);
     expect(text(view(fresh, { tab: 'trades' }))).not.toMatch(/\byou(r)?\b/i);
@@ -104,7 +110,7 @@ describe('кошелёк', () => {
   test('таблица: сумма «In hand» равна handUsd, адрес монеты виден, у каждой потери есть причина', () => {
     const out = view(REPORT);
     expect(rows(out)).toEqual([
-      ['LOFI 0x1::lofi::LOFI', '$4,000', '$3,100', 'This wallet is the market'],
+      ['LOFI 0x1::lofi::LOFI', '$4,000', '$3,100', MARKET],
       ['OK 0x5::ok::OK', '$200', '$198', ''],
       ['THIN 0x6::thin::THIN', '$100', '$80', 'Sells for 20% less than on paper'],
       ['DEAD 0x2::dead::DEAD', '$1,000', '$0', 'no exit market'],
@@ -118,13 +124,12 @@ describe('кошелёк', () => {
 
   test('срок продажи — из оборота за сутки: один день и неизвестный оборот не названы', () => {
     const [market, ok, , dead] = REPORT.positions;
-    const why = (part: Partial<WalletReport['positions'][number]>, position = ok!, own = false) =>
-      view({ ...REPORT, positions: [{ ...position, ...part }], unpriced: [] }, { own }).match(/<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/)?.[1];
+    const why = (part: Partial<WalletReport['positions'][number]>, position = ok!) =>
+      view({ ...REPORT, positions: [{ ...position, ...part }], unpriced: [] }).match(/<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/)?.[1];
     // 5 % от $1,000 — $50 в день: $200 продаются 4 дня, $201 — уже 5.
-    expect(why({ volume24hUsd: 1_000 })).toBe('Takes 4 days if it sells 5% of daily volume a day');
-    expect(why({ volume24hUsd: 1_000 }, ok, true)).toBe('Takes 4 days if you sell 5% of daily volume a day');
-    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe('Takes 5 days if it sells 5% of daily volume a day');
-    expect(why({ volume24hUsd: 3_999 })).toContain('Takes 2 days');
+    expect(why({ volume24hUsd: 1_000 })).toBe('4 days to sell');
+    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe('5 days to sell');
+    expect(why({ volume24hUsd: 3_999 })).toBe('2 days to sell');
     for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBeUndefined();
     // Без пути выхода срока нет: продавать некуда и за год.
     expect(why({ volume24hUsd: 1 }, dead)).toBe('no exit market');
@@ -133,7 +138,20 @@ describe('кошелёк', () => {
     expect(why({ supplyPct: 1 })).toBe('Holds 1% of supply');
     for (const supplyPct of [0.99, 0, null]) expect(why({ supplyPct })).toBeUndefined();
     expect(why({ supplyPct: 3.2, volume24hUsd: 1_000 }, market))
-      .toBe('This wallet is the market\nTakes 80 days if it sells 5% of daily volume a day\nHolds 3.2% of supply');
+      .toBe(`${MARKET}\n80 days to sell\nHolds 3.2% of supply`);
+  });
+
+  test('условие срока продажи — один раз, сноской под таблицей; срока нет ни у одной монеты — нет и сноски', () => {
+    const note = 'Days to sell: at 5% of the coin’s daily volume.';
+    const slow = { ...REPORT, positions: REPORT.positions.map((position) => ({ ...position, volume24hUsd: 1_000 })) };
+    for (const own of [true, false]) {
+      const [table, below] = view(slow, { own }).split('</table>');
+      expect(table!.match(/days to sell/g)).toHaveLength(3);
+      expect(table).not.toMatch(/daily volume/);
+      expect(text(below!)).toContain(note);
+    }
+    expect(text(view(REPORT))).not.toContain('Days to sell');
+    expect(text(html(<Wallet address={ADDRESS} own={false} />))).not.toContain('Days to sell');
   });
 
   test('непроверенная монета: сказано словами, и галочки у общей суммы нет', () => {
@@ -208,7 +226,7 @@ describe('кошелёк', () => {
     expect(text(month)).toContain('4 trades, $432 lost to mistakes In the last 30 days: 2 mistakes in 2 trades.');
     expect(journal(month)).toEqual({
       rows: [
-        '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI —',
+        '2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Not checked',
         '2026-12-02 Bought DEAD Overpaid pool, estimate $900 $12 lost', '2026-12-01 Bought LOFI FOMO $5,000 $420 lost',
       ],
       ticks: [true, true, false, false],
@@ -216,7 +234,7 @@ describe('кошелёк', () => {
     expect([...list.matchAll(/href="([^"]*)"/g)].map(([, href]) => href)).toEqual([5, 4, 2, 1].map((n) => `/w/tx/${digest(n)}`));
     const week = habits(TRADED, 7);
     expect(text(week)).toContain('2 trades, no mistakes found');
-    expect(journal(week).rows).toEqual(['2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI —']);
+    expect(journal(week).rows).toEqual(['2026-12-20 Sold LOFI $1,250', '2026-12-16 Bought LOFI Not checked']);
     expect(text(habits({ ...TRADED, trades: TRADED.trades!.slice(0, 1) }, 7))).toContain('1 trade, no mistakes found');
     expect(habits({ ...TRADED, trades: [trade(5, '2026-12-20T10:00', { digest: '../../t/0x2' })] }, 7)).not.toContain('<a ');
   });
@@ -389,24 +407,50 @@ describe('кошелёк', () => {
       expect(said).toContain('Over 90 days: 3 trades were only partly checked because price data was missing.');
       expect(said).not.toContain('In the last 90 days');
     }
-    const out = text(habits({ ...REPORT, pricesMissing: 3 }, 30));
-    expect(out).toContain('The real total may be higher.');
-    expect(out).toContain('Tilt Not fully checked in all 90 days.');
+    const out = habits({ ...REPORT, pricesMissing: 3 }, 30);
+    expect(text(out)).toContain('The real total may be higher.');
+    expect(others(out)).toContain('Tilt Not fully checked in all 90 days.');
     expect(text(habits(REPORT, 30))).not.toContain('only partly checked');
   });
 
   test('две фразы — два срока: найденное за период, непроверенное за все 90 дней, каждая со своей строки', () => {
     const report = { ...TRADED, pricesMissing: 21 };
-    const reason = (out: string) => /<div class="print-lead">(.*?)<\/div>/.exec(out)![1]!.split(/<br\s*\/?>/).map(text);
     expect(reason(habits({ ...report, diagnoses: [REPORT.diagnoses[0]!] }, 30))).toEqual([
       'In the last 30 days: 1 mistake in 1 trade.',
       'Over 90 days: 21 trades were only partly checked because price data was missing. The real total may be higher.',
     ]);
     expect(reason(habits({ ...report, pricesMissing: 1 }, 7))).toEqual([
-      'In the last 7 days: nothing found.',
       'Over 90 days: 1 trade was only partly checked because price data was missing. There may be mistakes we did not see.',
     ]);
     expect(reason(habits(TRADED, 7))).toEqual(['In the analysed trades of the last 7 days.']);
+  });
+
+  test('проверено не всё — «Try again» под ошибками; «nothing found» не говорим. Проверено всё — кнопки нет', () => {
+    const tried = vi.fn();
+    const retry = (part: Partial<WalletReport>) => elements(() => Habits({ report: { ...TRADED, ...part }, days: 30, own: false, onRetry: tried }))
+      .filter(({ props }) => props.children === 'Try again');
+    for (const diagnoses of [[], REPORT.diagnoses]) {
+      const out = view({ ...TRADED, diagnoses, pricesMissing: 2 }, { tab: 'trades', onRetry: tried });
+      expect(text(out)).not.toMatch(/nothing found/i);
+      expect(text(out).match(/Try again/g)).toHaveLength(1);
+      expect(out.indexOf('Try again')).toBeLessThan(out.indexOf('All trades'));
+      const [button, ...more] = retry({ diagnoses, pricesMissing: 2 });
+      expect(more).toEqual([]);
+      tried.mockClear();
+      button!.props.onClick!({} as never);
+      expect(tried).toHaveBeenCalledOnce();
+      expect(retry({ diagnoses })).toEqual([]);
+    }
+  });
+
+  test('у каждого названия — своё пояснение: и пока отчёт в пути, и когда ничего не нашли', () => {
+    const all = ['Thin ice: A buy too large for its pool.', 'FOMO: A buy right after a fast price rise.',
+      'Tilt: Buying again soon after selling at a loss.', 'Overpaid pool: Another pool of the pair charges less.'];
+    expect(means(html(<Habits days={30} own />))).toEqual(all);
+    expect(means(habits({ ...TRADED, diagnoses: [] }, 30))).toEqual(all);
+    // Найденную объясняет рисунок: второй раз — не нужно.
+    expect(means(habits(TRADED, 30))).toEqual([all[0], all[2]]);
+    for (const says of Object.values(MEANS)) expect(says.split(' ').length, says).toBeLessThanOrEqual(8);
   });
 
   test('итог складывается из тех же округлённых сумм, что в строках', () => {

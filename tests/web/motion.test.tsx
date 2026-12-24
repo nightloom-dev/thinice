@@ -864,14 +864,14 @@ describe('кошелёк', () => {
   test('сделки: рисунок ошибки и сумма каждой сделки пишутся, когда их ряд попал на экран, до 0,8 с', () => {
     const screen = observe();
     const page = mount(habits());
-    const plain = () => page.box.querySelector('.unseen')!.childNodes.map((el) => el.childNodes[0]!.textContent);
+    const plain = () => page.box.querySelector('.unseen')!.childNodes.flatMap((el) => el.childNodes.slice(0, -1).map((name) => name.childNodes[0]!.textContent));
     // Отчёт в пути: стоят одни названия. Рисунок — только у найденной ошибки.
     expect(page.box.querySelectorAll('.ti-mistake')).toEqual([]);
-    expect(plain()).toEqual(['Thin ice, FOMO, Tilt, Overpaid pool']);
+    expect(plain()).toEqual(['Thin ice', 'FOMO', 'Tilt', 'Overpaid pool']);
     expect(written(page.box)).toEqual([]);
     page.show(habits(month('0xc')));
     expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1]);
-    expect(plain()).toEqual(['Thin ice, Overpaid pool']);
+    expect(plain()).toEqual(['Thin ice', 'Overpaid pool']);
     const [drawing, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
     expect(written(page.box)).toEqual([drawing, row, row, drawing, row]);
     wait(60_000);

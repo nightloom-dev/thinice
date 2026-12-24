@@ -126,17 +126,18 @@ test("AC-10: на 375 px вкладка «How it trades» не шире экра
   await page.route(/\/api\/wallet/, async (route) => { await held; await route.fallback(); });
   const width = () => page.evaluate(() => document.fonts.ready.then(() => document.documentElement.scrollWidth));
   const mistakes = page.getByRole("region", { name: "Mistakes" });
-  // Ответ у всех четырёх ошибок один, поэтому и строка одна. Без переноса она шире экрана.
+  // У каждой ошибки своя строка: название и что это. Без переноса она шире экрана. Ответ у всех четырёх один.
   const names = mistakes.getByRole("term");
+  const four = ["Thin ice", "FOMO", "Tilt", "Overpaid pool"].map((name) => new RegExp(`^${name} [A-Z].*\\.$`));
 
   await page.goto(`/w/${WALLET}?tab=trades`);
   await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("reading the trades");
-  await expect(names).toHaveText(["Thin ice, FOMO, Tilt, Overpaid pool"]);
+  await expect(names).toHaveText(four);
   expect(await width(), "отчёт в пути").toBeLessThanOrEqual(375);
 
   answer();
   await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("no mistakes found");
-  await expect(names).toHaveText(["Thin ice, FOMO, Tilt, Overpaid pool"]);
+  await expect(names).toHaveText(four);
   await expect(mistakes.getByRole("definition")).toHaveText(["None found."]);
   await expect(page.getByRole("region", { name: "All trades" })).toContainText("Bought LOFI");
   expect(await width(), "кошелёк без ошибок").toBeLessThanOrEqual(375);

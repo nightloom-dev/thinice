@@ -78,7 +78,7 @@ export function Wallet({ address, own, tab, home, connect, report, error, onRetr
             reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
           <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
         </>
-      ) : id === 'hand' ? <Hand report={report} own={own} /> : <Habits report={report} days={days} own={own} />}
+      ) : id === 'hand' ? <Hand report={report} own={own} /> : <Habits report={report} days={days} own={own} onRetry={onRetry} />}
     </div>
   );
 }
