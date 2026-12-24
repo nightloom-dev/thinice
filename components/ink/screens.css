@@ -199,7 +199,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .slip dd.pen-value, .slip dd .pen-value { font-size: 38px; vertical-align: -5px; margin-left: 6px; }
 .slip dl > .ti-mark { left: 0; width: 100%; }
 .slip > p { margin: var(--space-3) 0; }
-.slip .stamp { margin: var(--space-3) 0; font-size: 74px; }
+.slip p.stamp { margin: var(--space-3) 0; font-size: 74px; }
 .slip > .ti-btn { width: 100%; justify-content: center; }
 .slip > .text { margin-top: var(--space-3); }
 .slip .alts { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
@@ -494,7 +494,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .json code { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; } .json div { flex-wrap: wrap; row-gap: 0; min-height: 0; } .json code { line-height: 27px; } .json .ti-pen { line-height: 1; margin: 0 0 0 20px; }
   .print-title { font-size: 40px; }
   .btns .ti-btn { flex: 1 1 auto; }
-  .slip .stamp { font-size: 64px; }
+  .slip p.stamp { font-size: 64px; }
   .foot nav a { line-height: 44px; }
   .fact > button .pen-total { font-size: 40px; }
   .c-day { margin-top: var(--space-3); }
