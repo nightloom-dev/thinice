@@ -76,7 +76,7 @@ function prices(market: MarketData, now: number) {
 
   async function mainPool(coinType: string): Promise<string | null> {
     // Большой пул без сделок свечей не даёт: у NAVX и WAL самый крупный — такой (2026-12-24). Мерим меньшим из TVL и оборота.
-    const traded = (p: Pool) => Math.min(p.tvlUsd, p.volume24hUsd);
+    const traded = (p: Pool) => Math.min(p.tvlUsd, p.volume24hUsd) || 0;
     return [...((await pools(coinType)) ?? [])]
       .sort((a, b) => traded(b) - traded(a) || b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
   }
