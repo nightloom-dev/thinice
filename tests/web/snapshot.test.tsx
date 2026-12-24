@@ -259,8 +259,8 @@ describe('картинка', () => {
   const EXIT = 'If price returns to where it was before you bought, you lose $32 of your $1,000';
 
   test('крупно — причина вердикта, под ней потеря; причина о том же исходе её не повторяет', () => {
-    const wallets = drawn(because('clusters', 'Linked wallets hold 6.66% of supply, ahead of your $1,000'));
-    expect(wallets).toContain('back Thin ice. Linked wallets hold 6.66% of supply, ahead of your $1,000. −19% if price returns to where it was before you bought and linked wallets sell first. Ice');
+    const wallets = drawn(because('clusters', 'Linked wallets hold 6.66% of supply and can sell before your $1,000'));
+    expect(wallets).toContain('back Thin ice. Linked wallets hold 6.66% of supply and can sell before your $1,000. −19% if price returns to where it was before you bought and linked wallets sell first. Ice');
     expect(drawn(CARD)).not.toContain('you lose');
     expect(drawn(because('exit', EXIT, { queueUsd: null }))).not.toContain('you lose');
     expect(drawn(because('exit', EXIT))).toContain(`Thin ice. ${EXIT}. −19% if price returns and linked wallets sell first. Ice holds up to`);
@@ -272,7 +272,7 @@ describe('картинка', () => {
   });
 
   test.each([
-    ['причина — кошельки', because('clusters', 'Linked wallets hold 6.66% of supply, ahead of your $1,000')],
+    ['причина — кошельки', because('clusters', 'Linked wallets hold 6.66% of supply and can sell before your $1,000')],
     ['причина — та же потеря', CARD],
     ['причина — выход, главная сумма — за кошельками', because('exit', EXIT)],
     ['причина — выход, кошельков нет', because('exit', EXIT, { queueUsd: null }, true)],

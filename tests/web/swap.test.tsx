@@ -121,7 +121,7 @@ describe('панель', () => {
 
   test('безопасной суммы нет: «Don’t buy» с причиной и крестом, без кошелька и подписи; план — только по «Buy anyway»', () => {
     const props = { limits: DEFAULT_LIMITS, amountUsd: 3_000, token: TOKEN, onLimits: () => {} };
-    const reason = 'Linked wallets hold 12.0% of supply, ahead of your $3,000';
+    const reason = 'Linked wallets hold 12.0% of supply and can sell before your $3,000';
     const markup = html(<FixTrade {...props} curve={CURVE} blocked={{ reason }} />);
     const shown = text(markup);
     expect(shown).toContain('don’t buy it');

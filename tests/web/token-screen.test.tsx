@@ -253,7 +253,7 @@ describe('отказ одного маршрута не ломает остал�
   test('clusters: вердикт не «ещё считаем»', () => {
     const markup = render({ clusters: down, amountUsd: 100 });
     expect(main(markup)).toContain('$100 back');
-    expect(level(markup)).toContain('Could not check linked wallets');
+    expect(level(markup)).toContain('Linked wallets are not fully checked');
     expect(level(markup)).not.toContain('still checking');
     expect(ways(markup).slice(1, 4).map((o) => o.sum)).toEqual(Array(3).fill('Not checked'));
   });
@@ -640,7 +640,7 @@ describe('кошельки проверены не до конца', () => {
     expect(markup).toContain('>Show the 3 wallets we found</a>');
     // Группа всё продала, как у DEEP: сумм за ней нет вовсе, ссылка та же.
     const sold = render({ clusters: { data: partial('0') }, amountUsd: 100 });
-    expect(level(sold)).toBe('Thin ice. Could not check linked wallets for your $100.');
+    expect(level(sold)).toBe('Thin ice. Linked wallets are not fully checked for your $100.');
     expect(sold).toContain('>Show the 3 wallets we found</a>');
   });
 
