@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { detailedTrade, LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
+import { cleanWallet, detailedTrade, LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -116,6 +116,30 @@ test("AC-10: на 375 px сделка со свечами — график с к
   const left = await Promise.all(line.map(async (row) => Math.round((await row.boundingBox())!.x)));
   expect(new Set(left).size, String(left)).toBe(1);
   expect(await page.evaluate(() => document.fonts.ready.then(() => document.documentElement.scrollWidth))).toBeLessThanOrEqual(375);
+});
+
+test("AC-10: на 375 px вкладка «How it trades» не шире экрана — и пока отчёт в пути, и у кошелька без ошибок", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page, { wallet: cleanWallet });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(/\/api\/wallet/, async (route) => { await held; await route.fallback(); });
+  const width = () => page.evaluate(() => document.fonts.ready.then(() => document.documentElement.scrollWidth));
+  const mistakes = page.getByRole("region", { name: "Mistakes" });
+  // Ответ у всех четырёх ошибок один, поэтому и строка одна. Без переноса она шире экрана.
+  const names = mistakes.getByRole("term");
+
+  await page.goto(`/w/${WALLET}?tab=trades`);
+  await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("reading the trades");
+  await expect(names).toHaveText(["Thin ice, FOMO, Tilt, Overpaid pool"]);
+  expect(await width(), "отчёт в пути").toBeLessThanOrEqual(375);
+
+  answer();
+  await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("no mistakes found");
+  await expect(names).toHaveText(["Thin ice, FOMO, Tilt, Overpaid pool"]);
+  await expect(mistakes.getByRole("definition")).toHaveText(["None found."]);
+  await expect(page.getByRole("region", { name: "All trades" })).toContainText("Bought LOFI");
+  expect(await width(), "кошелёк без ошибок").toBeLessThanOrEqual(375);
 });
 
 test("AC-10: на 375 px разбор поста с длинной цитатой и суммой от $10,000 не шире экрана", async ({ page }) => {

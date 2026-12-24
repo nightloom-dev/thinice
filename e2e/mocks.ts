@@ -90,6 +90,11 @@ const wallet: WalletReport = {
 };
 
 export const TRADE_DIGEST = "2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d";
+/** Тот же кошелёк без ошибок: проверено всё, сделка чистая. */
+export const cleanWallet: WalletReport = {
+  ...wallet, diagnoses: [], mistakesUsd: 0,
+  trades: [{ digest: TRADE_DIGEST, at, symbol: "LOFI", side: "buy", usd: 10_000, checked: true }],
+};
 const trade: TradeReport = {
   digest: TRADE_DIGEST, sender: WALLET, at, swap: { symbol: "LOFI", side: "buy", usd: 10_000 },
   diagnoses: [{ kind: "fomo", digest: TRADE_DIGEST, at, symbol: "LOFI", costUsd: 335, estimate: false }],
@@ -129,7 +134,7 @@ const explanation = (by: ExplainResponse["by"]): ExplainResponse => ({
   ],
 });
 
-interface Options { mint?: Status; ai?: ExplainResponse["by"]; resolve?: ResolveResult; trade?: TradeReport }
+interface Options { mint?: Status; ai?: ExplainResponse["by"]; resolve?: ResolveResult; trade?: TradeReport; wallet?: WalletReport }
 
 /** Подменяет все маршруты и возвращает журнал запросов: AC-4 считает по нему. */
 export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
@@ -138,7 +143,7 @@ export async function mockApi(page: Page, o: Options = {}): Promise<Request[]> {
   const answers: Record<string, unknown> = {
     "/api/resolve": o.resolve ?? { kind: "token", coinType: LOFI, amountUsd: 1_000 },
     "/api/token": token(o.mint), "/api/curve": curve, "/api/clusters": clusters, "/api/stress": stress,
-    "/api/simulate": simulation, "/api/wallet": wallet, "/api/trade": o.trade ?? trade, "/api/explain": explanation(o.ai ?? "ai"),
+    "/api/simulate": simulation, "/api/wallet": o.wallet ?? wallet, "/api/trade": o.trade ?? trade, "/api/explain": explanation(o.ai ?? "ai"),
   };
   await page.route("**/api/**", (route) => {
     requests.push(route.request());
