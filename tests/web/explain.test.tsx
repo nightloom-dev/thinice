@@ -35,7 +35,14 @@ describe('объяснение', () => {
     const markup = render({ data: sample(by) }, 'cracking');
     expect(markup).toContain('aria-label="Explanation"');
     expect(text(markup)).toBe(
-      `Explanation ${label} Cracking: read the risks. You keep: $954.64. Prices in this text · 2026-12-22 11:58 UTC`,
+      `Explanation ${label} Cracking: read the risks. You keep: $955. Prices in this text · 2026-12-22 11:58 UTC`,
+    );
+  });
+
+  test('суммы — как на экране: без центов, меньше доллара — не ноль; проценты и слова не тронуты', () => {
+    const said = 'You pay $2,000.00 and keep $1,851.89, or $0.40 if linked wallets (0.45% of supply) sell first. Ice holds up to $149.00.';
+    expect(text(render({ data: { ...sample('ai'), text: said } }))).toContain(
+      'You pay $2,000 and keep $1,852, or under $1 if linked wallets (0.45% of supply) sell first. Ice holds up to $149.',
     );
   });
 

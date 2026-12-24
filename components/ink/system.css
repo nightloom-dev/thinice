@@ -118,10 +118,12 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-amount .pen-amount { white-space: nowrap; }
 
 /* scenarios */
-.ti-scenarios { display: flex; flex-direction: column; margin: 0 16px; }
+.ti-scenarios { container-type: inline-size; display: flex; flex-direction: column; margin: 0 16px; }
 .ti-scenario { position: relative; display: flex; align-items: baseline; gap: 10px; min-height: var(--row); padding: 0; border: 0; border-bottom: var(--stroke-line) solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .ti-scenario[aria-pressed="true"] { font-weight: 700; }
 .ti-scenario:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+/* A phone and the column beside the headline: the longest name, bold, stays on one line with a five-figure sum or «Not checked». */
+@container (max-width: 370px) { .ti-scenario { gap: var(--space-1); font-size: 17px; letter-spacing: -.01em; } }
 .ti-scenario .pen-value { margin-left: auto; line-height: 46px; transform: translateY(5px); }
 .ti-scenario .ti-mark { left: -16px; top: -6px; width: calc(100% + 32px); height: calc(100% + 12px); }
 

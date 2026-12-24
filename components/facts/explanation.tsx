@@ -2,10 +2,12 @@
 import type { ExplainResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { BADGES, utc } from '../ui';
+import { BADGES, usdSmall, utc } from '../ui';
 import { BLANK, type FactProps } from './parts.tsx';
 
 const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'template' };
+/** Суммы в ответе сервера — с центами, на экране они без центов. Цифр от модели в тексте нет (INV-15): все суммы вставил код. */
+const noCents = (text: string) => text.replace(/\$[\d,]+\.\d{2}\b/g, (sum) => usdSmall(Number(sum.replace(/[$,]/g, ''))));
 
 export function Explanation({ state: { explain, amountUsd }, m: { verdict }, onExplain }: FactProps & { onExplain: () => void }) {
   // Объяснение другой суммы не показываем: в тексте её цифры.
@@ -24,7 +26,7 @@ export function Explanation({ state: { explain, amountUsd }, m: { verdict }, onE
         </p>
       )}
       {/* Шаблон разделяет предложения переводом строки. */}
-      {data?.text.split('\n').map((line, i) => <p key={i}>{line}</p>)}
+      {data && noCents(data.text).split('\n').map((line, i) => <p key={i}>{line}</p>)}
       {data?.pricesAt && <p className="fine">Prices in this text · <time dateTime={data.pricesAt}>{utc(data.pricesAt)}</time></p>}
     </section>
   );
