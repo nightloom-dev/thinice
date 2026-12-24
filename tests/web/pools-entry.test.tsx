@@ -118,7 +118,7 @@ describe('рабочая глубина', () => {
 
   test('10%, 20% и 50% рядом с заявленным TVL, источник кривой', () => {
     const out = depth(curves(100_000));
-    expect(out).toMatch(/Shown by trackers \$120,000 Price falls 10% about \$[\d,]+ Price falls 20% about \$[\d,]+ Price falls 50% about \$[\d,]+/);
+    expect(out).toMatch(/Shown by trackers \$120,000 Price falls 10% about \$5\.2K Price falls 20% about \$11K Price falls 50% about \$31K /);
     expect(out).toContain('Cetus · 2026-12-22 14:30 UTC');
   });
 

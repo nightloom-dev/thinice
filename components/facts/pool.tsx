@@ -58,6 +58,7 @@ export function Pool({ state, m }: FactProps) {
       <div className="two">
         <div>
           <h3>How much selling moves the price</h3>
+          {/* Округление то же, что в самой строке: одна глубина — одно число. */}
           <ul className="deep">
             <li>
               Shown by trackers <i>{tvlUsd === undefined ? missing(!!(token.data || token.error)) : usd(tvlUsd)}</i>
@@ -66,7 +67,7 @@ export function Pool({ state, m }: FactProps) {
             {[10, 20, 50].map((dropPct) => (
               <li key={dropPct}>
                 Price falls {dropPct}%{' '}
-                {curves ? <span>{sinks(curves, dropPct)[0]} <Pen size="value">{usd(sinks(curves, dropPct)[1])}</Pen></span> : <span>{missing(!!(curve.error || m.curves))}</span>}
+                {curves ? <span>{sinks(curves, dropPct)[0]} <Pen size="value">{short(sinks(curves, dropPct)[1], 2)}</Pen></span> : <span>{missing(!!(curve.error || m.curves))}</span>}
                 <u aria-hidden="true" style={{ width: `${curves && tvlUsd ? width(sinksUsd(curves, dropPct)) : 0}%` }} />
               </li>
             ))}

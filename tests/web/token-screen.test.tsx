@@ -663,11 +663,11 @@ describe('кошельки проверены не до конца', () => {
     const markup = render({ clusters: { data: partial() }, base: quote });
     expect(level(markup)).toBe('Danger. At least 3 linked wallets hold 0.8% of supply, and not every wallet was checked.');
     expect(text(markup)).not.toContain('$998');
-    expect(markup).toContain('>Show the 3 wallets we found</a>');
+    expect(markup).toContain('>Show the 3 linked wallets we found</a>');
     // Группа всё продала, как у DEEP: сумм за ней нет вовсе, ссылка та же.
     const sold = render({ clusters: { data: partial('0') }, amountUsd: 100 });
     expect(level(sold)).toBe('Thin ice. Linked wallets are not fully checked for your $100.');
-    expect(sold).toContain('>Show the 3 wallets we found</a>');
+    expect(sold).toContain('>Show the 3 linked wallets we found</a>');
   });
 
   test('связанных групп две: вердикт и ссылка считают кошельки обеих, как строка Holders; проверка полная — крупнейшей', () => {
@@ -685,12 +685,12 @@ describe('кошельки проверены не до конца', () => {
       [['0', '0'], 5, 'the 5 found have sold', 'Thin ice. Your sale lowers the price by 3.15%, and the pool fee is 0.25%.'],
     ] as const) {
       const markup = two([...tokens]);
-      expect(markup).toContain(`>Show the ${count} wallets we found</a>`);
+      expect(markup).toContain(`>Show the ${count} linked wallets we found</a>`);
       expect(text(fact(markup, 'Holders'))).toContain(row);
       expect(level(markup)).toBe(why);
     }
     const whole = two([more, some], report('0').check);
-    expect(whole).toContain('>Show the 3 wallets</a>');
+    expect(whole).toContain('>Show the 3 linked wallets</a>');
     expect(level(whole)).toMatch(/^Danger\. 3 linked wallets hold 0\.8% of supply, /);
   });
 
@@ -837,12 +837,12 @@ test('«Fix this trade» и «Share» ждут суммы, как «Watch»', ()
 });
 
 describe('ссылка на карту и другая монета', () => {
-  test('«Show the N wallets» — про крупнейшую группу, ведёт на карту с той же суммой; группы нет — ссылки нет', () => {
+  test('«Show the N linked wallets» — про крупнейшую группу, ведёт на карту с той же суммой; группы нет — ссылки нет', () => {
     const link = (part: Partial<ScreenState> = {}) => render(part).match(/<a class="ti-text[^>]*href="([^"]*)"[^>]*>(Show the [^<]*)<\/a>/)?.slice(1);
     const { clusters: [group], ...rest } = report(coins(1_000_000));
     const second = { ...group!, id: 'g2', wallets: ['0xe1', '0xe2'], supplyPct: 0.1 };
     expect(link({ amountUsd: 500, clusters: { data: { ...rest, clusters: [{ ...group!, id: 'c', kind: 'creator' }, group!, second] } }, wider: { data: curve } }))
-      .toEqual([`/t/${encodeURIComponent(LOFI)}/map?amount=500`, 'Show the 3 wallets']);
+      .toEqual([`/t/${encodeURIComponent(LOFI)}/map?amount=500`, 'Show the 3 linked wallets']);
     for (const clusters of [{ data: NONE }, { data: report(coins(1), 'creator') }, {}, down]) expect(link({ clusters })).toBeUndefined();
   });
 
@@ -1395,9 +1395,9 @@ describe('под исходами — почему «Not checked»', () => {
 
 test('на графике и у «Worst case» группа — linked wallets', () => {
   const markup = render(lofi);
-  expect(text(markup)).toContain('390 linked wallets');
-  // Кнопка на карту — единственное место без «linked».
-  expect(text(markup).match(/390 (?!linked)\w+/g)).toEqual(['390 wallets']);
+  expect(text(markup)).toContain('Show the 390 linked wallets');
+  // Без «linked» группу не называет ни одно место, и кнопка на карту тоже.
+  expect(text(markup)).not.toMatch(/390 (?!linked)\w+/);
 });
 
 test('отступы: «Explanation» не прижат к фактам, ссылки под исходами не перекрывают зоны нажатия', () => {

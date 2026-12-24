@@ -45,7 +45,7 @@ export function boughtIn(members: NonNullable<Cluster['members']>): string | nul
 export const walletGroups = (sellers: MapSeller[]): WalletGroup[] =>
   sellers.map(({ id, pen, group, wallets, tokens, supplyPct, known }) => ({
     id, linked: !!group, supplyPct,
-    note: [pen, group?.members && boughtIn(group.members), sharePct(supplyPct)].filter(Boolean).join('\n'),
+    note: [pen, group?.members && boughtIn(group.members), `${sharePct(supplyPct)} of supply`].filter(Boolean).join('\n'),
     wallets: group?.members?.map((member) => ({
       address: member.address, boughtAt: member.boughtAt,
       supplyPct: (supplyPct * Number(member.tokens)) / Number(tokens),   // пустых групп среди продавцов нет

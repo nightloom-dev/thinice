@@ -191,15 +191,18 @@ const divisions = steps.flatMap(([ms, name, counts]) => counts.map((n) => ({ aft
 
 /**
  * Подписи времени: `launch` у первого кошелька, дальше круглые сроки. Деление стоит между теми, кто купил до него, и теми,
- * кто после; расталкивание их перемешало — деления нет, иначе подпись врёт.
+ * кто после; расталкивание их перемешало — деления нет, иначе подпись врёт. Не осталось ни одного (узкая колонка) — последний
+ * срок стоит под правым краем, если там и правда купивший не раньше; рядом с `launch` тесно — строкой ниже (`top`).
  */
 export function timeMarks(dots: { x: number; after: number }[], width: number, place: (after: number) => number) {
   if (!dots.length) return [];
-  const marks: { text: string; left: number; width: number }[] = [];
-  const put = (text: string, x: number) => {
+  const marks: { text: string; left: number; width: number; top?: string }[] = [];
+  const put = (text: string, x: number, top?: string) => {
     const w = Math.ceil(printWidth(text));
-    const left = Math.min(Math.max(0, x - w / 2), width - w);
-    if (marks.every((m) => left > m.left + m.width + gutter || left + w + gutter < m.left)) marks.push({ text, left, width: w });
+    const left = Math.max(0, Math.min(x - w / 2, width - w));
+    const free = marks.every((m) => m.top !== top || left > m.left + m.width + gutter || left + w + gutter < m.left);
+    if (free) marks.push({ text, left, width: w, top });
+    return free;
   };
   put('launch', Math.min(place(0), ...dots.map(({ x }) => x)));
   for (const { after, text } of [...divisions].reverse()) {   // с конца: у запуска деления стоят тесно
@@ -208,6 +211,9 @@ export function timeMarks(dots: { x: number; after: number }[], width: number, p
     const [low, high] = [Math.max(...early.map(({ x }) => x)), Math.min(...late.map(({ x }) => x))];
     if (low <= high) put(text, Math.min(Math.max(place(after), low), high));
   }
+  const [last, right] = [Math.max(...dots.map(({ after }) => after)), Math.max(...dots.map(({ x }) => x))];
+  const term = divisions.findLast(({ after }) => after <= last);
+  if (marks.length === 1 && term && dots.some(({ x, after }) => x === right && after >= term.after) && !put(term.text, right)) put(term.text, right, '1lh');
   return marks.sort((a, b) => a.left - b.left);
 }
 
@@ -430,7 +436,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
           })}
         </div>
         {(lane === 0 || field.twin) && (
-          <div className="map-in map-when">
+          <div className="map-in map-when" style={lane === 0 && marks.some(({ top }) => top) ? { minHeight: '2lh' } : undefined}>
             {lane === 0 && marks.map(({ text, ...at }) => <p key={text} style={at}>{text}</p>)}
             {sent && (field.twin
               ? <Pen as="p" ink={!written} className="map-sent" style={{ width: sent.width }}>{lane === firstTwin ? second : again}</Pen>

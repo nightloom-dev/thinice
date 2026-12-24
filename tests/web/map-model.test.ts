@@ -39,7 +39,7 @@ describe('доли по кошелькам', () => {
     const [group] = walletGroups(mapSellers(report([cluster()])));
     expect(group!.wallets.map(({ supplyPct }) => supplyPct)).toEqual([3.5, 0, 1, 0.5]);
     expect(group!.wallets.map(({ boughtAt }) => boughtAt)).toEqual([at(0), at(12), at(40), null]);
-    expect(group!.note).toBe('4 linked wallets\n3 bought in 40 seconds\n5%');
+    expect(group!.note).toBe('4 linked wallets\n3 bought in 40 seconds\n5% of supply');
   });
 
   test('нажатые продают свой остаток, вся группа — ровно её tokens', () => {
@@ -55,7 +55,7 @@ describe('доли по кошелькам', () => {
   test('старый кэш без members — доли неизвестны, нажатые делят группу поровну', () => {
     const sellers = mapSellers(report([cluster({ members: undefined })]));
     const [group] = walletGroups(sellers);
-    expect(group!.note).toBe('4 linked wallets\n5%');
+    expect(group!.note).toBe('4 linked wallets\n5% of supply');
     expect(group!.wallets).toEqual(own.map(({ address }) => ({ address, supplyPct: null })));
     expect(soldRaw(sellers, new Set([wallet(2)]))).toBe(250n);
   });

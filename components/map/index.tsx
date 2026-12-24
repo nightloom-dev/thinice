@@ -1,6 +1,6 @@
 'use client';
 // Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
-import { type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { queueUsd, sell } from '../../lib/curve.ts';
 import { oneOwner, reasons, unfinished } from '../facts/holders.tsx';
 import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
@@ -92,7 +92,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const { again, ...verdict } = phrase();
   const empty = clusters.data?.clusters.filter((c) => BigInt(c.tokens) === 0n).length ?? 0;
   // Проверка не закончена — это и причина видны сразу, теми же словами, что в строке Holders; как искали связи — под заголовком,
-  // который раскрывают: без долей, они уже стоят у групп, и без оговорки про сутки, она — под «Change».
+  // который раскрывают: без долей, они уже стоят у групп, и без оговорки про сутки, она — под группами.
   const detail = clusters.data?.check.detail ?? '';
   const rest = detail.replace(DAY_GAP, '');
   let method: string[] = [];
@@ -100,6 +100,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const gap = unchecked === undefined ? [] : method.splice(0, 2);
   // Проверка считает кошельки всех групп вместе: у одной из нескольких её число читалось бы как число этой группы.
   const dayGap = detail.match(DAY_GAP)?.[1];
+  const lastGroup = sellers.findLastIndex(({ group }) => group);
   const incomplete = dayGap && `${dayGap}${clusters.data!.clusters.length > 1 ? ' across all groups' : ''}.`;
 
   const worthOf = (tokens: number) => ({ paper: m.paperUsd(tokens), sold: curves ? sell(curves, tokens) : null });
@@ -136,7 +137,12 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
         </Writing>
       )}
       <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
-      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} incomplete={incomplete} />)}
+      {(dead || !waiting) && sellers.map((seller, i) => (
+        <Fragment key={seller.id}>
+          <Proof seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} />
+          {i === lastGroup && incomplete && <p className="fine">{incomplete}</p>}
+        </Fragment>
+      ))}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
       {gap.length > 0 && <p className="fine">{sentence(gap.join('. '))}</p>}
       {method.length > 0 && (
@@ -152,17 +158,19 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   );
 }
 
-/** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. `incomplete` — оговорка к «Change». */
-function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply, incomplete }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null; incomplete?: string }) {
+/** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. */
+function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null }) {
   const count = wallets.length;
   /** Без decimals сумма — NaN. */
   const sum = (usd: number | null, print: (usd: number) => string) => (usd === null || Number.isNaN(usd) ? NOT_CHECKED : print(usd));
-  let title = sells.replace(/^The (.*) sells$/, 'What we know about the $1');
+  /** Имя группы — из события, «390 linked wallets sell». */
+  const who = sells.replace(/ sells?\b/, '').replace(/^The/, 'the');
+  let title = `What we know about ${who}`;
   let why = ['Not in any linked group we found'];
   if (group) {
     why = [...new Set(group.links.map(({ type }) => capital(LINK_WORDS[type])))];
     if (group.kind === 'linked') title = oneOwner(group) ? `Why ${count} wallets are one owner` : `What links ${count} wallets`;
-    else if (count > 1) title = `What links ${pen}`;
+    else if (count > 1) title = `What links ${who}`;
     if (!why.length) why = [count === 1 ? 'No linked wallets found' : NOT_CHECKED];
   }
   return (
@@ -183,14 +191,13 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
         </details>
       </div>
       <div>
-        <h3 className="print-row">What {count === 1 ? 'it is' : 'they are'} doing now</h3>
+        <h3 className="print-row">What {who} {count === 1 ? 'is' : 'are'} doing now</h3>
         <ul className="why print-text facts-2">
           <li><span>Still {count === 1 ? 'holds' : 'hold'}</span><b>{sharePct(supplyPct)} of supply</b></li>
           {worth && <li><span>On paper</span><b>{sum(worth.paper, short)}</b></li>}
           {worth && <li><span>If sold at once</span><b>{sum(worth.sold, usdSmall)}</b></li>}
           <li><span>Change</span><b>{group ? `${count === 1 ? 'Holds' : 'Hold'} ${sinceYesterday(group.netChange24h, decimals, supply)}` : NOT_CHECKED}</b></li>
         </ul>
-        {group && incomplete && <p className="fine">{incomplete}</p>}
       </div>
     </section>
   );

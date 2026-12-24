@@ -4,6 +4,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Facts, type FactId } from '../../components/facts';
 import { Holders, holdersAnswer } from '../../components/facts/holders.tsx';
+import { short } from '../../components/facts/parts.tsx';
 import { sinksUsd } from '../../components/facts/pool.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Button } from '../../components/ink/forms.tsx';
@@ -440,13 +441,13 @@ describe('Holders внутри', () => {
     const data = report({ clusters: [LINKED, { ...LINKED, id: 'g2', tokens: '0' }], largestHolder: HOLDER });
     const inside = shown({ clusters: { data }, wider: { data: curve } }, 'holders');
     expect(inside).toContain('What comes back if they sell first');
-    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K tokens fewer than a day ago, under 0\\.01% of supply Worth \\$[\\d,]+ if sold at once \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
+    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K fewer tokens than a day ago \\(under 0\\.01% of supply\\) Worth \\$[\\d,]+ if sold at once \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
     expect(inside).toContain('1 more group holds nothing now');
     expect(inside).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
-    expect(inside).toContain('Wallets analysed: 100');
+    expect(inside.match(/100 wallets checked|Wallets analysed/g)).toEqual(['100 wallets checked']);   // только в самой строке
     // Как считали — после таблиц и мелко; чего не хватает в проверке — до них.
     const noted = (status: Check['status']) => markup({ clusters: { data: { ...data, check: check('clusters', status, 'Linked wallets', 'We read the first buyers') } }, wider: { data: curve } }, 'holders');
     expect(noted('ok')).toMatch(/Open the map.*<p class="fine">We read the first buyers\.<\/p>/s);
@@ -501,7 +502,7 @@ describe('Holders внутри', () => {
   test('групп нет, ждём, источник отказал', () => {
     const none = shown({ clusters: { data: NONE } }, 'holders');
     expect(none).toContain('No linked wallet groups found');
-    expect(none).toContain('Wallets analysed: 100');
+    expect(none.match(/100 wallets checked|Wallets analysed/g)).toEqual(['100 wallets checked']);
     // Продавать некому: заголовка, сумм и времени кривой над пустым списком нет.
     const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
     for (const data of [launchpad, NONE]) {
@@ -528,14 +529,16 @@ describe('Pool внутри', () => {
     const sold = a.tokens + ((twenty - a.usd) / (b.usd - a.usd)) * (b.tokens - a.tokens);
     expect(priceDropPct(curve, sold)).toBeCloseTo(20, 0);
     const inside = shown({}, 'pool');
-    for (const pct of [10, 20]) expect(inside).toContain(`Price falls ${pct}% about ${money(sinksUsd(curve, pct)!)}`);
+    for (const pct of [10, 20]) expect(inside).toContain(`Price falls ${pct}% about ${short(sinksUsd(curve, pct)!, 2)} `);
+    // Та же глубина пером в самой строке: два округления читались бы как два числа.
+    expect(fact('Pool').says).toContain(`about ${short(twenty, 2)} sold drops it 20%`);
   });
 
   test('глубже и мельче сетки — «over» и «under», а не число', () => {
     const calm = { ...curve, sell: curve.sell.slice(0, 5) };
     const top = calm.sell.at(-1)!.usd;
     expect(sinksUsd(calm, 50)).toBeNull();
-    expect(shown({ curve: { data: calm } }, 'pool')).toContain(`Price falls 50% over ${money(top)}`);
+    expect(shown({ curve: { data: calm } }, 'pool')).toContain(`Price falls 50% over ${short(top, 2)} `);
     // Цена падает вчетверо раньше первой точки сетки.
     const steep = { ...curve, sell: [{ tokens: 1e6, usd: 1_000 }, { tokens: 2e6, usd: 1_100 }, { tokens: 3e6, usd: 1_110 }] };
     expect(sinksUsd(steep, 10)).toBe(depthUsd(steep, 10));
