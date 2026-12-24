@@ -162,6 +162,13 @@ describe('было — стало', () => {
     expect(inWords(compare(SNAPSHOT, { ...SNAPSHOT, backUsd: 392, linkedPct: 30.5 }))).toBe('Nothing changed.');
   });
 
+  test('мелкая доля: на экране то же число — не новость, другое — новость', () => {
+    const linked = (before: number, after: number) => inWords(compare({ ...SNAPSHOT, linkedPct: before }, { ...SNAPSHOT, linkedPct: after }));
+    expect([linked(0.0131, 0.0105), linked(0.0105, 0.0131), linked(0.004, 0.002)]).toEqual(Array(3).fill('Nothing changed.'));
+    expect(linked(0.002, 0.05)).toBe('Linked wallets now hold 0.05% of supply, not under 0.01%.');
+    expect(linked(0.05, 0.002)).toBe('Linked wallets now hold under 0.01% of supply, not 0.05%.');
+  });
+
   test('не проверили — «Could not compare», а не «Nothing changed»', () => {
     const found = compare(SNAPSHOT, { ...SNAPSHOT, backUsd: null, rights: { ...SNAPSHOT.rights, mint: 'unknown' } });
     expect(found.changes).toEqual([]);

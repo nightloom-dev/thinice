@@ -136,7 +136,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
   if (group) {
     why = [...new Set(group.links.map(({ type }) => capital(LINK_WORDS[type])))];
     if (group.kind === 'linked') title = oneOwner(group) ? `Why ${count} wallets are one owner` : `What links ${count} wallets`;
-    else title = count === 1 ? 'What we know about the creator' : `What links ${count - 1} ${count === 2 ? 'wallet' : 'wallets'} to the creator`;
+    else title = count === 1 ? 'What we know about the creator' : `What links ${count - 1} other ${count === 2 ? 'wallet' : 'wallets'} to the creator`;
     if (!why.length) why = [count === 1 ? 'No linked wallets found' : NOT_CHECKED];
   }
   return (

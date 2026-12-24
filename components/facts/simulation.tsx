@@ -12,12 +12,13 @@ const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
   (proof && sameRequest(proof, amountUsd, x) ? proof : undefined);
 
-export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'waiting'> {
+export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
   const proof = proofOf(state, m);
   // До симуляции — сумма по кривой. Её нет — тоже две строки печати: придёт сумма, и страница не прыгнет.
   const says = m.formulaUsd === null ? 'Our formula, same pool' : `${usd(m.formulaUsd)} by our formula`;
   const { data } = proof ?? {};
-  if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error };
+  if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error, none: proof ? undefined : 'not run yet' };
+  // Формула наша, но здесь проверяют её саму: черта и значит «посчитали неверно».
   // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.
   const agreed = data.leftUsd === null ? null : data.curveUsd - Math.abs(data.curveUsd - data.leftUsd);
   return {
@@ -41,24 +42,28 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
   if (m.x.source === 'preset') seller = `${m.x.supplyPct}% of supply`;
   else if (m.x.source === 'holder') seller = state.clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets';
 
-  // Не спрашивали или ждём — пусто, спросили и суммы нет — «Not checked».
-  const sum = (n?: number | null) => (n == null ? (proof && !running ? NOT_CHECKED : BLANK) : cents(n));
+  // Ждём — пусто, ответили без числа — «Not checked».
+  const none = running ? BLANK : NOT_CHECKED;
+  const sum = (n?: number | null) => (n == null ? none : cents(n));
   const gap = done && done.curveUsd !== null && done.leftUsd !== null ? Math.abs(done.curveUsd - done.leftUsd) : null;
   return (
     <section className="detail" aria-label="Live simulation" aria-busy={running}>
       <p>For {usd(state.amountUsd)}, with {seller} sold first</p>
-      <ul className="sums">
-        <li>Our formula, same pool <b>{sum(done?.curveUsd)}</b></li>
-        <li>The network {done?.leftUsd == null ? <b>{sum()}</b> : <Pen size="value">{cents(done.leftUsd)}</Pen>}</li>
-        <li>Difference <b>{sum(gap)}</b></li>
-        <li>Checkpoint <span>{done ? done.checkpoint.toLocaleString('en-US') : BLANK}</span></li>
-        <li>Pool <span>{done ? <Explorer kind="object" id={done.pool}>{shortAddress(done.pool)}</Explorer> : BLANK}</span></li>
-      </ul>
-      <Source stamp={done && { source: 'Sui GraphQL simulation', at: done.at }} />
       <div className="strip-go">
         <Button disabled={!m.queueReady || running} onClick={onCheck}>Check against live network state</Button>
         <span role="status">{status}</span>
       </div>
+      {/* До запуска показывать нечего. Список стоит под кнопкой: появится — кнопка останется на месте. */}
+      {proof && <>
+        <ul className="sums">
+          <li>Our formula, same pool <b>{sum(done?.curveUsd)}</b></li>
+          <li>The network {done?.leftUsd == null ? <b>{none}</b> : <Pen size="value">{cents(done.leftUsd)}</Pen>}</li>
+          <li>Difference <b>{sum(gap)}</b></li>
+          <li>Checkpoint <span>{done ? done.checkpoint.toLocaleString('en-US') : none}</span></li>
+          <li>Pool <span>{done ? <Explorer kind="object" id={done.pool}>{shortAddress(done.pool)}</Explorer> : none}</span></li>
+        </ul>
+        <Source stamp={done && { source: 'Sui GraphQL simulation', at: done.at }} />
+      </>}
     </section>
   );
 }

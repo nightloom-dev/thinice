@@ -7,7 +7,7 @@ import { TradeChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
-import { cx, iceState, inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { cx, iceState, inPen, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
@@ -83,7 +83,9 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
   // Разница — между теми же округлёнными суммами, что стоят на экране.
   const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
   const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
-  const fee = poolFeePct === null ? 'Not checked' : sharePct(poolFeePct);
+  // Сдвиг цены и комиссия — не доли выпуска (`sharePct`): важны значащие цифры, а не сотые.
+  const percent = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
+  const fee = poolFeePct === null ? 'Not checked' : percent(poolFeePct);
   return (
     <table className="log is-receipt">
       <thead><tr><th scope="col">When</th><th scope="col">What happened</th><th scope="col">As it went</th></tr></thead>
@@ -92,7 +94,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
           {amount === null ? 'Not checked' : usdSmall(amount)}
         </Went>
         <Went name={`${mine ? 'Your' : 'Its'} ${buy ? 'buy' : 'sale'} moved the price`}>
-          {movedPct === null ? 'Not measured' : sharePct(Math.abs(movedPct))}
+          {movedPct === null ? 'Not measured' : percent(Math.abs(movedPct))}
           {/* Во что обошёлся этот сдвиг: та же сумма, что у «Thin ice» в «what we see». */}
           {movedPct !== null && thinIce ? <Pen>{`${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
         </Went>

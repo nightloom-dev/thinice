@@ -23,15 +23,21 @@ export function oneOwner({ wallets, links }: Cluster) {
   return wallets.every((wallet) => reached.has(wallet));
 }
 
-export function holdersAnswer({ counted, rows }: FactProps['m']): Answer {
-  if (!counted || counted.check.status === 'unknown') return {};
+/** Почему не проверено, по фразам и без долей: доля из неполной проверки читалась бы как ответ. */
+const reasons = (detail: string) => detail.split('. ')
+  .map((phrase) => phrase.split(', ').filter((part) => !part.includes('%')).join(', ')).filter(Boolean);
+const whyNot = (detail: string) => <>{NOT_CHECKED}. <small>{reasons(detail)[0]}</small></>;
+
+export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string): Answer {
+  if (!counted) return error === undefined ? {} : { none: whyNot(error) };
+  if (counted.check.status === 'unknown') return { none: whyNot(counted.check.detail) };
   // Группа, которая всё продала, раньше вас уже не продаст: в долю и число кошельков не идёт, но галочку снимает.
   const holding = counted.clusters.filter((c) => BigInt(c.tokens) > 0n);
   const linked = holding.filter((c) => c.kind === 'linked');
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
   const creator = holding.find((c) => c.kind === 'creator');
   const linkedPct = linked.reduce((sum, c) => sum + c.supplyPct, 0);
-  // Строка называет большую из двух долей. Есть живая связанная группа — жест по-прежнему её.
+  // Строка называет большую из двух долей. Есть живая связанная группа — галочки нет по-прежнему из-за неё.
   if (creator && (!linked.length || creator.supplyPct > linkedPct)) {
     const alone = sold || creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? 'cracks' : 'holds';
     return { truth: `creator holds ${sharePct(creator.supplyPct)}`, state: linked.length ? GESTURE[rows.holders.tone] : alone };
@@ -40,9 +46,8 @@ export function holdersAnswer({ counted, rows }: FactProps['m']): Answer {
   if (sold) return { truth: 'linked wallets hold nothing now', state: 'cracks' };
   const state = GESTURE[rows.holders.tone];
   if (!linked.length) return { truth: 'no links found', state };
-  const share = sharePct(linkedPct);
-  const wallets = linked.reduce((sum, c) => sum + c.wallets.length, 0);
-  return { truth: linked.length === 1 && oneOwner(linked[0]!) ? `one owner, ${share}` : `${wallets} linked wallets, ${share}`, state };
+  // Один ли это владелец, сказано внутри строки: «one owner, 6.69%» не говорило, чего эти проценты.
+  return { truth: `${linked.reduce((sum, c) => sum + c.wallets.length, 0)} linked wallets, ${sharePct(linkedPct)}`, state };
 }
 
 interface Props extends FactProps {
@@ -76,7 +81,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
 
   return (
     <div className="detail">
-      <p>{check.status === 'unknown' && `${NOT_CHECKED}. `}{check.detail}</p>
+      <p>{check.status === 'unknown' ? [NOT_CHECKED, ...reasons(check.detail)].join('. ') : check.detail}</p>
       <div className="two">
         {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}
         {sellers.length > 0 && (

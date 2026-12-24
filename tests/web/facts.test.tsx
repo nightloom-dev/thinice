@@ -2,7 +2,7 @@ import { type ComponentProps, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Facts, type FactId } from '../../components/facts';
-import { Holders } from '../../components/facts/holders.tsx';
+import { Holders, holdersAnswer } from '../../components/facts/holders.tsx';
 import { sinksUsd } from '../../components/facts/pool.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Button } from '../../components/ink/forms.tsx';
@@ -65,6 +65,8 @@ function fact(name: string, part: Partial<ScreenState> = {}) {
   const row = cells(name, part);
   return { says: text(row.replaceAll('\u00a0', ' ')), tick: row.includes('ti-tick') };
 }
+/** Чем судит строка Holders. Счёт слева наш, поэтому на экране от жеста только галочка. */
+const judged = (part: Partial<ScreenState>) => holdersAnswer(model(state(part))).state;
 /** Каким жестом зачеркнуты чужие слова. */
 const gesture = (name: string, part: Partial<ScreenState>) =>
   (['holds', 'cracks', 'through'] as const).filter((how) => cells(name, part).includes(`d="${STROKE[how]}"`));
@@ -87,16 +89,36 @@ const proof = (data = simulation) => ({ proof: { amountUsd: 1_000, x: BASE, data
 
 describe('закрытые строки: хорошо, плохо, не проверено', () => {
   test('Holders', () => {
-    expect(fact('Holders', { clusters: { data: NONE } })).toEqual({ says: 'Holders 100 analysed no links found', tick: true });
-    expect(fact('Holders')).toEqual({ says: 'Holders 100 analysed one owner, 6.7%', tick: false });
-    expect(fact('Holders', { clusters: down })).toEqual({ says: 'Holders Not reported Not checked', tick: false });
-    // Лаунчпад: проверка не прошла, «links not found» и «0 analysed» были бы неправдой.
+    expect(fact('Holders', { clusters: { data: NONE } })).toEqual({ says: 'Holders 100 wallets checked no links found', tick: true });
+    expect(fact('Holders')).toEqual({ says: 'Holders 100 wallets checked 3 linked wallets, 6.7%', tick: false });
+    expect(fact('Holders', { clusters: down })).toEqual({ says: 'Holders Not checked. Data source is unavailable', tick: false });
+    // Лаунчпад: проверка не прошла, «links not found» и «0 wallets checked» были бы неправдой.
     const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
-    expect(fact('Holders', { clusters: { data: launchpad } })).toEqual({ says: 'Holders Not reported Not checked', tick: false });
+    expect(fact('Holders', { clusters: { data: launchpad } })).toEqual({ says: 'Holders Not checked. Started on a launchpad', tick: false });
     expect(fact('Holders', { clusters: {} })).toEqual({ says: 'Holders', tick: false });
   });
 
-  test('«one owner» — только когда каждый кошелёк связан деньгами, и группа одна', () => {
+  test('наш счёт кошельков не зачёркнут, каким бы ни был ответ', () => {
+    for (const clusters of [{ data: NONE }, { data: report() }, { data: report({ clusters: [{ ...LINKED, tokens: '0' }] }) }]) {
+      expect(cells('Holders', { clusters })).toContain('100 wallets checked');
+      expect(cells('Holders', { clusters })).not.toContain('ti-struck');
+    }
+    expect(cells('Pool')).toContain('ti-struck');
+  });
+
+  test('проверка кошельков не прошла: причина есть, доли нет ни в строке, ни внутри', () => {
+    const why = '3 wallets could not be checked, 2 transactions could not be read in full';
+    for (const [start, left] of [['At least under 0.01% is held by linked wallets, ', ''], ['At least 6.7% is held by linked wallets, ', ''], ['The check is not complete: ', 'The check is not complete: ']]) {
+      const detail = `${start}${why}. Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.`;
+      const clusters = { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters: [] }) };
+      expect(fact('Holders', { clusters })).toEqual({ says: `Holders Not checked. ${left}${why}`, tick: false });
+      const inside = shown({ clusters }, 'holders').split('Open the map')[0]!;
+      expect(inside).toContain(`Not checked. ${left}${why}. Checked 40 early buyers;`);
+      expect(inside).not.toContain('%');
+    }
+  });
+
+  test('сколько кошельков и чья доля: всех связанных групп вместе', () => {
     const weak = (['checkpoint', 'size'] as const).map((type) => ({ from: wallet(1), to: wallet(3), type }));
     const partly = { ...LINKED, links: [LINKED.links[0]!, ...weak] };
     expect(fact('Holders', { clusters: { data: report({ clusters: [partly] }) } }).says).toContain('3 linked wallets, 6.7%');
@@ -121,34 +143,34 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(inside).not.toContain('one owner');
     // Цепочка, где до последнего кошелька доходят через остальных и против направления перевода, — один.
     const chain: Cluster = { ...pairs, links: [[3, 4], [3, 2], [1, 2]].map(([from, to]) => ({ from: wallet(from!), to: wallet(to!), type: 'transfer' })) };
-    expect(fact('Holders', part(chain)).says).toContain('one owner, 6.7%');
+    expect(fact('Holders', part(chain)).says).toContain('4 linked wallets, 6.7%');
     expect(shown(part(chain), 'holders')).toContain('4 linked wallets: why one owner');
   });
 
-  test('живы и связанные, и создатель — строка называет большую долю, жест от связанных', () => {
+  test('живы и связанные, и создатель — строка называет большую долю, галочка от связанных', () => {
     const part = (linkedPct: number, creatorPct: number) => ({
       clusters: { data: report({ clusters: [{ ...LINKED, id: 'c', kind: 'creator', supplyPct: creatorPct }, { ...LINKED, supplyPct: linkedPct }] }) },
       wider: { data: curve },
     });
-    expect(fact('Holders', part(0.5, 30))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
-    expect(gesture('Holders', part(0.5, 30))).toEqual(['cracks']);
-    expect(gesture('Holders', part(6, 30))).toEqual(['through']);
-    expect(fact('Holders', part(6.7, 6.7)).says).toContain('one owner, 6.7%');
-    expect(fact('Holders', part(30, 0.5)).says).toContain('one owner, 30%');
+    expect(fact('Holders', part(0.5, 30))).toEqual({ says: 'Holders 100 wallets checked creator holds 30%', tick: false });
+    expect(judged(part(0.5, 30))).toBe('cracks');
+    expect(judged(part(6, 30))).toBe('through');
+    expect(fact('Holders', part(6.7, 6.7)).says).toContain('3 linked wallets, 6.7%');
+    expect(fact('Holders', part(30, 0.5)).says).toContain('3 linked wallets, 30%');
   });
 
   test('группа всё продала: в ответ не идёт, создателя не прячет, галочку снимает', () => {
     const sold: Cluster = { ...LINKED, id: 'sold', wallets: [4, 5, 6].map(wallet), tokens: '0', supplyPct: 0 };
     const creator = (supplyPct: number): Cluster => ({ ...LINKED, id: 'c', kind: 'creator', supplyPct });
     const part = (...clusters: Cluster[]) => ({ clusters: { data: report({ clusters }) } });
-    expect(fact('Holders', part(creator(30), sold))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
-    expect(gesture('Holders', part(creator(0.002), sold))).toEqual(['cracks']);
-    expect(fact('Holders', part(LINKED, sold))).toEqual({ says: 'Holders 100 analysed one owner, 6.7%', tick: false });
+    expect(fact('Holders', part(creator(30), sold))).toEqual({ says: 'Holders 100 wallets checked creator holds 30%', tick: false });
+    expect(judged(part(creator(0.002), sold))).toBe('cracks');
+    expect(fact('Holders', part(LINKED, sold))).toEqual({ says: 'Holders 100 wallets checked 3 linked wallets, 6.7%', tick: false });
     // Одни проданные: продавать некому, значит и не «through», даже когда свой выход дорогой.
     for (const amountUsd of [1_000, 20_000]) {
       const only = { ...part(sold), amountUsd };
-      expect(fact('Holders', only)).toEqual({ says: 'Holders 100 analysed linked wallets hold nothing now', tick: false });
-      expect(gesture('Holders', only)).toEqual(['cracks']);
+      expect(fact('Holders', only)).toEqual({ says: 'Holders 100 wallets checked linked wallets hold nothing now', tick: false });
+      expect(judged(only)).toBe('cracks');
     }
     expect(model(state({ ...part(sold), amountUsd: 20_000 })).rows.holders.tone).toBe('bad');
     const inside = shown(part(sold), 'holders');
@@ -158,8 +180,8 @@ describe('закрытые строки: хорошо, плохо, не пров
 
   test('только группа создателя: доля названа, галочка — пока она мала', () => {
     const creator = (supplyPct: number) => ({ clusters: { data: report({ clusters: [{ ...LINKED, kind: 'creator' as const, supplyPct }] }) } });
-    expect(fact('Holders', creator(0.002))).toEqual({ says: 'Holders 100 analysed creator holds 0.002%', tick: true });
-    expect(fact('Holders', creator(30))).toEqual({ says: 'Holders 100 analysed creator holds 30%', tick: false });
+    expect(fact('Holders', creator(0.002))).toEqual({ says: 'Holders 100 wallets checked creator holds under 0.01%', tick: true });
+    expect(fact('Holders', creator(30))).toEqual({ says: 'Holders 100 wallets checked creator holds 30%', tick: false });
   });
 
   test('Pool', () => {
@@ -171,6 +193,10 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Pool', { curve: { error: { code: 'NO_MARKET', message: 'No market' } } })).toEqual({ says: 'Pool $120K no exit market', tick: false });
     expect(fact('Pool', { curve: down })).toEqual({ says: 'Pool $120K Not checked', tick: false });
     expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool $120K', tick: false });
+    // Кривая ответила раньше монеты: перо не зачёркивает пустое место.
+    expect(fact('Pool', { token: {} })).toEqual({ says: 'Pool', tick: false });
+    expect(cells('Pool', { token: {} })).not.toContain('ti-stroke');
+    expect(cells('Pool', { token: down })).not.toContain('ti-struck');
     // Права не ответили, а кривая есть: TVL не ноль, а неизвестен; галочки нет — LP и объём не проверены.
     expect(fact('Pool', { token: down })).toMatchObject({ says: expect.stringMatching(/^Pool Not reported about \$/), tick: false });
   });
@@ -184,6 +210,11 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('can mint more');
     expect(fact('Contract', { token: down })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
+    // Ответа ещё нет: адрес не зачёркнут. Есть — зачёркнут, но напечатан мельче ответа, как адреса везде.
+    expect(fact('Contract', { token: {} })).toEqual({ says: 'Contract 0xf22d…7503', tick: false });
+    expect(cells('Contract', { token: {} })).not.toContain('ti-stroke');
+    expect(cells('Contract')).toMatch(/<span class="print-base"><[^>]*ti-struck/);
+    expect(cells('Contract')).not.toContain('print-says');
   });
 
   test('Simulation', () => {
@@ -199,17 +230,18 @@ describe('закрытые строки: хорошо, плохо, не пров
     // До симуляции — сумма по кривой за тем же продавцом, которого она проверит.
     const sum = (tokens: number, amountUsd = 1_000) => `Simulation ${money(queueUsd(curve, amountUsd, tokens)!)} by our formula`;
     const none = { says: `${sum(4_000_000)} Not checked`, tick: false };
-    expect(fact('Simulation')).toEqual(none);
+    // Не запускали — это не «не смогли проверить».
+    expect(fact('Simulation')).toEqual({ says: `${sum(4_000_000)} not run yet`, tick: false });
     expect(asked(down)).toEqual(none);
     expect(asked({ data: { ok: false, reason: 'No pool', curveUsd: null, leftUsd: null, at } })).toEqual(none);
     expect(asked({}).says).toBe(sum(4_000_000));
     // Ответ про другую сумму к этой не относится.
-    expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} Not checked`);
-    expect(fact('Simulation', { clusters: { data: { ...NONE, largestHolder: HOLDER } } }).says).toBe(`${sum(2_000_000)} Not checked`);
-    expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11)} Not checked`);
+    expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} not run yet`);
+    expect(fact('Simulation', { clusters: { data: { ...NONE, largestHolder: HOLDER } } }).says).toBe(`${sum(2_000_000)} not run yet`);
+    expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11)} not run yet`);
     // Суммы ещё или совсем нет, продать нельзя — числа в строке нет.
     for (const part of [{ clusters: {} }, { curve: {} }, { curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation Our formula, same pool Not checked');
+      expect(fact('Simulation', part).says).toBe('Simulation Our formula, same pool not run yet');
     }
   });
 });
@@ -396,10 +428,22 @@ describe('Live simulation', () => {
     expect(inside).toContain('Check against live network state');
   });
 
-  test('строки стоят до ответа; кнопка ждёт продавца и уже идущую симуляцию', () => {
-    const idle = region(markup({}, 'simulation'), 'Live simulation');
-    for (const name of ['Our formula, same pool', 'The network', 'Difference', 'Checkpoint', 'Pool']) expect(idle).toContain(name);
-    expect(idle).not.toContain('Not checked');
+  test('до запуска — условие и кнопка; список встаёт под кнопку, место под ответ занято; кнопка ждёт продавца и уже идущую симуляцию', () => {
+    const inside = (part: Partial<ScreenState>) => {
+      const whole = markup(part, 'simulation');
+      return whole.slice(whole.indexOf('aria-label="Live simulation"'));
+    };
+    expect(region(markup({}, 'simulation'), 'Live simulation')).toBe('For $1,000, with the linked wallets sold first Check against live network state');
+    const names = ['Our formula, same pool', 'The network', 'Difference', 'Checkpoint', 'Pool'];
+    const running = inside({ proof: { amountUsd: 1_000, x: BASE } });
+    expect(region(running, 'Live simulation')).not.toContain('Not checked');
+    for (const whole of [running, inside(proof())]) {
+      const list = whole.indexOf('<ul class="sums">');
+      expect(list).toBeGreaterThan(whole.indexOf('Check against live network state'));   // кнопка не сдвинется
+      for (const name of names) expect(whole.indexOf(name, list)).toBeGreaterThan(list);
+      // Неразрывный пробел держит строку: у пустой ячейки высоты нет.
+      expect(whole).not.toMatch(/<(b|span)><\/\1><\/li>/);
+    }
     const press = (part: Partial<ScreenState>) => {
       const s = state(part);
       const onCheck = vi.fn();

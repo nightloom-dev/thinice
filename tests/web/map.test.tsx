@@ -156,7 +156,7 @@ describe('почему и что сейчас', () => {
   test('один владелец — только при сильных связях всей группы', () => {
     const seen = screen(three).seen();
     expect(seen).toContain('Why 4 wallets are one owner Shared funding source Direct token transfer');
-    expect(seen).toContain('What links 1 wallet to the creator Direct token transfer');
+    expect(seen).toContain('What links 1 other wallet to the creator Direct token transfer');
     expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
     expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Similar buy size');

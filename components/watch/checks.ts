@@ -46,9 +46,11 @@ const moved = (a: number, b: number) => a !== b && lossLevel(Math.max(a, b), Mat
 export function compare(was: Snapshot, now: Snapshot): Difference {
   const result: Difference = { changes: [], gaps: [] };
   if (was.linkedPct === null || now.linkedPct === null) result.gaps.push('linked wallets');
-  // Не «продали»: монеты могли уйти и на другой адрес, а доля — это то, что мы посчитали.
-  else if (moved(was.linkedPct, now.linkedPct)) {
-    result.changes.push(`Linked wallets now hold ${sharePct(now.linkedPct)} of supply, not ${sharePct(was.linkedPct)}.`);
+  else {
+    // Не «продали»: монеты могли уйти и на другой адрес, а доля — это то, что мы посчитали.
+    const [before, after] = [sharePct(was.linkedPct), sharePct(now.linkedPct)];
+    // Мелкие доли на экране совпадают: «0.01%, not 0.01%» — не новость.
+    if (before !== after && moved(was.linkedPct, now.linkedPct)) result.changes.push(`Linked wallets now hold ${after} of supply, not ${before}.`);
   }
   for (const id of RIGHTS) {
     const [before, after] = [was.rights[id], now.rights[id]];
