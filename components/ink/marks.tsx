@@ -63,6 +63,8 @@ function widthOf(text: string, font: string, letter: number) {
 }
 export const penWidth = (text: string, size: number) => widthOf(penText(text), `${size}px "Nanum Pen Script"`, size * 0.38);
 export const printWidth = (text: string, bold = false) => widthOf(text, `${bold ? 700 : 400} 16px Besley, Georgia, serif`, 8.6);
+/** Самая жирная печать: крупные слова лендинга. */
+export const heavyWidth = (text: string, size: number) => widthOf(text, `800 ${size}px Besley, Georgia, serif`, size * 0.6);
 
 export type PenSize = 'verdict' | 'amount' | 'total' | 'value' | 'note' | 'small' | 'now';
 /** `ink={false}` — подпись, которая внутри `Writing` не пишется, а сразу стоит на месте. */

@@ -6,13 +6,11 @@ import { Button } from '../ink/forms';
 import { Pen, Struck, Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
 import { day, tokenHref, usd } from '../ui';
-import { coins, putUsd, rows } from './model';
+import { Fall, Raised } from './fall';
+import { coins, fall, putUsd, rows } from './model';
 
 /** Что тебе предлагают купить. Вместо «now» можно поставить имя монеты: больше нигде на странице это слово не стоит. */
 const what = 'now';
-
-/** Запятая рукописного шрифта висит слишком низко: внутри крупной суммы она приподнята. */
-const raised = (sum: string) => sum.split(',').flatMap((part, i) => (i ? [<span key={i} className="comma">,</span>, part] : [part]));
 
 function Hero({ lost }: { lost: string }) {
   return (
@@ -24,7 +22,7 @@ function Hero({ lost }: { lost: string }) {
           <span>{what}</span>
           <Pen>bye</Pen>
           {/* .tip-dollar — точка в последнем штрихе «$»: отсюда начинается линия падения. */}
-          <Pen>{raised(lost)}<i className="tip-dollar" /></Pen>
+          <Pen><Raised>{lost}</Raised><i className="tip-dollar" /></Pen>
         </span>
       </h1>
       <div className="what">
@@ -58,6 +56,9 @@ export function Landing() {
   const coin = coins[0]!;
   const { symbol, sumUsd } = rows([coin], putUsd)[0]!;
   const check = tokenHref(coin.coinType, putUsd);
+  const { steps } = fall(coin, putUsd);
+  // Снимок записан с суммой: без неё не проходит tests/web/landing.test.tsx.
+  const hero = <Hero lost={usd(putUsd - sumUsd!)} />;
   return (
     <div className="land ti-page">
       <Writing as="header" className="top" answer="landing top" cssMs={400}>
@@ -68,8 +69,8 @@ export function Landing() {
         </nav>
       </Writing>
       <main>
-        {/* Снимок записан с суммой: без неё не проходит tests/web/landing.test.tsx. */}
-        <Hero lost={usd(putUsd - sumUsd!)} />
+        {/* Группы нет — падать нечему. */}
+        {steps.length ? <Fall putUsd={putUsd} steps={steps}>{hero}</Fall> : hero}
         <Asked source={`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`} href={check} />
       </main>
     </div>

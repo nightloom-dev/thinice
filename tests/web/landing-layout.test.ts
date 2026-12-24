@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { layout, type Measure, type Measured, type Step } from '../../components/landing/layout.ts';
+import { hang, layout, type Measure, type Measured } from '../../components/landing/layout.ts';
+import type { Step } from '../../components/landing/model.ts';
 import { fontWidth } from './font';
 
 const besley = fontWidth('public/fonts/besley-800.ttf'), nanum = fontWidth('public/fonts/nanum-pen.ttf');
@@ -30,7 +32,9 @@ describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (
       const before = [2_000, ...sold.map((s) => s.usd)];
       g.dots.forEach((dot, k) => expect(dot.y).toBeCloseTo(g.top + (2_000 - before[k]!) * g.pxPerUsd, 6));
       expect(g.end).toBeCloseTo(g.top + (2_000 - before.at(-1)!) * g.pxPerUsd, 6);
-      expect(g.dots.map((dot) => dot.sold)).toEqual(sold.map((s) => s.sold));
+      // На точке — сколько кошельков продаёт на этом шаге: вместе их столько, сколько в группе.
+      expect(g.dots.map((dot) => dot.label.startsWith('+'))).toEqual(sold.map((_, k) => k > 0));
+      expect(g.dots.reduce((sum, dot) => sum + Number(dot.label), 0)).toBe(sold.at(-1)!.sold);
     });
 
     test('линия и точки идут вниз и вправо, точки — на линии и в ширине страницы, конец линии — у края окна', () => {
@@ -69,6 +73,31 @@ describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (
       }
     });
 
+    test('крупная сумма по пути вниз не закрывает фразу, которую уже видно', () => {
+      for (let y = page.hero; y <= g.end; y++) {
+        const { from, to } = g.endAt(y), sum: Box = { left: from, top: y + hang, width: to - from, height: page.sum * 0.8 };
+        for (const { name, way, plain, struck, shownAt, crossedAt, ...box } of g.phrases) {
+          if (y < shownAt) continue;
+          // До слива видна только печать, правка под ней появляется вместе со штрихом.
+          const rows = way === 'tall' ? (plain ? 2 : struck.length) : 1;
+          const height = y < crossedAt ? (name ? g.lead * 1.5 : 0) + box.size * rows : box.height;
+          expect(overlap(sum, { ...box, height }), `${struck.join(' ')} на высоте ${y}`).toBe(false);
+        }
+      }
+    });
+
+    test('сумма на конце линии равна его высоте, а длина линии растёт вместе с ней', () => {
+      const before = [2_000, ...sold.map((s) => s.usd)];
+      g.dots.forEach((dot, k) => {
+        const at = g.endAt(dot.y);
+        expect(at.sumUsd).toBeCloseTo(before[k]!, 6);
+        expect(at.x).toBeCloseTo(dot.x, 0);
+      });
+      expect(g.endAt(g.end).sumUsd).toBeCloseTo(before.at(-1)!, 6);
+      for (let y = page.hero; y < g.end; y += 10) expect(g.endAt(y + 10).length).toBeGreaterThan(g.endAt(y).length + 9.9);
+      expect(g.length).toBeGreaterThan(g.endAt(g.end).length);
+    });
+
     test('фразу перечёркивают не раньше, чем её видно, и до конца линии', () => {
       for (const { shownAt, crossedAt } of g.phrases) {
         expect(crossedAt).toBeGreaterThanOrEqual(shownAt);
@@ -98,7 +127,8 @@ describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (
 
   test('точка вмещает своё число и растёт с корнем из проданных на шаге', () => {
     const { dots } = fall(page, lofi);
-    dots.forEach((dot) => expect(dot.r).toBeGreaterThan((measure(String(dot.sold), 'print') * 20) / 2 + 4));
+    expect(dots.map((dot) => dot.label)).toEqual(['84', '+3', '+4', '+4', '+8', '+9']);
+    dots.forEach((dot) => expect(dot.r).toBeGreaterThan((measure(dot.label, 'print') * 20) / 2 + 4));
     expect(Math.max(...dots.map((dot) => dot.r))).toBe(dots[0]!.r);
     const [third, rest] = fall(page, steps([5, 1500], [15, 900])).dots;
     expect(rest!.r / third!.r).toBeCloseTo(Math.sqrt(2), 6);
@@ -110,6 +140,16 @@ test('последняя фраза: рядом с остатком, на тел
   expect(wide.below).toBe(0);
   expect(last.top).toBeGreaterThan(small.end + phone.sum * 0.8);
   expect(small.below).toBeGreaterThanOrEqual(last.height);
+});
+
+test('высота падения в CSS — та же, что посчитана: место занято до скрипта', () => {
+  const css = readFileSync('components/landing/fall.css', 'utf8');
+  for (const page of [desktop, phone]) {
+    const { end } = fall(page, lofi);
+    expect(css).toContain(`height: calc(${Math.round(end - page.hero)}px + ${hang}px + var(--sum) * .8)`);
+  }
+  const [, share, rest] = css.match(/padding-bottom: min\(([\d.]+)vw \+ ([\d.]+)px/)!;
+  expect(Math.abs(fall(phone, lofi).below - 3.9 * Number(share) - Number(rest))).toBeLessThan(1);
 });
 
 test('остаток к вложенному: две значащие цифры, не меньше «0.01x»', () => {
