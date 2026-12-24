@@ -19,6 +19,6 @@ const unknown = [answers.clusters.check, answers.token.sellable, ...answers.toke
 if (unknown.length || !answers.token.liquidity.candles?.length) {
   throw new Error(`incomplete, not written: ${JSON.stringify(unknown)} candles=${answers.token.liquidity.candles?.length ?? 0}`);
 }
-// Переводы между кошельками пример не показывает, а это большая часть ответа: в бандл главной их не берём.
+// Переводы между кошельками пример не показывает, а это большая часть ответа: в бандл /check их не берём.
 for (const cluster of answers.clusters.clusters) cluster.links = [];
 writeFileSync(new URL('snapshot.json', import.meta.url), `${JSON.stringify({ coinType, amountUsd: 1000, ...answers })}\n`);

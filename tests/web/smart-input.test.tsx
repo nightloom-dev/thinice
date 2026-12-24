@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import HomePage from '../../app/page';
+import CheckPage from '../../app/check/page';
 import { ask, hrefFor, ResolveAnswer } from '../../components/smart-input';
 import type { ErrorCode, ResolveResult } from '../../src/contracts';
 import { gluedText as text } from './text';
@@ -14,8 +14,8 @@ const done = (result: ResolveResult) => html(<ResolveAnswer answer={{ status: 'd
 const hit = (i: number) => ({ coinType: `0x${i}::lofi::LOFI`, symbol: 'LOFI', liquidityUsd: 120_000.4, createdAt: '2026-11-01T00:00:00Z' });
 const post = { kind: 'post' as const, amountUsd: 500, claims: [], truncated: false };
 
-test('главная: одно поле ввода, под ним примеры', () => {
-  const page = html(<HomePage />);
+test('/check: одно поле ввода, под ним примеры', () => {
+  const page = html(<CheckPage />);
   expect(page.match(/<(input|textarea)\b/g)).toEqual(['<textarea']);
   expect(page).toMatch(/<h1[^>]*>How much comes back if you buy now\?<\/h1>/);
   expect(page).toContain('class="find big"');
@@ -23,7 +23,7 @@ test('главная: одно поле ввода, под ним примеры
 });
 
 test('сделка названа в placeholder, aria-label и ответе «не поняли»', () => {
-  const page = html(<HomePage />);
+  const page = html(<CheckPage />);
   expect(page).toMatch(/aria-label="[^"]*trade/);
   expect(page).toMatch(/placeholder="[^"]*trade/);
   expect(text(done({ kind: 'unclear' }))).toContain('a transaction digest');

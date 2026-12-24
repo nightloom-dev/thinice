@@ -97,6 +97,7 @@ describe('страница', () => {
 
   test('не найдена, отказ хранилища и загрузка — разные состояния без цифр', () => {
     expect(text(page(null))).toBe('This card not found Cards are kept for 90 days. The link may also be incomplete. Check a token');
+    expect(page(null)).toMatch(/<a [^>]*href="\/check"[^>]*>Check a token<\/a>/);
     expect(text(page(null, 'Redis is down'))).toBe('This card no answer Redis is down');
     const waiting = text(html(<Loading />));
     expect(waiting).toContain('Loading card…');

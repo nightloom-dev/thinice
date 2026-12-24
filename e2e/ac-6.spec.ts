@@ -3,7 +3,7 @@ import { CLAIMS, LOFI, mockApi } from "./mocks";
 
 test("AC-6: из поста найдены токен и сумма, у каждого обещания есть статус", async ({ page }) => {
   await mockApi(page, { resolve: { kind: "post", coinType: LOFI, amountUsd: 500, claims: [...CLAIMS], truncated: false } });
-  await page.goto("/");
+  await page.goto("/check");
   const input = page.getByRole("textbox");
   await input.fill("$LOFI going to 10x this week, no one can mint more, liquidity is $5M deep. Aping $500");
   await input.press("Enter");

@@ -1,4 +1,4 @@
-// Пост и его обещания: с главной на экран токена их несёт sessionStorage, не URL (ADR-0016) — текст недоверенный и длинный.
+// Пост и его обещания: с /check на экран токена их несёт sessionStorage, не URL (ADR-0016) — текст недоверенный и длинный.
 import { AI_MAX_CHARS } from '../lib/thresholds.ts';
 import type { ParsedInput } from '../src/contracts';
 

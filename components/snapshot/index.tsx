@@ -74,7 +74,7 @@ export function Snapshot({ card, error, url }: Props) {
     return (
       <>
         <Verdict title="This card" say="not found" reason="Cards are kept for 90 days. The link may also be incomplete." />
-        <div className="btns after"><Button variant="primary" href="/">Check a token</Button></div>
+        <div className="btns after"><Button variant="primary" href="/check">Check a token</Button></div>
       </>
     );
   }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import HomePage from '../../app/page';
+import CheckPage from '../../app/check/page';
 import RootLayout from '../../app/layout';
 import PostPage from '../../app/post/page';
 import WalletHomePage from '../../app/w/page';
@@ -12,9 +13,11 @@ import { Footer, StampLabel } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
 
-// Только роутер: вне приложения Next его нет, а проверяем разметку.
+// Только роутер: вне приложения Next его нет, а проверяем разметку. redirect — настоящий.
 const at = vi.hoisted(() => ({ path: '/' }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => at.path }));
+vi.mock('next/navigation', async (original) => ({
+  redirect: (await original<typeof import('next/navigation')>()).redirect, useRouter: () => ({ push: () => {} }), usePathname: () => at.path,
+}));
 
 const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
 
@@ -41,6 +44,10 @@ test('политика приватности называет сроки хра
   expect(page).toContain('Slush sees your IP address');
 });
 
+test('/ до лендинга ведёт на /check', () => {
+  expect(HomePage).toThrow(expect.objectContaining({ digest: expect.stringMatching(/^NEXT_REDIRECT;.*;\/check;/) }));
+});
+
 describe('верхняя панель', () => {
   afterEach(() => { at.path = '/'; });
 
@@ -50,12 +57,12 @@ describe('верхняя панель', () => {
     expect(bar).toContain('role="search"');
     expect(bar.match(/<input/g)).toHaveLength(1);
     expect(bar).toMatch(/^<header class="ti-topbar .*<input/s);   // сюда ставит фокус «Check another token»
-    for (const href of ['/w', '/post', '/agents']) expect(bar).toContain(`href="${href}"`);
+    for (const href of ['/check', '/w', '/post', '/agents']) expect(bar).toContain(`href="${href}"`);
     expect(text(bar)).toContain('Connect wallet');
   });
 
   test.each([
-    ['/', 'Trade'], ['/t/0xabc%3A%3Alofi%3A%3ALOFI', 'Trade'], ['/v/k3', 'Trade'], ['/w', 'Wallet'], ['/w/0xa1', 'Wallet'],
+    ['/check', 'Trade'], ['/t/0xabc%3A%3Alofi%3A%3ALOFI', 'Trade'], ['/v/k3', 'Trade'], ['/w', 'Wallet'], ['/w/0xa1', 'Wallet'],
     ['/w/tx/9xYz', 'Wallet'], ['/post', 'X post'], ['/agents', 'For agents'], ['/privacy', undefined],
   ])('%s — текущий раздел %s', (path, section) => {
     at.path = path;
@@ -73,9 +80,9 @@ describe('верхняя панель', () => {
     expect(page.match(/<input/g)).toHaveLength(inputs);
   });
 
-  test('на главной строки в панели нет: поле на странице одно', () => {
+  test('на /check строки в панели нет: поле на странице одно', () => {
     expect(html(<TopBar search={false} />)).not.toContain('<input');
-    expect(html(<HomePage />).match(/<(input|textarea)\b/g)).toHaveLength(1);
+    expect(html(<CheckPage />).match(/<(input|textarea)\b/g)).toHaveLength(1);
   });
 });
 
