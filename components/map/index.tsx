@@ -2,9 +2,9 @@
 // Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
 import { type ReactNode, useMemo, useState } from 'react';
 import { queueUsd, sell } from '../../lib/curve.ts';
-import { oneOwner } from '../facts/holders.tsx';
+import { oneOwner, reasons } from '../facts/holders.tsx';
 import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
-import { capital, Explorer, NOT_CHECKED, short, Source } from '../facts/parts.tsx';
+import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
 import { inPen, pct, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
@@ -18,6 +18,8 @@ import { isWhole, type MapSeller, mapSellers, soldRaw, walletGroups, whoSells } 
 
 const NOBODY: ReadonlySet<string> = new Set();
 const BEFORE = 'if price returns to where it was before you bought';
+/** Оговорка проверки к изменению за сутки (`lib/clusters.ts`). */
+const DAY_GAP = / ?(The 24-hour change may be incomplete[^.]*)\.?/;
 
 export function MapScreen({ coinType, amountUsd }: { coinType: string; amountUsd: number }) {
   const { state, retry } = useReports(coinType, amountUsd);
@@ -89,9 +91,15 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   };
   const { again, ...verdict } = phrase();
   const empty = clusters.data?.clusters.filter((c) => BigInt(c.tokens) === 0n).length ?? 0;
-  // Проверка не закончена — её причина, первая фраза, видна сразу; как искали связи — под заголовком, который раскрывают.
-  const detail = clusters.data?.check.detail;
-  const [gap, ...method] = !detail || detail === verdict.reason ? [] : unchecked === undefined ? ['', detail] : detail.split('. ');
+  // Проверка не закончена — её причина, первая фраза, видна сразу; как искали связи — под заголовком, который раскрывают:
+  // без долей, они уже стоят у групп, и без оговорки про сутки, она — под «Change».
+  const detail = clusters.data?.check.detail ?? '';
+  const phrases = detail === verdict.reason ? [] : detail.replace(DAY_GAP, '').split('. ');
+  const gap = unchecked === undefined ? undefined : phrases.shift();
+  const method = reasons(phrases.join('. '));
+  // Проверка считает кошельки всех групп вместе: у одной из нескольких её число читалось бы как число этой группы.
+  const dayGap = detail.match(DAY_GAP)?.[1];
+  const incomplete = dayGap && `${dayGap}${clusters.data!.clusters.length > 1 ? ' across all groups' : ''}.`;
 
   const worthOf = (tokens: number) => ({ paper: m.paperUsd(tokens), sold: curves ? sell(curves, tokens) : null });
 
@@ -127,13 +135,13 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
         </Writing>
       )}
       <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
-      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} />)}
+      {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} incomplete={incomplete} />)}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
-      {gap && <p className="fine">{NOT_CHECKED}. {gap.replace(/\.?$/, '.')}</p>}
+      {gap && <p className="fine">{NOT_CHECKED}. {sentence(gap)}</p>}
       {method.length > 0 && (
         <details>
           <summary>How we link wallets</summary>
-          <p className="fine">{method.join('. ')}</p>
+          <p className="fine">{sentence(method.join('. '))}</p>
         </details>
       )}
       <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}><CoinType>{coinType}</CoinType></Explorer></p>
@@ -143,8 +151,8 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   );
 }
 
-/** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. */
-function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null }) {
+/** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. `incomplete` — оговорка к «Change». */
+function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply, incomplete }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null; incomplete?: string }) {
   const count = wallets.length;
   /** Без decimals сумма — NaN. */
   const sum = (usd: number | null, print: (usd: number) => string) => (usd === null || Number.isNaN(usd) ? NOT_CHECKED : print(usd));
@@ -181,6 +189,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
           {worth && <li><span>If sold at once</span><b>{sum(worth.sold, usdSmall)}</b></li>}
           <li><span>Change</span><b>{group ? `${count === 1 ? 'Holds' : 'Hold'} ${sinceYesterday(group.netChange24h, decimals, supply)}` : NOT_CHECKED}</b></li>
         </ul>
+        {group && incomplete && <p className="fine">{incomplete}</p>}
       </div>
     </section>
   );

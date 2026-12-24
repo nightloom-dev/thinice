@@ -168,7 +168,7 @@ you, press a crossed-out one to undo.» — прямо над кругами; п
 стрелки. «Check the trade» — сразу под картой, до списков.
 Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What they are doing now»
 (обе стоимости с подписями: «On paper $330K», «If sold at once $39,348»; `netChange24h`: «Hold 300K tokens fewer than a day ago, 0.03% of
-supply»). Внизу: как искали связи — под «How we link wallets», причина «Not checked» — открыто, тип монеты — коротко. Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
+supply», под списком мелко — «The 24-hour change may be incomplete…», если проверка так сказала). Внизу: как искали связи, без долей, — под «How we link wallets», причина «Not checked» — открыто, тип монеты — коротко. Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
 
 ### Wallet `/w`, `/w/[address]`
 

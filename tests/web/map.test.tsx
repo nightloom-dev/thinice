@@ -247,12 +247,31 @@ describe('почему и что сейчас', () => {
     };
     const [open, folded] = parts('warn', method);
     expect(open).not.toContain('funding');
-    expect(folded).toBe(method);
+    expect(folded).toBe(`${method}.`);
     const [why, rest] = parts('unknown', `Some wallets were not checked. ${method}`);
     expect(why).toContain('Not checked. Some wallets were not checked.');
-    expect(rest).toBe(method);
+    expect(rest).toBe(`${method}.`);
     expect(parts('unknown', 'Some wallets were not checked')[1]).toBeUndefined();
     expect(screen({}).markup()).not.toContain('How we link wallets');
+  });
+
+  test('оговорка про сутки — под «Change» у групп, под «How we link wallets» — только метод, без долей', () => {
+    const scope = "Checked 62 early buyers; transfers are searched in each wallet's first 20 transactions.";
+    const day = 'The 24-hour change may be incomplete for 3 wallets';
+    const seen = (is: Check['status'], detail: string, part: Partial<ClusterReport> = {}) => screen(report({ check: status(is, detail), ...part })).seen().replaceAll('&#x27;', "'");
+    const held = '6.7% of the supply is held by linked wallets.';
+    const one = seen('warn', `${held} ${scope} ${day}.`);
+    expect(one).toContain(`under 0.01% of supply ${day}. How we link wallets ${scope} LOFI:`);
+    expect(one).not.toContain('is held by linked wallets');
+    // Фраза в середине, доля создателя рядом: остаётся то, чего группы не говорят.
+    const creator = 'The creator is not identified, so there is no creator group.';
+    const many = seen('ok', `${held} ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}. ${creator}`, { clusters: three.clusters, largestHolder: OUTSIDE });
+    expect(many.split(`${day} across all groups.`)).toHaveLength(1 + three.clusters.length);   // у держателя вне групп изменения нет
+    expect(many).toContain(`How we link wallets ${scope} ${creator} LOFI:`);
+    // Проверка не закончена — оговорка там же, причина по-прежнему открыта.
+    const partial = seen('unknown', `The check is not complete: 2 wallets could not be checked. ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}.`);
+    expect(partial).toContain(`under 0.01% of supply ${day}. Not checked. The check is not complete: 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
+    expect(seen('warn', `${held} ${scope}`)).not.toContain('24-hour');
   });
 
   test('изменение за сутки — в монетах и долей выпуска; чего не знаем, то не пишем', () => {
@@ -273,10 +292,11 @@ describe('почему и что сейчас', () => {
     expect(screen(report({ clusters: [], largestHolder: OUTSIDE })).seen()).toContain(' Change Not checked ');
   });
 
-  test('доли одни и те же в тексте проверки, в подписи и внизу: текст выводится как есть', () => {
+  test('доля группы одна и та же в подписи и внизу, из текста проверки её не повторяем', () => {
     const detail = '0.01% of the supply is held by linked wallets. 5 wallets checked';
     const map = screen(report({ check: status('warn', detail), clusters: [{ ...LINKED, supplyPct: 0.0131 }] }));
-    expect(map.seen()).toContain(detail);
+    expect(map.seen()).toContain('How we link wallets 5 wallets checked.');
+    expect(map.seen()).not.toContain('is held by linked wallets');
     expect(map.seen()).toContain('Still hold 0.01% of supply');
     expect(map.markup()).toContain('circled as one group, 0.01% of supply');
     expect(map.markup()).not.toContain('0.0131');
