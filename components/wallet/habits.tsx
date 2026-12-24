@@ -32,10 +32,10 @@ const entry = ({ digest, at }: Pick<Diagnosis, 'digest' | 'at'>) => ({
   href: isValidTransactionDigest(digest) ? `/w/tx/${digest}` : undefined,
 });
 
-/** Сделка под своей ошибкой: колонка уже названа «Lost», поэтому в строке только сумма. */
+/** Сделка под своей ошибкой: колонка уже названа «Lost», поэтому в строке только сумма. В узком списке колонок нет — «lost» стоит под ней. */
 const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
   ...entry(trade), what: symbol, note: estimate && 'estimate',
-  ...(costUsd === null ? { print: NOT_CHECKED } : { pen: costUsd || lossInPen(costUsd) }),
+  ...(costUsd === null ? { print: NOT_CHECKED } : costUsd === 0 ? { pen: lossInPen(costUsd) } : { pen: costUsd, unit: 'lost' }),
 });
 
 /**

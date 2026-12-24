@@ -237,10 +237,10 @@ describe('кошелёк', () => {
     const report = { ...REPORT, diagnoses: [...REPORT.diagnoses, recent] };
     const month = habits(report, 30);
     expect(text(month)).toContain('Its last 30 days $482 lost to mistakes 3 mistakes in 3 trades.');
-    expect(mistakes(month)[0]!.trades).toEqual(['2026-12-20 NEW $50', '2026-12-01 LOFI $420']);
+    expect(mistakes(month)[0]!.trades).toEqual(['2026-12-20 NEW $50 lost', '2026-12-01 LOFI $420 lost']);
     const week = habits(report, 7);
     expect(text(week)).toContain('Its last 7 days $50 lost to mistakes 1 mistake in 1 trade.');
-    expect(mistakes(week).flatMap(({ trades }) => trades)).toEqual(['2026-12-20 NEW $50']);
+    expect(mistakes(week).flatMap(({ trades }) => trades)).toEqual(['2026-12-20 NEW $50 lost']);
     expect(text(week)).not.toMatch(/LOFI|DEAD|estimate/);
   });
 
@@ -333,8 +333,8 @@ describe('кошелёк', () => {
   test('крупно, с рисунком — только найденные ошибки, дорогая первой, под каждой её сделки; остальные — строкой печатью', () => {
     const out = habits({ ...REPORT, thinIceNotMeasured: 0 }, 30);
     expect(mistakes(out)).toEqual([
-      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. $420 lost', trades: ['2026-12-01 LOFI $420'] },
-      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. $12 lost', trades: ['2026-12-02 DEAD estimate $12'] },
+      { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. $420 lost', trades: ['2026-12-01 LOFI $420 lost'] },
+      { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. $12 lost', trades: ['2026-12-02 DEAD estimate $12 lost'] },
     ]);
     expect(others(out)).toEqual(['None found: Too big, Tilt']);
     expect(out.match(/class="ti-mistake/g)).toHaveLength(2);
@@ -385,7 +385,7 @@ describe('кошелёк', () => {
     expect(found(digest(1))).toContain(`<a href="/w/tx/${digest(1)}">LOFI</a>`);
     for (const wrong of ['9xYz', '', '../../t/0x2', `${digest(1)}?x`]) {
       expect(found(wrong)).not.toMatch(/<a (?!class="ti-btn)/);
-      expect(mistakes(found(wrong))[0]!.trades).toEqual(['2026-12-01 LOFI $420']);
+      expect(mistakes(found(wrong))[0]!.trades).toEqual(['2026-12-01 LOFI $420 lost']);
     }
   });
 
@@ -637,7 +637,7 @@ describe('кошелёк', () => {
     const priced = (costUsd: number) => habits({ ...REPORT, diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd }] }, 30);
     expect(text(priced(0.375))).toContain('under $1 lost to mistakes');
     expect(mistakes(priced(0.375))[0]!.says).toMatch(/ under \$1 lost$/);
-    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI under $1']);
+    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI under $1 lost']);
     expect(text(priced(0))).toContain('mistakes cost nothing');
     expect(mistakes(priced(0))[0]!.trades).toEqual(['2026-12-01 LOFI cost nothing']);
     expect(text(priced(0))).not.toContain('$');

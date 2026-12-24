@@ -149,6 +149,8 @@ export interface LogRow {
   note?: ReactNode;
   /** Сумма пером, число — деньги. Не посчитана — скажи это словами в `print`. */
   pen?: number | string;
+  /** Что это за сумма: мелко под ней, только в узком списке — заголовков колонок там нет. */
+  unit?: string;
   /** `old` зачёркнута, `now` крупная и в кольце, `next` ещё не случилось. */
   state?: 'old' | 'now' | 'next';
   /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка. */
@@ -162,7 +164,7 @@ export interface LogRow {
   stood?: boolean;
 }
 
-function LogValue({ pen, state, print, small, mark = 'cracks', ok, stood }: LogRow) {
+function LogValue({ pen, unit, state, print, small, mark = 'cracks', ok, stood }: LogRow) {
   if (print !== undefined) {
     const said = small ? <span className="print-base"><span aria-hidden="true">{small}</span><span className="ti-sr">{print}</span></span> : print;
     return (
@@ -181,6 +183,7 @@ function LogValue({ pen, state, print, small, mark = 'cracks', ok, stood }: LogR
       {state === 'now' || state === 'old'
         ? <span className="ti-log-sum">{inPen(pen)}<Over d={state === 'now' ? STROKE.ring : STROKE.old} ring /></span>
         : inPen(pen)}
+      {unit && <small>{unit}</small>}
     </Pen>
   );
 }
