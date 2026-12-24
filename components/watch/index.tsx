@@ -1,6 +1,7 @@
 'use client';
 // Наблюдение в этом браузере (ADR-0031): кнопка «Watch», строка новости под шапкой, вкладка Watching и «Since you bought».
 // Проверяем, только когда страница открыта: фоновых проверок и уведомлений нет (LATER L-7), и мы так и пишем.
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
@@ -8,7 +9,7 @@ import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
 import { count, inPen, usd, usdSmall } from '../ink/pen.ts';
 import { Notice, Verdict } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
-import { StampLabel, tokenHref, utc } from '../ui';
+import { CoinType, StampLabel, tokenHref, utc } from '../ui';
 import { useBusy } from './busy';
 import { checkCoins, compare, inWords, newsOf, type Reports, settled, snapshot } from './checks';
 import { closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
@@ -33,6 +34,7 @@ export const useNews = () => (useCoins() ?? []).filter(newsOf).length;
 export function News() {
   const latest = useCoins()?.find(newsOf);
   const busy = useBusy();
+  const path = usePathname();
   const [coin, setCoin] = useState<Coin>();
   if (!busy && coin !== latest) setCoin(latest);
   if (!coin) return null;
@@ -40,14 +42,15 @@ export function News() {
   const line = {
     title: `${coin.symbol}: ${changes.join(' ')}`,
     actions: <>
-      <Button size="sm" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>See it</Button>
+      {/* `::` в адресе бывает и закодированным, и нет. */}
+      {decodeURIComponent(path) !== `/t/${coin.coinType}` && <Button size="sm" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>See it</Button>}
       <Button size="sm" onClick={() => closeNews(coin.coinType)}>Close</Button>
     </>,
   };
   return (
     <Writing answer={['news', coin.coinType, line.title, sum && inPen(sum.amount), sum && inPen(sum.back)].join(' ')} budgetMs={900}>
       {/* Второй блок сжимается, пока строка выезжает: у самой строки — отступы. */}
-      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum} /> : <Notice {...line} />}</div></div>
+      <div data-ink="slide"><div>{sum ? <Notice {...line} {...sum}>if you sell first.</Notice> : <Notice {...line} />}</div></div>
     </Writing>
   );
 }
@@ -91,19 +94,28 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
 }) {
   if (!coins) return <Verdict title="Watching" say="reading the list" busy />;
   if (!coins.length) {
-    return <Verdict title="Watching" say="nothing yet" reason="This browser is not watching any coins. Open a coin and press Watch." />;
+    return (
+      <>
+        <Verdict title="Watching" say="nothing yet" reason="This browser is not watching any coins. Open a coin and press Watch." />
+        <div className="btns"><Button variant="primary" href="/check">Check a coin</Button></div>
+      </>
+    );
   }
   const rows = coins.map((coin) => ({ coin, last: coin.now ?? coin.was, found: coin.was && coin.now && compare(coin.was, coin.now) }));
   const changed = rows.filter(({ found }) => found?.changes.length).length;
   const quiet = rows.every(({ found }) => found && !found.changes.length && !found.gaps.length);
-  const difference = Math.round(rows.reduce((all, { found }) => all + (found?.sum ? found.sum.back - found.sum.amount : 0), 0));
-  const say = changed ? `${changed} changed` : quiet ? 'all quiet' : progress ? 'checking them now'
-    : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet';
+  const moves = rows.flatMap(({ found }) => (found?.sum ? [found.sum.back - found.sum.amount] : []));
+  const difference = Math.round(moves.reduce((all, by) => all + by, 0));
+  const less = moves.filter((by) => by < 0).length;
+  const more = moves.length - less;
+  // Есть и те и другие: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
+  const say = less ? `less comes back from ${less}` : more ? `more comes back from ${more}` : changed ? `${changed} changed`
+    : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet';
   return (
     <>
       <Verdict title={`Watching ${count(coins.length, 'coin')},`} say={say} busy={!changed && !quiet && !!progress}
         reason={difference === 0 ? 'The list is kept only in this browser.'
-          : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back than at first. The list is kept only in this browser.</>} />
+          : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. The list is kept only in this browser.</>} />
       <div className="btns"><Button variant="primary" disabled={!!progress} onClick={onCheck}>Check now</Button></div>
       <p className="fine" role="status">{progress ? `Checking ${progress.done + 1} of ${progress.all}.` : 'We check when you open this page.'}</p>
       <Log head={['Last check', 'Coin', 'Comes back if you sell first']} rows={rows.map(({ coin, last, found }) => {
@@ -116,7 +128,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onForget }: {
               {found ? inWords(found, last?.why) : last ? 'No new check yet.' : `${unchecked(coin)}.`}
             </span>
             {boughtAt && <span>{COUNTED}</span>}
-            <code>{coinType}</code>
+            <CoinType>{coinType}</CoinType>
           </>,
           ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(last)),
           action: <>

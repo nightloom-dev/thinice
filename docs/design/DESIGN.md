@@ -161,6 +161,8 @@ answer», «So we can’t say how much comes back. No number is better than a wr
   «No mistakes found» — если ничего нет; «not measured» — если тонкий лёд не посчитан.
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
   «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы.
+  Пером в заголовке — «less comes back from 2» или «more comes back from 1», сумма прежняя — «2 changed». У сумм в новости —
+  «if you sell first», на странице этой же монеты «See it» нет.
   Купили здесь — сравниваем с первой проверкой после покупки: сама покупка сдвигает цену. До неё — «Not checked since you
   bought». Под суммой — «Counts every buy made here, not what you hold now», рядом ссылка «Forget this purchase».
 
