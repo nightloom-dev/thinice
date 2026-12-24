@@ -28,9 +28,12 @@ export function oneOwner({ wallets, links }: Cluster) {
 export const reasons = (detail: string) => detail.split('. ')
   .map((phrase) => phrase.split(', ').filter((part) => !part.includes('%')).join(', ')).filter(Boolean);
 const whyNot = (detail: string) => <>{NOT_CHECKED}. <small>{reasons(detail)[0]}</small></>;
-/** Проверка неполная, но кого-то нашла. Причина от маршрута бывает с теми же словами впереди: второй раз их не пишем. */
-const partly = (detail: string, phrases?: number) => sentence(['The check is not complete', ...reasons(detail.replace('The check is not complete: ', ''))]
-  .slice(0, phrases).join('. '));
+/**
+ * Незаконченная проверка по фразам: что с ней, почему, дальше — как считали. Связанных нашла — «Not checked» с ними спорило бы.
+ * Причина от маршрута бывает с теми же словами впереди: второй раз их не пишем.
+ */
+export const unfinished = (detail: string, clusters: Cluster[]) => (clusters.some(({ kind }) => kind === 'linked')
+  ? ['The check is not complete', ...reasons(detail.replace('The check is not complete: ', ''))] : [NOT_CHECKED, ...reasons(detail)]);
 
 /** `says` — печать слева: у неполной проверки, которая кого-то нашла, там вместо счёта кошельков — чего в ней не хватает. */
 export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string): Answer & { says?: string } {
@@ -45,7 +48,7 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
     const found = count(counted.clusters.filter((c) => c.kind === 'linked'));
     if (!found) return { none: whyNot(detail) };
     // Рядом стоит «Show the 6 wallets we found»: «Not checked» с ней спорило бы, даже когда найденные уже всё продали.
-    return { truth: wallets ? `at least ${wallets} linked wallets` : `the ${found} found have sold`, state: 'cracks', says: partly(detail, 2) };
+    return { truth: wallets ? `at least ${wallets} linked wallets` : `the ${found} found have sold`, state: 'cracks', says: sentence(unfinished(detail, counted.clusters).slice(0, 2).join('. ')) };
   }
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
   const creator = holding.find((c) => c.kind === 'creator');
@@ -89,9 +92,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
   const { check, largestHolder } = report;
   // Те же продавцы, id и имена, что на графике. Группы, которые уже всё продали, сюда не попадают.
   const sellers = events({ report }).map(({ id, pen }) => ({ id, name: capital(pen), group: report.clusters.find((c) => c.id === id) }));
-  const found = report.clusters.some(({ kind }) => kind === 'linked');
   const checked = check.status !== 'unknown';
-  const whyNotAll = found ? partly(check.detail) : [NOT_CHECKED, ...reasons(check.detail)].join('. ');
   const empty = report.clusters.filter((c) => BigInt(c.tokens) === 0n).length;
 
   const comesBack = (id: string) => {
@@ -113,7 +114,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
       {held && status}
       <div className={held || undefined}>
         {/* Чего не хватает в проверке — сразу. Как считали — мелко внизу. */}
-        {!checked && <p>{whyNotAll}</p>}
+        {!checked && <p>{sentence(unfinished(check.detail, report.clusters).join('. '))}</p>}
         <div className="two">
           {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}
           {sellers.length > 0 && (

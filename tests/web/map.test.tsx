@@ -102,9 +102,19 @@ describe('карта открылась', () => {
   });
 
   test('проверили не всех, но группа найдена — вычеркнута, как и на экране токена', () => {
-    const map = opened(report({ check: status('unknown', 'At least 6.7% is held by linked wallets, some were not checked') }));
+    // Тексты — как их пишет lib/clusters.ts.
+    const scope = 'Checked 62 early buyers; transfers are searched in each wallet&#x27;s first 20 transactions.';
+    const why = '2 wallets could not be checked, and we could not read 1 transaction, so some links may be missing.';
+    const partial = (start: string, clusters: Cluster[]) => opened(report({ check: status('unknown', `${start}${why} ${scope.replace('&#x27;', "'")}`), clusters }));
+    const map = partial('At least 6.7% is held by linked wallets. ', [LINKED]);
     expect(map.phrase()).toBe(`4 linked wallets sell first, ${after(4_000_000)}`);
-    expect(map.seen()).toContain('Not checked. At least 6.7% is held by linked wallets');
+    // Причина открыта, доля из неполной проверки не повторяется, под заголовком — только как искали.
+    expect(map.seen()).toContain(`The check is not complete. ${why} How we link wallets ${scope} LOFI:`);
+    expect(map.seen()).not.toMatch(/Not checked|At least/);
+    // Найденные уже всё продали — те же слова, один раз; связанных не нашли — «Not checked».
+    const start = 'The check is not complete: ';
+    expect(partial(start, [{ ...LINKED, tokens: '0', supplyPct: 0 }, CREATOR]).seen()).toContain(`nothing now The check is not complete. ${why} How we link wallets ${scope}`);
+    expect(partial(start, [CREATOR]).seen()).toContain(`Not checked. ${start}${why} How we link wallets ${scope}`);
   });
 });
 
@@ -249,7 +259,7 @@ describe('почему и что сейчас', () => {
     expect(open).not.toContain('funding');
     expect(folded).toBe(`${method}.`);
     const [why, rest] = parts('unknown', `Some wallets were not checked. ${method}`);
-    expect(why).toContain('Not checked. Some wallets were not checked.');
+    expect(why).toContain('The check is not complete. Some wallets were not checked.');
     expect(rest).toBe(`${method}.`);
     expect(parts('unknown', 'Some wallets were not checked')[1]).toBeUndefined();
     expect(screen({}).markup()).not.toContain('How we link wallets');
@@ -270,7 +280,7 @@ describe('почему и что сейчас', () => {
     expect(many).toContain(`How we link wallets ${scope} ${creator} LOFI:`);
     // Проверка не закончена — оговорка там же, причина по-прежнему открыта.
     const partial = seen('unknown', `The check is not complete: 2 wallets could not be checked. ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}.`);
-    expect(partial).toContain(`under 0.01% of supply ${day}. Not checked. The check is not complete: 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
+    expect(partial).toContain(`under 0.01% of supply ${day}. The check is not complete. 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
     expect(seen('warn', `${held} ${scope}`)).not.toContain('24-hour');
   });
 
