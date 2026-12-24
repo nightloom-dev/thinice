@@ -237,7 +237,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const group = largestLinked(m.counted);
   // Проверка неполная — в ссылке кошельки всех найденных групп, то же число, что в строке Holders: проданные группы — только если других нет.
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
-  const wallets = (linked.some(holds) ? linked.filter(holds) : linked).reduce((sum, c) => sum + c.wallets.length, 0);
+  const named = linked.some(holds) ? linked.filter(holds) : linked;
+  const wallets = named.reduce((sum, c) => sum + c.wallets.length, 0);
   /** Почему такой вердикт. Причина — тот же исход, что во фразе: вместо его суммы, второй раз, — факт за ней. */
   const because = ({ level, reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
     // «Sales are blocked» уже во фразе, а чего ждём — сразу после слова.
@@ -246,7 +247,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const reason = ` ${checkId === 'mint' && !/mint/i.test(text) ? `${REASON_NAMES.mint}: ` : ''}${text.replace(/\.$/, '')}.`;
     if (lossUsd === null) return reason;
     if (checkId === 'queue' && group) {
-      const holds = `${group.wallets.length} linked wallets hold ${sharePct(group.supplyPct)} of supply`;
+      const holds = `${wallets} linked wallets hold ${sharePct(named.reduce((sum, c) => sum + c.supplyPct, 0))} of supply`;
       // Сумма здесь — только за найденной частью группы: её не называем.
       if (m.partial) return ` At least ${holds}, and not every wallet was checked.`;
       if (gesture && value === 'linked') {

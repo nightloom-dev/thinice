@@ -90,6 +90,13 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .from-post { margin-top: var(--space-5); overflow-wrap: anywhere; }
 .from-post blockquote { max-width: 62ch; white-space: pre-line; }
 .from-post mark { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+/* The claims of a post wait for their statuses: the longest answer has its lines and its column at once, so it does not push the facts below (token-screen.test.tsx counts the lines). */
+.from-post .ans { min-width: 126px; }
+.from-post .rights p { min-height: 2lh; }
+@media (max-width: 370px), (min-width: 861px) and (max-width: 960px) { .from-post .rights p { min-height: 3lh; } }
+@media (max-width: 680px) { .from-post h2 { min-height: 2lh; } }
+@media (max-width: 380px) { .from-post h2 { min-height: 3lh; } }
+@media (max-width: 590px) { .from-post .rights + .fine { min-height: 2lh; } }
 /* A long label takes a second line instead of pushing the page wider than a phone. */
 .detail .strip-go .ti-btn:not(.ti-btn-sm) { height: auto; min-height: var(--control-lg); white-space: normal; }
 /* An old check: its sums fade. A finished trade and the claims of a post are not sums of this check. */
