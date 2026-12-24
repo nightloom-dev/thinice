@@ -15,7 +15,7 @@ import { POST_CUT } from '../post-memo';
 import { TokenCard } from '../snapshot/dialog';
 import { model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
-import { CoinType, outcomeText, StampLabel, tokenHref, usdCents } from '../ui';
+import { CoinType, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
 
@@ -41,6 +41,8 @@ interface Line { claim?: number; sum?: string; before: string; after: string }
 const SENTENCE_END = /(?<!^\s*\d{1,2})[.!?][^\s\p{L}\p{N}]*(?=\s|$)|\n/gmu;
 // «$3k», «$3,000», «3000$» целиком: «$3m» и «$1.5m» — не они.
 const DOLLARS = /(?<![\p{L}\p{N}_])(?:\$ ?\d+(?:[.,]\d+)*k?|\d+(?:[.,]\d+)*k? ?\$)(?![\p{L}\p{N}_]|[.,]\d)/giu;
+// То же без «$»: «put in 5k, …», «5,000 into it». Дальше кончается фраза или идёт служебное слово: в «5k holders» и «5k LOFI» считают не доллары.
+const BARE = /(?<![\p{L}\p{N}\p{Sc}_.,:/#@+-])\d+(?:[.,]\d+)*k?(?![\p{L}\p{N}\p{Sc}_%+/–-]|[.,:]\d|[^\S\n]+(?!(?:in|into|on|at|for|from|and|but|because|so|now|today|already|this|here|before|after|usdc?|dollars|bucks)(?![\p{L}\p{N}_-]))[\p{L}\p{N}\p{Sc}])/giu;
 
 /**
  * Текст по строкам: в каждой одна цитата с остатком своего предложения, `claim` — её номер. Предложения без цитат —
@@ -65,7 +67,7 @@ export function splitPost(text: string, quotes: string[], amountUsd?: number) {
   spans.sort((a, b) => a.from - b.from);
   // Точка или хвост слова сразу за цитатой остаются в её строке.
   const ends = spans.map(({ to }, i) => to + /^\S*/.exec(text.slice(to, spans[i + 1]?.from))![0].length);
-  const sum = amountUsd === undefined ? undefined : [...text.matchAll(DOLLARS)]
+  const sum = amountUsd === undefined ? undefined : [...text.matchAll(DOLLARS), ...text.matchAll(BARE)]
     .map(({ index, 0: words }) => ({ words, from: index, to: index + words.length }))
     .find(({ words, from, to }) => usdCents(parseUsd(words)) === usdCents(amountUsd) && spans.every((span, i) => to <= span.from || ends[i]! <= from));
   const stops = [...text.matchAll(SENTENCE_END)].map(({ index, 0: words }) => index + words.length);
@@ -137,19 +139,25 @@ function Found({ said, state, why, waiting }: { said?: ReactNode; state?: Ice; w
 }
 
 const Failed = ({ children, onRetry }: { children: ReactNode; onRetry: () => void }) => (
-  <>
+  <div>
     <p><b>{NOT_CHECKED}</b> {children}</p>
     <Button variant="text" onClick={onRetry}>Try again</Button>
-  </>
+  </div>
 );
 
-function Summary({ checked: { coin, claims, explain }, onRetry }: { checked: Checked; onRetry: () => void }) {
+function Summary({ checked: { coin, claims, explain }, statuses, onRetry }: { checked: Checked; statuses: (Status | undefined)[]; onRetry: () => void }) {
   if (!coin) return <Pen as="p">reading the post</Pen>;
   if (!claims) return <Failed onRetry={onRetry}>We could not read the claims in this text.</Failed>;
-  if (!claims.length) return <p>We found no claims in this post.</p>;
+  if (!claims.length) return <span>We found no claims in this post.</span>;
   if (explain?.error) return <Failed onRetry={onRetry}>{explain.error.message}</Failed>;
-  return explain?.data ? <h2 className="print-lead"><b>{headline(explain.data.claims)}</b></h2> : <Pen as="p">checking the claims</Pen>;
+  return explain?.data ? <h2 className="print-lead"><b>{headline(statuses)}</b></h2> : <Pen as="p">checking the claims</Pen>;
 }
+
+/** Деньги сразу за итогом проверки: сколько вернётся с суммой из поста. `when` — продолжение фразы вместе с её началом: пробелом или точкой. */
+const Follow = ({ amountUsd, back, when }: { amountUsd: number; back: string; when: string }) => (
+  <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back{when}</span>
+);
+const ifOf = (why: string) => why.replace(/^If/, ' if');
 
 type Model = ReturnType<typeof model>;
 
@@ -204,23 +212,39 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
   const back = exit?.back === undefined ? undefined : inPen(exit.back);
+  const why = exit?.why && `${exit.why.replace(/\.$/, '')}.`;
+  // Статусы приходят в порядке запроса; чужой цитате статус не отдаём.
+  const statuses = claims.map(({ quote }, i) => {
+    const answer = explain?.data?.claims[i];
+    return answer?.quote === quote ? answer.status : undefined;
+  });
   const found = (claim: number) => {
     const { quote, type } = claims[claim]!;
-    // Статусы приходят в порядке запроса; чужой цитате статус не отдаём.
-    const answer = explain?.data?.claims[claim];
-    const status = answer?.quote === quote ? answer.status : undefined;
+    const status = statuses[claim];
     return { quote, said: status, state: status && GESTURE[status], why: status && WHY[type][status], waiting: !explain };
   };
   /** Ответ на сумму из поста — с тем же условием, что у суммы внизу. */
   const counted = (quote: string) => ({
     quote, said: back ? <>{back}<Back /></> : exit && m?.noMarket ? 'no exit market' : undefined,
-    state: exit?.state, why: exit?.why && `${exit.why.replace(/\.$/, '')}.`, waiting: !exit,
+    state: exit?.state, why, waiting: !exit,
   });
   const size = cx('tw-line', text.length > usualLength && 'is-long');
   return (
     <>
       <section className="post" aria-label="Claims in the post">
-        <div className="post-from print-lead" role="status"><Summary checked={{ ...checked, explain }} onRetry={onRetry} /></div>
+        <div className="post-from print-lead" role="status">
+          <div>
+            <Summary checked={{ ...checked, explain }} statuses={statuses} onRetry={onRetry} />{' '}
+            {coin && hasSum && back && why && <Follow amountUsd={coin.amountUsd} back={back} when={m?.unsellable ? `. ${why}` : ifOf(why)} />}
+          </div>
+          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. */}
+          {coin && hasSum && (
+            <p className="held" aria-hidden="true">
+              <b>{headline(claims.map(() => 'supported'))}</b>{' '}
+              <Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} when={`${ifOf(outcomeText('holder', true))}.`} />
+            </p>
+          )}
+        </div>
         <Writing answer={ready ? `post ${JSON.stringify([text, explain?.data?.claims, hasSum && back])}` : null} budgetMs={2_000}>
           <ul>
             {lines.map(({ claim, sum, before, after }, i) => {
@@ -257,7 +281,7 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
         <section className="post-end" aria-label="What comes back">
           <div className="post-sum print-row" role="status"><Money coinType={coin.coinType} state={state} m={m} onRetry={onRetry} /></div>
           <div>
-            <TokenCard {...coin} label="Card for X">
+            <TokenCard {...coin} label="Share">
               <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>
             </TokenCard>
           </div>

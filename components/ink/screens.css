@@ -264,7 +264,10 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 /* Not a list over the page but its answer: it stands under the field and moves the rest down. */
 .post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
-.post-from { min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
+.post-from { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
+/* The checks and the money read as one sentence. Its longest form lies unseen in the same cell and keeps the place. */
+.post-from > * { grid-area: 1 / 1; } .post-from > .held { visibility: hidden; } .post-from h2 { display: inline; }
+.post-from .pen-value { line-height: .5; vertical-align: -.1em; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
 .tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
