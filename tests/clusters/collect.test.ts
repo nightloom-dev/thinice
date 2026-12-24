@@ -4,7 +4,7 @@ import type { SuiReader } from '../../src/contracts/sui.ts';
 import { collectClusterData } from '../../lib/clusters/collect.ts';
 import { linkWallets } from '../../lib/clusters/links.ts';
 import { createSuiReader } from '../../lib/sui.ts';
-import { EARLY_BUYERS_MAX, EARLY_PAGES_MAX, EARLY_TRANSACTIONS, HUB_CHECKS } from '../../lib/thresholds.ts';
+import { ADDRESS_BATCH, EARLY_BUYERS_MAX, EARLY_PAGES_MAX, EARLY_TRANSACTIONS, HUB_CHECKS } from '../../lib/thresholds.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -65,16 +65,16 @@ test('записанный SUCKER с MovePump: покупатели берутс
 });
 
 type Change = [owner: string, amount: number, coin?: string];
+const ledger: Change[][] = [];   // digest сделки — её номер здесь
+/** Как нода: на странице не больше 50 изменений баланса, курсор — номер последнего. */
+const page = (changes: Change[], from = 0) => ({
+  pageInfo: { hasNextPage: changes.length > from + 50, endCursor: String(from + 49) },
+  nodes: changes.slice(from, from + 50).map(([address, amount, coin = COIN]) => ({ owner: { address }, amount: String(amount), coinType: { repr: coin } })),
+});
 const tx = (sender: string, changes: Change[], checkpoint = 10) => ({
+  digest: String(ledger.push(changes) - 1),
   sender: { address: sender },
-  effects: {
-    checkpoint: { sequenceNumber: checkpoint },
-    // Как нода: на странице не больше 50 изменений баланса.
-    balanceChanges: {
-      pageInfo: { hasNextPage: changes.length > 50 },
-      nodes: changes.slice(0, 50).map(([address, amount, coin = COIN]) => ({ owner: { address }, amount: String(amount), coinType: { repr: coin } })),
-    },
-  },
+  effects: { checkpoint: { sequenceNumber: checkpoint }, balanceChanges: page(changes) },
 });
 /** Раздача по монете каждому, до 40 получателей в транзакции: обрезанных нет. */
 const airdrop = (from: string, to: string[], checkpoint = 10) =>
@@ -82,13 +82,14 @@ const airdrop = (from: string, to: string[], checkpoint = 10) =>
     .map((part) => tx(from, [[from, -part.length], ...part.map((a): Change => [a, 1])], checkpoint));
 const names = (prefix: string, length: number) => Array.from({ length }, (_, i) => `0x${prefix}${i}`);
 
-/** Сеть из памяти: пул, отправленные и первые входящие транзакции адресов. `asked` — фрагменты пачек. */
+/** Сеть из памяти: пул, отправленные и первые входящие транзакции адресов. `asked` — фрагменты пачек, `rest` — из них дочитывание. */
 function network(o: {
   opening?: { modules: (string | null)[]; cut?: boolean; system?: boolean };
   poolType?: string; pool?: ReturnType<typeof tx>[];
   sent?: Record<string, ReturnType<typeof tx>[]>; received?: Record<string, ReturnType<typeof tx>[]>;
 }) {
   const asked: string[] = [];
+  const rest = () => asked.filter((text) => text.startsWith('transaction('));
   const sui: Pick<SuiReader, 'query' | 'batch'> = {
     query: async <T>(text: string) => (text.includes('dynamicObjectField') ? { address: { dynamicObjectField: null } } as T : text.includes('commands(') ? { transactions: { nodes: o.pool?.length ? [{ kind: { commands: {
       pageInfo: { hasNextPage: o.opening?.cut ?? false },
@@ -97,11 +98,13 @@ function network(o: {
       })),
     } } }] : [] } } : {
       object: o.poolType ? { asMoveObject: { contents: { type: { repr: o.poolType } } } } : null,
-      transactions: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: o.pool ?? [] },
+      transactions: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: structuredClone(o.pool ?? []) },
     }) as T,
     batch: async <I, T>(items: I[], fragment: (item: I) => string) => items.map((item) => {
       const text = fragment(item);
       asked.push(text);
+      const [, digest, cursor] = /^transaction\(digest:"(\d+)"\).*,after:"(\d+)"/.exec(text) ?? [];
+      if (digest) return { effects: { balanceChanges: page(ledger[Number(digest)]!, Number(cursor) + 1) } } as T;
       const address = /address:"([^"]+)"/.exec(text)![1]!;
       // Как нода: чекпоинт-фильтры исключающие, first берёт с начала, last — с конца.
       const window = (field: string) => {
@@ -114,14 +117,14 @@ function network(o: {
         });
         return side === 'last' ? all.slice(-Number(n)) : all.slice(0, Number(n));
       };
-      return {
+      return structuredClone({
         balance: { totalBalance: '1' },
         ...(text.includes('transactions(') && { transactions: { pageInfo: { hasPreviousPage: false, startCursor: '' }, nodes: text.includes('AFFECTED') ? o.received?.[address] ?? [] : window('(?<!:)') } }),
         ...(text.includes('earlier:') && { earlier: { nodes: window('earlier:') } }),
-      } as T;
+      }) as T;
     }),
   };
-  return { sui, asked };
+  return { sui, asked, rest };
 }
 
 const input = { coinType: COIN, firstPool: '0xp', creator: null };
@@ -251,16 +254,70 @@ test('получатели сверх лимита на переход посч�
   expect(data.dropped).toEqual({ recipients: 50, unchecked: 0, truncated: 0 });
 });
 
-test('транзакции, обрезанные нодой, посчитаны: раздача и покупка для 60 чужих кошельков', async () => {
-  const many = names('r', 60).map((a): Change => [a, 1]);
+test.each([
+  [60, { buyers: ['0xa', '0xbundler'], transfers: 60, truncated: 0 }],
+  [250, { buyers: ['0xa'], transfers: 199, truncated: 2 }],   // длиннее четырёх страниц
+])('раздача и покупка для %d чужих кошельков: дочитаны, длиннее предела — посчитаны', async (length, expected) => {
+  const many = names('r', length).map((a): Change => [a, 1]);
   const { sui } = network({
     pool: [tx('0xa', [['0xa', 200]]), tx('0xbundler', [...many, ['0xbundler', 1]])],
-    sent: { '0xa': [tx('0xa', [['0xa', -60], ...many])] },
+    sent: { '0xa': [tx('0xa', [['0xa', -length], ...many])] },
   });
   const data = await collectClusterData(sui, input);
+  expect({ buyers: data.buyers.map((b) => b.address), transfers: data.transfers.length, truncated: data.dropped.truncated }).toEqual(expected);
+});
+
+test('сделка пула, где своя продажа уже видна или отправитель уже покупатель, не дочитывается и не считается', async () => {
+  const many = names('r', 60).map((a): Change => [a, 1]);
+  const { sui, rest } = network({ pool: [tx('0xa', [['0xa', -60], ...many]), tx('0xb', [['0xb', 5], ...many])] });
+  const data = await collectClusterData(sui, input);
+  expect(data.buyers.map((b) => b.address)).toEqual(['0xb']);
+  expect(data.dropped.truncated).toBe(0);
+  expect(rest()).toEqual([]);
+});
+
+/** Первый SUI покупателя 0xa пришёл последним в раздаче на `length` изменений баланса. */
+const fundedLast = (length: number) => network({
+  pool: [tx('0xa', [['0xa', 100]])],
+  received: { '0xa': [tx('0xf', [...names('r', length - 1).map((a): Change => [a, 1e9, SUI]), ['0xa', 1e9, SUI]], 1), tx('0xother', [['0xa', 1e9, SUI]], 2)] },
+});
+
+test.each([
+  [50, 0, '0xf'], [51, 1, '0xf'], [99, 1, '0xf'], [200, 3, '0xf'], [201, 3, undefined],
+])('первый SUI пришёл сделкой на %d изменений баланса: дочитано страниц %d, источник %s', async (length, pages, funder) => {
+  const { sui, rest } = fundedLast(length);
+  const data = await collectClusterData(sui, input);
+  expect(rest()).toHaveLength(pages);
+  expect(data.funders.get('0xa')).toBe(funder);
+  expect(data.dropped.truncated).toBe(funder ? 0 : 1);
+});
+
+test('отказ узла при дочитывании: сделка осталась обрезанной, остальное собрано; чужая ошибка не прячется', async () => {
+  const failing = (error: Error) => {
+    const { sui } = fundedLast(51);
+    return collectClusterData({
+      ...sui, batch: (items, fragment, size) => (fragment(items[0]!).startsWith('transaction(') ? Promise.reject(error) : sui.batch(items, fragment, size)),
+    }, input);
+  };
+  const data = await failing(Object.assign(new Error('down'), { code: 'UPSTREAM_UNAVAILABLE' }));
   expect(data.buyers.map((b) => b.address)).toEqual(['0xa']);
-  expect(data.transfers).toHaveLength(49);
-  expect(data.dropped).toEqual({ recipients: 0, unchecked: 0, truncated: 2 });
+  expect(data.balances.get('0xa')).toBe(1n);
+  expect(data.funders.size).toBe(0);
+  expect(data.dropped.truncated).toBe(1);
+  await expect(failing(new TypeError('bug'))).rejects.toThrow('bug');
+});
+
+test('за сбор дочитано не больше ADDRESS_BATCH сделок, остальные посчитаны', async () => {
+  const buyers = names('b', ADDRESS_BATCH + 2);
+  const many = names('r', 60).map((a): Change => [a, 1, SUI]);
+  const { sui, rest } = network({
+    pool: buyers.map((a, i) => tx(a, [[a, 1000 * 2 ** i]], 10 + i)),
+    received: Object.fromEntries(buyers.map((a, i) => [a, [tx(`0xf${i}`, [...many, [a, 1e9, SUI]], 1)]])),
+  });
+  const data = await collectClusterData(sui, input);
+  expect(rest()).toHaveLength(ADDRESS_BATCH);
+  expect(data.funders.size).toBe(ADDRESS_BATCH);
+  expect(data.dropped.truncated).toBe(2);
 });
 
 test.each(['0xc', '0xs0'])('источник денег %s — создатель или покупатель: связь есть при 50 и при 51 получателе монеты', async (funder) => {
@@ -308,12 +365,14 @@ test('хаб виден и тогда, когда часть его получа
   expect(groups[0]!.wallets).toContain('0xb');
 });
 
-test('обрезанное пополнение 80 кошельков: невидимые — без источника и посчитаны, чужому адресу не приписаны', async () => {
+test('слишком длинное пополнение 80 кошельков: невидимые — без источника и посчитаны, чужому адресу не приписаны', async () => {
   const snipers = names('s', 80);
-  const { sui } = network({
+  const others = names('r', 150).map((a): Change => [a, 1e9, SUI]);   // с ними видны только 49 из 80
+  const funding = tx('0xc', [['0xc', -230e9, SUI], ...others, ...snipers.map((s): Change => [s, 1e9, SUI])], 1);
+  const { sui, rest } = network({
     pool: snipers.map((a, i) => tx(a, [[a, 1000 * (i + 1)]], 10 + i)),
     received: Object.fromEntries(snipers.map((a) => [a, [
-      tx('0xc', [['0xc', -80e9, SUI], ...snipers.map((s): Change => [s, 1e9, SUI])], 1),
+      funding,
       tx('0xother', [[a, 1e9, SUI]], 2),
     ]])),
   });
@@ -321,17 +380,19 @@ test('обрезанное пополнение 80 кошельков: неви�
   expect(data.funders.size).toBe(49);
   expect(new Set(data.funders.values())).toEqual(new Set(['0xc']));
   expect(data.dropped).toEqual({ recipients: 0, unchecked: 0, truncated: 31 });
+  expect(rest()).toHaveLength(3);   // одна сделка на всех: её страницы прочитаны один раз
 });
 
 test('источник виден раньше обрезанной транзакции или обрезано списание самого покупателя — источник известен', async () => {
   const many = names('r', 60).map((a): Change => [a, 1, SUI]);
-  const { sui } = network({
+  const { sui, rest } = network({
     pool: [tx('0xa', [['0xa', 100]])],
     received: { '0xa': [tx('0xa', many, 1), tx('0xf', [['0xa', 1e9, SUI]], 2), tx('0xg', many, 3)] },
   });
   const data = await collectClusterData(sui, input);
   expect(data.funders).toEqual(new Map([['0xa', '0xf']]));
   expect(data.dropped.truncated).toBe(0);
+  expect(rest()).toEqual([]);
 });
 
 test('длинное имя монеты и создатель в полной пачке: нода принимает запросы, балансы всех 10 на месте', async () => {

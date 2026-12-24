@@ -89,11 +89,12 @@ function verdict(data: CollectedData, linkedPct: number, analysedPct: number, cr
   const held = `${percent(linkedPct)} of the supply is held by linked wallets`;
   if (linkedPct >= CRACKING_CLUSTER_SUPPLY_PCT) return check('warn', `${held}. ${scope}`);
   if (truncated > 0 || (unchecked > 0 && analysedPct >= CRACKING_CLUSTER_SUPPLY_PCT)) {
+    // Отдельным предложением: строка Holders убирает из причины части с долей и печатает остаток после точки.
     const gaps = [
       ...(unchecked > 0 ? [`${many(unchecked, 'wallet')} could not be checked`] : []),
-      ...(truncated > 0 ? [`${many(truncated, 'transaction')} came back incomplete`] : []),
-    ].join(', ');
-    return check('unknown', `${linkedPct > 0 ? `At least ${percent(linkedPct)} is held by linked wallets, ` : 'The check is not complete: '}${gaps}. ${scope}`);
+      ...(truncated > 0 ? [`${unchecked > 0 ? 'we' : 'We'} could not read ${many(truncated, 'transaction')}, so some links may be missing`] : []),
+    ].join(', and ');
+    return check('unknown', `${linkedPct > 0 ? `At least ${percent(linkedPct)} is held by linked wallets. ` : 'The check is not complete: '}${gaps}. ${scope}`);
   }
   return check('ok', `${held}. ${scope}`);
 }

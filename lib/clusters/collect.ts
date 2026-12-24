@@ -11,15 +11,19 @@ import {
 import type { Buyer, CollectedData, Transfer } from './types.ts';
 
 type Reader = Pick<SuiReader, 'query' | 'batch'>;
+interface BalanceChanges {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: { owner: { address: string } | null; amount: string; coinType: { repr: string } }[];
+}
 interface Tx {
+  digest: string;
   sender: { address: string } | null;
-  effects: {
-    checkpoint: { sequenceNumber: number };
-    balanceChanges: { pageInfo: { hasNextPage: boolean }; nodes: { owner: { address: string } | null; amount: string; coinType: { repr: string } }[] };
-  };
+  effects: { checkpoint: { sequenceNumber: number }; balanceChanges: BalanceChanges };
 }
 
-const TX = `nodes{sender{address} effects{checkpoint{sequenceNumber} balanceChanges(first:${GRAPHQL_PAGE}){pageInfo{hasNextPage} nodes{owner{address} amount coinType{repr}}}}}`;
+const balanceChanges = (after = '') =>
+  `balanceChanges(first:${GRAPHQL_PAGE}${after}){pageInfo{hasNextPage endCursor} nodes{owner{address} amount coinType{repr}}}`;
+const TX = `nodes{digest sender{address} effects{checkpoint{sequenceNumber} ${balanceChanges()}}}`;
 // Время нужно только сделкам пула: в пачках по адресам оно лишь удлиняло бы запрос (GRAPHQL_BODY_MAX_BYTES).
 type PoolTx = Tx & { effects: { timestamp: string } };
 const SUI = normalizeStructTag('0x2::sui::SUI');
@@ -41,8 +45,52 @@ const TURBOS_PUMP_CONFIG = '0xd86685fc3c3d989385b9311ef55bfc01653105670209ac4276
 const changes = (tx: Tx) => tx.effects.balanceChanges.nodes.flatMap((c) =>
   c.owner ? [{ owner: c.owner.address, coin: c.coinType.repr, amount: BigInt(c.amount) }] : []);
 
-// ponytail: изменения баланса сверх страницы не дочитываем, а считаем (dropped.truncated).
+// ponytail: дочитываем (restReader) не всё: сделка длиннее четырёх страниц или сверх ADDRESS_BATCH на сбор остаётся
+// обрезанной и считается в dropped.truncated. Мало — поднять пределы там, цена — запросы к ноде.
 const isCut = (tx: Tx) => tx.effects.balanceChanges.pageInfo.hasNextPage;
+
+type ReadRest = (txs: Tx[]) => Promise<void>;
+
+/**
+ * Дочитывает изменения баланса обрезанных сделок прямо в них; один на весь сбор: пределы и прочитанное общие. Отказ
+ * узла сбор не роняет: сделка остаётся обрезанной.
+ */
+function restReader(sui: Reader): ReadRest {
+  const read = new Map<string, Promise<BalanceChanges>>();
+
+  async function rest(cut: Tx[]): Promise<BalanceChanges[]> {
+    const full = cut.map((tx) => tx.effects.balanceChanges);
+    for (let page = 0; page < 3; page++) {   // с первой страницей — до 200 изменений баланса на сделку
+      const open = cut.flatMap(({ digest }, i) => (full[i]!.pageInfo.hasNextPage ? [{ digest, i }] : []));
+      if (!open.length) break;
+      const pages = await sui.batch<(typeof open)[number], { effects: { balanceChanges: BalanceChanges } }>(
+        open,
+        ({ digest, i }) => `transaction(digest:${JSON.stringify(digest)}){effects{${balanceChanges(`,after:${JSON.stringify(full[i]!.pageInfo.endCursor)}`)}}}`,
+        ADDRESS_BATCH,
+      ).catch((error: { code?: string }) => {
+        if (error.code !== 'UPSTREAM_UNAVAILABLE') throw error;
+        return null;
+      });
+      if (!pages) break;
+      open.forEach(({ i }, n) => {
+        const next = pages[n]?.effects.balanceChanges;
+        if (next) full[i] = { pageInfo: next.pageInfo, nodes: [...full[i]!.nodes, ...next.nodes] };
+      });
+    }
+    return full;
+  }
+
+  return async (txs) => {
+    const cut = txs.filter(isCut);
+    const fresh = [...new Map(cut.filter((tx) => !read.has(tx.digest)).map((tx) => [tx.digest, tx])).values()]
+      .slice(0, ADDRESS_BATCH - read.size);
+    const full = rest(fresh);
+    fresh.forEach((tx, i) => read.set(tx.digest, full.then((all) => all[i]!)));
+    await Promise.all(cut.map(async (tx) => {
+      tx.effects.balanceChanges = await (read.get(tx.digest) ?? tx.effects.balanceChanges);
+    }));
+  };
+}
 
 const at = (address: string) => `address(address:${JSON.stringify(address)})`;
 
@@ -82,7 +130,7 @@ async function curveOf(sui: Reader, config: string, type: string, coin: string):
  * Первые транзакции пула (или кривой MovePump — isCurve): по одной записи на покупателя, не больше EARLY_BUYERS_MAX. Неудачные покупки ботов до
  * открытия торгов монету не двигают и в EARLY_TRANSACTIONS не входят (ADR-0020).
  */
-async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boolean) {
+async function earlyBuyers(sui: Reader, readRest: ReadRest, pool: string, coin: string, isCurve: boolean) {
   const buyers = new Map<string, Buyer>();
   const opening = isCurve ? Promise.resolve(false) : openedByLaunchpad(sui, pool);
   let launchpad = false;
@@ -103,15 +151,17 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boo
     if (!isCurve && type !== undefined && !DEX_POOL.test(type)) launchpad = true;
     if (launchpad) break;
     opened ??= data.transactions.nodes[0]?.effects.checkpoint.sequenceNumber ?? null;
+    const own = (tx: Tx) => changes(tx).filter((c) => c.owner === tx.sender?.address && c.coin === coin);
+    await readRest(data.transactions.nodes.filter((tx) => tx.sender && !buyers.has(tx.sender.address) && !own(tx).length));
     for (const tx of data.transactions.nodes) {
       const address = tx.sender?.address;
       const checkpoint = tx.effects.checkpoint.sequenceNumber;
       if (moved >= EARLY_TRANSACTIONS) break;
       if (isCut(tx) || changes(tx).some((c) => c.coin === coin)) moved++;
       if (!address || buyers.has(address) || buyers.size >= EARLY_BUYERS_MAX) continue;
-      const amount = changes(tx).reduce((sum, c) => (c.owner === address && c.coin === coin ? sum + c.amount : sum), 0n);
+      const amount = own(tx).reduce((sum, c) => sum + c.amount, 0n);
       if (amount > 0n) buyers.set(address, { address, checkpoint, boughtAt: tx.effects.timestamp, amount });
-      else if (isCut(tx)) truncated++;
+      else if (isCut(tx) && !own(tx).length) truncated++;
     }
     const { hasNextPage, endCursor } = data.transactions.pageInfo;
     if (!hasNextPage || buyers.size >= EARLY_BUYERS_MAX || moved >= EARLY_TRANSACTIONS) break;
@@ -124,20 +174,27 @@ async function earlyBuyers(sui: Reader, pool: string, coin: string, isCurve: boo
  * Покупатель → отправитель его первого входящего SUI. До него встретилась чужая обрезанная транзакция, где SUI
  * покупателя не видно, — первым мог быть её отправитель: источник неизвестен (truncated).
  */
-async function firstFunders(sui: Reader, addresses: string[]) {
+async function firstFunders(sui: Reader, readRest: ReadRest, addresses: string[]) {
   const found = await sui.batch<string, { transactions: { nodes: Tx[] } }>(
     addresses,
     (a) => `${at(a)}{transactions(first:${FIRST_TRANSACTIONS_PER_ADDRESS},relation:AFFECTED){${TX}}}`,
     ADDRESS_BATCH,
   );
+  const own = (tx: Tx, address: string) => changes(tx).filter((c) => c.owner === address && c.coin === SUI);
+  const funds = (tx: Tx, address: string) => own(tx, address).some((c) => c.amount > 0n);
+  const incoming = addresses.map((address, i) =>
+    (found[i]?.transactions.nodes ?? []).filter((tx) => tx.sender && tx.sender.address !== address));
+  // Дочитываем только то, что раньше видимого источника: дальше ответ уже не изменится.
+  await readRest(addresses.flatMap((address, i) => {
+    const known = incoming[i]!.findIndex((tx) => funds(tx, address));
+    return incoming[i]!.slice(0, known < 0 ? undefined : known).filter((tx) => !own(tx, address).length);
+  }));
   const funders = new Map<string, string>();
   let truncated = 0;
   addresses.forEach((address, i) => {
-    for (const tx of found[i]?.transactions.nodes ?? []) {
-      if (!tx.sender || tx.sender.address === address) continue;
-      const own = changes(tx).filter((c) => c.owner === address && c.coin === SUI);
-      if (own.some((c) => c.amount > 0n)) funders.set(address, tx.sender.address);
-      else if (isCut(tx) && !own.length) truncated++;
+    for (const tx of incoming[i]!) {
+      if (funds(tx, address)) funders.set(address, tx.sender!.address);
+      else if (isCut(tx) && !own(tx, address).length) truncated++;
       else continue;
       break;
     }
@@ -163,7 +220,7 @@ function transfersOf(from: string, tx: Tx, coin: string): Transfer[] {
 interface Wallet { address: string; after: number | null; before?: number }
 
 /** Балансы и пересылки покупателей и создателя, затем получателей — до TRANSFER_HOPS_MAX переходов. */
-async function follow(sui: Reader, start: Wallet[], coin: string) {
+async function follow(sui: Reader, readRest: ReadRest, start: Wallet[], coin: string) {
   const balances = new Map<string, bigint>();
   const objects = new Set<string>();
   const transfers = new Map<string, Transfer>();
@@ -180,11 +237,13 @@ async function follow(sui: Reader, start: Wallet[], coin: string) {
         ` earlier:transactions(last:${SENT_PER_WALLET},relation:SENT,filter:{beforeCheckpoint:${before}}){${TX}}`}}`,
       ADDRESS_BATCH,
     );
+    const sent = front.map((_, i) => [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]);
+    await readRest(sent.flat());
     const next: Wallet[] = [];
     front.forEach(({ address }, i) => {
       balances.set(address, BigInt(found[i]?.balance?.totalBalance ?? 0));
       if (found[i]?.asObject) objects.add(address);
-      for (const tx of [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]) {
+      for (const tx of sent[i]!) {
         if (isCut(tx)) truncated++;
         for (const t of transfersOf(address, tx, coin)) {
           transfers.set(`${t.from} ${t.to}`, t);
@@ -281,13 +340,14 @@ function hubSuspects(ours: Set<string>, funders: Map<string, string>, transfers:
 
 export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 'supply'>): Promise<CollectedData> {
   const coin = normalizeStructTag(input.coinType);
+  const readRest = restReader(sui);
   const [curve, turbosCurve] = await Promise.all([
     curveOf(sui, MOVE_PUMP_CONFIG, `${MOVE_PUMP}::move_pump::Pool`, coin),
     curveOf(sui, TURBOS_PUMP_CONFIG, `${TURBOS_PUMP}::turbospump::Pool`, coin),
   ]);
   const { buyers, launchpad, opened, truncated } = turbosCurve !== null
     ? { buyers: [], launchpad: true, opened: null, truncated: 0 }
-    : await earlyBuyers(sui, curve ?? input.firstPool, coin, curve !== null);
+    : await earlyBuyers(sui, readRest, curve ?? input.firstPool, coin, curve !== null);
   if (launchpad) {
     return {
       launchpad, buyers: [], funders: new Map(), funderRecipients: new Map(), transfers: [],
@@ -303,8 +363,8 @@ export async function collectClusterData(sui: Reader, input: Omit<ClusterInput, 
     wallets.push(opened === null ? { address: creator, after: null } : { address: creator, after: opened - 1, before: opened });
   }
   const [{ funders, truncated: unfunded }, { balances, objects, transfers: seen, ...lost }] = await Promise.all([
-    firstFunders(sui, buyers.map((b) => b.address)),
-    follow(sui, wallets, coin),
+    firstFunders(sui, readRest, buyers.map((b) => b.address)),
+    follow(sui, readRest, wallets, coin),
   ]);
   const ours = new Set(wallets.map((w) => w.address));
   const missing = [...new Set(seen.map((t) => t.to))].filter((a) => !balances.has(a));

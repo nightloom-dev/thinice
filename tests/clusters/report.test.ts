@@ -55,16 +55,18 @@ test('записанный LOOM: отчёт целиком', async () => {
 });
 
 const COIN = '0x0000000000000000000000000000000000000000000000000000000000000abc::meme::MEME';
+const SUI = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
 const NOW = '2026-12-22T12:00:00.000Z';
 const names = (prefix: string, length: number) => Array.from({ length }, (_, i) => `0x${prefix}${i}`);
 
 type Change = [owner: string, amount: number];
 const tx = (sender: string, changes: Change[], o: { at?: string; cut?: boolean; coin?: string } = {}) => ({
+  digest: `${sender} ${changes.length}`,
   sender: { address: sender },
   effects: {
     checkpoint: { sequenceNumber: 10 }, timestamp: o.at ?? NOW,
     balanceChanges: {
-      pageInfo: { hasNextPage: o.cut ?? false },
+      pageInfo: { hasNextPage: o.cut ?? false, endCursor: 'c' },
       nodes: changes.map(([address, amount]) => ({ owner: { address }, amount: String(amount), coinType: { repr: o.coin ?? COIN } })),
     },
   },
@@ -79,6 +81,8 @@ function network(o: {
   sent?: Record<string, ReturnType<typeof tx>[]>;
   history?: Record<string, ReturnType<typeof tx>[]>;
   objects?: string[];
+  received?: Record<string, ReturnType<typeof tx>[]>;   // первые входящие
+  rest?: ReturnType<typeof tx>;   // остаток обрезанных сделок; нет — нода его не отдала
 }): Pick<SuiReader, 'query' | 'batch'> {
   return {
     // Команды первой транзакции пула не нужны: пустой ответ — пул открыт не лаунчпадом.
@@ -91,13 +95,14 @@ function network(o: {
       }) as T,
     batch: async <I, T>(items: I[], fragment: (item: I) => string) => items.map((item) => {
       const text = fragment(item);
+      if (text.startsWith('transaction(')) return structuredClone(o.rest ?? null) as T | null;
       const address = /address:"([^"]+)"/.exec(text)![1]!;
       const nodes = text.includes('afterCheckpoint') && text.includes('AFFECTED') ? o.history?.[address] ?? []
-        : text.includes('AFFECTED') ? [] : o.sent?.[address] ?? [];
+        : text.includes('AFFECTED') ? o.received?.[address] ?? [] : o.sent?.[address] ?? [];
       return {
         balance: { totalBalance: String(o.balances?.[address] ?? 0) },
         asObject: o.objects?.includes(address) ? { address } : null,
-        transactions: { pageInfo: { hasPreviousPage: false, startCursor: '' }, nodes },
+        transactions: { pageInfo: { hasPreviousPage: false, startCursor: '' }, nodes: structuredClone(nodes) },
       } as T;
     }),
   };
@@ -165,8 +170,17 @@ test('обрезанная транзакция: ниже порога — unkno
   const run = (balance: number) => findClusters(network({ ...trio, sent: cut, balances: { '0xc': balance } }), input);
   const low = (await run(100)).check;
   expect(low.status).toBe('unknown');
-  expect(low.detail).toMatch(/^At least 1% is held by linked wallets, 1 transaction came back incomplete\./);
+  expect(low.detail).toMatch(/^At least 1% is held by linked wallets\. We could not read 1 transaction, so some links may be missing\. Checked /);
+  const none = await findClusters(network({ ...trio, sent: cut }), input);
+  expect(none.check.detail).toMatch(/^The check is not complete: We could not read 1 transaction, so some links may be missing\. Checked /);
   expect((await run(600)).check.status).toBe('warn');
+});
+
+test('первый SUI покупателя — в дочитанном остатке раздачи: проверка полная, статус не unknown', async () => {
+  const airdrop = tx('0xf', names('r', 50).map((a): Change => [a, 1]), { cut: true, coin: SUI });
+  const run = (rest?: ReturnType<typeof tx>) => findClusters(network({ buyers: ['0xa'], received: { '0xa': [airdrop] }, rest }), input);
+  expect((await run()).check.status).toBe('unknown');
+  expect((await run(tx('0xf', [['0xa', 1]], { coin: SUI }))).check.status).toBe('ok');
 });
 
 test.each([[499, 'ok'], [500, 'unknown']])('непроверенные на хаб: у всех проанализированных %d из 10 000 — %s', async (balance, status) => {
