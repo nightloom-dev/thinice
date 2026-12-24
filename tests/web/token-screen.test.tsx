@@ -678,7 +678,10 @@ const lines = (words: string, size: number, width: number, measure = print) => w
 test('место под фразой — ровно под самый длинный текст: ответ ничего не сдвигает, и пустоты больше строки нет', () => {
   // Правила `.under` по порядку: последнее подходящее главнее.
   const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.under \{ min-height: ([\d.]+)lh/gm)]
-    .map(([, media, lh]) => ({ max: Number(media?.match(/^\(max-width: (\d+)px\)/)?.[1] ?? Infinity), px: Number(lh) * 21.6 }));
+    .map(([, media = '', lh]) => ({
+      on: (screen: number) => media.split(', ').some((part) => [...part.matchAll(/(min|max)-width: (\d+)px/g)].every(([, side, px]) => (side === 'min' ? screen >= Number(px) : screen <= Number(px)))),
+      px: Number(lh) * 21.6,
+    }));
   const { sellable, liquidity, ...rest } = token();
   const entry = { ...liquidity.entry, check: { ...liquidity.entry.check, status: 'warn' as const } };
   const tokens = [token(), token('danger'), token('unknown'), { sellable: { ...sellable, status: 'unknown' as const }, liquidity, ...rest }, { sellable, liquidity: { ...liquidity, entry }, ...rest }];
@@ -693,16 +696,14 @@ test('место под фразой — ровно под самый длинн
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
-    }))));
-  // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы. Кроме телефонов — первая ширина после каждого правила.
-  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [375, 335], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [861, 467]] as const) {
-    const held = rules.filter(({ max }) => screen <= max).at(-1)!.px;
+    })))).concat(group390);
+  // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
+  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
+    const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, источник — 16 px и 12 px над ним, у обоих line-height 1.35.
     const height = (s: typeof seen[number]) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0);
     const tallest = Math.max(...seen.map(height));
     expect([screen, tallest <= held, held - tallest < 24.3]).toEqual([screen, true, true]);
-    // Факт о группе LOFI и «Worst case» вместе: на 328–374 и от 461 px они на строку выше места.
-    if (screen >= 375 && screen < 461) expect([screen, ...group390.filter((s) => height(s) > held)]).toEqual([screen]);
   }
 });
 
