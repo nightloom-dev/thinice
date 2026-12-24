@@ -344,16 +344,21 @@ describe('экран токена', () => {
   test.each([
     ['крупнейший держатель внутри группы, как у LOFI', { clusters: [seller, { ...seller, id: 'linked-2', wallets: ['0xd3', '0xd4'] }], largestHolder: { address: '0xd1', tokens: '3000000000000000', supplyPct: 0.3 } }, 5],
     ['продавцов нет', { clusters: [] }, 3],
-  ])('место занято заранее: исходов меньше, чем ждали, — список той же высоты: %s', async (_, part, left) => {
+  ])('место занято заранее: исходов меньше, чем ждали, — блок той же высоты, ссылки под списком появляются на своём месте: %s', async (_, part, left) => {
     const screen = await open(`fewer${left}`, { late: ['clusters'] });
     const rows = () => screen.outs().querySelectorAll('.ti-scenario').length;
     const places = screen.outs().childNodes.length;
+    const links = () => screen.outs().childNodes.slice(-2).filter((el) => el.textContent.trim())
+      .map((el) => (el.style as { visibility?: string }).visibility ?? '');
     const css = readFileSync('components/ink/screens.css', 'utf8');
     // Место — на столько рядов, сколько стоит в ожидании; ряд — `--row`, правило только для экрана токена.
-    const held = Number(css.match(/^main > \.check > \.outs \.ti-scenarios \{ min-height: calc\((\d) \* var\(--row\)\); \}$/m)![1]);
+    const held = Number(css.match(/^main > \.check > \.outs:has\(\.ti-scenarios\) \{ min-height: calc\((\d) \* var\(--row\) \+ /m)![1]);
     expect(rows()).toBe(held);
+    // Рядов станет меньше — ссылка ушла бы вверх из-под пальца.
+    expect(links()).toEqual(['hidden']);
     await screen.gives('clusters', { ...report, ...part });
     expect([rows(), screen.outs().childNodes.length]).toEqual([left, places]);
+    expect(new Set(links())).toEqual(new Set(['']));
   });
 
   test('программа чтения с экрана получает сразу одну итоговую сумму', async () => {

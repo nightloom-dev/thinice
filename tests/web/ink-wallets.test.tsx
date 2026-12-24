@@ -130,12 +130,12 @@ describe('карта кошельков', () => {
 
   test('у каждой группы хотя бы один круг, даже если она мельче всех видимых; кругов не больше 60', () => {
     const big = group({ shares: Array.from({ length: 390 }, () => null), supplyPct: 6.69 });
-    const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'the creator’s group, 8 wallets' });
+    const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'the creator’s 8 wallets' });
     const markup = map([big, tiny]);
     expect(count(markup, '<circle')).toBe(60);
     expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.01% of supply"');
     expect(markup).toContain('one of 8 wallets that hold 0.01% together');
-    expect(text(markup)).toContain('the creator’s group, 8 wallets');
+    expect(text(markup)).toContain('the creator’s 8 wallets');
     expect(text(markup)).toContain('338 more linked wallets are not drawn.');
   });
 

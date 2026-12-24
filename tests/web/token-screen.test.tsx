@@ -1284,21 +1284,27 @@ describe('«почему» рядом с главной суммой', () => {
 });
 
 describe('под исходами — почему «Not checked»', () => {
-  const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine outs-why">.*?<\/p>/)![0]);
+  const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine outs-why">.*?<\/p>/)?.[0] ?? '');
 
   test('DEEP: названы обе причины, один раз на все четыре, и «Try again»; ниже и во фразе их нет', () => {
     expect(ways(render(deep)).filter((o) => o.sum === 'Not checked')).toHaveLength(4);
-    expect(under(deep)).toBe('Not all wallets were checked. Sales this big are not measured. Try again');
-    for (const cause of ['Not all wallets were checked', 'Sales this big']) expect(text(render(deep)).split(cause)).toHaveLength(2);
+    expect(under(deep)).toBe('Not all wallets were checked. We have no quote for a sale this big. Try again');
+    for (const cause of ['Not all wallets were checked', 'We have no quote']) expect(text(render(deep)).split(cause)).toHaveLength(2);
     expect(render(deep).match(/>Try again</g)).toHaveLength(1);
   });
 
-  test('место занято под любые две причины и кнопку на любой ширине, и лишней строки нет; трёх причин не перечисляем', () => {
-    const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.outs-why \{ min-height: (\d)lh/gm)].map(([, media = '', count]) => ({
-      count: Number(count),
+  test('блок той же высоты до ответа и после: место внизу — под шесть исходов, любые две причины с кнопкой и обе ссылки, и лишней строки нет; трёх причин не перечисляем', () => {
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    const rules = [...css.matchAll(/^(?:@media (.*?) \{ )?main > \.check > \.outs:has\(\.ti-scenarios\) \{ min-height: calc\(6 \* var\(--row\) \+ (\d+)px \+ (\d)lh\);/gm)].map(([, media = '', px, count]) => ({
+      px: Number(px),
+      count: Number(count) - 2,   // по строке — у двух ссылок
       on: (screen: number) => onScreen(media, screen),
     }));
     expect(rules).toHaveLength(2);
+    // Отступы причин (`.fine`, --space-2) и двух ссылок — ровно те, что в запасе; своей высоты у списка и причин нет, иначе дыра вернётся между ними.
+    const margin = (rule: string) => Number(css.match(new RegExp(`^${rule} \\{[^}]*margin-top: (\\d+)px`, 'm'))![1]);
+    for (const { px } of rules) expect(px).toBe(Number(readFileSync('components/ink/tokens.css', 'utf8').match(/--space-2: (\d+)px/)![1]) + margin('\\.own-open') + margin('\\.own-open \\+ \\.map-open'));
+    expect(css).not.toMatch(/(\.ti-scenarios|\.outs-why) \{[^}]*min-height/);
     // Кнопка — одно слово: внутри неё строка не рвётся.
     const button = (line: string) => print(line.replace('_', ' '));
     const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
@@ -1327,7 +1333,7 @@ describe('под исходами — почему «Not checked»', () => {
     expect(under({ clusters: down })).toBe('Wallets were not checked. Try again');
     expect(under({ token: down, outcome: 'you' })).toBe('The coin was not checked. Try again');
     expect(under({ token: { data: noDecimals() }, outcome: 'you' })).toBe('Token decimals are unknown.');
-    expect(under({ ...far, outcome: 'you' })).toBe('Sales this big are not measured.');
+    expect(under({ ...far, outcome: 'you' })).toBe('We have no quote for a sale this big.');
     // Каждая причина с кнопкой — в одну строку и на телефоне в 360 px.
     const { clusters: [group], ...all } = report(coins(1_000_000));
     const partial = { ...all, check: { ...all.check, status: 'unknown' as const }, clusters: [group!] };
@@ -1339,11 +1345,18 @@ describe('под исходами — почему «Not checked»', () => {
     expect(under(far)).toBe('');
   });
 
-  test('всё посчитано, ещё считается или пул не ответил — слов нет, а место под строку то же', () => {
+  test('всё посчитано, ещё считается или пул не ответил — ни слов, ни пустой строки под них', () => {
     for (const part of [{}, { curve: {} }, { curve: down }]) {
       expect(under(part)).toBe('');
-      expect(render(part)).toMatch(/<p class="fine outs-why">\s*\u00a0<\/p>/);
+      expect(render(part)).not.toContain('outs-why');
     }
+  });
+
+  test('ссылки под исходами: до ответа их не видно, строки над ними ещё придут; ответ есть или его не будет — видны', () => {
+    const links = (part: Partial<ScreenState>) => [...render(part).matchAll(/<(?:a|button)[^>]*(?:own|map)-open"[^>]*>/g)].map(([tag]) => tag.includes('visibility:hidden'));
+    for (const part of [{ token: {} }, { clusters: {} }, { curve: {} }]) expect([part, new Set(links(part))]).toEqual([part, new Set([true])]);
+    expect(links({ curve: {} })).toHaveLength(2);
+    expect([links({}), links(deep), links({ clusters: down })]).toEqual([[false, false], [false, false], [false]]);
   });
 
   test('«Try again» спрашивает источники заново', () => {
@@ -1364,4 +1377,9 @@ test('отступы: «Explanation» не прижат к фактам, ссы�
   const css = readFileSync('components/ink/screens.css', 'utf8');
   expect(css).toMatch(/\.explained \{[^}]*margin-top: var\(--space-4\)/);
   expect(css).toMatch(/\.own-open \+ \.map-open \{[^}]*margin-top: 24px/);
+  // Под «Share» и под «Explanation» отступ не складывается со вторым таким же: там уже пустая строка карточки и отступ подвала.
+  expect(css).toMatch(/^ {2}\.wide:not\(\[hidden\]\):has\(> \.tools\) \+ \.facts \{ margin-top: var\(--space-3\); \}$/m);
+  expect(css).toMatch(/\.explained \{[^}]*padding-bottom: 0;/);
+  // Последней строкой фразы не остаётся одно слово.
+  expect(readFileSync('components/ink/tokens.css', 'utf8')).toMatch(/^\.print-lead \{.*text-wrap: pretty;/m);
 });

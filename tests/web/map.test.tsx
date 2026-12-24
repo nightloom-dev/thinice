@@ -145,7 +145,7 @@ describe('нажатие на кошелёк', () => {
     map.row('all');
     expect(map.phrase()).toContain('You sell first');
     map.row('creator-2');
-    expect(map.phrase()).toBe(`The creator’s group sells first, ${after(1_000_000)}`);
+    expect(map.phrase()).toBe(`The creator’s 2 wallets sell first, ${after(1_000_000)}`);
     map.row('holder');
     expect(map.phrase()).toBe(`1 wallet sells first, ${after(2_000_000)}`);
     const scanned = screen(report({ largestHolder: { ...OUTSIDE, scannedAt: '2026-12-22T11:00:00Z' } }));
@@ -165,15 +165,15 @@ describe('нажатие на кошелёк', () => {
       return { title, pen, map, markup: map.markup() };
     };
     const ten = named(range(20, 10));
-    expect(ten).toMatchObject({ title: 'The creator’s group, 10 wallets, sells', pen: 'the creator’s group, 10 wallets' });
-    expect(ten.markup).toContain('<span>The creator’s group, 10 wallets</span>');
-    expect(ten.markup).toContain('aria-label="The creator’s group, 10 wallets"');
-    expect(text(ten.markup)).toContain('the creator’s group, 10 wallets 1.7%');
-    expect(text(ten.markup)).toContain('What links 10 wallets in the creator’s group They sent this coin to each other');
+    expect(ten).toMatchObject({ title: 'The creator’s 10 wallets sell', pen: 'the creator’s 10 wallets' });
+    expect(ten.markup).toContain('<span>The creator’s 10 wallets</span>');
+    expect(ten.markup).toContain('aria-label="The creator’s 10 wallets"');
+    expect(text(ten.markup)).toContain('the creator’s 10 wallets 1.7%');
+    expect(text(ten.markup)).toContain('What links the creator’s 10 wallets They sent this coin to each other');
     ten.map.tap(wallet(20));
-    expect(ten.map.phrase()).toMatch(/^1 of the creator’s group sells first, /);
+    expect(ten.map.phrase()).toMatch(/^1 of the creator’s 10 wallets sells first, /);
     ten.map.tap(wallet(21));
-    expect(ten.map.phrase()).toMatch(/^2 of the creator’s group sell first, /);
+    expect(ten.map.phrase()).toMatch(/^2 of the creator’s 10 wallets sell first, /);
 
     const one = named([wallet(20)]);
     expect(one).toMatchObject({ title: 'The creator sells', pen: 'the creator' });
@@ -215,7 +215,7 @@ describe('почему и что сейчас', () => {
   test('один владелец — только при сильных связях всей группы', () => {
     const seen = screen(three).seen();
     expect(seen).toContain('Why 4 wallets are one owner Funded from the same source They sent this coin to each other');
-    expect(seen).toContain('What links 2 wallets in the creator’s group They sent this coin to each other');
+    expect(seen).toContain('What links the creator’s 2 wallets They sent this coin to each other');
     expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
     expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Bought almost equal amounts');
@@ -265,7 +265,7 @@ describe('почему и что сейчас', () => {
     const markup = screen(three).markup();
     expect(markup).toContain('role="toolbar" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(markup).toContain('role="toolbar" aria-label="1 wallet, 2% of supply"');
-    expect(text(markup)).toContain('the creator’s group, 2 wallets 1.7%');
+    expect(text(markup)).toContain('the creator’s 2 wallets 1.7%');
     expect(markup).toContain(`href="/t/${encodeURIComponent(LOFI)}?amount=1000"`);
     expect(text(markup)).toContain(LOFI);
   });

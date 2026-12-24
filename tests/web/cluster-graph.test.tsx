@@ -54,7 +54,7 @@ describe('граф кластеров', () => {
     expect(markup).toContain('role="toolbar" aria-label="10 linked wallets circled as one group, 3% of supply"');
     expect(shown).toContain('Why 10 wallets are one owner Funded from the same source');
     expect(shown).toContain('What links 10 wallets Bought almost equal amounts');
-    expect(shown).toContain('What links 10 wallets in the creator’s group They sent this coin to each other');
+    expect(shown).toContain('What links the creator’s 10 wallets They sent this coin to each other');
     expect(shown).toContain('One group holds 12% of supply');
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
   });
