@@ -1,4 +1,5 @@
 // Карточка /v/[id] и её картинка (SPEC §11.3, ADR-0023, ADR-0031).
+import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -46,7 +47,7 @@ describe('страница', () => {
     expect(seen).not.toContain('Exit queue');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
     expect(seen).toContain(`Ice holds up to No amount is safe ${stamp}`);
-    expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
+    expect(seen).toContain(`You keep if price returns $968 To where it was before you bought ${stamp}`);
     expect(seen).toContain(`You keep if linked wallets sell first $812 ${stamp}`);
     expect(seen).not.toContain('Preliminary');
   });
@@ -58,6 +59,7 @@ describe('страница', () => {
     expect(drawn(card)).not.toContain('$150');
   });
 
+  const MOST = 'The most you can put in and lose 3% or less if you sell first';
   // Продать нельзя — «Can’t be sold»: тест «продать нельзя» ниже.
   test.each([
     ['none', 'cracking', 928, 'No amount is safe'],
@@ -65,9 +67,9 @@ describe('страница', () => {
     ['unknown', 'cracking', 928, 'Not checked'],
     ['unknown', 'broken', null, 'Not checked'],
     [undefined, 'broken', null, 'Ice doesn’t hold Even the smallest entry loses too much if price returns.'],
-    [undefined, 'solid', 928, '$928'],
-    [undefined, 'cracking', 928, '$928 If you sell first'],
-    [undefined, 'broken', 928, '$928 If you sell first'],
+    [undefined, 'solid', 928, `$928 ${MOST}`],
+    [undefined, 'cracking', 928, `$928 ${MOST}`],
+    [undefined, 'broken', 928, `$928 ${MOST}`],
   ] as const)('предел входа — по полю safe, а не по вердикту: safe %s, %s, порог %s', (safe, level, iceHoldsUsd, shown) => {
     const card: CardSnapshot = { ...CARD, safe, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
     // Дальше на странице источник, на картинке — следующая цифра: лишней сноски между ними нет.
@@ -79,6 +81,11 @@ describe('страница', () => {
     expect(text(page())).toMatch(/Snapshot from 2026-12-22 14:32 UTC · Sui checkpoint 123456789 · prices from 2026-12-22 09:10 UTC/);
     // Без <time> дата и время рвутся при переносе: запрет стоит на нём (screens.css).
     expect(page()).toMatch(/Snapshot from <time [^>]*>2026-12-22 14:32 UTC<\/time>[^]* from <time [^>]*>2026-12-22 09:10 UTC<\/time>/);
+  });
+
+  test('полный тип монеты переносится: на 375 px страница не едет вбок', () => {
+    expect(page()).toMatch(/<p class="fine lost-name">(?:(?!<\/p>)[^])*<code>0xf22da9a24ad0/);
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/\.lost-name \{ overflow-wrap: anywhere; \}/);
   });
 
   test('Post on X, Save image, Check again', () => {
@@ -251,15 +258,35 @@ describe('картинка', () => {
     ({ ...CARD, ...change, verdict: { level: 'cracking', preliminary, reason: { checkId, text: reason, lossUsd: null } } });
   const EXIT = 'If price returns to where it was before you bought, you lose $32 of your $1,000';
 
-  test('причина о том же исходе, что фраза, не повторяется; о другом — стоит', () => {
+  test('крупно — причина вердикта, под ней потеря; причина о том же исходе её не повторяет', () => {
+    const wallets = drawn(because('clusters', 'Linked wallets hold 6.66% of supply, ahead of your $1,000'));
+    expect(wallets).toContain('back Thin ice. Linked wallets hold 6.66% of supply, ahead of your $1,000. −19% if price returns to where it was before you bought and linked wallets sell first. Ice');
     expect(drawn(CARD)).not.toContain('you lose');
     expect(drawn(because('exit', EXIT, { queueUsd: null }))).not.toContain('you lose');
-    expect(drawn(because('exit', EXIT))).toContain(`sell first. Exit price: ${EXIT}. Ice holds up to`);
-    expect(drawn(because('mint', 'The supply can be increased: your $1,000 is at risk'))).toContain('sell first. Mint rights: The supply can be increased: your $1,000 is at risk. Ice');
+    expect(drawn(because('exit', EXIT))).toContain(`Thin ice. ${EXIT}. −19% if price returns and linked wallets sell first. Ice holds up to`);
+    expect(drawn(because('mint', 'The supply can be increased: your $1,000 is at risk'))).toContain('Thin ice. The supply can be increased: your $1,000 is at risk. −19% if');
     const unknown = 'Could not estimate what your $1,000 would return if linked wallets sell first';
-    expect(drawn(because('queue', unknown, { queueUsd: null }))).toContain(`you sell first. ${unknown}. Ice holds up to`);
+    expect(drawn(because('queue', unknown, { queueUsd: null }))).toContain(`Thin ice. ${unknown}. −3% if price returns to where it was before you bought and you sell first. Ice holds up to`);
     // Повтор ушёл, оговорка про кошельки остаётся.
     expect(drawn(because('exit', EXIT, { queueUsd: null }, true))).toContain('you sell first. Preliminary verdict: linked wallets were not checked. Ice');
+  });
+
+  test.each([
+    ['причина — кошельки', because('clusters', 'Linked wallets hold 6.66% of supply, ahead of your $1,000')],
+    ['причина — та же потеря', CARD],
+    ['причина — выход, главная сумма — за кошельками', because('exit', EXIT)],
+    ['причина — выход, кошельков нет', because('exit', EXIT, { queueUsd: null }, true)],
+  ])('куда вернётся цена, на картинке сказано один раз: %s', (_name, card) => {
+    expect(drawn(card).match(/if price returns to where it was before you bought/gi)).toHaveLength(1);
+    expect(drawn(card).match(/where it was before/g)).toHaveLength(1);
+  });
+
+  test('причина и вердикт — самая крупная строка под суммами', () => {
+    const lines = sizes(html(<CardImage drawing={tokenDrawing(because('mint', 'The supply can be increased'))} colors={{}} site="thinice.example" />));
+    const at = lines.findIndex(({ line }) => line === 'Thin ice. The supply can be increased.');
+    // Втрое мельче в ленте — всё ещё не меньше 12 px.
+    expect(lines[at]!.size).toBeGreaterThanOrEqual(38);
+    expect(lines.slice(at + 1).filter(({ line }) => !/^(thin|ICE)$/.test(line)).every(({ size }) => size < lines[at]!.size)).toBe(true);
   });
 
   test('весь текст читается в ленте телефона', () => {
@@ -286,7 +313,8 @@ describe('картинка', () => {
   });
 
   test('без группы кошельков — «если цена вернётся» на странице, картинке и в посте', () => {
-    const card = { ...CARD, queueUsd: null };
+    // Кошельков нет — главной причиной бывает только свой выход, а не очередь.
+    const card = because('exit', EXIT, { queueUsd: null });
     expect(text(page(card))).toContain('$1,000 $968 back −3% if price returns to where it was before you bought and you sell first');
     expect(drawn(card)).toContain('$968 back Thin ice. −3% if price returns to where it was before you bought and you sell first.');
     expect(summary(card)).toBe('LOFI, $1,000 in: Thin ice. $968 comes back if price returns to where it was before you bought and you sell first.');
@@ -305,6 +333,8 @@ describe('картинка', () => {
   test.each([
     ['самые длинные символ, тип и суммы', { ...CARD, symbol: 'W'.repeat(300), coinType: `0x1::${'m'.repeat(200)}::T`, amountUsd: GRID_MAX_USD, returnedUsd: GRID_MAX_USD, queueUsd: GRID_MAX_USD }],
     ['сумма $20,000, причина о другом исходе', because('exit', EXIT.replace('$32', '$4,000').replace('$1,000', '$20,000'), { amountUsd: GRID_MAX_USD, queueUsd: 15_000 })],
+    ['длинное имя, $20,000, самая длинная причина и все сноски', because('exit', EXIT.replace('$32', '$14,000').replace('$1,000', '$20,000'), { symbol: 'W'.repeat(300), safe: undefined, amountUsd: GRID_MAX_USD, queueUsd: 5_000 }, true)],
+    ['крупный заголовок, предел входа и нет кошельков', because('exit', EXIT, { safe: undefined, queueUsd: null })],
     ['крупный заголовок, причина и все сноски', because('entry', 'Your $200 would buy near the 24h high after a sharp rise', { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 })],
     ['крупный заголовок, предварительный вердикт', because('clusters', 'Checking linked wallets for your $200', { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 }, true)],
     ['крупный заголовок без причины, все сноски', because('exit', EXIT, { ...NO_FIGURES, amountUsd: 200, returnedUsd: 190 })],
