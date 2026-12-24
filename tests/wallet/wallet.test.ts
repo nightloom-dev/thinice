@@ -4,7 +4,7 @@ import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
 import { readTrade, readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../src/contracts/network.ts';
-import { CANDLES_MAX } from '../../lib/thresholds.ts';
+import { CANDLES_MAX, MAX_CONCURRENT_QUOTES } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import balances from '../fixtures/sui/balances.json' with { type: 'json' };
@@ -112,8 +112,40 @@ test('лимит источника кончился после первого �
   const report = await readWallet({ sui: reader(), quoter, market: limited, entryTiming }, recorded.address);
   expect(report.diagnoses.map((d) => [d.kind, d.digest])).toEqual([['thin_ice', DIGEST]]);
   expect(report.pricesMissing).toBeGreaterThan(0);
-  // Лимит — на минуту: после отказа источник больше не спрашиваем ни о чём.
-  expect(asked).toHaveLength(2);
+  // Лимит — на минуту: после отказа новых запросов нет, есть только те, что уже ушли вместе с отказавшим.
+  expect(asked.length).toBeLessThanOrEqual(1 + MAX_CONCURRENT_QUOTES);
+  expect(new Set(asked).size).toBe(asked.length);
+});
+
+test('не больше MAX_CONCURRENT_QUOTES запросов сразу; сделка с тонким льдом — первой и одна', async () => {
+  const full = market(() => 1);
+  let flying = 0;
+  let peakFlying = 0;
+  const before: string[] = [];
+  const flyingAtStart: number[] = [];
+  let firstDone = false;
+  async function slow<T>(answer: () => Promise<T>): Promise<T> {
+    peakFlying = Math.max(peakFlying, ++flying);
+    if (!firstDone) flyingAtStart.push(flying);
+    for (let i = 0; i < 100; i++) await null; // ответ в пути: остальные успевают уйти
+    flying--;
+    return answer();
+  }
+  await readWallet({
+    sui: reader(), quoter, entryTiming,
+    market: {
+      ...full,
+      pools: (coinType) => slow(() => full.pools(coinType)),
+      candles: (pool, o) => {
+        before.push(o.before!);
+        return slow(() => full.candles(pool, o)).finally(() => { firstDone = true; });
+      },
+    },
+  }, recorded.address);
+  expect(peakFlying).toBeLessThanOrEqual(MAX_CONCURRENT_QUOTES);
+  // Пулы SUI, затем свечи SUI для этой сделки: пока они в пути, других запросов нет.
+  expect(flyingAtStart).toEqual([1, 1]);
+  expect(before[0]).toBe(new Date(T + 24 * HOUR).toISOString());
 });
 
 test('источник отвечает медленно — свечи запрашиваем, пока не вышел бюджет, остальное считаем непроверенным', async () => {
@@ -215,6 +247,59 @@ test('не Cetus: FOMO по суммам сделки и свечам главн
   expect(asked).toEqual(['main']);
 });
 
+test('свечи разных пулов запрашиваются по MAX_CONCURRENT_QUOTES сразу', async () => {
+  const source = market(() => SUI_USD);
+  let flying = 0;
+  let peakFlying = 0;
+  await costs(bought([SUI, 10], 40, [0.25, 0.2525], 2 * MAX_CONCURRENT_QUOTES), {
+    ...source,
+    candles: async (pool, o) => {
+      peakFlying = Math.max(peakFlying, ++flying);
+      for (let i = 0; i < 100; i++) await null;
+      flying--;
+      return source.candles(pool, o);
+    },
+  });
+  expect(peakFlying).toBe(MAX_CONCURRENT_QUOTES);
+});
+
+test('после 429 новых запросов нет, даже если запрос в пути потом упал с другой ошибкой', async () => {
+  const source = market(() => SUI_USD);
+  let candles = 0;
+  const pools: string[] = [];
+  await costs(bought([SUI, 10], 40, [0.25, 0.2525], 2 * MAX_CONCURRENT_QUOTES), {
+    ...source,
+    pools: (coinType) => {
+      pools.push(coinType);
+      return source.pools(coinType);
+    },
+    candles: async (pool, o) => {
+      const call = ++candles;
+      if (call === 1) return source.candles(pool, o); // курс SUI для первой сделки
+      for (let i = 0; i < (call === 2 ? 10 : 100); i++) await null;
+      throw new UpstreamError(call === 2 ? '429' : 'HTTP 500');
+    },
+  });
+  expect(candles).toBe(1 + MAX_CONCURRENT_QUOTES);
+  expect(pools).toEqual([SUI]);
+});
+
+test('лимит: свечи FOMO не-Cetus покупки запрошены раньше тильта', async () => {
+  // Свежим продаже и откупу нужен новый курс SUI, и нужен он только тильту.
+  const source = peak(0.5, 0.5);
+  const asked: string[] = [];
+  const report = await costs(series(bought([SUI, 10], 40), ['sale', 70, 'sell'], ['rebuy', 70.2, 'buy']), {
+    ...source,
+    pools: async () => [{ address: 'main', tvlUsd: 1 }] as Pool[],
+    candles: (pool, o) => {
+      asked.push(o.coinType);
+      return asked.length <= 2 ? source.candles(pool, o) : Promise.reject(new UpstreamError('429'));
+    },
+  });
+  expect(asked).toEqual([SUI, TOK, SUI]);
+  expect(report.byKind.fomo).toBeCloseTo(20 / 2, 6);
+});
+
 test('покупка за USDC через пул с SUI: сумма в USDC, цена пула — по курсу SUI', async () => {
   // Пул сдвинулся с 1 до 1.21 SUI: исполнение 1.1 SUI = $2.2.
   const report = await costs(bought([USDC.type, 220], 100, [1, 1.21]), peak(SUI_USD, 1.1 * SUI_USD));
@@ -294,7 +379,7 @@ test('отказ pools — переплата не проверена: сдел�
   expect(report.pricesMissing).toBe(2);
   expect(report.byKind).toEqual({});
   // Курс SUI и переплата по TOK — по одному запросу на монету.
-  expect(asked).toEqual([SUI, TOK]);
+  expect(asked.sort()).toEqual([SUI, TOK]);
 });
 
 test('не Cetus: detail разбора — movedPct null, свечи главного пула, комиссия неизвестна', async () => {

@@ -4,20 +4,21 @@ import type { Candle, MarketData, Pool, Quoter } from '../src/contracts/market.t
 import { USDC } from '../src/contracts/network.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
 import type { Diagnosis, TradeReport, WalletReport } from '../src/contracts/wallet.ts';
-import { CANDLES_MAX, HOUR_MS, WALLET_PRICES_BUDGET_MS } from './thresholds.ts';
+import { CANDLES_MAX, HOUR_MS, MAX_CONCURRENT_QUOTES, WALLET_PRICES_BUDGET_MS } from './thresholds.ts';
 import { closedBlind, feeGap, feeUnknown, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
 import { readTrades, readTransaction, SUI, type Trade } from './wallet/history.ts';
 import { readPortfolio } from './wallet/portfolio.ts';
 
 /**
  * Свечи и пулы для разбора. Окно свечей переиспользуется для соседних сделок той же монеты.
- * ponytail: запросы идут по одному и только пока не вышел бюджет времени; не успели — pricesMissing (ADR-0019).
+ * ponytail: запросы идут, только пока не вышел бюджет времени; не успели — pricesMissing (ADR-0019).
  */
 function prices(market: MarketData, now: number) {
-  const windows = new Map<string, { from: number; to: number; candles: Candle[] }>();
+  // Окно попадает сюда, пока ответ ещё в пути: параллельные сделки ждут его, а не спрашивают то же самое.
+  const windows = new Map<string, { from: number; to: number; list?: Candle[]; candles: Promise<Candle[]> }[]>();
   const failed = new Set<string>();
   // null — источник отказал: второго запроса по этой монете не будет.
-  const poolLists = new Map<string, Pool[] | null>();
+  const poolLists = new Map<string, Promise<Pool[] | null>>();
   const deadline = Date.now() + WALLET_PRICES_BUDGET_MS;
   const failures: unknown[] = [];
   let answered = 0;
@@ -33,7 +34,8 @@ function prices(market: MarketData, now: number) {
       return result;
     } catch (error) {
       failures.push(error);
-      limited = error instanceof Error && error.message.startsWith('429');
+      // ||=: запросы идут параллельно, и более поздняя другая ошибка лимит не отменяет.
+      limited ||= error instanceof Error && error.message.startsWith('429');
       return null;
     }
   }
@@ -42,26 +44,32 @@ function prices(market: MarketData, now: number) {
   async function candles(pool: string, coinType: string, at: number): Promise<Candle[]> {
     const key = `${pool} ${coinType}`;
     const to = Math.min(at + 24 * HOUR_MS, now);
-    const hit = windows.get(key);
-    if (hit && hit.to >= to && hit.from <= at - 24 * HOUR_MS) return hit.candles;
+    const known = windows.get(key) ?? [];
+    const hit = known.find((w) => w.to >= to && w.from <= at - 24 * HOUR_MS);
+    if (hit) return hit.candles;
     // Источник уже отказал после повторов: на следующей сделке не спрашиваем снова.
     if (failed.has(key)) return [];
-    const list = await ask(() => market.candles(pool, { coinType, before: new Date(to).toISOString(), limit: CANDLES_MAX }));
-    if (!list) {
-      failed.add(key);
-      return [];
-    }
-    // Часы без сделок источник пропускает, поэтому ответ накрывает не меньше CANDLES_MAX часов — даже неполный.
-    const from = Math.min(to - CANDLES_MAX * HOUR_MS, ...list.map((c) => Date.parse(c.at)));
-    windows.set(key, { from, to, candles: list });
-    return list;
+    const answer = ask(() => market.candles(pool, { coinType, before: new Date(to).toISOString(), limit: CANDLES_MAX }));
+    const asked: (typeof known)[number] = {
+      from: to - CANDLES_MAX * HOUR_MS,
+      to,
+      candles: answer.then((list) => {
+        if (!list) {
+          failed.add(key);
+          return [];
+        }
+        // Часы без сделок источник пропускает, поэтому ответ накрывает не меньше CANDLES_MAX часов — даже неполный.
+        asked.from = Math.min(asked.from, ...list.map((c) => Date.parse(c.at)));
+        return (asked.list = list);
+      }),
+    };
+    windows.set(key, [...known, asked]);
+    return asked.candles;
   }
 
   /** null — источник не ответил. */
-  async function pools(coinType: string): Promise<Pool[] | null> {
-    const hit = poolLists.get(coinType);
-    if (hit !== undefined) return hit;
-    const list = await ask(() => market.pools(coinType));
+  function pools(coinType: string): Promise<Pool[] | null> {
+    const list = poolLists.get(coinType) ?? ask(() => market.pools(coinType));
     poolLists.set(coinType, list);
     return list;
   }
@@ -84,8 +92,9 @@ function prices(market: MarketData, now: number) {
   /** Курс из уже прочитанных свечей, без запросов (ADR-0032). USDC — 1. null — нужного окна нет. */
   function knownRate(coinType: string, at: number): number | null {
     if (coinType === USDC.type) return 1;
-    for (const [key, { from, to, candles: list }] of windows) {
-      if (key.endsWith(` ${coinType}`) && from <= at - 24 * HOUR_MS && to >= at) return lastClosed(list, at)?.close ?? null;
+    for (const [key, known] of windows) {
+      const hit = key.endsWith(` ${coinType}`) && known.find((w) => w.list && w.from <= at - 24 * HOUR_MS && w.to >= at);
+      if (hit) return lastClosed(hit.list!, at)?.close ?? null;
     }
     return null;
   }
@@ -132,7 +141,6 @@ async function diagnoseTrades(
   const skip = ({ digest }: Trade, kind: Diagnosis['kind']) =>
     unchecked.set(digest, (unchecked.get(digest) ?? new Set()).add(kind));
 
-  // Кэш windows держит одно окно на пул и монету: повторная оценка старой сделки запросила бы свечи заново.
   const values = new Map<Trade, Awaited<ReturnType<typeof evaluate>>>();
 
   /** Потраченное или полученное в сделке в долларах (A); null — свечей нет. Считаем один раз на сделку. */
@@ -188,6 +196,41 @@ async function diagnoseTrades(
     };
   }
 
+  /** Свечи монеты сделки и курс второй монеты пула — всё, что нужно FOMO после оценки покупки. */
+  async function fomoData(trade: Trade, valued: Valued) {
+    const { price, token, at } = trade;
+    const pool = price?.pool ?? (await source.mainPool(token.coinType));
+    const quoteRate = await poolRate(trade, valued);
+    const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, Date.parse(at)) : [];
+    return { quoteRate, candles };
+  }
+
+  /** Не больше MAX_CONCURRENT_QUOTES чтений сразу; каждое чтение держит в пути один запрос. */
+  async function atOnce(reads: (() => Promise<unknown>)[]) {
+    const queue = reads.values();
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_QUOTES }, async () => {
+      for (const read of queue) await read();
+    }));
+  }
+
+  /**
+   * Всё, что понадобится разбору, заранее и по несколько сразу: по одному 18 запросов идут 9 с (замер 2026-12-24).
+   * Первая сделка — раньше остальных: лимит не должен кончиться до тонкого льда. Дальше очереди в порядке самого
+   * разбора (покупки, тильт, пулы), следующая — после предыдущей: при лимите жертвуется то же, что и раньше.
+   * ponytail: сразу — столько же, сколько котировок; свой порог, если лимиты разойдутся.
+   */
+  async function readAhead(targets: Trade[], tilted: Set<string>) {
+    const settled = (t: Trade) => Date.parse(t.at) + 24 * HOUR_MS <= now;
+    const buys = targets.filter((t) => t.side === 'buy' && (settled(t) || movedThePrice(t)));
+    if (buys[0]) await value(buys[0]);
+    await atOnce(buys.map((t) => async () => {
+      const valued = await value(t);
+      if (valued && settled(t)) await fomoData(t, valued);
+    }));
+    await atOnce(trades.filter((t) => tilted.has(t.token.coinType)).reverse().map((t) => () => value(t)));
+    await atOnce(targets.filter((t) => t.price).map((t) => () => source.pools(t.token.coinType)));
+  }
+
   /**
    * Тильт у сделки не проверен — по истории, которая кончается ею, как в разборе одной сделки (ADR-0010).
    * Зовём после оценки монет тильта: берём только уже посчитанное, без запросов.
@@ -205,8 +248,10 @@ async function diagnoseTrades(
   // Сначала тонкий лёд: таких сделок мало, и лимит источника не должен кончиться раньше них.
   const order = [...trades].reverse().sort((a, b) => Number(movedThePrice(b)) - Number(movedThePrice(a)));
   const targets = only ? order.filter((t) => t.digest === only) : order;
+  const coins = tiltTokens(only ? trades.filter((t) => t.side === 'sell' || t.digest === only) : trades);
+  await readAhead(targets, coins);
   for (const trade of targets) {
-    const { side, price, token } = trade;
+    const { side, price } = trade;
     const at = Date.parse(trade.at);
     // Обе диагностики — про покупки; моложе суток FOMO ещё не оценить.
     if (side !== 'buy') continue;
@@ -227,9 +272,7 @@ async function diagnoseTrades(
     if (ice) diagnoses.push(ice);
 
     if (tooFresh) continue;
-    const pool = price?.pool ?? (await source.mainPool(token.coinType));
-    const quoteRate = await poolRate(trade, valued);
-    const candles = pool && (!price || quoteRate !== null) ? await source.candles(pool, token.coinType, at) : [];
+    const { quoteRate, candles } = await fomoData(trade, valued);
     if (candles.length === 0) {
       skip(trade, 'fomo');
       unpriced.add(trade.digest);
@@ -243,7 +286,6 @@ async function diagnoseTrades(
     else if (entryTiming(candles, trade.at, priceBeforeUsd).check.status !== 'ok') skip(trade, 'fomo');
   }
   // Тильт — последним: ему цены нужны на большем числе сделок (SPEC §14).
-  const coins = tiltTokens(only ? trades.filter((t) => t.side === 'sell' || t.digest === only) : trades);
   const priced: Parameters<typeof tilt>[0] = [];
   for (const trade of trades.filter((t) => coins.has(t.token.coinType)).reverse()) {
     priced.unshift({ trade, usd: (await value(trade))?.amountUsd ?? null });
