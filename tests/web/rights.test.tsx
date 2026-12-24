@@ -6,7 +6,7 @@ import { token } from '../../e2e/mocks';
 import type { Check, TokenResponse } from '../../src/contracts';
 import { text } from './text';
 
-const NOTE = 'UpgradeCap is held by the creator. It cannot change supply or freeze balances.';
+const NOTE = 'The creator can still change the code, but not the supply or balances.';
 const check = (id: Check['id'], title: string, detail: string, status: Check['status'] = 'ok'): Check =>
   ({ id, status, title, detail, source: 'Sui GraphQL' });
 

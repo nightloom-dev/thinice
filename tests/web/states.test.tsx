@@ -289,7 +289,7 @@ describe('внутри строки фактов', () => {
     await screen.unfold('Contract');
     await pass(SCREEN_STALE_MS);
     const row = screen.row('Contract');
-    const old = [/One address can mint more/, /The package cannot change the token/, /A test sale went through/, /Source: /, /UpgradeCap is held by the creator/, /Creator: /];
+    const old = [/One address can mint more/, /The package cannot change the token/, /A test sale went through/, /Source: /, /The creator can still change the code, but not the supply or balances\./, /Creator: /];
     for (const words of old) expect(row).toMatch(words);
     expect(screen.empty()).toEqual([]);
 

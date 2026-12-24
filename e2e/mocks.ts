@@ -47,7 +47,7 @@ const rights = (mint: Status): RightsReport => ({
     check("upgrade", "ok", "Upgrades", "The package cannot change the token"),
   ],
   creator: CREATOR,
-  notes: ["UpgradeCap is held by the creator. It cannot change supply or freeze balances."],
+  notes: ["The creator can still change the code, but not the supply or balances."],
   stamp,
 });
 
