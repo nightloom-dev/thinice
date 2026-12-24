@@ -4,7 +4,7 @@ import { Demo, type Snapshot } from '../../components/demo';
 import recorded from '../../components/demo/snapshot.json';
 import { usd } from '../../components/ink/pen';
 import { model } from '../../components/token-screen/model';
-import HomePage from '../../app/page';
+import CheckPage from '../../app/check/page';
 import { text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
@@ -44,8 +44,8 @@ describe('пример на старте', () => {
     expect(html(<Demo snapshot={null} />)).toBe('');
   });
 
-  test('на / по-прежнему одно поле ввода', () => {
-    const markup = html(<HomePage />);
+  test('на /check одно поле ввода', () => {
+    const markup = html(<CheckPage />);
     expect(markup.match(/<(textarea|input)/g)).toHaveLength(1);
     expect(markup).toContain('class="demo"');
   });

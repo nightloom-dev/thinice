@@ -4,7 +4,7 @@ import { LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockApi(page);
-  for (const url of ["/", tokenUrl(), `/w/${WALLET}`, "/agents"]) {
+  for (const url of ["/", "/check", tokenUrl(), `/w/${WALLET}`, "/agents"]) {
     await page.goto(url);
     await expect(page.getByText("Not an official Lofi product. Not financial advice.")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(375);

@@ -42,7 +42,7 @@ function looksLike(text: string) {
   return text.split(/\s+/).length > 6 ? 'X post' : 'Token';
 }
 
-/** Куда уходим сразу. null — остаёмся на главной: выбор или подсказка. */
+/** Куда уходим сразу. null — остаёмся на месте: выбор или подсказка. */
 export function hrefFor(result: ResolveResult): string | null {
   if (result.kind === 'token') return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'post' && result.coinType) return tokenHref(result.coinType, result.amountUsd);
