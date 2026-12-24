@@ -194,6 +194,23 @@ test('пост с суммой открытия возвращает на неё
   expect(same.fixUsd).toBeUndefined();
 });
 
+test('обещания из поста: пояснения те же, что на /post, — по ответу о монете; до него статусы ждут', () => {
+  const quotes = [{ quote: 'Mint is renounced', type: 'safety' as const }, { quote: 'liquidity is locked', type: 'other' as const }];
+  const explain = { amountUsd: 1_000, post: { claims: quotes, text: 'Mint is renounced, liquidity is locked' }, data: {
+    text: '', by: 'ai' as const, level: 'solid' as const, pricesAt: null,
+    claims: [{ quote: quotes[0]!.quote, status: 'supported' as const }, { quote: quotes[1]!.quote, status: 'not checkable' as const }],
+  } };
+  const claims = (part: Partial<ScreenState>) => text(render({ explain, ...part }).match(/<section class="detail" aria-label="Claims in the post".*?<\/section>/)![0]);
+  const lp = { id: 'lp', status: 'ok', title: 'Liquidity', detail: 'Burned', source: 'Sui GraphQL' } as const;
+  const seen = claims({ token: { data: { ...token(), lp } } });
+  expect(seen).toContain('supported Minting: this check found no problem.');
+  expect(seen).toContain('We can’t confirm a lock. Who holds the liquidity is under Pool in the full check.');
+  expect(claims({ token: {} })).toContain('Checking the claims…');
+  expect(claims({ token: {} })).not.toMatch(/supported|not checkable/);
+  // Отказ — тоже ответ: статусы есть, пояснение общее.
+  expect(claims({ token: down })).toContain('supported The mint, freeze, upgrade and sell checks found no problem.');
+});
+
 test('кластеры ещё грузятся: сумма и предварительный вердикт уже есть', () => {
   const markup = render({ clusters: {} });
   expect(main(markup)).toContain('$967 back');
@@ -642,6 +659,21 @@ describe('кошельки проверены не до конца', () => {
     const sold = render({ clusters: { data: partial('0') }, amountUsd: 100 });
     expect(level(sold)).toBe('Thin ice. Linked wallets are not fully checked for your $100.');
     expect(sold).toContain('>Show the 3 wallets we found</a>');
+  });
+
+  test('связанных групп две: ссылка считает кошельки обеих, как строка Holders; проверка полная — крупнейшей', () => {
+    const two = (tokens: [string, string], check = partial().check) => {
+      const { clusters: [first], ...rest } = partial(tokens[0]);
+      const clusters = [first!, { ...first!, id: 'g2', wallets: ['0xe1', '0xe2'], tokens: tokens[1] }, { ...first!, id: 'g3', kind: 'creator' as const, wallets: ['0xf1'] }];
+      return render({ clusters: { data: { ...rest, clusters, check } } });
+    };
+    const [some, more] = [coins(400_000), coins(1_000_000)];
+    // Вторая группа всё продала — её нет ни в строке Holders, ни на карте. Продали обе — ссылка про всех найденных.
+    for (const [tokens, count, row] of [[[more, some], 5, 'at least 5 linked wallets'], [[more, '0'], 3, 'at least 3 linked wallets'], [['0', '0'], 5, 'the 5 found have sold']] as const) {
+      expect(two([...tokens])).toContain(`>Show the ${count} wallets we found</a>`);
+      expect(text(fact(two([...tokens]), 'Holders'))).toContain(row);
+    }
+    expect(two([more, some], report('0').check)).toContain('>Show the 3 wallets</a>');
   });
 
   test('найденную часть не посчитать — причина в проверке, а не в котировке', () => {
@@ -1195,13 +1227,42 @@ describe('«почему» рядом с главной суммой', () => {
 });
 
 describe('под исходами — почему «Not checked»', () => {
-  const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine">.*?<\/p>/)![0]);
+  const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine outs-why">.*?<\/p>/)![0]);
 
-  test('DEEP: одна строка на все четыре и «Try again»; ниже и во фразе её нет', () => {
+  test('DEEP: названы обе причины, один раз на все четыре, и «Try again»; ниже и во фразе их нет', () => {
     expect(ways(render(deep)).filter((o) => o.sum === 'Not checked')).toHaveLength(4);
-    expect(under(deep)).toBe('Not enough data for these. Try again');
-    expect(text(render(deep)).split('Not enough data')).toHaveLength(2);
+    expect(under(deep)).toBe('Not all wallets were checked. Sales this big are not measured. Try again');
+    for (const cause of ['Not all wallets were checked', 'Sales this big']) expect(text(render(deep)).split(cause)).toHaveLength(2);
     expect(render(deep).match(/>Try again</g)).toHaveLength(1);
+  });
+
+  test('место занято под любые две причины и кнопку на любой ширине, и лишней строки нет; трёх причин не перечисляем', () => {
+    const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.outs-why \{ min-height: (\d)lh/gm)].map(([, media = '', count]) => ({
+      count: Number(count),
+      on: (screen: number) => media.split(', ').some((part) => [...part.matchAll(/(min|max)-width: (\d+)px/g)].every(([, side, px]) => (side === 'min' ? screen >= Number(px) : screen <= Number(px)))),
+    }));
+    expect(rules).toHaveLength(2);
+    // Кнопка — одно слово: внутри неё строка не рвётся.
+    const button = (line: string) => print(line.replace('_', ' '));
+    const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
+    const group = report(coins(1_000_000)), unknown = { ...group.check, status: 'unknown' as const };
+    const found = [group, { ...group, largestHolder: holder }, { ...group, check: unknown }, { ...report('0'), check: unknown, largestHolder: holder }, { ...NONE, largestHolder: holder }].map((data) => ({ data }));
+    const t = token();
+    const noSupply = { ...t, rights: { ...t.rights, token: { ...t.rights.token, supply: null } } };
+    const seen = new Set([deep, ...[...found, down].flatMap((clusters) => [{ data: t }, { data: noDecimals() }, { data: noSupply }, down].flatMap((token) =>
+      [curve, { ...curve, sell: curve.sell.filter((p) => p.usd < 3_000) }].flatMap((data) => [undefined, null].flatMap((queueUsd) => {
+        const part = { clusters, token, curve: { data }, wider: { data }, outcome: 'you' as const };
+        const { base: x } = model(state(part));
+        return { ...part, ...(queueUsd === null && { base: { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd, stamp: curve.stamp } } }) };
+      }))))].map(under));
+    const three = 'Not enough data for these. Try again';
+    expect([...seen]).toEqual(expect.arrayContaining([three, '', 'Not all wallets were checked. The exact quote could not price this sale. Try again']));
+    for (let screen = 320; screen <= 1440; screen++) {
+      const width = screen > 1100 ? 340 : screen > 860 ? 300 : screen - 40;
+      const tallest = Math.max(...[...seen].map((said) => lines(said.replace('Try again', 'Try_again'), 16, width, button)));
+      const held = rules.filter(({ on }) => on(screen)).at(-1)!.count;
+      expect([screen, tallest <= held, screen > 600 && screen <= 860 ? true : tallest === held]).toEqual([screen, true, true]);
+    }
   });
 
   test('причина общая — она и названа; «Try again» — только когда повтор может помочь', () => {
@@ -1210,10 +1271,10 @@ describe('под исходами — почему «Not checked»', () => {
     expect(under({ token: down, outcome: 'you' })).toBe('The coin was not checked. Try again');
     expect(under({ token: { data: noDecimals() }, outcome: 'you' })).toBe('Token decimals are unknown.');
     expect(under({ ...far, outcome: 'you' })).toBe('Sales this big are not measured.');
-    // Каждая причина с кнопкой — в одну строку и на телефоне в 360 px: место занято ровно под неё.
+    // Каждая причина с кнопкой — в одну строку и на телефоне в 360 px.
     const { clusters: [group], ...all } = report(coins(1_000_000));
     const partial = { ...all, check: { ...all.check, status: 'unknown' as const }, clusters: [group!] };
-    const seen = [deep, { clusters: down }, { token: down }, { token: { data: noDecimals() }, outcome: 'you' as const }, { clusters: { data: partial }, outcome: 'you' as const }].map(under);
+    const seen = [{ clusters: down }, { token: down }, { token: { data: noDecimals() }, outcome: 'you' as const }, { clusters: { data: partial }, outcome: 'you' as const }].map(under);
     expect(seen.at(-1)).toBe('Not all wallets were checked. Try again');
     for (const said of seen) expect([said, lines(said, 16, 320)]).toEqual([said, 1]);
     // Не посчитан сам выбранный исход: почему — уже во фразе, второй раз не пишем.
@@ -1224,7 +1285,7 @@ describe('под исходами — почему «Not checked»', () => {
   test('всё посчитано, ещё считается или пул не ответил — слов нет, а место под строку то же', () => {
     for (const part of [{}, { curve: {} }, { curve: down }]) {
       expect(under(part)).toBe('');
-      expect(render(part)).toMatch(/<p class="fine">\s*\u00a0<\/p>/);
+      expect(render(part)).toMatch(/<p class="fine outs-why">\s*\u00a0<\/p>/);
     }
   });
 
