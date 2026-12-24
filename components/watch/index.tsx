@@ -70,7 +70,9 @@ export function News() {
   );
 }
 
-const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print'> => (check?.backUsd == null ? { print: NOT_CHECKED } : { pen: check.backUsd });
+/** Подпись к сумме для узкого списка, где заголовков колонок нет. Нужна и у «Not checked»: иначе не видно, что не проверено. */
+const unit = 'comes back if you sell first';
+const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print' | 'unit'> => (check?.backUsd == null ? { print: NOT_CHECKED, unit } : { pen: check.backUsd, unit });
 /** Проверки, с которой сравнивать, ещё не было. */
 const unchecked = ({ boughtAt }: Coin) => (boughtAt ? 'Not checked since you bought' : 'Not checked yet');
 /** Кошелёк не читаем: монеты могли продать или купить не здесь. */
@@ -161,7 +163,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
             {boughtAt && <span>{COUNTED}</span>}
             <CoinType>{coinType}</CoinType>
           </>,
-          ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back } : worth(last)),
+          ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back, unit } : worth(last)),
           action: <>
             <Button variant="text" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop watching</Button>
             {/* Строки под шапкой на этой вкладке нет: новость закрывают здесь. */}

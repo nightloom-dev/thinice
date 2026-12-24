@@ -886,7 +886,7 @@ describe('кошелёк', () => {
     expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait']);
     expect(rows[0]!.querySelectorAll('[data-ink]').map((el) => el.dataset.ink)).toEqual(['ring', 'word']);
     expect(ends(rows[0]!.querySelectorAll('[data-ink]'))).toBeLessThanOrEqual(800);
-    expect(rows[2]!.querySelectorAll('[data-ink]').map((el) => el.textContent)).toEqual(['$420lost']);
+    expect(rows[2]!.querySelectorAll('[data-ink]').map((el) => el.textContent)).toEqual(['$420']);
     wait(900);
     expect(written(page.box)).toHaveLength(3);
     // Вернулись на вкладку: дописанное стоит на месте, остальное по-прежнему ждёт.
@@ -902,7 +902,7 @@ describe('кошелёк', () => {
     page.show(habits(month('0xd'), 30));
     // FOMO: сумма стала больше и добавилась сделка 10 декабря. Прежняя сделка и остальные ошибки на месте.
     const now = page.box.querySelectorAll('[data-writing]');
-    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$450 lost', '$420lost']);
+    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$450 lost', '$420']);
   });
 
   test('журнал: видно десять сделок, остальные — по «Show all»', () => {

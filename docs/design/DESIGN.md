@@ -194,6 +194,7 @@ you, press a crossed-out one to undo.» — прямо над кругами; п
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
   «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы, кроме самой
   вкладки Watching: там это уже стоит в списке, и закрывает новость «Close news» в строке монеты.
+  В узком списке, где шапки нет, под суммой и под «Not checked» мелко печатью «comes back if you sell first»; так же в «Since you bought».
   Пером в заголовке — первое, что подходит: «rights got worse on 1», «less comes back from 2», «more comes back from 1»,
   «2 changed». Фраза под ним — на сколько изменилась сумма и все новости разом, в том же порядке: «Rights got worse on 1,
   less comes back from 1.» Ни то ни другое не названо — «2 coins changed.» Часть новостей закрыта — «New: less comes back

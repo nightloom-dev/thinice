@@ -55,6 +55,8 @@ const SNAPSHOT: Snapshot = {
 };
 /** Полный тип монеты в строке не помещается: в тексте — короткий, целиком он в `title`. */
 const SHORT = '0xf22d…7503::LOFI::LOFI';
+/** Подпись под суммой: видна и слышна только в узком списке, в разметке — всегда. */
+const BACK = 'comes back if you sell first';
 const COIN = { coinType: LOFI, symbol: 'LOFI', amountUsd: 500, was: SNAPSHOT };
 const coin = (now?: Partial<Snapshot>, rest: Partial<Coin> = {}): Coin => ({ ...COIN, on: true, ...(now && { now: { ...SNAPSHOT, ...now } }), ...rest });
 const clusters = (supplyPct: number, status: 'ok' | 'unknown' = 'ok'): ClusterReport => ({
@@ -207,9 +209,9 @@ describe('вкладка Watching', () => {
   test('изменилось: старая сумма зачёркнута, новая пером, и сказано что', () => {
     const markup = list(coin({ backUsd: 103 }), coin({}, { coinType: '0x2::b::B', symbol: 'B' }));
     expect(text(markup)).toContain('Watching 2 coins, less comes back from 1 $297 less comes back than at first.');
-    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 Stop watching`);
+    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 ${BACK} Stop watching`);
     expect(markup).toMatch(/ti-struck[^>]*>\$400<svg/);
-    expect(text(markup)).toContain('If you buy for $500. Nothing changed. 0x2::b::B $400 Stop watching');
+    expect(text(markup)).toContain(`If you buy for $500. Nothing changed. 0x2::b::B $400 ${BACK} Stop watching`);
   });
 
   test('заголовок говорит, что изменилось: меньше, больше, а сумма прежняя — сколько монет', () => {
@@ -226,7 +228,7 @@ describe('вкладка Watching', () => {
     const markup = list(coin({ backUsd: 103 }), coin(rights({ mint: 'warn' }), { coinType: '0x2::b::B' }));
     expect(text(markup)).toContain('Watching 2 coins, rights got worse on 1 $297 less comes back than at first.');
     expect(markup).toContain('<span class="print-row">Mint rights got worse.</span>');
-    expect(text(markup)).toContain('Mint rights got worse. If you buy for $500. 0x2::b::B $400 Stop watching');
+    expect(text(markup)).toContain(`Mint rights got worse. If you buy for $500. 0x2::b::B $400 ${BACK} Stop watching`);
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.watching .ti-log th .print-row { color: var(--ink); }');
     expect(text(list(coin(rights({ upgrade: 'danger' }))))).toContain('rights got worse on 1');
     // Стало лучше — не тревога, но в строке названо так же.
@@ -351,7 +353,8 @@ describe('вкладка Watching', () => {
   test('на узком экране заголовков колонок нет: у суммы своя подпись, у вкладки — число', () => {
     const [screens, system] = ['screens', 'system'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')) as [string, string];
     expect(system).toMatch(/@container \(max-width: 820px\) \{\s*\.ti-log thead \{ display: none; \}/);
-    expect(screens).toMatch(/@container \(max-width: 820px\) \{[^@]*\.watching \.ti-log tbody th \+ td::after \{ content: "comes back if you sell first";/);
+    // Подпись одна и стоит в разметке (`unit` у Log), не в CSS: иначе она звучала бы дважды.
+    expect(screens).not.toContain('comes back if you sell first');
     expect(system).not.toMatch(/\.ti-tabs-line \.pen-small[^{]*\{ display: none/);
     put(coin({ backUsd: 103 }));
     expect(mount(<WalletTabs value="hand" own base="/w" />).textContent).toContain('Watching 1 new');
@@ -364,7 +367,7 @@ describe('вкладка Watching', () => {
       expect(text(part)).toContain('not fully checked');
       expect(text(part)).not.toContain('all quiet');
     }
-    expect(text(list(coin({ backUsd: null })))).toContain('Not checked Stop watching');
+    expect(text(list(coin({ backUsd: null })))).toContain(`Not checked ${BACK} Stop watching`);
   });
 
   test('пусто, ещё не прочитали, идёт проверка', () => {
@@ -659,7 +662,7 @@ describe('после покупки', () => {
     expect(markup).not.toContain('No new check yet');
     const list = text(html(<WatchingList coins={readCoins()} />));
     expect(list).toContain('Watching 1 coin, no new check yet');
-    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${SHORT} Not checked Stop watching`);
+    expect(list).toContain(`LOFI You paid $500. Not checked since you bought. ${COUNTED} ${SHORT} Not checked ${BACK} Stop watching`);
     vi.setSystemTime(LATER);
     vi.stubGlobal('fetch', server(at(LATER)));
     const box = mount(<Watching />);
@@ -780,10 +783,10 @@ describe('после покупки', () => {
 
   test('новой проверки ещё не было, проверка сорвалась, следим без покупки', () => {
     const since = (one: Coin) => text(html(<Since coin={one} />));
-    expect(since(coin(undefined, { boughtAt: START }))).toContain(`You paid $500 ${COUNTED} $400 No new check yet`);
+    expect(since(coin(undefined, { boughtAt: START }))).toContain(`You paid $500 ${COUNTED} $400 ${BACK} No new check yet`);
     expect(since(coin({ backUsd: null, why: 'Data source is unavailable' }, { boughtAt: START })))
-      .toContain('Could not compare: what comes back. Data source is unavailable Not checked');
-    expect(since(coin({}))).toMatch(/Since you started watching .*You looked at \$500 \$400 .*Nothing changed\. \$400/);
+      .toContain(`Could not compare: what comes back. Data source is unavailable Not checked ${BACK}`);
+    expect(since(coin({}))).toMatch(/Since you started watching .*You looked at \$500 \$400 comes back if you sell first .*Nothing changed\. \$400 comes back if you sell first/);
     expect(since(coin({}))).toContain('We check when you open this page.');
   });
 });
