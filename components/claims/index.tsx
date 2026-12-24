@@ -1,6 +1,6 @@
 // Пост из X: цитата и блок «Claims in the post» (SPEC §8.2, AC-6). Обещания — печатью, жест — наш ответ (ADR-0031).
 import type { ReactNode } from 'react';
-import type { CheckId, Explanation, ParsedInput, Status, TokenResponse } from '../../src/contracts';
+import type { Check, CheckId, Explanation, ParsedInput, Status, TokenResponse } from '../../src/contracts';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
 import { count, STROKE } from '../ink/pen.ts';
@@ -42,13 +42,15 @@ const WHY: Record<Claim['type'], Record<ClaimStatus, string>> = {
 // Одна проверка прав вместо общей фразы о четырёх: в цитате названо только это право.
 const NAMED: Partial<Record<CheckId, RegExp>> = { mint: /mint/i, freeze: /fr(?:ee|o)z/i, upgrade: /upgrad/i };
 const MEANS: Record<Status, ClaimStatus> = { ok: 'supported', warn: 'contradicted', danger: 'contradicted', unknown: 'not checkable' };
+// Что нашла проверка — её первая фраза: вторая бывает только о паузе переводов и не помещается на место пояснения.
+const finding = ({ detail }: Check) => `${detail.replace(/\.(\s.*)?$/, '')}.`;
 const LIQUIDITY = /\b(?:liquidity|lps?|pools?)\b/i;
 const LOCK = /\b(?:lock|burn)/i;
 // Размер — сумма: «$5M», «500k», «2 million», «5,000,000». В «2 pools» и «100% of LP» числа не о нём.
 const SIZE = /\$ ?\d|\d ?(?:[kmb]|thousand|million|billion)\b|\d,\d{3}/i;
 
 /** Пояснение к статусу. `token` — ответ о монете: с ним видно, какое право названо и есть ли что смотреть в Pool; `where` — где эта строка. */
-export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp' | 'liquidity'>, where = 'in the full check'): string {
+export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'sellable' | 'lp' | 'liquidity'>, where = 'in the full check'): string {
   if (type === 'other' && LIQUIDITY.test(quote)) {
     if (LOCK.test(quote)) {
       const holders = token?.lp && token.lp.status !== 'unknown';
@@ -59,10 +61,14 @@ export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<
     }
   }
   if (type === 'safety') {
-    const [right, ...others] = token?.rights.checks.filter(({ id }) => NAMED[id]?.test(quote)) ?? [];
+    const checks = token?.rights.checks ?? [];
+    const [right, ...others] = checks.filter(({ id }) => NAMED[id]?.test(quote));
     // Статус решила другая из четырёх проверок — называть эту нельзя.
-    // Что она нашла — её первая фраза: вторая бывает только о паузе переводов и не помещается на место пояснения.
-    if (right && !others.length && MEANS[right.status] === status) return `${right.detail.replace(/\.(\s.*)?$/, '')}.`;
+    if (right && !others.length && MEANS[right.status] === status) return finding(right);
+    // Расходится, а флагов нет: обещали, что код не обновить, а его ещё можно (ADR-0012).
+    const upgrade = checks.find(({ id, status }) => id === 'upgrade' && status === 'ok');
+    const flagged = [...checks, token?.sellable].some((check) => check && MEANS[check.status] === 'contradicted');
+    if (status === 'contradicted' && upgrade && !flagged) return finding(upgrade);
   }
   return WHY[type][status];
 }

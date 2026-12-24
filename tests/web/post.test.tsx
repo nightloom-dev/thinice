@@ -9,7 +9,7 @@ import { STROKE } from '../../components/ink/pen.ts';
 import { POST_EXAMPLE, ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
-import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
+import type { ApiError, Check, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { fontWidth } from './font.ts';
 import { gluedText, rightsAnswers, text } from './text';
 
@@ -477,12 +477,33 @@ describe('пояснение к статусу', () => {
   });
 
   const common = 'The mint, freeze, upgrade and sell checks found no problem.';
+  const flagged = 'At least one of the mint, freeze, upgrade or sell checks raised a flag.';
+  const upgrade = (part: Partial<Check>): Data => {
+    const { rights, ...rest } = token(), [mint, freeze, was] = rights.checks;
+    return { ...rest, rights: { ...rights, checks: [mint, freeze, { ...was, ...part }] } };
+  };
+  const unsellable = (): Data => ({ ...token(), sellable: { ...token().sellable, status: 'danger', detail: 'The network rejects a sale' } });
+
   test('названо одно право — сказано, что нашла его проверка; не одно или нет ответа о монете — общая фраза', () => {
-    for (const [quote, found] of [['Mint is renounced', 'No one can mint more'], ['no one can freeze you', 'No deny list'], ['can’t be frozen', 'No deny list'], ['not upgradeable', 'The package cannot change the token']] as const) {
-      expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${found}.`);
+    const destroyed = 'The UpgradeCap is destroyed: the package cannot be upgraded';
+    for (const [quote, found] of [['Mint is renounced', 'No one can mint more'], ['no one can freeze you', 'No deny list'], ['can’t be frozen', 'No deny list'], ['not upgradeable', destroyed]] as const) {
+      expect(why(quote, 'safety', 'supported', upgrade({ detail: destroyed })), quote).toBe(`supported ${found}.`);
       expect(why(quote, 'safety', 'supported', null), quote).toBe(`supported ${common}`);
     }
     for (const quote of ['no mint, no freeze', 'not a honeypot']) expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${common}`);
+  });
+
+  test('обещали, что код не обновить, а UpgradeCap жив и флагов нет — сказано, что обновить можно; флаг есть — общая фраза', () => {
+    for (const quote of ['not upgradeable', 'Immutable contract', 'the code can’t be changed']) {
+      expect(why(quote, 'safety', 'contradicted'), quote).toBe('contradicted The package can be upgraded, but an upgrade cannot change the supply.');
+      for (const data of [token('danger'), unsellable(), upgrade({ status: 'unknown', detail: 'Could not look up the UpgradeCap' }), null]) {
+        expect(why(quote, 'safety', 'contradicted', data), quote).toBe(`contradicted ${flagged}`);
+      }
+    }
+    // Флаг у самой проверки обновления: названа — её находка.
+    const held = 'The UpgradeCap is held by the creator: the package can be changed';
+    expect(why('not upgradeable', 'safety', 'contradicted', upgrade({ status: 'warn', detail: held }))).toBe(`contradicted ${held}.`);
+    expect(why('Immutable contract', 'safety', 'contradicted', upgrade({ status: 'warn', detail: held }))).toBe(`contradicted ${flagged}`);
   });
 
   test('находка — первая фраза проверки, точка в конце одна', () => {
@@ -536,7 +557,7 @@ describe('пояснение к статусу', () => {
   test('статус решила другая проверка — названную в цитате не виним', () => {
     expect(why('Mint is renounced', 'safety', 'contradicted', token('danger'))).toBe('contradicted One address can mint more.');
     expect(why('Mint is renounced', 'safety', 'not checkable', token('unknown'))).toBe('not checkable One address can mint more.');
-    expect(why('Mint is renounced', 'safety', 'contradicted')).toBe('contradicted At least one of the mint, freeze, upgrade or sell checks raised a flag.');
+    expect(why('Mint is renounced', 'safety', 'contradicted', unsellable())).toBe(`contradicted ${flagged}`);
     expect(why('Mint is renounced', 'safety', 'not checkable')).toBe('not checkable Not all of the mint, freeze, upgrade and sell checks could run.');
   });
 });
