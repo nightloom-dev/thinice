@@ -16,8 +16,8 @@ export const pct = (share: number) => {
 /** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». */
 export const growth = (percent: number) => (percent < 1_000 ? `${percent.toLocaleString('en-US')}%`
   : `about ${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2 })}×`);
-/** Доля выпуска, уже в процентах. Три значащие цифры: ранние группы держат и 0.002%, это не ноль. */
-export const sharePct = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
+/** Доля выпуска, уже в процентах. Правило то же, что у текста проверки (`percent` в lib/clusters.ts): они стоят рядом. 0.002% — не ноль. */
+export const sharePct = (n: number) => (n > 0 && n.toFixed(2) === '0.00' ? 'under 0.01%' : `${Number(n.toFixed(2))}%`);
 /** Число со словом: «1 trade», «3 trades». */
 export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;

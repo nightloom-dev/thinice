@@ -1,7 +1,7 @@
 // «A tracker says / we checked» (DESIGN.md «Факты»): слева печать — что видно в трекере, справа пером — что нашли мы.
 // Доказательства — внутри строк, под ними Explanation. Данные и открытая строка приходят аргументом.
 import { FactList, type FactRow } from '../ink/lists.tsx';
-import { shortAddress } from '../ink/pen.ts';
+import { CoinType } from '../ui';
 import { Contract, contractAnswer } from './contract.tsx';
 import { Explanation } from './explanation.tsx';
 import { Holders, holdersAnswer } from './holders.tsx';
@@ -25,25 +25,27 @@ export function Facts({ coinType, state, m, open, onOpen, shown, onToggle, onChe
   const { token, clusters, curve, holding } = state;
   const { counted, curves } = m;
   const pools = token.data?.liquidity.pools ?? [];
-  // Ждём — пусто, источник отказал — «Not reported»: ноль был бы неправдой.
-  const says = (known: string | false | undefined, waiting: boolean) => known || (waiting ? BLANK : 'Not reported');
   const asking = !token.data && !token.error;
   const counting = !counted && !clusters.error;
+  const checked = counted && counted.check.status !== 'unknown';
   const buying = holding === undefined;
   const rows: (FactRow & { id: FactId })[] = [
     {
-      id: 'holders', name: 'Holders', waiting: counting, ...holdersAnswer(m),
-      says: says(counted && counted.check.status !== 'unknown' && `${counted.analysedWallets} analysed`, counting),
+      id: 'holders', name: 'Holders', waiting: counting, ...holdersAnswer(m, clusters.error?.message),
+      // Счёт наш, а не трекера: черта читалась бы как «посчитали неверно». Проверить не удалось — причина справа.
+      plain: true, small: true, says: checked ? `${counted.analysedWallets} wallets checked` : counting ? BLANK : '',
       detail: <Holders {...{ coinType, state, m, shown, onToggle }} />,
     },
     {
-      id: 'pool', name: 'Pool', waiting: !curves && !curve.error, ...poolAnswer(m),
-      says: says(pools.length > 0 && short(token.data!.liquidity.tvlUsd), asking),
+      // Без ответа о монете нет ни TVL, ни проверок: перо зачеркнуло бы пустое место.
+      id: 'pool', name: 'Pool', waiting: asking || (!curves && !curve.error), ...(!asking && poolAnswer(m)),
+      // Источник отказал — «Not reported»: ноль был бы неправдой, а зачёркивать тут нечего.
+      plain: !pools.length, says: pools.length ? short(token.data!.liquidity.tvlUsd) : asking ? BLANK : 'Not reported',
       detail: <Pool state={state} m={m} />,
     },
     {
       id: 'contract', name: 'Contract', waiting: asking, ...contractAnswer(token.data),
-      says: shortAddress(coinType.split('::')[0]!),
+      small: true, says: <CoinType>{coinType.split('::')[0]!}</CoinType>,
       detail: <Contract coinType={coinType} state={state} />,
     },
     // Симуляция и объяснение — про покупку: в «Holding» их нет.

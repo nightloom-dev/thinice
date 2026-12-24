@@ -77,7 +77,7 @@ describe('карта кошельков', () => {
     const markup = map(groups, new Set([address(1)]));
     expect(count(markup, 'ti-stroke-pen')).toBe(2); // кольцо и крест
     expect(count(markup, 'aria-pressed="true"')).toBe(1);
-    expect(markup).toContain('aria-pressed="true" aria-label="0xaaaa…aaa1, holds 0.002% of supply. Sells before you"');
+    expect(markup).toContain('aria-pressed="true" aria-label="0xaaaa…aaa1, holds under 0.01% of supply. Sells before you"');
     expect(count(map(groups), 'aria-pressed="false"')).toBe(3);
   });
 
@@ -109,8 +109,8 @@ describe('карта кошельков', () => {
     const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'the creator’s group, 8 wallets' });
     const markup = map([big, tiny]);
     expect(count(markup, '<circle')).toBe(60);
-    expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.0131% of supply"');
-    expect(markup).toContain('one of 8 wallets that hold 0.0131% together');
+    expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.01% of supply"');
+    expect(markup).toContain('one of 8 wallets that hold 0.01% together');
     expect(text(markup)).toContain('the creator’s group, 8 wallets');
     expect(text(markup)).toContain('and 338 more wallets');
   });

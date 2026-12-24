@@ -39,7 +39,7 @@ describe('список кластеров', () => {
   test('группы: цифры, связи словами, ссылки, крупнейший держатель, источник', () => {
     const markup = render(REPORT);
     const shown = text(markup);
-    expect(shown).toContain(`3 linked wallets 12.3% of supply In 24 h: down 1.5K tokens Worth: ${usd(sell(curve, 4_000_000)!)}`);
+    expect(shown).toContain(`3 linked wallets 12.35% of supply In 24 h: down 1.5K tokens Worth: ${usd(sell(curve, 4_000_000)!)}`);
     expect(shown).toContain('3 linked wallets: why one owner Shared funding source Direct token transfer Addresses (3)');
     expect(shown).toContain(`Largest among analysed wallets: ${BIG} holds 7.5% of supply.`);
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
@@ -58,8 +58,8 @@ describe('список кластеров', () => {
   test('группа создателя названа отдельно, пусть и первой в ответе', () => {
     const beyond = { ...CREATOR, tokens: '900000000000000000' }; // за сеткой кривой
     const shown = text(render({ ...REPORT, clusters: [beyond, LINKED] }));
-    expect(shown).toContain('The creator 0.002% of supply In 24 h: no change Worth: not checked');
-    expect(shown).toContain('3 linked wallets 12.3% of supply');
+    expect(shown).toContain('The creator under 0.01% of supply In 24 h: no change Worth: not checked');
+    expect(shown).toContain('3 linked wallets 12.35% of supply');
   });
 
   test('пустые группы свёрнуты в одну строку, creator с монетами остаётся', () => {

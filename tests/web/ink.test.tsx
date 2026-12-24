@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { iceOf, iceState, lossLevel, penText, queueLevel, STROKE } from '../../components/ink/pen.ts';
+import { iceOf, iceState, lossLevel, penText, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -59,4 +59,8 @@ test('зачёркнутая сумма остаётся текстом, штр�
   const html = renderToStaticMarkup(<Struck amountUsd={2000} backUsd={707} />);
   expect(html).toContain('$2,000');
   expect(html).toContain('aria-hidden="true"');
+});
+
+test('доля выпуска: две цифры после точки, как в тексте проверки; ненулевая — не «0%»', () => {
+  expect([6.69, 12.3456, 30, 0.0131, 0.002, 0].map(sharePct)).toEqual(['6.69%', '12.35%', '30%', '0.01%', 'under 0.01%', '0%']);
 });

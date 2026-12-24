@@ -121,10 +121,10 @@
 
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
-| Holders | столько-то кошельков среди проверенных | «one owner, 6.7%» или «no links found» | «What comes back if they sell first», почему это один владелец, ссылка на карту |
+| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли | «What comes back if they sell first», почему это один владелец, ссылка на карту |
 | Pool | объявленный TVL | «about $2.6K moves it 20%» | лесенка глубины 10, 20, 50 %, таблица пулов, LP, объём |
-| Contract | короткий адрес контракта | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
-| Simulation | «Our formula says $X» | «the network says $Y» | котировка, разница, чекпоинт, кнопка «Check against live network state» |
+| Contract | короткий адрес контракта, мелко | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
+| Simulation | «Our formula says $X» | «the network says $Y»; до запуска — печатью «not run yet» | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
 
 Под фактами — абзац Explanation с пометкой «template» или «written by AI».
 

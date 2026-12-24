@@ -14,8 +14,8 @@ export { NOT_CHECKED };
 export const BLANK = '\u00a0';
 
 export interface FactProps { state: ScreenState; m: ReturnType<typeof model> }
-/** Ответ пером. Пусто — главное в строке не проверено. */
-export type Answer = Pick<FactRow, 'truth' | 'state'>;
+/** Ответ пером. Пусто — главное в строке не проверено; `none` — почему. */
+export type Answer = Pick<FactRow, 'truth' | 'state' | 'none'>;
 /** Чем зачеркнуть чужие слова. Галочка — только когда в строке проверено всё и всё хорошо. */
 export const GESTURE = { bad: 'through', warn: 'cracks', unknown: 'cracks', ok: 'holds' } as const satisfies Record<Tone, FactRow['state']>;
 

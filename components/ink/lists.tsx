@@ -62,8 +62,15 @@ export function EventList({ items, value, onChange, onDone, title = 'Before you 
   );
 }
 
-/** `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки, `waiting` — ждём только эту. */
-export interface FactRow { id: string; name: string; says: string; state?: Ice; truth?: string; detail?: ReactNode; waiting?: boolean }
+/**
+ * `says` — слова трекера или проекта, `truth` — что нашли мы, `detail` — доказательства внутри строки, `waiting` — ждём только эту.
+ * `plain` — слева наш счёт или чужих слов нет: зачёркивать нечего. `small` — слева адрес или счёт: они не крупнее ответа.
+ * `none` — печать справа, когда `truth` нет: почему не проверено.
+ */
+export interface FactRow {
+  id: string; name: string; says: ReactNode; plain?: boolean; small?: boolean;
+  state?: Ice; truth?: string; none?: ReactNode; detail?: ReactNode; waiting?: boolean;
+}
 /**
  * `waiting` — проверки ещё идут: правая колонка пустая, но место под ответ и «we checked» занято — страница не прыгает.
  * `about` — о чём факты (монета): поправку к каждой перо пишет один раз, когда строка попала на экран.
@@ -74,14 +81,14 @@ export function FactList({ rows, open, onOpen, waiting = false, about = '', says
   return (
     <section className="ti-facts" aria-label={label} aria-busy={waiting || rows.some((row) => row.waiting)}>
       <h2 className="ti-facts-head print-row">{says}<Pen>{rows.some((row) => row.truth !== undefined) ? 'we checked' : '\u00a0'}</Pen></h2>
-      {rows.map(({ id, name, says: said, state = 'cracks', truth, detail, waiting: asked = waiting }) => {
+      {rows.map(({ id, name, says: said, plain, small, state = 'cracks', truth, none = NOT_CHECKED, detail, waiting: asked = waiting }) => {
         const shown = open === id;
         const cells = (
           <>
             <span className="print-row">{name}</span>
-            <span className="print-says">{truth === undefined ? said : <Struck state={state}>{said}</Struck>}</span>
+            <span className={small ? 'print-base' : 'print-says'}>{truth === undefined || plain ? said : <Struck state={state} small={small}>{said}</Struck>}</span>
             {truth === undefined
-              ? <span className="ti-fact-none print-row">{asked ? '\u00a0' : NOT_CHECKED}</span>
+              ? <span className="ti-fact-none print-row">{asked ? '\u00a0' : none}</span>
               : <Pen size="total">{state === 'holds' && <Tick />}{truth}</Pen>}
           </>
         );
