@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Explanation, ParsedInput } from '../../src/contracts';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
-import { STROKE } from '../ink/pen.ts';
+import { count, STROKE } from '../ink/pen.ts';
 import { type Post, POST_CUT } from '../post-memo';
 
 type Claim = ParsedInput['claims'][number];
@@ -58,10 +58,13 @@ export function Tweet({ post: { text, claims, truncated } }: { post: Post }) {
   );
 }
 
-export const headline = (data: Explanation['claims']) => {
-  const wrong = data.filter(({ status }) => status === 'contradicted').length;
-  if (wrong === 0) return 'No claim is contradicted by the checks';
-  return `${wrong} of ${data.length} claims ${wrong === 1 ? 'doesn’t' : 'don’t'} match the chain`;
+/** Сколько обещаний расходится с сетью, а если ни одного — сколько из них вообще удалось проверить: «не опровергнуто» ещё не «верно». */
+export const headline = (statuses: (ClaimStatus | undefined)[]) => {
+  const having = (status: ClaimStatus) => statuses.filter((one) => one === status).length;
+  const wrong = having('contradicted'), right = having('supported');
+  if (wrong) return `${wrong} of ${statuses.length} claims ${wrong === 1 ? 'doesn’t' : 'don’t'} match the chain.`;
+  const checked = `We could check ${right} of ${count(statuses.length, 'claim')}.`;
+  return right ? `${checked} ${right === 1 ? 'It matches' : 'They match'} the chain.` : checked;
 };
 
 /** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста дают тему для пояснения. */
@@ -69,7 +72,7 @@ export function Claims({ data, claims = [], error }: { data?: Explanation['claim
   const rows: { quote: string; status?: ClaimStatus }[] = data ?? claims;
   return (
     <section className="detail" aria-label="Claims in the post" aria-busy={!data && error === undefined}>
-      <h2 className="print-row">{data?.length ? headline(data) : 'Claims in the post'}</h2>
+      <h2 className="print-row">{data?.length ? headline(data.map(({ status }) => status)) : 'Claims in the post'}</h2>
       <ul className="rights">
         {rows.map(({ quote, status }, i) => {
           const type = claims.find((claim) => claim.quote === quote)?.type;

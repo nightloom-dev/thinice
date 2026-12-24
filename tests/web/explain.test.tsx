@@ -85,7 +85,10 @@ describe('обещания', () => {
     const [first, second, third] = sample('ai').claims;
     expect(text(html(<Claims data={[third!, third!, second!]} />))).toContain('2 of 3 claims don’t match the chain');
     const calm = html(<Claims data={[first!, second!]} claims={[{ quote: first!.quote, type: 'price_target' }, { quote: second!.quote, type: 'safety' }]} />);
-    expect(text(calm)).toContain('No claim is contradicted by the checks');
+    // «Не опровергнуто» — не «верно»: сказано, сколько удалось проверить.
+    expect(text(calm)).toContain('We could check 1 of 2 claims. It matches the chain.');
+    expect(text(html(<Claims data={[second!, second!, first!]} />))).toContain('We could check 2 of 3 claims. They match the chain.');
+    expect(text(html(<Claims data={[first!]} />))).toMatch(/^We could check 0 of 1 claim\. going to 10x/);
     expect(text(calm)).toContain('going to 10x not checkable A price forecast.');
     expect(text(calm)).toContain('supported The mint, freeze, upgrade and sell checks found no problem.');
   });

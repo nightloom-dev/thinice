@@ -113,7 +113,25 @@ describe('текст по строкам', () => {
     expect(sums('Aped $3k, 10x soon', ['Aped $3k, 10x soon'])).toEqual([]);
     expect(read(hype, hypeQuotes, 1_000)).toEqual(read(hype, hypeQuotes, 3_000));
     for (const same of ['$3k', '$3K', '$3,000', '$3000', '3000$', '3k$', '$3,000.00']) expect(sums(`Aped ${same}. LFG`, []), same).toEqual([same]);
-    for (const other of ['$3m', '$3.5k', '$30k', '13000$', '$3kk', '$LOFI3000', '3000']) expect(sums(`Aped ${other}. LFG`, []), other).toEqual([]);
+    for (const other of ['$3m', '$3.5k', '$30k', '13000$', '$3kk', '$LOFI3000']) expect(sums(`Aped ${other}. LFG`, []), other).toEqual([]);
+  });
+
+  test('число без «$» — сумма, только если равно сумме из разбора и считает доллары', () => {
+    const sums = (text: string, quotes: string[] = [], amountUsd = 5_000) => splitPost(text, quotes, amountUsd).lines.flatMap(({ sum }) => sum ?? []);
+    for (const same of ['5k', '5K', '5,000', '5000']) {
+      for (const end of ['', '.', ', you should too', ' into it', ' USDC', '!🚀', '\nHolders are up']) expect(sums(`I just put in ${same}${end}`), same + end).toEqual([same]);
+      expect(sums(`I just put in ${same}, you should too`, [], 1_000), same).toEqual([]);
+    }
+    // Множитель, люди, монеты, доля, предел и номер — не деньги, даже когда число совпало.
+    for (const other of ['5kx', '5000x', '5k holders', '5,000 wallets', '5k on-chain wallets', '5k investors', '5k LOFI', '5k $LOFI', '5000%', '5k+', '5k-10k', '1-5k', '#5000', '€5k', '0.5k']) {
+      expect(sums(`LFG ${other}`), other).toEqual([]);
+    }
+    expect(sums('easy 20x from here', [], 20)).toEqual([]);
+    expect(sums('I put in 5k, easy 20x', ['I put in 5k'])).toEqual([]);
+    // Из двух одинаковых берём ту, что точно деньги.
+    expect(sums('Already 5k holders. I put in 5k')).toEqual(['5k']);
+    expect(splitPost('Already 5k holders. I put in 5k', [], 5_000).lines.at(-1)).toMatchObject({ before: 'I put in ', sum: '5k' });
+    expect(sums('Day 5000. Aped $5k')).toEqual(['$5k']);
   });
 
   test.each<[string, string[], string[]]>([
@@ -211,6 +229,61 @@ describe('разбор поста', () => {
     expect(text(render({ claims: [] }))).toContain('We found no claims in this post.');
     expect(text(render({ text: 'a '.repeat(3_000), claims: [] }))).toContain('longer than 4,000 characters');
     expect(text(render())).not.toContain('longer than');
+  });
+});
+
+describe('первая строка', () => {
+  const aped = `${post}. Aped $500`;
+  /** Что в ней видно: без строки, которая держит место. */
+  const first = (part: Partial<Checked> = {}) => text(/<div class="post-from.*?(?=<p class="held"|<ul>)/.exec(render({ text: aped, ...part }))![0]);
+  const calm: ExplainResponse = { ...explained, claims: explained.claims.map((claim, i) => ({ ...claim, status: i === 1 ? 'supported' : 'not checkable' })) };
+
+  test('сколько проверили и что вышло, следом — сколько вернётся с суммой из поста, та же сумма, что внизу', () => {
+    const [, back] = /(\$\d+) back/.exec(text(render().split('What comes back')[1]!))!;
+    const money = `Follow it with $500 and ${back} comes back if price returns to where it was before you bought and you sell first.`;
+    expect(first({ explain: { data: calm } })).toBe(`We could check 1 of 3 claims. It matches the chain. ${money}`);
+    expect(first()).toBe(`1 of 3 claims doesn’t match the chain. ${money}`);
+    expect(first({ claims: [] })).toBe(`We found no claims in this post. ${money}`);
+    // Крупная сумма пером на экране одна: здесь — мелко.
+    const markup = render({ text: aped });
+    expect(markup.split('<ul>')[0]).toContain(`and <span class="ti-pen pen-value" data-ink="word">${back}</span> comes back`);
+    expect(markup.match(/pen-amount/g)).toHaveLength(1);
+  });
+
+  test('чужой статус в счёт проверенных не идёт', () => {
+    const claims = [{ quote: 'other', status: 'supported' as const }, ...calm.claims.slice(1)];
+    expect(first({ explain: { data: { ...calm, claims } } })).toContain('We could check 1 of 3 claims.');
+  });
+
+  test('продать нельзя — $0 и причина; цена не пришла, суммы в посте или монеты нет — фразы нет', () => {
+    const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
+    expect(first({ state: { ...state, token: { data: blocked } } })).toContain('Follow it with $500 and $0 comes back. A test sale failed.');
+    expect(first({ state: { ...state, curve: { error } } })).toBe('1 of 3 claims doesn’t match the chain.');
+    for (const part of [{ text: post }, { coin: { ...coin, amountUsd: 700 } }, { coin: undefined }]) expect(render({ text: aped, ...part })).not.toContain('Follow it');
+  });
+
+  test('пока суммы нет — место под фразу занято строкой, которую не видно и не слышно', () => {
+    const held = (part: Partial<Checked> = {}) => /<p class="held" aria-hidden="true">.*?<\/p>/.exec(render({ text: aped, ...part }))?.[0];
+    for (const part of [{ state: undefined }, { explain: undefined }]) {
+      expect(first(part)).toBe('checking the claims');
+      expect(held(part)).toBe(held());
+    }
+    // Самый длинный исход: ни один ответ строк не прибавит.
+    expect(text(held()!)).toMatch(/^We could check 3 of 3 claims\. They match the chain\. .* the largest holder among analysed wallets sells first\.$/);
+    expect(held({ text: post })).toBeUndefined();
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    expect(css).toContain('.post-from > * { grid-area: 1 / 1; } .post-from > .held { visibility: hidden; }');
+  });
+
+  test('«5k» без знака доллара — та же фраза и своя строка с суммой назад', () => {
+    const markup = render({ text: `${post}. I just put in 5k, you should too`, coin: { ...coin, amountUsd: 5_000 }, state: { ...state, amountUsd: 5_000 } });
+    expect(text(markup)).toMatch(/Follow it with \$5,000 and \$[\d,]+ comes back if price returns/);
+    expect(text(rows(markup).at(-1)!)).toMatch(/^I just put in 5k , you should too \$[\d,]+ back If price returns/);
+  });
+
+  test('кнопка карточки называется как на экране токена', () => {
+    expect(render()).toMatch(/<button[^>]*>Share<\/button>/);
+    expect(render()).not.toContain('Card for X');
   });
 });
 
