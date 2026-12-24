@@ -146,8 +146,8 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
 /** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. */
 function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null }) {
   const count = wallets.length;
-  /** `big` — как писать от тысячи долларов. Без decimals сумма — NaN. */
-  const sum = (usd: number | null, big = usdSmall) => (usd === null || Number.isNaN(usd) ? NOT_CHECKED : (usd < 1_000 ? usdSmall : big)(usd));
+  /** Без decimals сумма — NaN. */
+  const sum = (usd: number | null, print: (usd: number) => string) => (usd === null || Number.isNaN(usd) ? NOT_CHECKED : print(usd));
   let title = sells.replace(/^The (.*) sells$/, 'What we know about the $1');
   let why = ['Not in any linked group we found'];
   if (group) {
@@ -178,7 +178,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
         <ul className="why print-text facts-2">
           <li><span>Still {count === 1 ? 'holds' : 'hold'}</span><b>{sharePct(supplyPct)} of supply</b></li>
           {worth && <li><span>On paper</span><b>{sum(worth.paper, short)}</b></li>}
-          {worth && <li><span>If sold at once</span><b>{sum(worth.sold)}</b></li>}
+          {worth && <li><span>If sold at once</span><b>{sum(worth.sold, usdSmall)}</b></li>}
           <li><span>Change</span><b>{group ? `${count === 1 ? 'Holds' : 'Hold'} ${sinceYesterday(group.netChange24h, decimals, supply)}` : NOT_CHECKED}</b></li>
         </ul>
       </div>
