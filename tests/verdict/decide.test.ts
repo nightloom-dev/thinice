@@ -39,7 +39,7 @@ test.each([
   [6.6912, '6.69%'],
   [12.345, '12.35%'],
 ])('доля кластеров %d в причине — как на экране, до сотых: %s', (clustersSupplyPct, share) => {
-  expect(decide(input({ clustersSupplyPct })).reason.text).toBe(`Linked wallets hold ${share} of supply, ahead of your $1,000`);
+  expect(decide(input({ clustersSupplyPct })).reason.text).toBe(`Linked wallets hold ${share} of supply and can sell before your $1,000`);
 });
 
 // AC-2: TreasuryCap у обычного адреса приходит как mint = danger.

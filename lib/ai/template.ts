@@ -5,7 +5,7 @@ import type { CheckId, ExplainInput, Explanation, Verdict } from "../../src/cont
 const HEADLINE: Record<Verdict["level"], [word: string, text: string]> = {
   solid: ["Safe", "the checks we ran found no serious risk."],
   cracking: ["Thin ice", "read the risks before you buy."],
-  broken: ["Danger", "this purchase carries a serious risk."],
+  broken: ["Danger", "you could lose a large part of this money."],
 };
 
 export const verdictWord = ({ level, reason }: Verdict) =>
