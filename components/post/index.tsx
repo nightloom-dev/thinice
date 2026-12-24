@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { CurveResponse, ExplainResponse, TokenResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { load, loadClusters } from '../load';
-import { type Answer, ask, hrefFor, remember, ResolveAnswer } from '../smart-input';
+import { type Answer, ask, hrefFor, POST_EXAMPLE, remember, ResolveAnswer } from '../smart-input';
 import { model, type ScreenState } from '../token-screen/model';
 import { type Checked, PostView } from './view';
 
@@ -33,6 +33,7 @@ export function PostScreen() {
   const [answer, setAnswer] = useState<Answer | null>(null);       // под полем: выбор монеты или почему разбора нет
   const [checked, setChecked] = useState<Checked | null>(null);
   const pending = useRef<AbortController>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const reading = !!checked && !checked.coin;
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -93,7 +94,7 @@ export function PostScreen() {
     <>
       <form className="find big post-ask" onSubmit={(event) => { event.preventDefault(); void read(text); }}>
         <textarea
-          className="ti-input print-field" aria-label="Text of an X post" placeholder="Paste the text of the post" rows={3}
+          ref={field} className="ti-input print-field" aria-label="Text of an X post" placeholder="Paste the text of the post" rows={3}
           autoComplete="off" spellCheck={false} value={text} onKeyDown={enter}
           onChange={(event) => {
             setText(event.target.value);
@@ -107,6 +108,10 @@ export function PostScreen() {
         {answer && <div className="hint"><ResolveAnswer answer={answer} onRetry={() => void read(text)} onPick={pick} /></div>}
       </form>
       {checked && <PostView checked={checked} onRetry={retry} />}
+      {/* Только на пустой странице: свой текст пример не затрёт. Кнопка уходит, фокус — в поле: Enter отправит. */}
+      {!text && !checked && !answer && (
+        <div className="btns after"><Button variant="text" onClick={() => { setText(POST_EXAMPLE); field.current?.focus(); }}>Try an example</Button></div>
+      )}
     </>
   );
 }

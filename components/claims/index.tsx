@@ -63,8 +63,9 @@ export const headline = (statuses: (ClaimStatus | undefined)[]) => {
   const having = (status: ClaimStatus) => statuses.filter((one) => one === status).length;
   const wrong = having('contradicted'), right = having('supported');
   if (wrong) return `${wrong} of ${statuses.length} claims ${wrong === 1 ? 'doesn’t' : 'don’t'} match the chain.`;
-  const checked = `We could check ${right} of ${count(statuses.length, 'claim')}.`;
-  return right ? `${checked} ${right === 1 ? 'It matches' : 'They match'} the chain.` : checked;
+  const of = `${right} of ${count(statuses.length, 'claim')}`;
+  if (!right) return `We could check ${of}.`;
+  return `${right < statuses.length ? 'Only ' : ''}${of} could be checked, and ${right === 1 ? 'it matches' : 'they match'} the chain.`;
 };
 
 /** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста дают тему для пояснения. */

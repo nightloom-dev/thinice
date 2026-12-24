@@ -118,10 +118,11 @@ function Marked({ quote, after, state }: { quote: string; after: string; state?:
   const words = quote.match(/\s*\S+\s*/g) ?? [quote];
   const last = words.pop();
   const [tail] = /^\S*/.exec(after)!;
+  const struck = (word = '', key?: number) => <Struck key={key} state={state} narrow={word.trim().length < 5}>{word}</Struck>;
   return (
     <span data-ink-whole="">
-      {words.map((word, i) => <Struck key={i} state={state}>{word}</Struck>)}
-      <span className={tail.length < 4 ? 'ti-nowrap' : undefined}><Struck state={state}>{last}</Struck>{tail}</span>{after.slice(tail.length)}
+      {words.map(struck)}
+      <span className={tail.length < 4 ? 'ti-nowrap' : undefined}>{struck(last)}{tail}</span>{after.slice(tail.length)}
     </span>
   );
 }
@@ -153,7 +154,7 @@ function Summary({ checked: { coin, claims, explain }, statuses, onRetry }: { ch
   return explain?.data ? <h2 className="print-lead"><b>{headline(statuses)}</b></h2> : <Pen as="p">checking the claims</Pen>;
 }
 
-/** Деньги сразу за итогом проверки: сколько вернётся с суммой из поста. `when` — продолжение фразы вместе с её началом: пробелом или точкой. */
+/** Деньги рядом с итогом проверки: сколько вернётся с суммой из поста. `when` — продолжение фразы вместе с её началом: пробелом или точкой. */
 const Follow = ({ amountUsd, back, when }: { amountUsd: number; back: string; when: string }) => (
   <span>Follow it with {usd(amountUsd)} and <Pen size="value">{back}</Pen> comes back{when}</span>
 );
@@ -231,19 +232,23 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
     state: exit?.state, why, waiting: !exit,
   });
   const size = cx('tw-line', text.length > usualLength && 'is-long');
+  const money = coin && hasSum && back && why && <Follow amountUsd={coin.amountUsd} back={back} when={m?.unsellable ? `. ${why}` : ifOf(why)} />;
+  // Ничего не опровергнуто — первыми деньги: «проверили, сходится» жирным читалось бы как одобрение.
+  const moneyFirst = money && claims.length > 0 && !!explain?.data && !statuses.includes('contradicted');
   return (
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status">
           <div>
-            <Summary checked={{ ...checked, explain }} statuses={statuses} onRetry={onRetry} />{' '}
-            {coin && hasSum && back && why && <Follow amountUsd={coin.amountUsd} back={back} when={m?.unsellable ? `. ${why}` : ifOf(why)} />}
+            {moneyFirst
+              ? <><h2 className="print-lead"><b>{money}</b></h2> <span>{headline(statuses)}</span></>
+              : <><Summary checked={{ ...checked, explain }} statuses={statuses} onRetry={onRetry} /> {money}</>}
           </div>
-          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. */}
+          {/* Место под самый длинный ответ при любой ширине: его не видно и не слышно, строки ниже не сдвигаются. Длиннее всего «Only …»: одно обещание не проверено. */}
           {coin && hasSum && (
             <p className="held" aria-hidden="true">
-              <b>{headline(claims.map(() => 'supported'))}</b>{' '}
-              <Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} when={`${ifOf(outcomeText('holder', true))}.`} />
+              <b><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} when={`${ifOf(outcomeText('holder', true))}.`} /></b>{' '}
+              {headline(claims.map((_, i) => (i || claims.length === 1 ? 'supported' : undefined)))}
             </p>
           )}
         </div>

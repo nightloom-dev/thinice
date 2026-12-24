@@ -82,14 +82,15 @@ type StruckBy =
 /**
  * Сумма или слова, зачёркнутые по тому, сколько из них осталось. Новое число — всегда текстом рядом.
  * `live` — сумма на линейке, одна на `Writing`: сменился вид штриха — он рисуется и пока человек тянет.
+ * `narrow` — слово до четырёх знаков: у росчерка меньше изгибов, иначе он закрасит слово целиком.
  */
-export function Struck({ amountUsd, backUsd, state, blocked, small, live, children }: StruckBy & { small?: boolean; live?: boolean; children?: ReactNode }) {
+export function Struck({ amountUsd, backUsd, state, blocked, small, narrow, live, children }: StruckBy & { small?: boolean; narrow?: boolean; live?: boolean; children?: ReactNode }) {
   const how = state ?? iceState(amountUsd, backUsd, blocked);
-  const scribble = small && how === 'through';
+  const through = how === 'through';
   return (
     <span className="ti-struck">
       {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
-      {how === 'around' ? <Around /> : <Over d={STROKE[scribble ? 'throughSmall' : how]} ring={how === 'ring'} width={scribble ? '1.5px' : small ? '2px' : undefined} live={live ? how : undefined} />}
+      {how === 'around' ? <Around /> : <Over d={STROKE[through && (small || narrow) ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? (through ? '1.5px' : '2px') : undefined} live={live ? how : undefined} />}
     </span>
   );
 }
