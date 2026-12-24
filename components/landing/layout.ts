@@ -14,6 +14,7 @@ export interface Measured {
   level: number;       // на какой высоте окна стоит конец линии
   narrow: boolean;     // телефон
   portrait: boolean;   // стоячий экран
+  still: boolean;      // без движения: всё нарисовано сразу
   /** Точка внутри последнего штриха «$»; em — размер знака, остальное — в его долях: наклон, сколько штрих ещё идёт вниз, толщина. */
   tip: { x: number; y: number; em: number; lean: number; reach: number; ink: number };
 }
@@ -178,12 +179,19 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
     return { from: Math.min(...near.map((s) => s.from)), to: Math.max(...near.map((s) => s.to)) };
   };
 
+  // Без движения крупная сумма стоит у остатка, а вложенная — отдельно, справа от начала падения.
+  const putSize = clamp(44, screen * 0.05, 80);
+  const put = page.still ? {
+    left: Math.max(along(top + 90).x + half, dots[0]!.x + dots[0]!.r) + 16, top: top + 16, size: putSize,
+    width: putSize * measure(`${usd(putUsd)} in`, 'pen'), height: putSize * digits,
+  } : null;
+
   const { beside, last } = heard(steps, putUsd, final.usd);
   const lead = narrow ? 17 : clamp(18, screen * 0.0167, 28), most = clamp(84, width * 0.13, 230), view = page.level - 20;
   const deepest = Math.max(...steps.map((s, k) => left[k]! - s.usd));
   /** Докуда слева свободно всё, что ниже этой высоты: линия и точки идут вниз только вправо. */
   const freeLeft = (y: number) => Math.min(along(y).x - half - 2 * airy, ...dots.filter((d) => d.y + d.r > y).map((d) => d.x - d.r - airy));
-  const taken = { left: 0, right: 0 };   // низ последней фразы с каждой стороны
+  const taken = { left: 0, right: put ? put.top + put.height : 0 };   // низ последней фразы с каждой стороны, справа сначала — вложенной суммы
 
   const phrases = beside.flatMap((words, k): Phrase[] => {
     const y0 = at[k]![1], [x1, y1] = at[k + 1]!, cap = most * Math.sqrt((left[k]! - left[k + 1]!) / deepest);
@@ -224,7 +232,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   // Линия уходит за край страницы: падение кончилось, остаток — нет.
   to([width + edge, end]);
   return {
-    ...line, hero, stroke, top, end, pxPerUsd, dots, note, lead, phrases, endAt,
+    ...line, hero, stroke, top, end, pxPerUsd, dots, note, put, lead, phrases, endAt,
     below: under ? size * 1.12 + 30 : 0,   // сколько места последняя фраза занимает под суммой
   };
 }

@@ -27,6 +27,7 @@ function read(box: Element, sum: Element): Measured {
     sum: parseFloat(getComputedStyle(sum).fontSize), level: levelOf(box),
     narrow: window.matchMedia('(max-width: 700px)').matches,
     portrait: window.matchMedia('(max-width: 700px) and (min-height: 521px), (orientation: portrait)').matches,
+    still: reducedMotion(),
     tip: { x: at.left - left, y: at.top - top, em: parseFloat(css.fontSize), lean, reach, ink },
   };
 }
@@ -54,16 +55,13 @@ const Said = memo(function Said({ phrase: { name, plain, struck, truth, way, siz
 export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), sum = useRef<HTMLParagraphElement>(null), leftAt = useRef<number>(null);
   const fonts = useFonts();
-  const [page, setPage] = useState<NonNullable<ReturnType<typeof layout>> & { still: boolean }>();
+  const [page, setPage] = useState<ReturnType<typeof layout>>(null);
   const [scrolled, setScrolled] = useState(0);   // высота конца линии
   const [drawn, setDrawn] = useState(0);         // сколько линии нарисовано
 
   useLayoutEffect(() => {
     const el = box.current!;
-    const place = () => {
-      const fall = layout(read(el, sum.current!), putUsd, steps, measure);
-      setPage(fall ? { ...fall, still: reducedMotion() } : undefined);
-    };
+    const place = () => setPage(layout(read(el, sum.current!), putUsd, steps, measure));
     place();
     const observer = new ResizeObserver(place);
     observer.observe(el);
@@ -71,7 +69,7 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
   }, [putUsd, steps, fonts]);
 
   useLayoutEffect(() => {
-    if (!page || page.still) return;
+    if (!page || page.put) return;
     const el = box.current!, hero = el.querySelector('.hero')!;
     let frame = 0, hits: number | undefined;
     const draw = (now: number) => {
@@ -103,7 +101,7 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
     };
   }, [page]);
 
-  const still = page?.still, tip = still ? page!.end : scrolled, length = still ? page!.length : drawn, end = page?.endAt(tip);
+  const put = page?.put, still = !!put, tip = still ? page!.end : scrolled, length = still ? page!.length : drawn, end = page?.endAt(tip);
   return (
     <div ref={box} className={cx('drop', still && 'is-still')} style={{ paddingBottom: page?.below }}>
       {children}
@@ -127,8 +125,8 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
             {page.phrases.map((phrase) => (
               <Said key={phrase.truth} phrase={phrase} lead={page.lead} shown={tip >= phrase.shownAt} crossed={tip >= phrase.crossedAt} />
             ))}
-            {still && (
-              <p className="ti-pen fall-put" style={{ left: page.endAt(page.top + 90).x + page.stroke / 2 + 16, top: page.top + 16 }}><Raised>{usd(putUsd)}</Raised> in</p>
+            {put && (
+              <p className="ti-pen fall-put" style={{ left: put.left, top: put.top, fontSize: put.size }}><Raised>{usd(putUsd)}</Raised> in</p>
             )}
           </>
         )}
