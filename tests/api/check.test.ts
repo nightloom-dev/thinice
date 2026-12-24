@@ -151,3 +151,16 @@ test.each([{ coinType: "LOFI" }, { amountUsd: 0 }, { amountUsd: "1000" }, { amou
     expect(await handle()(input)).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT" } } });
   },
 );
+
+test("кошельки проверены не до конца — leftUsd за связанной группой null", async () => {
+  const store = await withCluster({
+    check: { id: "clusters", status: "unknown", title: "Linked wallets", detail: "", source: "Sui GraphQL" },
+    clusters: [{ kind: "linked", ...PART }], largestHolder: null,
+  });
+  expect((await handle({}, store)()).body.queue).toEqual({ source: "cluster", supplyPct: 0.1, leftUsd: null });
+});
+
+test("связанная группа всё продала — очередь за крупнейшим держателем", async () => {
+  const store = await withCluster({ clusters: [{ kind: "linked", wallets: [], tokens: "0", supplyPct: 0 }], largestHolder: PART });
+  expect((await handle({}, store)()).body.queue).toMatchObject({ source: "holder", supplyPct: 0.1 });
+});

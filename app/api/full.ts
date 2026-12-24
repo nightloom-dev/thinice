@@ -68,11 +68,16 @@ export async function fullCalc(
       console.error(error);
       return null;
     });
-  const queue = curves && linked[0] ? await leftAt(linked[0].tokens) ?? NaN : null;
+  // Как на экране токена: всё продавшая группа раньше тебя уже не продаст, а сумма за частью группы была бы ложной.
+  const seller = linked[0] && BigInt(linked[0].tokens) > 0n ? linked[0] : undefined;
+  const partial = clusters?.check.status === "unknown";
+  // Найденная часть вердикт не смягчает, но наружу её сумму не отдаём.
+  const judged = curves && seller ? await leftAt(seller.tokens) ?? NaN : null;
+  const queue = partial ? null : judged;
   const verdict = decide({
     // A-27: пока кластеры ищутся, decide() их проверку не получает — отсюда verdict.preliminary.
     checks: found === "late" ? checks.filter((check) => check !== clustersCheck) : checks,
-    entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: queue,
+    entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: judged,
     clustersSupplyPct: clusters ? supplyPct : null,
   });
 
@@ -80,5 +85,5 @@ export async function fullCalc(
   const sellFirst = decide({ checks, entryUsd: amountUsd, returnedUsd: amountUsd, clusterQueueUsd: null, clustersSupplyPct: clusters ? supplyPct : null });
   const noSafe = noSafeAmount(safetyOf(checks), sellFirst);
 
-  return { token, clusters, search, curves, curveError, checks, linked, supplyPct, returned, queue, queueAt, leftAt, verdict, noSafe };
+  return { token, clusters, search, curves, curveError, checks, linked, seller, supplyPct, returned, queue, queueAt, leftAt, verdict, noSafe };
 }

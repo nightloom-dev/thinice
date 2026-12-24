@@ -17,7 +17,7 @@ export const schema = z.object({
 /** `keep` — after() из next/server: без него на Vercel поиск кластеров замрёт вместе с ответом и не дойдёт до кэша. */
 export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search: Promise<unknown>) => void) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }): Promise<CheckResult> => {
-    const { token, clusters, search, curves, curveError, checks, linked, returned, queue, leftAt, verdict } =
+    const { token, clusters, search, curves, curveError, checks, seller, returned, queue, leftAt, verdict } =
       await fullCalc(deps, { coinType, amountUsd }, store, clustersBudgetMs);
     keep(search);
     const { checkpoint } = token.rights.stamp;
@@ -27,13 +27,13 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search
     const breakeven = breakevenPct(curves, amountUsd);
     if (returned === null || breakeven === null) throw new ApiFailure("NO_MARKET", "No exit price for this amount");
 
-    // Очередь: крупнейший linked, нет его — крупнейший держатель (SPEC §6.3).
+    // Очередь: крупнейший linked, нет его или он всё продал — крупнейший держатель (SPEC §6.3).
     const holder = clusters?.largestHolder;
-    const ahead = linked[0] ? { source: "cluster" as const, ...linked[0] }
+    const ahead = seller ? { source: "cluster" as const, ...seller }
       : holder ? { source: "holder" as const, ...holder }
       : null;
-    // У linked число уже посчитано для вердикта; NaN — не посчиталось.
-    const leftUsd = linked[0] ? (Number.isFinite(queue) ? queue : null) : ahead ? await leftAt(ahead.tokens) : null;
+    // У linked число уже посчитано для вердикта; NaN — не посчиталось, null — кошельки проверены не до конца.
+    const leftUsd = seller ? (Number.isFinite(queue) ? queue : null) : ahead ? await leftAt(ahead.tokens) : null;
 
     return {
       verdict: verdict.level,
