@@ -3,7 +3,7 @@
 // Известно, когда кошелёк купил, — на карте он стоит по времени (ADR-0032); нет — место круга ничего не значит.
 import { type KeyboardEvent, useMemo, useState } from 'react';
 import { Pen, printWidth, useSize } from './marks.tsx';
-import { count, crossAt, cx, penText, type Point, ringAt, sharePct, shortAddress } from './pen.ts';
+import { count, crossAt, cx, type Point, ringAt, sharePct, shortAddress } from './pen.ts';
 
 export interface WalletGroup {
   id: string;
@@ -21,7 +21,6 @@ const phone = 335;                      // до измерения: страни
 const least = 7;                        // кружок не мельче 14 px: виден и под крестом
 const early = 3;                        // столько купивших у каждой группы видно всегда
 const comb = { row: 38.2, rows: 9 };    // соты из мест под палец: девять рядов с кольцом — 364 px, меньше ширины экрана
-const figure = 412;                     // ширина рисунка LinkedWallets
 const slack = 1.05;                     // кольцо от руки местами заходит внутрь эллипса на 5%
 const edge = 9;                         // просвет до кольца и половина его толщины
 const clear = 5;                        // от круга до середины пера в петле: просвет 2 px и половина толщины
@@ -208,8 +207,8 @@ export function timeMarks(dots: { x: number; after: number }[], width: number, p
   return marks.sort((a, b) => a.left - b.left);
 }
 
-/** Крупнейшие кошельки в одном масштабе, от каждой группы хотя бы один; `reach` — наименьшее место под круг. `byTime` — карта со временем покупки. */
-function lay(groups: WalletGroup[], width: number, reach: number, byTime = true) {
+/** Крупнейшие кошельки в одном масштабе, от каждой группы хотя бы один; `reach` — наименьшее место под круг. */
+function lay(groups: WalletGroup[], width: number, reach: number) {
   const all = groups
     .flatMap((group) => {
       // Без своей доли — поровну от того, что осталось после известных.
@@ -220,14 +219,13 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     })
     .sort((a, b) => b.share - a.share);
   const small = width < 620;
-  const combed = small && byTime;
-  const timed = byTime ? groups.filter(({ wallets }) => wallets.some(({ boughtAt }) => boughtAt !== undefined)) : [];
+  const timed = groups.filter(({ wallets }) => wallets.some(({ boughtAt }) => boughtAt !== undefined));
   const most = timed.length ? timely[small ? 'phone' : 'wide'] : visible;
-  const buyersOf = (group: WalletGroup) => (byTime ? all.filter((wallet) => wallet.group === group && wallet.boughtAt) : []);
+  const buyersOf = (group: WalletGroup) => all.filter((wallet) => wallet.group === group && wallet.boughtAt);
   const shown = new Set(groups.flatMap((group) => [...all.filter((wallet) => wallet.group === group).slice(0, 1), ...buyersOf(group).slice(0, early)]));
   for (const wallet of all) if (shown.size < most) shown.add(wallet);
   // На телефоне мест мало, а крупнейшим монету часто переслали: купивших среди показанных не меньшая доля, чем в группе.
-  for (const group of combed ? timed : []) {
+  for (const group of small ? timed : []) {
     const [buyers, own] = [buyersOf(group), all.filter((wallet) => wallet.group === group && shown.has(wallet))];
     const need = Math.ceil((own.length * buyers.length) / group.wallets.length) - own.filter(({ boughtAt }) => boughtAt).length;
     if (need <= 0) continue;
@@ -265,7 +263,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   };
   /** Кучка, где место круга ничего не значит. */
   const heap = (own: Own[], group: WalletGroup, room: number) => {
-    if (combed && own.length) {
+    if (small && own.length) {
       const { spots, h } = honeycomb(own.map(() => 1 / 2), room);
       const left = Math.min(...spots.map(({ x }) => x)) - target / 2;
       const w = Math.max(...spots.map(({ x }) => x)) + target / 2 - left;
@@ -276,7 +274,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     const [w, h] = [(rx * grow + pad) * 2, (ry * grow + pad) * 2];
     return { w, h, dots: own.map((wallet, i) => dot(wallet, circles[i]!.x + w / 2 - rx, circles[i]!.y + h / 2 - ry)) };
   };
-  const hoop = (own: Circle[], x: number, y: number, rx: number, ry: number) => (combed ? loopAround(own) : ringAt(x, y, rx - 4, ry - 4));
+  const hoop = (own: Circle[], x: number, y: number, rx: number, ry: number) => (small ? loopAround(own) : ringAt(x, y, rx - 4, ry - 4));
   const ownOf = (group: WalletGroup) => all.filter((wallet) => wallet.group === group && shown.has(wallet));
 
   // Слева — по времени покупки, справа — кому монету переслали; у каждой группы свой ряд, шкала одна.
@@ -301,10 +299,10 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   if (buyers.length && sentTo.length) {
     const share = area(sentTo) / area([...buyers, ...sentTo]);
     // На телефоне — целыми местами под палец: иначе в узкой половине не хватит рядов.
-    const wanted = combed ? width - gutter - Math.round(share * Math.floor((width - gutter) / target)) * target : width * (1 - share);
+    const wanted = small ? width - gutter - Math.round(share * Math.floor((width - gutter) / target)) * target : width * (1 - share);
     room = Math.min(Math.max(wanted, width * 0.25), width - gutter - passedWidth);
   }
-  const line = combed ? {
+  const line = small ? {
     ...honeycomb([], room),
     rows: rows.map(({ bought }) => {
       const { spots, h } = honeycomb(bought.map((wallet) => way(after(wallet))), room);
@@ -357,7 +355,7 @@ type Sold = ReadonlySet<string>;
  * Кресты: у мелкого круга и штрих тоньше, поэтому крест с толщиной штриха остаётся внутри круга. Вместе с картой кресты
  * последние, после всех колец и подписей, и одним жестом: по одному с паузами заняли бы всё её время.
  */
-const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null }) => (
+const Crosses = ({ dots, written }: { dots: Field['dots']; written: Sold | null }) => (
   <g data-ink-whole={written === null ? Math.min(1_000, dots.length * 200) : undefined}>
     {dots.map(({ address, x, y, r }) => {
       const pen = Math.min(6, r * 0.4);
@@ -369,33 +367,20 @@ const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null
   </g>
 );
 /**
- * `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется.
+ * `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо.
  * `named` — имя уже у панели с кнопками вокруг: второй раз его не читаем.
  */
-const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written, named }: { field: Field; width?: number; sold?: Sold; written?: Sold | null; named?: boolean }) => (
-  <svg viewBox={`0 0 ${width} ${h}`} {...(named ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}>
+const Circles = ({ field: { group, w, h, dots, label, rings }, sold, written, named }: { field: Field; sold: Sold; written: Sold | null; named: boolean }) => (
+  <svg viewBox={`0 0 ${w} ${h}`} {...(named ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}>
     {dots.map(({ address, x, y, r, order }) => (
       <circle key={address} className={group.linked ? 'ti-wallet-linked' : 'ti-wallet'} cx={x} cy={y} r={r}
         {...(written === null && order !== undefined && { 'data-ink': 'dot', 'data-ink-order': order })} />
     ))}
-    <Crosses dots={dots.filter(({ address }) => sold?.has(address))} written={written} />
+    <Crosses dots={dots.filter(({ address }) => sold.has(address))} written={written} />
     {/* Ключ — чьё кольцо, а не контур: он меняется с шириной, и новый штрих остался бы без своей очереди. */}
     {rings.map(({ of, d }) => <path key={of} className="ti-stroke ti-stroke-pen" d={d} pathLength={1} data-ink={written === null ? 'ring' : undefined} />)}
   </svg>
 );
-
-/** Одна группа рисунком, без нажатий. */
-export function LinkedWallets({ group }: { group: WalletGroup }) {
-  const { others: [field], rest } = useMemo(() => lay([group], figure, 0, false), [group]);
-  if (!field) return null;
-  return (
-    <figure className="ti-linked">
-      <Circles field={field} width={figure} />
-      {rest && <p className="print-base">{rest}</p>}
-      {group.note && <figcaption className="ti-pen pen-note">{penText(group.note)}</figcaption>}
-    </figure>
-  );
-}
 
 /**
  * Карта: нажатие на круг отдаёт адрес, что с ним делать — решает экран; без `onPress` — только рисунок. `sold` — кто продаёт

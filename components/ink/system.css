@@ -182,9 +182,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 @container (max-width: 520px) { .ti-hatch-wide { display: none; } .ti-hatch-narrow { display: inline; } .ti-ruler-track { --tag-pad: 18px; } }
 
 /* linked wallets */
-.ti-linked { margin: 0; max-width: 412px; }
-.ti-linked svg { display: block; width: 100%; height: auto; overflow: visible; }
-.ti-linked figcaption { margin: 10px 0 0 62px; white-space: pre-line; }
 .ti-wallet { fill: var(--paper); stroke: var(--ink); stroke-width: var(--stroke-chart); }
 .ti-wallet-linked { fill: var(--ink); stroke: none; }
 
