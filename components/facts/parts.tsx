@@ -5,7 +5,7 @@ import type { Check, Stamp } from '../../src/contracts';
 import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
-import { STROKE } from '../ink/pen.ts';
+import { cx, STROKE } from '../ink/pen.ts';
 import type { model, ScreenState, Tone } from '../token-screen/model';
 import { BADGES, StampLabel } from '../ui';
 
@@ -32,8 +32,11 @@ export function Explorer({ kind, id, children }: { kind: 'account' | 'object' | 
 
 export const Source = ({ stamp }: { stamp?: Stamp }) => <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : BLANK}</p>;
 
-/** Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина. */
-export function Checks({ checks, error }: { checks: (Pick<Check, 'title'> & Partial<Check>)[]; error?: string }) {
+/**
+ * Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина.
+ * `held` — проверки прежние, ждём новых: видны только названия.
+ */
+export function Checks({ checks, error, held }: { checks: (Pick<Check, 'title'> & Partial<Check>)[]; error?: string; held?: boolean }) {
   const word = (status?: Check['status']) => {
     if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
     if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over d={STROKE.ring} ring /></span>;
@@ -44,8 +47,8 @@ export function Checks({ checks, error }: { checks: (Pick<Check, 'title'> & Part
       {checks.map(({ title, status, detail, source }) => (
         <li key={title}>
           <b>{title}</b>
-          <span className="ans">{word(status)}</span>
-          <div>
+          <span className={cx('ans', held && 'is-empty')}>{word(status)}</span>
+          <div className={held ? 'is-empty' : undefined}>
             <p>{detail ?? error ?? BLANK}</p>
             <small>{source ? `Source: ${source}` : BLANK}</small>
           </div>
