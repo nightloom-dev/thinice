@@ -429,7 +429,7 @@ describe('страница /agents', () => {
     expect(note(example, 'breakevenPct')).toBe('to get it all back if you sell first');
     // Порог не знает о чужих продажах: условие стоит рядом.
     expect(note({ ...example, iceHoldsUsd: 928 }, 'iceHoldsUsd')).toBe('holds if you sell first');
-    expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no size holds');
+    expect(note({ ...example, iceHoldsUsd: 0 }, 'iceHoldsUsd')).toBe('no amount is safe here');
     const unchecked = example.checks.map((check) => (check.id === 'clusters' ? { ...check, status: 'unknown' as const } : check));
     expect(note({ ...example, iceHoldsUsd: 0, checks: unchecked }, 'iceHoldsUsd')).toBe('not checked, no safe size');
     // Связь доказана только у cluster (SPEC §6.3).
