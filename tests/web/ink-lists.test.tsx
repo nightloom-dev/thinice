@@ -159,8 +159,21 @@ test('журнал: сумма говорит, что она такое, тол�
   expect(text(sum!)).toBe('LOFI $420 lost');
   expect(text(none!)).toBe('NEW $7');
   const [wide, narrow] = readFileSync('components/ink/system.css', 'utf8').split(/(?=@container \(max-width: 820px\) \{\s*\.ti-log thead \{ display: none; \})/);
-  expect(wide).toContain('.ti-log td.ti-pen small { display: none; }');
-  expect(narrow).toMatch(/^[^@]*@container[^@]*\.ti-log td\.ti-pen small \{ display: block;/);
+  expect(wide).toContain('.ti-log td small { display: none; }');
+  expect(narrow).toMatch(/^[^@]*@container[^@]*\.ti-log td small \{ display: block;/);
+});
+
+test('журнал: подпись стоит и под парой «было — стало», и под «Not checked», и пером её не пишут', () => {
+  const unit = 'comes back';
+  const [, pair, none, now] = rows(html(<Log rows={[
+    { id: 'a', what: 'LOFI', print: '$400', pen: 103, unit }, { id: 'b', what: 'NEW', print: 'Not checked', unit }, { id: 'c', what: 'OLD', pen: 7, state: 'now', unit },
+  ]} />));
+  expect(text(pair!)).toBe('LOFI $400 $103 comes back');
+  expect(text(none!)).toBe('NEW Not checked comes back');
+  expect(text(now!)).toBe('OLD $7 comes back');
+  // Подпись — вне штрихов: сразу за последним из них.
+  for (const row of [pair!, now!]) expect(row).toMatch(/<\/span><small>comes back<\/small><\/td>/);
+  expect(now).toMatch(/<td class="ti-pen pen-now"><span class="ti-log-sum" data-ink="word">/);
 });
 
 test('монеты: непроверенная — «Not checked», а не $0, и в итог не входит', () => {

@@ -165,6 +165,7 @@ export interface LogRow {
 }
 
 function LogValue({ pen, unit, state, print, small, mark = 'cracks', ok, stood }: LogRow) {
+  const caption = unit && <small>{unit}</small>;
   if (print !== undefined) {
     const said = small ? <span className="print-base"><span aria-hidden="true">{small}</span><span className="ti-sr">{print}</span></span> : print;
     return (
@@ -174,16 +175,18 @@ function LogValue({ pen, unit, state, print, small, mark = 'cracks', ok, stood }
             ? <>{said}{ok && <Tick />}</>
             : <><Struck state={mark} small>{said}</Struck><span className="ti-pen" data-ink="word">{inPen(pen)}</span></>}
         </span>
+        {caption}
       </td>
     );
   }
   if (pen === undefined) return <td />;
   return (
-    <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={!stood}>
-      {state === 'now' || state === 'old'
-        ? <span className="ti-log-sum">{inPen(pen)}<Over d={state === 'now' ? STROKE.ring : STROKE.old} ring /></span>
-        : inPen(pen)}
-      {unit && <small>{unit}</small>}
+    <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={false}>
+      {/* Перо пишет только сумму: подпись — печать, и её длина не растягивает время штриха. */}
+      <span className="ti-log-sum" data-ink={stood ? undefined : 'word'}>
+        {inPen(pen)}{(state === 'now' || state === 'old') && <Over d={state === 'now' ? STROKE.ring : STROKE.old} ring />}
+      </span>
+      {caption}
     </Pen>
   );
 }

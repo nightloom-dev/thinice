@@ -599,10 +599,10 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 @container (max-width: 465px) { .watching .print-lead { min-height: 3lh; } }
 @container (max-width: 310px) { .watching .print-lead { min-height: 4lh; } }
 :is(.watching, .after, .explained):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
-/* A narrow list has no column heads: the sum stands under the note and says itself what it is. */
+/* A narrow list has no column heads: the sum stands under the note. */
 @container (max-width: 820px) {
   .watching .ti-log tbody :is(th, th + td) { grid-column: 1 / -1; grid-row: auto; } .watching .ti-log tbody th + td { margin-top: 12px; }
-  .watching .ti-log tbody th + td::after { content: "comes back if you sell first"; display: block; margin-top: 4px; font: 400 16px/1.35 var(--font-print); color: var(--ink-soft); }
+  .watching .ti-log td.ti-pen { text-align: left; } .watching .ti-log td small { max-width: none; margin: 4px 0 0; }
 }
 
 /* a past trade, told the way the log tells it */

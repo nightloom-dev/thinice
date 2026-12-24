@@ -242,7 +242,7 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-log tbody th a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 .ti-log tbody td.ti-pen { width: 270px; line-height: .8; }
 /* the column head already says it: a sum says itself what it is only in a narrow list, which has no heads */
-.ti-log td.ti-pen small { display: none; }
+.ti-log td small { display: none; }
 .ti-log .is-now :is(th, td) { padding-block: 24px; }
 .ti-log .is-now td:first-child { color: var(--ink); font-weight: 700; }
 .ti-log .is-next th { font-weight: 400; }
@@ -261,7 +261,9 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
   .ti-log tbody td:first-child { grid-column: 1; width: auto; font-size: 16px; } .ti-log tbody td:empty { display: none; }
   .ti-log tbody th { grid-column: 1; font-size: 19px; }
   .ti-log tbody td.ti-pen { grid-column: 2; grid-row: 1 / 3; width: auto; font-size: 42px; }
-  .ti-log td.ti-pen small { display: block; font: 400 16px/1.35 var(--font-print); text-align: right; color: var(--ink-soft); }
+  .ti-log td small { display: block; font: 400 16px/1.35 var(--font-print); color: var(--ink-soft); }
+  /* beside the words a long caption takes two lines: in one it leaves them 120px of a phone. The ring hangs below its sum. */
+  .ti-log td.ti-pen { text-align: right; } .ti-log td.ti-pen small { max-width: 112px; margin-left: auto; } .ti-log .is-now td.ti-pen small { margin-top: 12px; }
   .ti-log .is-now { padding: 18px 0 20px; } .ti-log .is-now td.ti-pen { font-size: 64px; margin-right: 10px; }
   .ti-log .ti-log-do { grid-column: 1 / -1; width: auto; margin-top: 18px; }
   .ti-log tbody .ti-log-print { grid-column: 1; width: auto; margin-top: 4px; font-size: 22px; } .ti-pair { gap: 14px; } .ti-pair > .ti-pen { font-size: 38px; }
