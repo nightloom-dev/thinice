@@ -2,7 +2,7 @@
 // Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
 import { type ReactNode, useMemo, useState } from 'react';
 import { queueUsd, sell } from '../../lib/curve.ts';
-import { oneOwner, reasons } from '../facts/holders.tsx';
+import { oneOwner, reasons, unfinished } from '../facts/holders.tsx';
 import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
 import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
@@ -91,12 +91,13 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   };
   const { again, ...verdict } = phrase();
   const empty = clusters.data?.clusters.filter((c) => BigInt(c.tokens) === 0n).length ?? 0;
-  // Проверка не закончена — её причина, первая фраза, видна сразу; как искали связи — под заголовком, который раскрывают:
-  // без долей, они уже стоят у групп, и без оговорки про сутки, она — под «Change».
+  // Проверка не закончена — это и причина видны сразу, теми же словами, что в строке Holders; как искали связи — под заголовком,
+  // который раскрывают: без долей, они уже стоят у групп, и без оговорки про сутки, она — под «Change».
   const detail = clusters.data?.check.detail ?? '';
-  const phrases = detail === verdict.reason ? [] : detail.replace(DAY_GAP, '').split('. ');
-  const gap = unchecked === undefined ? undefined : phrases.shift();
-  const method = reasons(phrases.join('. '));
+  const rest = detail.replace(DAY_GAP, '');
+  let method: string[] = [];
+  if (detail && detail !== verdict.reason) method = unchecked === undefined ? reasons(rest) : unfinished(rest, clusters.data!.clusters);
+  const gap = unchecked === undefined ? [] : method.splice(0, 2);
   // Проверка считает кошельки всех групп вместе: у одной из нескольких её число читалось бы как число этой группы.
   const dayGap = detail.match(DAY_GAP)?.[1];
   const incomplete = dayGap && `${dayGap}${clusters.data!.clusters.length > 1 ? ' across all groups' : ''}.`;
@@ -137,7 +138,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
       <div className="btns after"><Button variant="primary" href={tokenHref(coinType, amountUsd)} prefetch={false}>Check the trade</Button></div>
       {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} incomplete={incomplete} />)}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
-      {gap && <p className="fine">{NOT_CHECKED}. {sentence(gap)}</p>}
+      {gap.length > 0 && <p className="fine">{sentence(gap.join('. '))}</p>}
       {method.length > 0 && (
         <details>
           <summary>How we link wallets</summary>
