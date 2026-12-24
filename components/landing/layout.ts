@@ -74,7 +74,7 @@ function trace(start: Point) {
     along(y: number) {
       const found = line.points.findIndex((p) => p[1] >= y - 0.1), i = found < 0 ? line.points.length - 1 : found;
       const b = line.points[i]!, a = line.points[i - 1] ?? b, from = lengths[i - 1] ?? 0;
-      const share = b[1] - a[1] < 0.1 ? 1 : clamp(0, (y - a[1]) / (b[1] - a[1]), 1);
+      const share = b[1] > a[1] ? clamp(0, (y - a[1]) / (b[1] - a[1]), 1) : 1;
       return { x: a[0] + (b[0] - a[0]) * share, length: from + (lengths[i]! - from) * share };
     },
     to(p: Point) {
