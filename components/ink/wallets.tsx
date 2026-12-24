@@ -400,8 +400,8 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
       {onPress && (
         <p className="map-foot">
           {seen
-            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells before you.' : 'Tap it to make it sell.'}</>
-            : 'Tap a wallet to make it sell before you.'}
+            ? <><b>{shortAddress(seen.address)}</b>, {seen.owns}. {sold.has(seen.address) ? 'It sells first. Tap to undo.' : 'Tap it to make it sell.'}</>
+            : 'Tap a wallet to make it sell before you, tap a crossed-out one to undo.'}
         </p>
       )}
     </div>

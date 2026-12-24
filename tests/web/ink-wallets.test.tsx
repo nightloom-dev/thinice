@@ -1,7 +1,10 @@
-import { type ComponentProps, isValidElement, type ReactNode } from 'react';
+import { type ComponentProps, isValidElement, type ReactNode, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { LinkedWallets, loopAround, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
+import { browser, click, type El } from './dom.ts';
 import { text } from './text';
 
 const address = (i: number) => `0x${i.toString(16).padStart(64, 'a')}`;
@@ -289,6 +292,38 @@ describe('карта по времени покупки', () => {
     expect(names([{ x: 40, after: 0 }, { x: 900, after: 130_000 }, { x: 300, after: 3_700_000 }])).not.toContain('+1 hour');   // перемешались
     const marks = timeMarks(Array.from({ length: 50 }, (_, i) => ({ x: i * 6, after: i * 60_000 })), 300, (ms) => ms / 10_000);
     marks.slice(1).forEach((mark, i) => expect(mark.left).toBeGreaterThan(marks[i]!.left + marks[i]!.width));
+  });
+});
+
+describe('подсказка под картой', () => {
+  const tab = browser();
+
+  test('подходит и вычеркнутым, и остальным; у выбранного кошелька — что сделает нажатие', () => {
+    function Screen() {
+      const [sold, setSold] = useState(new Set([address(0)]));
+      const press = (who: string) => setSold((old) => { const next = new Set(old); if (!next.delete(who)) next.add(who); return next; });
+      return <WalletMap groups={[group({ shares: [8, 4] })]} sold={sold} onPress={press} />;
+    }
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    flushSync(() => root.render(<Screen />));
+    const hint = () => box.querySelector('.map-foot')!.textContent;
+    const [crossed, other] = box.querySelectorAll('.w-dot') as [El, El];
+    const focus = (type: 'focusin' | 'focusout', target: El) => flushSync(() => {
+      box.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
+    });
+
+    const both = 'Tap a wallet to make it sell before you, tap a crossed-out one to undo.';
+    expect(hint()).toBe(both);
+    focus('focusin', crossed);
+    expect(hint()).toMatch(/holds 8% of supply\. It sells first\. Tap to undo\.$/);
+    flushSync(() => click(box, crossed));
+    expect(hint()).toMatch(/holds 8% of supply\. Tap it to make it sell\.$/);
+    focus('focusout', crossed);
+    expect(hint()).toBe(both);
+    focus('focusin', other);
+    expect(hint()).toMatch(/holds 4% of supply\. Tap it to make it sell\.$/);
+    flushSync(() => root.unmount());
   });
 });
 
