@@ -34,7 +34,8 @@ function prices(market: MarketData, now: number) {
       return result;
     } catch (error) {
       failures.push(error);
-      limited = error instanceof Error && error.message.startsWith('429');
+      // ||=: запросы идут параллельно, и более поздняя другая ошибка лимит не отменяет.
+      limited ||= error instanceof Error && error.message.startsWith('429');
       return null;
     }
   }

@@ -263,6 +263,27 @@ test('свечи разных пулов запрашиваются по MAX_CON
   expect(peakFlying).toBe(MAX_CONCURRENT_QUOTES);
 });
 
+test('после 429 новых запросов нет, даже если запрос в пути потом упал с другой ошибкой', async () => {
+  const source = market(() => SUI_USD);
+  let candles = 0;
+  const pools: string[] = [];
+  await costs(bought([SUI, 10], 40, [0.25, 0.2525], 2 * MAX_CONCURRENT_QUOTES), {
+    ...source,
+    pools: (coinType) => {
+      pools.push(coinType);
+      return source.pools(coinType);
+    },
+    candles: async (pool, o) => {
+      const call = ++candles;
+      if (call === 1) return source.candles(pool, o); // курс SUI для первой сделки
+      for (let i = 0; i < (call === 2 ? 10 : 100); i++) await null;
+      throw new UpstreamError(call === 2 ? '429' : 'HTTP 500');
+    },
+  });
+  expect(candles).toBe(1 + MAX_CONCURRENT_QUOTES);
+  expect(pools).toEqual([SUI]);
+});
+
 test('лимит: свечи FOMO не-Cetus покупки запрошены раньше тильта', async () => {
   // Свежим продаже и откупу нужен новый курс SUI, и нужен он только тильту.
   const source = peak(0.5, 0.5);
