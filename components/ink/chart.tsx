@@ -339,8 +339,8 @@ export function TradeDay({ candles, at, symbol, pen, width: W }: TradeChartProps
         aria-label={`${symbol} by the hour, ${utc(first.at)} to ${utc(last.at)}: price ${price(first.open)}, then ${price(last.close)}. ${pen}, ${utc(at)}`}>
         <Candles list={candles.map((c) => ({ x: X(c.at), from: c.open, to: c.close }))} pitch={pitch} y={y} />
         <path className="ti-stroke ti-stroke-ring" d={ringAt(x, mid, rx, ry)} />
-        {/* Свечи штриху не мешают: без него далёкую подпись не связать с кольцом. */}
-        <path className="ti-stroke ti-stroke-hatch" d={notes.map((n) => leader(n, notes, [])).join('')} />
+        {/* Свечи штриху не мешают: без него подпись не связать с кольцом. Нет его, только когда она вплотную. Подпись снизу — ведём к низу кольца. */}
+        <path className="ti-stroke ti-stroke-hatch" d={notes.map((n) => leader(n.top + n.h / 2 > mid ? { ...n, y: mid + ry } : n, [], [], 20)).join('')} />
       </svg>
       {/* Подпись повторяет aria-label: вслух — один раз. */}
       {notes.map((n) => (
