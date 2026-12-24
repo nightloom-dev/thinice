@@ -68,7 +68,7 @@ export function Wallet({ address, own, tab, home, connect, report, error, onRetr
       {/* Список лежит в браузере: ему не нужны ни кошелёк, ни отчёт о нём. */}
       {id === 'watching' ? <Watching /> : connect ? (
         <>
-          <Verdict title={TABS[id]} say="needs your wallet" reason="Connect it to see how much of it comes back, and what its mistakes cost." />
+          <Verdict title={TABS[id]} say="needs your wallet" reason="Connect it to see how much of your money comes back, and what your mistakes cost." />
           <div className="btns"><div className="connect">{connect}</div></div>
           <AddressForm />
         </>

@@ -176,15 +176,17 @@ supply», под списком мелко — «The 24-hour change may be incom
 
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
   от двух — одна раскрывающаяся строка «8 coins not checked. No price or no exit quote right now».
-  В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («45 days to sell at 5% of daily volume»), если он
+  В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («Selling 5% of the daily volume a day, it takes 45 days»), если он
   больше дня, а позиция — от `GRID_MIN_USD`, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
   на руки больше чем на 3 % выше бумаги — «Sells for 5% more than on paper».
   У «is the market» сразу сказано, что своя же продажа уронит цену.
 - How it trades: 30 дней, можно 7; число сделок и пером — сумма ошибок. Найденная ошибка — рисунок (`Mistake`), цена «$420 lost» и
   её сделки; остальные из четырёх — печатью: ответ заголовком, под ним его ошибки с пояснением (`MEANS`). Итог складываем из
   округлённых сумм строк. Заголовок и ошибки — только за выбранный период; проверено ли в нём всё, знают его сделки
-  (`checked`): не всё — «Not fully checked:», а не «None found:». Всё про 90 дней — одна сноска под списком сделок («Across all
-  90 days, not only the trades above: 21 trades were only partly checked…»), рядом с ней «Try again».
+  (`checked`): не всё — «We could not fully check for:», а не «None found:». Название найденной — `print-event`, непроверенные и
+  ненайденные — `print-base`. Под списком сделок — «Check a trade» на `/check`, ниже сноска: сначала о сделках периода, потом про 90
+  дней («In the last 30 days: 3 of 7 trades were not fully checked. Across all 90 days: 21 trades were only partly checked…»),
+  сразу под ней «Try again».
   Ниже — все сделки периода, десять и «Show all»: с ошибкой — кольцо и её цена, без ошибок и с `checked: true` — галочка
   (ADR-0034). Проверено не всё или поля нет (старый кэш) — без знака.
   Сумм нет у трёх сделок и больше — одна фраза над списком, в строках мелко «No amount» (вслух — «Amount not checked»).

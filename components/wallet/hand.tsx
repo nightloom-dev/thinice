@@ -24,7 +24,7 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
 function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
   if (!volume24hUsd || note === 'no exit market' || paperUsd < GRID_MIN_USD) return undefined;
   const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
-  return days > 1 ? `${days.toLocaleString('en-US')} days to sell at ${EXIT_VOLUME_PCT}% of daily volume` : undefined;
+  return days > 1 ? `Selling ${EXIT_VOLUME_PCT}% of the daily volume a day, it takes ${days.toLocaleString('en-US')} days` : undefined;
 }
 
 /** Называем долю не меньше той, чью продажу экран монеты считает отдельным исходом: «1% of supply sells». */
