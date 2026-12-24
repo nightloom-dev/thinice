@@ -13,7 +13,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { StampLabel, utc } from '../ui';
-import { DIAGNOSES, NEEDS, WHY } from '../wallet/diagnoses';
+import { DIAGNOSES, LOST_TO, NEEDS, WHY } from '../wallet/diagnoses';
 import { WalletTabs } from '../wallet/tabs';
 
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
@@ -45,7 +45,7 @@ function finding({ diagnoses, unchecked }: TradeReport): { say: string; note?: s
     worst.estimate && 'This is an estimate.',
   ].filter(Boolean);
   const about = partial ? 'at least ' : worst.estimate && cost >= 1 ? 'about ' : '';
-  return { say: `${about}${usdSmall(cost)} lost`, note: notes.join(' '), cost };
+  return { say: `${about}${usdSmall(cost)} lost to ${LOST_TO[worst.kind]}`, note: notes.join(' '), cost };
 }
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -82,6 +82,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
   const later = dayLater(report, detail);
   // Разница — между теми же округлёнными суммами, что стоят на экране.
   const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
+  const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
   const fee = poolFeePct === null ? 'Not checked' : sharePct(poolFeePct);
   return (
     <table className="log is-receipt">
@@ -92,6 +93,8 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
         </Went>
         <Went name={`${mine ? 'Your' : 'Its'} ${buy ? 'buy' : 'sale'} moved the price`}>
           {movedPct === null ? 'Not measured' : sharePct(Math.abs(movedPct))}
+          {/* Во что обошёлся этот сдвиг: та же сумма, что у «Thin ice» в «what we see». */}
+          {movedPct !== null && thinIce ? <Pen>{`${thinIce < 1 ? '' : 'about '}${usdSmall(thinIce)}`}</Pen> : null}
         </Went>
         <Went name="The pool took">
           {poolFeePct !== null && diagnoses.some((d) => d.kind === 'overpaid_pool')

@@ -8,6 +8,14 @@ export const DIAGNOSES: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'Overpaid pool',
 };
 
+/** Ошибка в заголовке разбора: «$11 lost to a thin pool». */
+export const LOST_TO: Record<Diagnosis['kind'], string> = {
+  thin_ice: 'a thin pool',
+  fomo: 'FOMO',
+  tilt: 'tilt',
+  overpaid_pool: 'a costly pool',
+};
+
 /** Чужой кошелёк «you» не называем. */
 export const WHY: Record<Diagnosis['kind'], (who: 'you' | 'it') => string> = {
   thin_ice: () => 'The buy was large for this pool and pushed its own price up.',

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { iceOf, iceState, lossLevel, penText, queueLevel } from '../../components/ink/pen.ts';
+import { iceOf, iceState, lossLevel, penText, queueLevel, STROKE } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -35,6 +35,24 @@ test('нет числа — нет галочки', () => {
 
 test('перо не знает минуса, тире и многоточия', () => {
   expect(penText('−65% – 7 — wait…')).not.toMatch(/[−–—…]/);
+});
+
+test('мелкая сумма под росчерком читается: перо тоньше одной черты, размах ниже цифр, а изгибов столько же', () => {
+  const drawn = (state: 'cracks' | 'through', small: boolean) => {
+    const markup = renderToStaticMarkup(<Struck amountUsd={6424} state={state} small={small} />);
+    const d = / d="([^"]*)"/.exec(markup)![1]!;
+    const ys = [...d.matchAll(/-?\d+ (-?\d+)/g)].map(([, y]) => Number(y));
+    return { d, pen: Number(/stroke-width:([\d.]+)px/.exec(markup)?.[1]), reach: Math.max(...ys) - Math.min(...ys), top: Math.min(...ys), bottom: Math.max(...ys) };
+  };
+  const small = drawn('through', true);
+  expect(small.d).toBe(STROKE.throughSmall);
+  expect(small.pen).toBeLessThan(drawn('cracks', true).pen);
+  // Цифра занимает примерно от 28 до 78 % высоты строки: её верх и низ открыты.
+  expect(small.top).toBeGreaterThan(35);
+  expect(small.bottom).toBeLessThan(72);
+  expect(small.reach).toBeLessThan(drawn('through', false).reach * 0.6);
+  // Тот же жест: три подъёма и два возврата.
+  expect(small.d.match(/C/g)).toHaveLength(5);
 });
 
 test('зачёркнутая сумма остаётся текстом, штрих скрыт от чтения с экрана', () => {
