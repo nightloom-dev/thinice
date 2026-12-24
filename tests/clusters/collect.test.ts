@@ -346,6 +346,33 @@ test.each([
   expect(data.dropped.truncated).toBe(0);
 });
 
+test('длинная продажа, где выручка уже видна, не дочитывается и не считается; пересылка рядом дочитана', async () => {
+  const many = names('r', 250).map((a): Change => [a, 1]);
+  const sale = (...revenue: Change[]) => tx('0xa', [['0xa', -250], ...revenue, ...many], 11);
+  const { sui, rest } = network({
+    pool: [purchase],
+    sent: { '0xa': [
+      sale(['0xa', 5e9, SUI]), sale(['0xa', 7, '0x5::usdc::USDC']),
+      tx('0xa', [['0xa', -60], ['0xa', 1e6, SUI], ...names('h', 60).map((a): Change => [a, 1])], 12),   // SUI — возврат за газ
+    ] },
+  });
+  const data = await collectClusterData(sui, input);
+  expect(rest()).toHaveLength(1);
+  expect(data.transfers.map((t) => t.to)).toEqual(names('h', 60));
+  expect(data.dropped.truncated).toBe(0);
+});
+
+test('выручка нашлась при дочитывании, а сделка длиннее предела: это продажа, не считается', async () => {
+  const many = names('r', 250).map((a): Change => [a, 1]);
+  const { sui, rest } = network({
+    pool: [purchase], sent: { '0xa': [tx('0xa', [['0xa', -250], ...many.slice(0, 60), ['0xa', 5e9, SUI], ...many.slice(60)], 11)] },
+  });
+  const data = await collectClusterData(sui, input);
+  expect(rest()).toHaveLength(3);
+  expect(data.transfers).toEqual([]);
+  expect(data.dropped.truncated).toBe(0);
+});
+
 test.each(['0xc', '0xs0'])('источник денег %s — создатель или покупатель: связь есть при 50 и при 51 получателе монеты', async (funder) => {
   const snipers = names('s', 10);
   const linked = async (recipients: number) => {

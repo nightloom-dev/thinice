@@ -232,16 +232,18 @@ async function firstFunders(sui: Reader, readRest: ReadRest, addresses: string[]
   return { funders, truncated };
 }
 
+/** Продажа: отправитель получил что-то, кроме возврата за газ. Если это уже видно, непрочитанные страницы ничего не изменят. */
+const isSale = (from: string, tx: Tx, coin: string) =>
+  changes(tx).some((c) => c.owner === from && c.coin !== coin && c.amount > (c.coin === SUI ? GAS_NOISE_MIST : 0n));
+
 /**
- * Пересылка: другой адрес получил монеты больше, чем осталось отправителю, и отправитель ничего, кроме
- * возврата за газ, не получил — иначе это продажа. Сюда входит «купил и сразу отдал» одной транзакцией,
- * а комиссия агрегатора монетой при покупке — нет: она меньше купленного.
+ * Пересылка: другой адрес получил монеты больше, чем осталось отправителю, и это не продажа. Сюда входит
+ * «купил и сразу отдал» одной транзакцией, а комиссия агрегатора монетой при покупке — нет: она меньше купленного.
  */
 function transfersOf(from: string, tx: Tx, coin: string): Transfer[] {
+  if (isSale(from, tx, coin)) return [];
   const all = changes(tx);
-  const own = all.filter((c) => c.owner === from);
-  if (own.some((c) => c.coin !== coin && c.amount > (c.coin === SUI ? GAS_NOISE_MIST : 0n))) return [];
-  const net = own.reduce((sum, c) => (c.coin === coin ? sum + c.amount : sum), 0n);
+  const net = all.reduce((sum, c) => (c.owner === from && c.coin === coin ? sum + c.amount : sum), 0n);
   const kept = net > 0n ? net : 0n;
   return all.filter((c) => c.coin === coin && c.owner !== from && c.amount > kept).map((c) => ({ from, to: c.owner }));
 }
@@ -258,6 +260,8 @@ async function follow(sui: Reader, readRest: ReadRest, start: Wallet[], coin: st
   let front = start;
   let skipped = 0;
   let truncated = 0;
+  /** Обрезанные сделки, где ещё могут найтись пересылки. */
+  const unclear = (address: string, txs: Tx[]) => txs.filter((tx) => isCut(tx) && !isSale(address, tx, coin));
   for (let hop = 0; hop <= TRANSFER_HOPS_MAX && front.length; hop++) {
     const last = hop === TRANSFER_HOPS_MAX;   // дальше не идём: нужен только баланс
     const found = await sui.batch<Wallet, { balance: { totalBalance: string } | null; asObject?: object | null; transactions?: { nodes: (Tx & Dated)[] }; earlier?: { nodes: (Tx & Dated)[] } }>(
@@ -268,13 +272,13 @@ async function follow(sui: Reader, readRest: ReadRest, start: Wallet[], coin: st
       ADDRESS_BATCH,
     );
     const sent = front.map((_, i) => [...(found[i]?.earlier?.nodes ?? []), ...(found[i]?.transactions?.nodes ?? [])]);
-    await readRest(sent.flat());
+    await readRest(front.flatMap(({ address }, i) => unclear(address, sent[i]!)));
     const next: Wallet[] = [];
     front.forEach(({ address }, i) => {
       balances.set(address, BigInt(found[i]?.balance?.totalBalance ?? 0));
       if (found[i]?.asObject) objects.add(address);
+      truncated += unclear(address, sent[i]!).length;
       for (const tx of sent[i]!) {
-        if (isCut(tx)) truncated++;
         for (const t of transfersOf(address, tx, coin)) {
           transfers.set(`${t.from} ${t.to}`, t);
           if (seen.has(t.to)) continue;
