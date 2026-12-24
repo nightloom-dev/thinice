@@ -15,7 +15,7 @@ const unsellable = ({ verdict }: CardSnapshot) => verdict.level === 'broken' && 
 export const wordOf = (card: CardSnapshot) => (unsellable(card) ? 'No way out' : BADGES[card.verdict.level].word);
 
 /** Главная сумма картинки, страницы и поста: очередь за связанными кошельками, нет её — «продаёшь первым», продать нельзя — $0. */
-export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof typeof WHEN; state: Ice } {
+export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: 'you' | 'linked'; state: Ice } {
   if (unsellable(card)) return { sumUsd: 0, state: 'through' };
   const outcome = card.queueUsd === null ? 'you' : 'linked';
   const sumUsd = card.queueUsd ?? card.returnedUsd;
@@ -23,12 +23,10 @@ export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: keyof t
   return { sumUsd, outcome, state: iceOf(outcomeLevel(card.amountUsd, sumUsd, card.returnedUsd, outcome === 'linked'), card.verdict.level !== 'solid') };
 }
 
-const WHEN = { you: ' if price returns', linked: ' if linked wallets sell first' };
-
-/** Одна фраза для поста и описания страницы. */
+/** Одна фраза для поста и описания страницы. Условие цены — полное (SPEC §2); вместе со ссылкой помещается в пост X. */
 export function summary(card: CardSnapshot) {
   const { sumUsd, outcome } = mainSum(card);
-  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card)}. ${usd(sumUsd)} comes back${outcome ? WHEN[outcome] : ''}.`;
+  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card)}. ${usd(sumUsd)} comes back${outcome ? condition(card) : ''}.`;
 }
 
 /** Условие главной суммы сразу за процентом. */
@@ -47,9 +45,13 @@ export function figures(card: CardSnapshot): Figure[] {
   const labels = ['Ice holds up to', 'You keep if price returns', 'You keep if linked wallets exit first'] as const;
   if (unsellable(card)) return labels.map((label) => ({ label, value: 'Can’t be sold' }));
   return [
-    // Порог чужих продаж не учитывает: вердикт не solid — называем условие.
-    iceHoldsUsd === null ? { label: labels[0], value: 'Ice doesn’t hold', note: 'Even the smallest entry loses too much if price returns.' }
-      : { label: labels[0], value: usdFloor(iceHoldsUsd), note: verdict.level === 'solid' ? undefined : 'If you sell first' },
+    // Порог не знает ни о чужих продажах, ни о правах: вердикт не solid — числа нет, слова как у линейки.
+    // ponytail: проверок снимок не хранит, поэтому так же отвечаем и о чистой монете, где велика только сумма.
+    {
+      label: labels[0],
+      value: verdict.level !== 'solid' ? 'No amount is safe' : iceHoldsUsd === null ? 'Ice doesn’t hold' : usdFloor(iceHoldsUsd),
+      note: iceHoldsUsd === null ? 'Even the smallest entry loses too much if price returns.' : undefined,
+    },
     { label: labels[1], value: usd(card.returnedUsd), note: 'If price returns to where it was before you bought' },
     // Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков.
     queueUsd !== null ? { label: labels[2], value: usd(queueUsd) } : {

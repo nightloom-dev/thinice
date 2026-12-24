@@ -113,7 +113,7 @@ export function WalletCard({ address }: { address: string }) {
   };
   return (
     <div className="btns after">
-      <Button ref={button} onClick={() => setOpen(true)}>Card for X</Button>
+      <Button ref={button} onClick={() => setOpen(true)}>Share</Button>
       {open && (
         <CardDialog picture={`/api/wallet/card?address=${owner}${hidden ? '&hide=1' : ''}`} page={hidden ? undefined : page} onClose={close}>
           <label className="hide"><input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} /> Hide the address</label>
