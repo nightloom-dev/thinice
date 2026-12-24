@@ -60,7 +60,7 @@ describe('объяснение', () => {
   test('загрузка и ошибка источника', () => {
     expect(text(render()).replace(/\s+/g, ' ')).toBe('Explanation Writing…');
     expect(text(render({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The server did not answer' } })).replace(/\s+/g, ' ')).toBe(
-      'Explanation No explanation. The server did not answer',
+      'Explanation No explanation. The server did not answer Try again',
     );
   });
 });

@@ -90,7 +90,7 @@ describe('концентрация LP и объём', () => {
     '%s: обе строки со словом, жестом и источником', (status, word, gesture) => {
       const out = render(REPORT, {}, { lp: check('lp', status), volume: check('volume', status) });
       for (const id of ['lp', 'volume']) {
-        expect(text(out)).toContain(`title ${id} ${word} detail ${id} Source: source ${id}`);
+        expect(text(out)).toContain(`title ${id} ${word} detail ${id}. Source: source ${id}`);
         const row = item(out, `title ${id}`)!;
         expect(row.includes('ti-tick') ? 'tick' : row.includes(`d="${STROKE.ring}"`) ? 'ring' : null).toBe(gesture);
       }
@@ -144,23 +144,21 @@ describe('момент входа', () => {
   test('место в диапазоне 24ч и 7д, изменение за 4ч, источник', () => {
     const out = render(REPORT);
     expect(text(out)).toContain('Entry timing OK Price at 50% of the 24h range, 3.0% in 4h');
-    expect(text(out)).toContain('24h range: price at 50%');
-    expect(text(out)).toContain('4h change: +3%');
     expect(text(out)).toContain('7d range: price at 80%');
+    // Сутки и 4 часа сказаны в самой проверке: второй раз строка под ней их не пишет.
+    expect(text(out)).not.toMatch(/24h range:|4h change/);
     expect(text(out)).toContain('GeckoTerminal · 2026-12-22 14:32 UTC');
   });
 
   test('мало свечей: «Not checked» с причиной, без цифр', () => {
     const out = render({ ...REPORT, entry: unknownEntry('Less than 24 hours of price history') });
     expect(text(out)).toContain('Entry timing Not checked Less than 24 hours of price history');
-    expect(out).not.toContain('24h range:');
-    expect(out).not.toContain('4h change');
+    expect(out).not.toContain('7d range');
   });
 
   test('цена без движения: места в диапазоне нет', () => {
-    const out = render({ ...REPORT, entry: { ...REPORT.entry, range24hPct: null } });
-    expect(text(out)).toContain('24h range: not available');
-    expect(text(out)).toContain('4h change: +3%');
+    const out = render({ ...REPORT, entry: { ...REPORT.entry, range7dPct: null } });
+    expect(text(out)).toContain('7d range: not available');
   });
 });
 

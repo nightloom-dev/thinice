@@ -95,7 +95,7 @@ test('факт без truth — «Not checked» без жеста, пока жд
   expect(pool).not.toContain('ti-tick');
   expect(contract).toContain('ti-tick');
   const waiting = html(<FactList rows={[FACTS[2]!]} onOpen={() => {}} waiting />);
-  expect(text(waiting)).toBe('A tracker says Holders 120 wallets');
+  expect(text(waiting)).toBe('Facts Holders 120 wallets');
 });
 
 test('факты: место под ответ и «we checked» занято до ответа — страница не прыгает', () => {
@@ -105,12 +105,12 @@ test('факты: место под ответ и «we checked» занято д
   // Неразрывный пробел держит строку: у пустой ячейки высоты нет.
   expect(waiting.match(/<span class="ti-fact-none print-row">\u00a0<\/span>/g)).toHaveLength(asked.length);
   expect(failed.match(/<span class="ti-fact-none print-row">Not checked<\/span>/g)).toHaveLength(asked.length);
-  for (const shown of [waiting, failed]) expect(shown).toContain('A tracker says<span class="ti-pen pen-note" data-ink="word">\u00a0</span></h2>');
+  for (const shown of [waiting, failed]) expect(shown).toContain('Facts<span class="ti-pen pen-note" data-ink="word">\u00a0</span></h2>');
   // Источники отвечают порознь: ждёт одна строка — пустая только она.
   const one = html(<FactList rows={[{ ...asked[0]!, waiting: true }, ...asked.slice(1)]} onOpen={() => {}} />);
   expect(one).toContain('aria-busy="true"');
   expect(one.match(/>Not checked</g) ?? []).toHaveLength(asked.length - 1);
-  expect(html(<FactList rows={FACTS} onOpen={() => {}} />)).toContain('A tracker says<span class="ti-pen pen-note" data-ink="word">we checked</span></h2>');
+  expect(html(<FactList rows={FACTS} onOpen={() => {}} />)).toContain('Facts<span class="ti-pen pen-note" data-ink="word">we checked</span></h2>');
   // На телефоне ячейки стоят столбиком: строка без ответа той же высоты, что ответ пером.
   const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
   const number = (rule: RegExp) => Number(rule.exec(css)![1]);
@@ -119,13 +119,14 @@ test('факты: место под ответ и «we checked» занято д
   );
 });
 
-test('чьи слова: подпись стоит вне черты и видна ровно там, где заголовков колонок нет', () => {
+test('чьи слова: подпись стоит вне черты; она и заголовок «Facts» видны при любой ширине', () => {
   const [row] = rows(html(<FactList rows={[{ ...FACTS[0]!, who: 'Trackers show' }]} onOpen={() => {}} />), '<div class="ti-fact"');
   expect(row).toMatch(/<span class="ti-fact-who print-base">Trackers show <\/span><span class="ti-struck">/);
-  // Спрятано через display: none — программа чтения с экрана слышит либо заголовок, либо подпись.
   const css = readFileSync('components/ink/system.css', 'utf8');
-  expect(css).toMatch(/^\.ti-fact-who \{ display: none;/m);
-  expect(css).toMatch(/^ {2}\.ti-facts-head \{ display: none; \} \.ti-fact-who \{ display: block; \}$/m);
+  expect(css).toMatch(/^\.ti-fact-who \{ display: block;/m);
+  expect(css).not.toMatch(/\.ti-fact(s-head|-who) \{[^}]*display: none/);
+  // Заголовок общий для всех строк: чужими словами он наши числа не называет.
+  expect(html(<FactList rows={FACTS} onOpen={() => {}} />)).not.toMatch(/tracker/i);
 });
 
 test('журнал: таблица с заголовками, старая сумма зачёркнута, нынешняя в кольце, будущая без суммы', () => {

@@ -4,6 +4,7 @@ import { Pen } from '../ink/marks.tsx';
 import { iceState, shortAddress, usd } from '../ink/pen.ts';
 import type { FactRow } from '../ink/lists.tsx';
 import { sameRequest, type ScreenState } from '../token-screen/model';
+import { sellsFirst } from '../ui';
 import { BLANK, Explorer, type FactProps, NOT_CHECKED, Source } from './parts.tsx';
 
 const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -12,19 +13,28 @@ const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
   (proof && sameRequest(proof, amountUsd, x) ? proof : undefined);
 
-export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
+/** Кто в этой сумме продаёт раньше вас — словами исходов. Главная сумма экрана бывает про другой исход, поэтому продавца называем всегда. */
+function sellerFirst({ state, m: { x, partial } }: FactProps) {
+  if (x.source === 'preset') return sellsFirst(x.supplyPct);
+  if (x.source === 'holder') return sellsFirst('holder', !state.clusters.data?.largestHolder?.scannedAt);
+  return partial ? 'linked wallets we found sell first' : sellsFirst('linked');
+}
+
+export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'who' | 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
   const proof = proofOf(state, m);
-  // До симуляции — сумма по кривой. Ещё считаем — пустая строка той же высоты: «no sum» сказать рано.
+  const seller = sellerFirst({ state, m });
+  // До симуляции — сумма по кривой. Ещё считаем — пустые строки той же высоты: «No sum yet» сказать рано.
   const counting = m.valueLoading || (!m.counted && !state.clusters.error);
-  const none = counting ? BLANK : 'Our formula has no sum for this outcome';
-  const says = m.formulaUsd === null ? none : `Our formula says ${usd(m.formulaUsd)}`;
+  const none = counting ? { who: BLANK, says: BLANK } : { who: 'No sum yet', says: `if ${seller}` };
+  const formula = (sum: string) => ({ who: `If ${seller},`, says: `our formula says ${sum}` });
+  const said = m.formulaUsd === null ? none : formula(usd(m.formulaUsd));
   const { data } = proof ?? {};
-  if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error, none: proof ? undefined : 'not run yet' };
+  if (!data?.ok || data.curveUsd === null) return { ...said, waiting: !!proof && !data && !proof.error, none: proof ? undefined : 'open to run it' };
   // Формула наша, но здесь проверяют её саму: черта и значит «посчитали неверно».
   // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.
   const agreed = data.leftUsd === null ? null : data.curveUsd - Math.abs(data.curveUsd - data.leftUsd);
   return {
-    says: `Our formula says ${cents(data.curveUsd)}`,
+    ...formula(cents(data.curveUsd)),
     ...(agreed !== null && { truth: `the network says ${cents(data.leftUsd!)}`, state: iceState(data.curveUsd, agreed) }),
   };
 }
@@ -40,17 +50,13 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
   else if (error) status = `${NOT_CHECKED}. ${error.message}`;
   else if (data && !data.ok) status = `${NOT_CHECKED}. ${data.reason}`;
 
-  let seller = m.partial ? 'the linked wallets we found' : 'the linked wallets';
-  if (m.x.source === 'preset') seller = `${m.x.supplyPct}% of supply`;
-  else if (m.x.source === 'holder') seller = state.clusters.data?.largestHolder?.scannedAt ? 'the largest holder' : 'the largest holder among analysed wallets';
-
   // Ждём — пусто, ответили без числа — «Not checked».
   const none = running ? BLANK : NOT_CHECKED;
   const sum = (n?: number | null) => (n == null ? none : cents(n));
   const gap = done && done.curveUsd !== null && done.leftUsd !== null ? Math.abs(done.curveUsd - done.leftUsd) : null;
   return (
     <section className="detail" aria-label="Live simulation" aria-busy={running}>
-      <p>For {usd(state.amountUsd)}, with {seller} sold first</p>
+      <p>For {usd(state.amountUsd)}, if {sellerFirst({ state, m })}</p>
       <div className="strip-go">
         <Button disabled={!m.queueReady || running} onClick={onCheck}>Check against live network state</Button>
         <span role="status">{status}</span>

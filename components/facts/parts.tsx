@@ -45,24 +45,27 @@ export function Explorer({ kind, id, children }: { kind: 'account' | 'object' | 
 
 export const Source = ({ stamp }: { stamp?: Stamp }) => <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : BLANK}</p>;
 
+/** Предложение на экране кончается точкой; в текстах `lib/` её может не быть. */
+export const sentence = (words: string) => words.replace(/\.?$/, '.');
+
 /**
  * Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина.
- * `held` — проверки прежние, ждём новых: видны только названия.
+ * `none` — чем назвать `unknown`, если дело не в проверке. `held` — проверки прежние, ждём новых: видны только названия.
  */
-export function Checks({ checks, error, held }: { checks: (Pick<Check, 'title'> & Partial<Check>)[]; error?: string; held?: boolean }) {
-  const word = (status?: Check['status']) => {
+export function Checks({ checks, error, held }: { checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean }) {
+  const word = (status?: Check['status'], none = NOT_CHECKED) => {
     if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
     if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over d={STROKE.ring} ring /></span>;
-    return status || error !== undefined ? NOT_CHECKED : BLANK;
+    return status || error !== undefined ? none : BLANK;
   };
   return (
     <ul className="rights">
-      {checks.map(({ title, status, detail, source }) => (
+      {checks.map(({ title, status, detail = error, source, none }) => (
         <li key={title}>
           <b>{title}</b>
-          <span className={cx('ans', held && 'is-empty')}>{word(status)}</span>
+          <span className={cx('ans', held && 'is-empty')}>{word(status, none)}</span>
           <div className={held ? 'is-empty' : undefined}>
-            <p>{detail ?? error ?? BLANK}</p>
+            <p>{detail === undefined ? BLANK : sentence(detail)}</p>
             <small>{source ? `Source: ${source}` : BLANK}</small>
           </div>
         </li>

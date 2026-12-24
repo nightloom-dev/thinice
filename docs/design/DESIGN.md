@@ -113,19 +113,19 @@
 | График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, выноски у событий, глубина пула | `liquidity.candles`, `lib/curve` |
 | Линейка суммы | $100–$20,000, логарифм, штриховка выше `iceHoldsUsd`. Один `input type=range` | `/api/curve`; без сети при движении (AC-4) |
 | Кнопки | «Fix this trade» (или «Buy safely», если держит), «Share» | `components/swap`, карточка |
-| Факты | «A tracker says / we checked», строки раскрываются | ниже |
+| Факты | «Facts / we checked», строки раскрываются | ниже |
 
 Нельзя продать: «Sales blocked», назад $0, вместо покупки — что делать. График: правее «сейчас» цену двигают только продажи
 из сценария, это написано под ним. Час события меняет порядок, а не размер потери.
 
-**Факты.** Слева печать (что видно в трекере), справа перо (что нашли):
+**Факты.** Слева печать (что видно и без проверки), справа перо (что нашли). Заголовок слева — «Facts»: чужими словами он наши числа не называет, «Trackers show» стоит только над ними:
 
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
-| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту |
-| Pool | объявленный TVL; где заголовков колонок нет, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 %, пять крупнейших пулов и «Show all 19 pools», LP, объём |
+| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы, «Worth $39,297 if sold at once» и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту; как считали — мелко внизу, а чего проверке не хватило — сверху |
+| Pool | объявленный TVL, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 %, пять крупнейших пулов и «Show all 19 pools», LP, объём |
 | Contract | короткий адрес контракта, мелко и без черты: зачёркнутый читается как неверный | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
-| Simulation | «Our formula says $X»; суммы нет — «Our formula has no sum for this outcome», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «not run yet» | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
+| Simulation | «If linked wallets sell first, our formula says $X»: продавец назван всегда — главная сумма экрана бывает за другим; суммы нет — «No sum yet if linked wallets sell first», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «open to run it» | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
 
 Под списком исходов, когда у части нет суммы, — причины без повторов, не больше двух, один раз на экране; при трёх — «Not enough data for these.». «Try again» рядом, только если повтор может помочь. Место под причины занято заранее.
 
@@ -133,9 +133,11 @@
 остаётся, в строках Holders, Pool и Contract — и под прежним ответом: он невидим и не нажимается, пока ждём новый, видны только
 названия проверок и чего ждём. Holders ждёт и ответа о монете: можно ли её продать, решает, есть ли в строке суммы выхода.
 Исключение — две проверки строки Pool, которым повтор не поможет: «Liquidity concentration», когда главный пул не Cetus, и «Pool
-fee», когда комиссию главного пула источник не сообщает. Из-за них кнопки нет, «Not checked» с причиной остаётся.
+fee», когда комиссию главного пула источник не сообщает. Из-за них кнопки нет, причина остаётся; у комиссии
+вместо «Not checked» — «Not reported», как в таблице пулов.
 
-Под фактами — абзац Explanation с пометкой «template» или «written by AI».
+Под фактами — абзац Explanation с пометкой «template» или «written by AI». Не пришёл — «No explanation.», причина и «Try again»,
+если повтор может помочь: спрашивает только этот абзац.
 
 **Состояния.** Ждём: печать сразу, пером «reading the pool», суммы исходов пусты. Пул не ответил: «the pool didn’t
 answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again; лимит запросов — «too
@@ -164,7 +166,7 @@ exit market», причина и «No way out», графика и линейк�
 раньше тебя или возвращает его, сумма во фразе пересчитывается из кривых. Tab останавливается в группе один раз, по кружкам ведут
 стрелки. «Check the trade» — сразу под картой, до списков.
 Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What they are doing now»
-(`netChange24h`: «Hold 300K fewer than a day ago, 0.03% of supply»). Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
+(`netChange24h`: «Hold 300K tokens fewer than a day ago, 0.03% of supply»). Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
 
 ### Wallet `/w`, `/w/[address]`
 

@@ -4,11 +4,11 @@ import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Cluster } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { cx, inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { events } from '../token-screen/scenario.ts';
 import { mapHref, StampLabel } from '../ui';
 import { LINK_WORDS, sinceYesterday } from './links.ts';
-import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, Source, useHeld } from './parts.tsx';
+import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, sentence, Source, useHeld } from './parts.tsx';
 
 /**
  * «One owner» — только если деньги и пересылки соединяют всю группу. Чекпоинт и размер покупки этого не доказывают:
@@ -29,8 +29,8 @@ const reasons = (detail: string) => detail.split('. ')
   .map((phrase) => phrase.split(', ').filter((part) => !part.includes('%')).join(', ')).filter(Boolean);
 const whyNot = (detail: string) => <>{NOT_CHECKED}. <small>{reasons(detail)[0]}</small></>;
 /** Проверка неполная, но кого-то нашла. Причина от маршрута бывает с теми же словами впереди: второй раз их не пишем. */
-const partly = (detail: string, phrases?: number) => ['The check is not complete', ...reasons(detail.replace('The check is not complete: ', ''))]
-  .slice(0, phrases).join('. ').replace(/\.?$/, '.');
+const partly = (detail: string, phrases?: number) => sentence(['The check is not complete', ...reasons(detail.replace('The check is not complete: ', ''))]
+  .slice(0, phrases).join('. '));
 
 /** `says` — печать слева: у неполной проверки, которая кого-то нашла, там вместо счёта кошельков — чего в ней не хватает. */
 export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string): Answer & { says?: string } {
@@ -90,7 +90,8 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
   // Те же продавцы, id и имена, что на графике. Группы, которые уже всё продали, сюда не попадают.
   const sellers = events({ report }).map(({ id, pen }) => ({ id, name: capital(pen), group: report.clusters.find((c) => c.id === id) }));
   const found = report.clusters.some(({ kind }) => kind === 'linked');
-  const why = check.status !== 'unknown' ? check.detail : found ? partly(check.detail) : [NOT_CHECKED, ...reasons(check.detail)].join('. ');
+  const checked = check.status !== 'unknown';
+  const whyNotAll = found ? partly(check.detail) : [NOT_CHECKED, ...reasons(check.detail)].join('. ');
   const empty = report.clusters.filter((c) => BigInt(c.tokens) === 0n).length;
 
   const comesBack = (id: string) => {
@@ -103,68 +104,71 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
       </>
     );
   };
-  let worth = (group: Cluster) => (group.valueUsd === null ? NOT_CHECKED.toLowerCase() : usdSmall(group.valueUsd));
-  if (m.valueLoading) worth = () => '…';
+  // Те же слова, что на карте.
+  const worth = ({ valueUsd }: Cluster) => (valueUsd === null && !m.valueLoading ? `Worth: ${NOT_CHECKED.toLowerCase()}`
+    : `Worth ${m.valueLoading ? '…' : usdSmall(valueUsd!)} if sold at once`);
 
   return (
-    <div className="detail">
-      <div className="pools-at">
-        {held && status}
-        <p className={held || undefined}>{why}</p>
-      </div>
-      <div className={cx('two', held)}>
-        {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}
-        {sellers.length > 0 && (
-          <div>
-            {/* Продать нельзя — сумм выхода нет нигде на экране. */}
-            <h3>{m.unsellable ? 'Who can sell before you' : 'What comes back if they sell first'}</h3>
-            <ul className="who">
-              {sellers.map(({ id, name, group }) => (
-                <li key={id}>
-                  <div>
-                    <b>{name}</b>
-                    <span>{sharePct((group ?? largestHolder!).supplyPct)} of supply</span>
-                    {group && <span>{group.wallets.length === 1 ? 'Holds' : 'Hold'} {sinceYesterday(group.netChange24h, m.decimals, m.info?.supply)}</span>}
-                    {group && !m.unsellable && <span>Worth: {worth(group)}</span>}
-                  </div>
-                  {!m.unsellable && comesBack(id)}
-                </li>
-              ))}
-            </ul>
-            {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usd(m.amountUsd)}, if only this one sells first.</p>}
-            {!m.unsellable && <Source stamp={m.curves?.stamp} />}
-          </div>
-        )}
-        <div>
-          {report.clusters.length === 0 && check.status !== 'unknown' && <h3>No linked wallet groups found</h3>}
-          {sellers.map(({ id, name, group }) => group && (
-            <div key={id} className="why-group">
-              <h3>{name}{group.kind === 'linked' && (oneOwner(group) ? ': why one owner' : ': what links them')}</h3>
-              <ul className="why is-first">
-                {[...new Set(group.links.map((link) => LINK_WORDS[link.type]))].map((words) => <li key={words}>{capital(words)}</li>)}
+    <div className="detail pools-at">
+      {held && status}
+      <div className={held || undefined}>
+        {/* Чего не хватает в проверке — сразу. Как считали — мелко внизу. */}
+        {!checked && <p>{whyNotAll}</p>}
+        <div className="two">
+          {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}
+          {sellers.length > 0 && (
+            <div>
+              {/* Продать нельзя — сумм выхода нет нигде на экране. */}
+              <h3>{m.unsellable ? 'Who can sell before you' : 'What comes back if they sell first'}</h3>
+              <ul className="who">
+                {sellers.map(({ id, name, group }) => (
+                  <li key={id}>
+                    <div>
+                      <b>{name}</b>
+                      <span>{sharePct((group ?? largestHolder!).supplyPct)} of supply</span>
+                      {group && <span>{group.wallets.length === 1 ? 'Holds' : 'Hold'} {sinceYesterday(group.netChange24h, m.decimals, m.info?.supply)}</span>}
+                      {group && !m.unsellable && <span>{worth(group)}</span>}
+                    </div>
+                    {!m.unsellable && comesBack(id)}
+                  </li>
+                ))}
               </ul>
-              <details>
-                <summary>Addresses ({group.wallets.length})</summary>
-                <ul>
-                  {group.wallets.map((address) => <li key={address}><Explorer kind="account" id={address}>{shortAddress(address)}</Explorer></li>)}
-                </ul>
-              </details>
+              {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usd(m.amountUsd)}, if only this one sells first.</p>}
+              {!m.unsellable && <Source stamp={m.curves?.stamp} />}
             </div>
-          ))}
-          {empty > 0 && <p className="fine">{`${empty}${sellers.some((s) => s.group) ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now`}</p>}
-          {largestHolder && (
-            <p>
-              {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}
-              <Explorer kind="account" id={largestHolder.address}>{shortAddress(largestHolder.address)}</Explorer> holds {sharePct(largestHolder.supplyPct)} of supply.{' '}
-              {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
-            </p>
           )}
-          <div className="strip-go">
-            {check.status !== 'unknown' && <span>Wallets analysed: {report.analysedWallets}</span>}
-            <Button href={mapHref(coinType, amountUsd)} prefetch={false} size="sm">Open the map</Button>
+          <div>
+            {report.clusters.length === 0 && checked && <h3>No linked wallet groups found</h3>}
+            {sellers.map(({ id, name, group }) => group && (
+              <div key={id} className="why-group">
+                <h3>{name}{group.kind === 'linked' && (oneOwner(group) ? ': why one owner' : ': what links them')}</h3>
+                <ul className="why is-first">
+                  {[...new Set(group.links.map((link) => LINK_WORDS[link.type]))].map((words) => <li key={words}>{capital(words)}</li>)}
+                </ul>
+                <details>
+                  <summary>Addresses ({group.wallets.length})</summary>
+                  <ul>
+                    {group.wallets.map((address) => <li key={address}><Explorer kind="account" id={address}>{shortAddress(address)}</Explorer></li>)}
+                  </ul>
+                </details>
+              </div>
+            ))}
+            {empty > 0 && <p className="fine">{`${empty}${sellers.some((s) => s.group) ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now`}</p>}
+            {largestHolder && (
+              <p>
+                {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}
+                <Explorer kind="account" id={largestHolder.address}>{shortAddress(largestHolder.address)}</Explorer> holds {sharePct(largestHolder.supplyPct)} of supply.{' '}
+                {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
+              </p>
+            )}
+            <div className="strip-go">
+              {checked && <span>Wallets analysed: {report.analysedWallets}</span>}
+              <Button href={mapHref(coinType, amountUsd)} prefetch={false} size="sm">Open the map</Button>
+            </div>
+            <Source stamp={report.stamp} />
           </div>
-          <Source stamp={report.stamp} />
         </div>
+        {checked && <p className="fine">{sentence(check.detail)}</p>}
       </div>
     </div>
   );
