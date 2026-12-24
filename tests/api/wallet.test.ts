@@ -94,6 +94,42 @@ test("полный отчёт повторяется из кэша, через 5
   expect(query.mock.calls.length).toBeGreaterThan(calls);
 });
 
+test("пересчёт с частичным отказом не затирает более полный отчёт того же кошелька", async () => {
+  let amount = "5000000000";
+  let priced = true;
+  const sui = {
+    query: async (document: string) => document.includes("balances(")
+      ? { checkpoint, address: { balances: { pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ coinType: { repr: "0x2::sui::SUI" }, totalBalance: amount }] } } }
+      : emptySui.query(document),
+    batch: async (items: unknown[]) => items.map(() => ({ symbol: "SUI", decimals: 9, supply: null })),
+  } as unknown as SuiReader;
+  const flaky = {
+    ...market,
+    priceUsd: async () => (priced ? { "0x2::sui::SUI": { usd: 2, volume24hUsd: null } } : {}),
+  } as unknown as MarketData;
+  const get = route(schema, walletHandler({ sui, quoter, market: flaky }), { store: memoryStore() });
+  const read = async () => (await get(new Request(`http://t/api/wallet?address=${recorded.address}`))).json();
+
+  const full = await read();
+  expect(full).toMatchObject({ paperUsd: 10, unpriced: [] });
+  priced = false;
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toEqual(full);
+  // Баланс изменился — прошлый отчёт уже не про этот кошелёк.
+  amount = "4000000000";
+  vi.advanceTimersByTime(301_000);
+  expect(await read()).toMatchObject({ paperUsd: 0, unpriced: [{ amount }] });
+  // Цены вернулись — неполный заменяется полным.
+  priced = true;
+  vi.advanceTimersByTime(31_000);
+  expect(await read()).toMatchObject({ paperUsd: 8, unpriced: [] });
+  // Прошлый отчёт старше суток не держим.
+  priced = false;
+  vi.advanceTimersByTime(86_400_000);
+  expect(await read()).toMatchObject({ paperUsd: 0, unpriced: [{ amount }] });
+});
+
 test("пустой кошелёк — нули, а не ошибка", async () => {
   expect(await handle(emptySui)()).toMatchObject({
     status: 200,
