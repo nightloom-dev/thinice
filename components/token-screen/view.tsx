@@ -5,6 +5,8 @@ import { buy, priceDropPct } from '../../lib/curve';
 import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import { Claims, Tweet } from '../claims';
 import { Facts } from '../facts';
+import { short } from '../facts/parts.tsx';
+import { sinks } from '../facts/pool.tsx';
 import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
@@ -208,6 +210,20 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     );
   }
 
+  /** Почему у исхода «Not checked». Каждая причина — одна строка: место под списком занято ровно под неё. */
+  const whyNot = (id: string | number) => {
+    if (token.error && id !== 'you') return 'The coin was not checked.';
+    if (clusters.error && (id === 'linked' || id === 'holder' || id === 'all')) return 'Wallets were not checked.';
+    if (m.partial && (id === 'linked' || id === 'all')) return 'Not all wallets were checked.';
+    const { tokens, quoted = false } = world.find((e) => e.id === id) as { tokens: number; quoted?: boolean } | undefined ?? m.outcome(id as OutcomeId);
+    if (Number.isNaN(tokens)) return m.decimals === null ? 'Token decimals are unknown.' : 'The supply is unknown.';
+    return quoted ? NO_QUEUE_QUOTE : 'Sales this big are not measured.';
+  };
+  // Пул не ответил — причина и повтор уже во фразе. Сумму не назвала сама фраза — причина тоже там, второй раз её не пишем.
+  const reasons = noAnswer || busy ? [] : [...new Set(outcomes.filter((o) => o.back === null).map((o) => whyNot(o.id)))];
+  const common = !gesture ? undefined : reasons.length > 1 ? 'Not enough data for these.' : reasons[0];
+  const again = reasons.length > 0 && (token.error || clusters.error || m.partial);   // остальное повтор не изменит
+
   // Ответ — это монета, сумма и исход. Во фразе ещё и сколько вернётся: точная котировка с той же суммой ничего не переписывает.
   const key = busy ? null : [coinType, buying ? 'buying' : 'holding', amountUsd === null ? '' : usd(amountUsd), planText(plan)].join(' ');
 
@@ -229,7 +245,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
       const holds = `${group.wallets.length} linked wallets hold ${sharePct(group.supplyPct)} of supply`;
       // Сумма здесь — только за найденной частью группы: её не называем.
       if (m.partial) return ` At least ${holds}, and not every wallet was checked.`;
-      if (gesture && value === 'linked') return ` ${holds}.`;
+      if (gesture && value === 'linked') {
+        // Доля выпуска сама не объясняет потерю: рядом цена этих монет и сколько продаж пул выдерживает. Глубже сетки — не измерено.
+        const [word, sold] = m.curves?.sell.length ? sinks(m.curves, 20) : ['over', 0];
+        return ` ${holds}${m.groupPaperUsd ? `, ${short(m.groupPaperUsd)} on paper` : ''}.${word === 'over' ? '' : ` Selling ${word} ${short(sold, 2)} drops the price 20%.`}`;
+      }
     }
     // Пока считаем, за причиной идёт ещё одна фраза: с фактом они помещаются на своё место при любом исходе.
     if (!gesture || checkId !== 'exit' || (value !== 'you' && !preliminary)) return reason;
@@ -239,7 +259,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   };
   // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает не больше трёх строк (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
-    : worst.outcome === 'linked' && group ? `${group.wallets.length} wallets sell first` : sellsFirst(worst.outcome));
+    : worst.outcome === 'linked' && group ? `${group.wallets.length} linked wallets sell first` : sellsFirst(worst.outcome));
   const post = explain?.post;
 
   return (
@@ -260,7 +280,6 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 {verdict ? <><b>{word}.</b>{because(verdict)}{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : '\u00a0'}
               </p>
             )}
-            {gap && gesture && <p className="fine">{gap}</p>}
             {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
             {noAnswer && <>
               {!limited && <p className="fine">{curve.error!.message}</p>}
@@ -276,7 +295,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
           </div>
         </Writing>
-        {dead ? (
+        {/* Приговор — вместе с фразой: пока она не готова, здесь то же, что при любой загрузке. */}
+        {dead && !busy ? (
           <section className="outs" aria-label="What to do">
             <h2 className="print-row outs-head">What to do</h2>
             <p className="print-text">
@@ -286,7 +306,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           </section>
         ) : (
           <div className="outs" hidden={planOpen} ref={outs} tabIndex={-1}>
-            {choosing && !noAnswer ? <>
+            {choosing && !noAnswer && !dead ? <>
               <EventList items={offered.map((e) => ({ id: e.id, label: e.title, at: hours(plan.at[e.id] ?? 0) }))} value={ids} onDone={() => choose(false)}
                 onChange={(on) => toggle(on.find((id) => !ids.includes(id)) ?? ids.find((id) => !on.includes(id))!)} />
               <p className="own-hint fine">Slide the black tags to change the time</p>
@@ -294,8 +314,12 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               <Writing answer={key && `outcome ${coinType} ${value}`} still={still} budgetMs={penMs.change}>
                 <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
               </Writing>
+              <p className="fine">
+                {common}{' '}
+                {again ? <Button variant="text" onClick={() => { outs.current?.focus({ preventScroll: true }); onRetry(); }}>Try again</Button> : '\u00a0'}
+              </p>
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
-              {!noAnswer && <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>}
+              {!noAnswer && <Button variant="text" className="own-open" disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
               {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets{m.partial && ' we found'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
@@ -327,7 +351,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         {buying && !noSums && (
           <div className="wide" hidden={planOpen}>
             <div className="tools">
-              <AmountRuler label="How much you buy" value={state.amountUsd} onChange={(value) => { setStill(true); move(value); }} safeUpTo={m.safeUpTo} word={word} />
+              <AmountRuler label="How much you buy" value={state.amountUsd} onChange={(value) => { setStill(true); move(value); }} safeUpTo={busy ? undefined : m.safeUpTo} word={word} />
               <div>
                 <TokenCard coinType={coinType} amountUsd={state.amountUsd} label="Share" disabled={busy}>
                   {old ? <Button variant="primary" onClick={onRetry}>Check again</Button>

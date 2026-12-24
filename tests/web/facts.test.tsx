@@ -187,7 +187,7 @@ describe('закрытые строки: хорошо, плохо, не пров
 
   test('Pool', () => {
     const good = fact('Pool');
-    expect(good.says).toMatch(/^Pool Trackers show \$120K about \$[\d.]+K moves it 20%$/);
+    expect(good.says).toMatch(/^Pool Trackers show \$120K about \$[\d.]+K sold drops it 20%$/);
     expect(good.tick).toBe(true);
     // $20,000 больше того, что держит падение на 10%.
     expect(fact('Pool', { amountUsd: 20_000 }).tick).toBe(false);

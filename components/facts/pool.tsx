@@ -16,7 +16,7 @@ export function sinksUsd(c: Curves, dropPct: number): number | null {
   return band.usd < c.sell[0]!.usd ? 0 : band.usd;
 }
 /** Слово и сумма: между точками сетки глубина — оценка, за её краями — граница. */
-function sinks(c: Curves, dropPct: number): ['about' | 'over' | 'under', number] {
+export function sinks(c: Curves, dropPct: number): ['about' | 'over' | 'under', number] {
   const sold = sinksUsd(c, dropPct);
   if (sold === null) return ['over', c.sell.at(-1)!.usd];
   return sold === 0 ? ['under', GRID_MIN_USD] : ['about', sold];
@@ -26,7 +26,7 @@ export function poolAnswer({ curves, noMarket, rows }: FactProps['m']): Answer {
   if (noMarket) return { truth: 'no exit market', state: 'through' };
   if (!curves?.sell.length) return {};
   const [word, sum] = sinks(curves, 20);
-  return { truth: `${word} ${short(sum, 2)} moves it 20%`, state: GESTURE[rows.money.tone] };
+  return { truth: `${word} ${short(sum, 2)} sold drops it 20%`, state: GESTURE[rows.money.tone] };
 }
 
 /** Проверки строки по ответу о монете. Момент входа — про покупку: держателю он не нужен. */

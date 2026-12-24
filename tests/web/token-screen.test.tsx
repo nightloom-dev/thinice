@@ -10,12 +10,13 @@ import { Pick } from '../../components/ink/forms.tsx';
 import { ScenarioList } from '../../components/ink/lists.tsx';
 import { Verdict } from '../../components/ink/text.tsx';
 import { lastStep } from '../../components/ink/chart.tsx';
+import snapshot from '../../components/demo/snapshot.json';
 import { eventsOf, inTurn, screenEvents } from '../../components/token-screen/scenario.ts';
 import { TokenView } from '../../components/token-screen/view';
 import { outcomeText, usd } from '../../components/ui';
 import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, simulation, token } from '../../e2e/mocks';
-import type { ClusterReport, QueueSource, TokenResponse } from '../../src/contracts';
+import type { ClusterReport, CurveResponse, QueueSource, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { fontWidth } from './font.ts';
 import { text } from './text';
@@ -50,6 +51,14 @@ const trap = () => {
   const t = token();
   return { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
 };
+/** Настоящие LOFI и DEEP (components/demo). */
+const real = (i: number): Partial<ScreenState> => {
+  const { token, curve, clusters } = snapshot[i] as unknown as { token: TokenResponse; curve: CurveResponse; clusters: ClusterReport };
+  return { token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd: 2_000 };
+};
+const deep = real(3), lofi = real(0);
+// В снимке от группы LOFI остался один адрес из 390.
+lofi.clusters!.data!.clusters[0]!.wallets = Array.from({ length: 390 }, (_, n) => `0xb${n}`);
 const sumOf = (m: ReturnType<typeof model>, id: OutcomeId) => m.outcomes.find((o) => o.id === id)!.usd;
 const noDecimals = (): TokenResponse => {
   const t = token();
@@ -508,9 +517,9 @@ describe('число и время — одного источника', () => {
     // Свой выход посчитан: сумма есть, а про непосчитанную очередь сказано рядом.
     const answer = main(render({ ...answered(960, null), outcome: 'you' }));
     expect(answer).toContain('$960 back');
-    expect(answer).toContain('The exact quote could not price this sale.');
+    expect(text(render({ ...answered(960, null), outcome: 'you' })).split('The exact quote could not price this sale.')).toHaveLength(2);
     expect(m.verdict!.reason.lossUsd).toBe(40);
-    expect(answer).toMatch(/Thin ice\. Your sale lowers [^$]*\. The exact quote/);   // потеря — та же сумма, что во фразе: второй раз её нет
+    expect(answer).toMatch(/Thin ice\. Your sale lowers [^$]*\. Cetus/);   // потеря — та же сумма, что во фразе: второй раз её нет
     expect(answer).toContain('Cetus Aggregator');
     expect(answer).not.toContain('Curve source');
   });
@@ -579,7 +588,7 @@ describe('причина вердикта и фраза', () => {
     amountUsd, stress: { amountUsd, x: { source: 'cluster', clusterId: 'g1' }, data: { returnedUsd, queueUsd: backUsd, stamp: curve.stamp } },
   });
   test('тот же исход — факт вместо суммы; другой исход или другая причина — целиком', () => {
-    expect(level(render(quoted(960, 400)))).toBe('Danger. 3 linked wallets hold 0.8% of supply.');
+    expect(level(render(quoted(960, 400)))).toMatch(/^Danger\. 3 linked wallets hold 0\.8% of supply, \$[\d.]+K on paper\. Selling about \$6\.4K drops the price 20%\.$/);
     expect(level(render({ ...quoted(960, 400), outcome: 'you' }))).toBe('Danger. If linked wallets sell first, you lose $600 of your $1,000.');
     expect(level(render({ ...quoted(960, 955), outcome: 'you' }))).toBe('Thin ice. Your sale lowers the price by 3.15%, and the pool fee is 0.25%.');
     expect(level(render(quoted(960, 955)))).toContain('you lose $40 of');
@@ -655,7 +664,7 @@ test('«Worst case» называет условие: кто продаёт ра
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
   const worst = (data: ClusterReport) => main(render({ clusters: { data }, outcome: 'you' })).match(/Worst case \$[\d,]+ (.*?) ·/)![1];
   expect(worst({ ...report(coins(1_000_000)), largestHolder: holder })).toBe('if all big sellers sell first');
-  expect(worst(report(coins(1_000_000)))).toBe('if 3 wallets sell first');
+  expect(worst(report(coins(1_000_000)))).toBe('if 3 linked wallets sell first');
   expect(worst({ ...NONE, largestHolder: holder })).toBe('if 1 wallet sells first');
 });
 
@@ -674,18 +683,26 @@ test('место под фразой — ровно под самый длинн
   const entry = { ...liquidity.entry, check: { ...liquidity.entry.check, status: 'warn' as const } };
   const tokens = [token(), token('danger'), token('unknown'), { sellable: { ...sellable, status: 'unknown' as const }, liquidity, ...rest }, { sellable, liquidity: { ...liquidity, entry }, ...rest }];
   const group = report(coins(1_000_000)), holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
+  const under = (markup: string) => ({ level: level(markup), fine: text(markup.match(/<\/p><p class="fine">(.*?)<\/p>/)?.[1] ?? '') });
+  // Живая кривая покрывает всех продавцов, поэтому «Worst case» назван.
+  const whole = { ...lofi.curve!.data!, sell: [...lofi.curve!.data!.sell, { tokens: 100_000_000, usd: 39_600 }] };
+  const group390 = (['you', 'linked', 'holder', 'all', 1] as const).map((outcome) => under(render({ ...lofi, wider: { data: whole }, outcome })));
+  expect(group390[1]!.fine).toMatch(/^Worst case /);
   // Суммы нет — нет и источника под вердиктом.
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
-      return { level: level(markup), fine: text(markup.match(/<\/p><p class="fine">(.*?)<\/p>/)?.[1] ?? '') };
+      return under(markup);
     }))));
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы. Кроме телефонов — первая ширина после каждого правила.
   for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [375, 335], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [861, 467]] as const) {
     const held = rules.filter(({ max }) => screen <= max).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, источник — 16 px и 12 px над ним, у обоих line-height 1.35.
-    const tallest = Math.max(...seen.map((s) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0)));
+    const height = (s: typeof seen[number]) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0);
+    const tallest = Math.max(...seen.map(height));
     expect([screen, tallest <= held, held - tallest < 24.3]).toEqual([screen, true, true]);
+    // Факт о группе LOFI и «Worst case» вместе: на 328–374 и от 461 px они на строку выше места.
+    if (screen >= 375 && screen < 461) expect([screen, ...group390.filter((s) => height(s) > held)]).toEqual([screen]);
   }
 });
 
@@ -912,7 +929,7 @@ describe('ответ и причины', () => {
     expect(answer()).toContain('This is the worst case');
     const you = answer({ outcome: 'you' });
     expect(model(state({ outcome: 'you' })).answer.sumUsd).toBe(sumOf(m, 'you'));
-    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if 3 wallets sell first · `);
+    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if 3 linked wallets sell first · `);
     // Выбор исхода уровень не меняет; без группы исход один.
     expect(model(state({ outcome: 'you' })).verdict).toEqual(m.verdict);
     expect(model(state({ clusters: { data: NONE }, outcome: 'linked' })).answer.shown).toBe('you');
@@ -1125,4 +1142,107 @@ describe('режим «Holding»', () => {
     pick({ holding: Q }, onHolding)!('buying');
     expect(onHolding).toHaveBeenCalledExactlyOnceWith(undefined);
   });
+});
+
+describe('приговор — вместе с фразой', () => {
+  const VERDICT = /What to do|Don’t buy it|No way out|no amount is safe here/;
+
+  test('кривая ещё едет: справа то же, что при любой загрузке, приговора нет нигде', () => {
+    for (const part of [{ ...trap(), curve: {} }, { token: { data: token('danger') }, curve: {} }]) {
+      const markup = render(part);
+      expect(main(markup)).toContain('selling it on paper');
+      expect(text(markup)).not.toMatch(VERDICT);
+      expect(markup).not.toContain(', No way out"');       // и линейка вслух — тоже
+      expect(ways(markup).slice(0, 4)).toEqual(ways(render({ curve: {} })));
+    }
+  });
+
+  test('продать нельзя, а фразы ещё нет: свой сценарий не открыть; фраза готова — «What to do» вместо исходов', () => {
+    const own = (markup: string) => markup.match(/<button[^>]*own-open[^>]*>/)?.[0];
+    expect(own(render({ ...trap(), curve: {} }))).toContain('disabled=""');
+    expect(own(render())).not.toContain('disabled=""');
+    const ready = render(trap());
+    expect(own(ready)).toBeUndefined();
+    for (const said of ['No way out.', 'What to do Don’t buy it. Sales don’t go through', 'no amount is safe here']) expect(text(ready)).toContain(said);
+  });
+});
+
+describe('«почему» рядом с главной суммой', () => {
+  const why = (part: Partial<ScreenState>) => level(render({ ...lofi, ...part }));
+
+  test('LOFI на $2,000: доля, цена этих монет и сколько продаж пул выдерживает — на настоящих данных', () => {
+    expect(main(render(lofi))).toContain('$19 back');
+    expect(why({})).toBe('Danger. 390 linked wallets hold 6.69% of supply, $328K on paper. Selling about $7.1K drops the price 20%.');
+    // «On paper» — монеты по цене пула, как у кошелька, а глубина — та же, что в строке Pool.
+    const { token: { data: t }, curve: { data: c }, clusters: { data: found } } = lofi as Required<ScreenState>;
+    const mid = Math.sqrt((c!.sell[0]!.usd / c!.sell[0]!.tokens) * (c!.buy[0]!.usd / c!.buy[0]!.tokens));
+    expect(model(state(lofi)).groupPaperUsd).toBeCloseTo(mid * Number(found!.clusters[0]!.tokens) / 10 ** t!.rights.token.decimals!, 0);
+    expect(text(fact(render(lofi), 'Pool'))).toContain('about $7.1K sold drops it 20%');
+  });
+
+  test('нет одной из цифр — нет её фразы: ни нуля, ни прочерка', () => {
+    const only = (data: CurveResponse) => ({ curve: { data }, wider: { data } });
+    // Цены покупки нет — нет и середины, по которой монеты стоят на бумаге.
+    const oneSided = { ...lofi, ...only({ ...lofi.curve!.data!, buy: [] }), holding: 400_000 };
+    expect(model(state(oneSided)).groupPaperUsd).toBeNull();
+    expect(text(render(oneSided))).not.toMatch(/on paper|\$0/);
+    // Падение на 20% глубже измеренного: сколько для него продать — неизвестно.
+    const x = { source: 'cluster', clusterId: 'g1' } as const;
+    const shallow = { ...only({ ...curve, sell: curve.sell.filter((p) => p.usd < 3_000) }), stress: { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: curve.stamp } } };
+    expect(level(render(shallow))).toMatch(/^Danger\. 3 linked wallets hold 0\.8% of supply, \$[\d.]+K on paper\.$/);
+  });
+});
+
+describe('под исходами — почему «Not checked»', () => {
+  const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine">.*?<\/p>/)![0]);
+
+  test('DEEP: одна строка на все четыре и «Try again»; ниже и во фразе её нет', () => {
+    expect(ways(render(deep)).filter((o) => o.sum === 'Not checked')).toHaveLength(4);
+    expect(under(deep)).toBe('Not enough data for these. Try again');
+    expect(text(render(deep)).split('Not enough data')).toHaveLength(2);
+    expect(render(deep).match(/>Try again</g)).toHaveLength(1);
+  });
+
+  test('причина общая — она и названа; «Try again» — только когда повтор может помочь', () => {
+    const far = { clusters: { data: report(coins(90_000_000)) }, wider: down };
+    expect(under({ clusters: down })).toBe('Wallets were not checked. Try again');
+    expect(under({ token: down, outcome: 'you' })).toBe('The coin was not checked. Try again');
+    expect(under({ token: { data: noDecimals() }, outcome: 'you' })).toBe('Token decimals are unknown.');
+    expect(under({ ...far, outcome: 'you' })).toBe('Sales this big are not measured.');
+    // Каждая причина с кнопкой — в одну строку и на телефоне в 360 px: место занято ровно под неё.
+    const { clusters: [group], ...all } = report(coins(1_000_000));
+    const partial = { ...all, check: { ...all.check, status: 'unknown' as const }, clusters: [group!] };
+    const seen = [deep, { clusters: down }, { token: down }, { token: { data: noDecimals() }, outcome: 'you' as const }, { clusters: { data: partial }, outcome: 'you' as const }].map(under);
+    expect(seen.at(-1)).toBe('Not all wallets were checked. Try again');
+    for (const said of seen) expect([said, lines(said, 16, 320)]).toEqual([said, 1]);
+    // Не посчитан сам выбранный исход: почему — уже во фразе, второй раз не пишем.
+    expect(main(render(far))).toContain('outside the measured range');
+    expect(under(far)).toBe('');
+  });
+
+  test('всё посчитано, ещё считается или пул не ответил — слов нет, а место под строку то же', () => {
+    for (const part of [{}, { curve: {} }, { curve: down }]) {
+      expect(under(part)).toBe('');
+      expect(render(part)).toMatch(/<p class="fine">\s*\u00a0<\/p>/);
+    }
+  });
+
+  test('«Try again» спрашивает источники заново', () => {
+    const onRetry = vi.fn();
+    elements(() => TokenView({ ...handlers, state: state(deep), onRetry })).find((e) => (e.props.children as unknown) === 'Try again')!.props.onClick!({} as never);
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+test('на графике и у «Worst case» группа — linked wallets', () => {
+  const markup = render(lofi);
+  expect(text(markup)).toContain('390 linked wallets');
+  // Кнопка на карту — единственное место без «linked».
+  expect(text(markup).match(/390 (?!linked)\w+/g)).toEqual(['390 wallets']);
+});
+
+test('отступы: «Explanation» не прижат к фактам, ссылки под исходами не перекрывают зоны нажатия', () => {
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  expect(css).toMatch(/\.explained \{[^}]*margin-top: var\(--space-4\)/);
+  expect(css).toMatch(/\.own-open \+ \.map-open \{[^}]*margin-top: 24px/);
 });
