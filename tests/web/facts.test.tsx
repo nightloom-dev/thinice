@@ -142,11 +142,34 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Holders', part(why, LINKED, pair)).says).toBe(`Holders The check is not complete. ${why}. at least 5 linked wallets`);
     // В причине одна доля — остаются слова без неё.
     expect(fact('Holders', part('At least 0.8% is held together', LINKED)).says).toBe('Holders The check is not complete. at least 3 linked wallets');
-    // Нашли одного создателя или группу, которая всё продала, — связанных, кто ещё продаст, не нашли.
-    for (const other of [{ ...LINKED, kind: 'creator' as const }, { ...LINKED, tokens: '0' }]) {
-      expect(fact('Holders', part(why, other)).says).toBe(`Holders Not checked. ${why}`);
-      expect(shown(part(why, other), 'holders')).not.toContain('The check is not complete');
+    // Нашли одного создателя — связанных не нашли.
+    const creator: Cluster = { ...LINKED, id: 'c', kind: 'creator' };
+    expect(fact('Holders', part(why, creator)).says).toBe(`Holders Not checked. ${why}`);
+    expect(shown(part(why, creator), 'holders')).not.toContain('The check is not complete');
+  });
+
+  test('проверка неполная, а найденные всё продали, как у DEEP: перо говорит это, «Not checked» со ссылкой на них не спорит', () => {
+    const why = '3 wallets could not be checked, 2 transactions came back incomplete';
+    const part = (start: string, ...clusters: Cluster[]) =>
+      ({ clusters: { data: report({ check: check('clusters', 'unknown', 'Linked wallets', `${start}${why}. Checked 40 early buyers.`), clusters }) }, wider: { data: curve } });
+    const sold: Cluster = { ...LINKED, id: 'sold', tokens: '0', supplyPct: 0 };
+    const pair: Cluster = { ...sold, id: 'pair', wallets: [4, 5].map(wallet) };
+    const creator: Cluster = { ...LINKED, id: 'c', kind: 'creator', wallets: [wallet(6)] };
+    for (const start of ['The check is not complete: ', 'At least 6.7% is held by linked wallets, ']) {
+      for (const [n, clusters] of [[3, [sold]], [5, [sold, pair]], [3, [creator, sold]]] as const) {
+        const found = part(start, ...clusters);
+        expect(fact('Holders', found)).toEqual({ says: `Holders The check is not complete. ${why}. the ${n} found have sold`, tick: false });
+        expect(judged(found)).toBe('cracks');
+        expect(cells('Holders', found)).toContain(`<span class="print-base">The check is not complete. ${why}.</span>`);
+        const inside = shown(found, 'holders').split(`the ${n} found have sold`)[1]!;
+        expect(inside.trim()).toMatch(new RegExp(`^The check is not complete\\. ${why}\\. Checked 40 early buyers\\.`));
+        expect(inside).toContain('Try again');
+        expect(inside.split(/What comes back|Open the map/)[0]).not.toMatch(/Not checked|%/);
+      }
     }
+    expect(shown(part('', sold), 'holders')).toContain('1 group holds nothing now');
+    // Кто-то ещё держит — перо о нём, проданная группа в счёт не идёт.
+    expect(fact('Holders', part('', LINKED, pair)).says).toBe(`Holders The check is not complete. ${why}. at least 3 linked wallets`);
   });
 
   test('сколько кошельков и чья доля: всех связанных групп вместе', () => {
@@ -356,7 +379,7 @@ describe('Holders внутри', () => {
     const data = report({ clusters: [LINKED, { ...LINKED, id: 'g2', tokens: '0' }], largestHolder: HOLDER });
     const inside = shown({ clusters: { data }, wider: { data: curve } }, 'holders');
     expect(inside).toContain('What comes back if they sell first');
-    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply In 24 h: down 1\\.5K tokens Worth: \\$[\\d,]+ \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
+    expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K fewer than a day ago, under 0\\.01% of supply Worth: \\$[\\d,]+ \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
     expect(inside).toContain('1 more group holds nothing now');
@@ -384,7 +407,7 @@ describe('Holders внутри', () => {
     const t = token();
     const data = { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
     const inside = markup({ token: { data } }, 'holders');
-    expect(text(inside)).toContain('down, amount unknown Worth: not checked Not checked Put on the chart');
+    expect(text(inside)).toContain('Hold fewer than a day ago, amount unknown Worth: not checked Not checked Put on the chart');
     expect(inside).toMatch(/<button[^>]* disabled=""[^>]*>Put on the chart/);
   });
 

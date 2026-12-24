@@ -39,7 +39,7 @@ describe('список кластеров', () => {
   test('группы: цифры, связи словами, ссылки, крупнейший держатель, источник', () => {
     const markup = render(REPORT);
     const shown = text(markup);
-    expect(shown).toContain(`3 linked wallets 12.35% of supply In 24 h: down 1.5K tokens Worth: ${usd(sell(curve, 4_000_000)!)}`);
+    expect(shown).toContain(`3 linked wallets 12.35% of supply Hold 1.5K fewer than a day ago, under 0.01% of supply Worth: ${usd(sell(curve, 4_000_000)!)}`);
     expect(shown).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(shown).toContain(`Largest among analysed wallets: ${BIG} holds 7.5% of supply.`);
     expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
@@ -58,7 +58,7 @@ describe('список кластеров', () => {
   test('группа создателя названа отдельно, пусть и первой в ответе', () => {
     const beyond = { ...CREATOR, tokens: '900000000000000000' }; // за сеткой кривой
     const shown = text(render({ ...REPORT, clusters: [beyond, LINKED] }));
-    expect(shown).toContain('The creator under 0.01% of supply In 24 h: no change Worth: not checked');
+    expect(shown).toContain('The creator under 0.01% of supply Holds as many as a day ago Worth: not checked');
     expect(shown).toContain('3 linked wallets 12.35% of supply');
   });
 
@@ -78,9 +78,15 @@ describe('список кластеров', () => {
     expect(shown).toMatch(/What comes back if they sell first .*Largest among analysed 7\.5% of supply \$\d+ Put on the chart Out of your \$1,000, if only this one sells first\./);
   });
 
-  test('без decimals сумма изменения не выдумывается', () => {
+  test('изменение за сутки — с долей выпуска, как на карте; без decimals и выпуска сумма не выдумывается', () => {
     const t = token();
-    expect(text(render(REPORT, { token: { data: { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null } } } } }))).toContain('down, amount unknown');
+    const shown = (netChange24h: string, rights: object = {}) => text(render({ ...REPORT, clusters: [{ ...LINKED, netChange24h }] },
+      { token: { data: { ...t, rights: { ...t.rights, token: { ...t.rights.token, ...rights } } } } }));
+    expect(shown('-300000000000000')).toContain('of supply Hold 300K fewer than a day ago, 0.03% of supply Worth');
+    expect(shown('20000000000000000')).toContain('of supply Hold 20M more than a day ago, 2% of supply Worth');
+    expect(shown('-300000000000000', { supply: null })).toContain('of supply Hold 300K fewer than a day ago Worth');
+    expect(shown('-300000000000000', { decimals: null })).toContain('Hold fewer than a day ago, 0.03% of supply');
+    expect(shown('-300000000000000', { decimals: null, supply: null })).toContain('Hold fewer than a day ago, amount unknown');
   });
 
   test('пустой список', () => {
