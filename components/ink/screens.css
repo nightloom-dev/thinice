@@ -69,8 +69,8 @@ main { padding-top: var(--space-4); }
 /* A row without a sum is not a button: nothing to press, nothing to underline. */
 div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { text-decoration: none; }
 .ti-scenario-none { margin-left: auto; color: var(--ink-soft); white-space: nowrap; }
-/* The same line as a sum in pen has: the words of the row stay where they are. */
-.ti-scenario-none::before { content: "\a0"; font: 38px/46px var(--font-pen); }
+/* The same line as a sum in pen has, but no width: the words of the row stay where they are and do not wrap sooner. */
+.ti-scenario-none::before { content: "\a0"; display: inline-block; width: 0; font: 38px/46px var(--font-pen); }
 /* The same for the list of events: shorter rows, so the chart and its tags stay in sight. */
 @media (min-width: 1101px) and (pointer: fine) { .check .ti-event { min-height: 37px; } }
 
@@ -132,6 +132,8 @@ main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 @media (max-width: 500px) { .under { min-height: 6.1lh; } }
 @media (max-width: 400px) { .under { min-height: 7.2lh; } }
 @media (max-width: 367px) { .under { min-height: 8.2lh; } }
+/* The outcomes: six rows while the sellers are on their way. A holder inside a group or no group at all means fewer, in the same place. */
+main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 /* The width is not measured until the page is alive: everything placed by it is hidden, in the same place and height. */
 .unsized { visibility: hidden; overflow: clip; }
 @media (max-width: 663px) { .unsized > .ti-chart { margin-bottom: -50px; } }

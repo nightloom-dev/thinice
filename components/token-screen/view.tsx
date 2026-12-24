@@ -270,7 +270,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               </Writing>
               <Button variant="text" className="own-open" onClick={() => choose(true)}>Make your own</Button>
               {group ? <Button variant="text" className="map-open" href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {group.wallets.length} wallets</Button>
-                : !m.counted && <span className="map-open print-base">{'\u00a0'}</span>}
+                : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>
         )}

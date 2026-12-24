@@ -298,7 +298,23 @@ describe('экран токена', () => {
     const system = readFileSync('components/ink/system.css', 'utf8');
     const size = readFileSync('components/ink/tokens.css', 'utf8').match(/^\.pen-value \{.*font-size: (\d+px)/m)![1];
     const line = system.match(/^\.ti-scenario \.pen-value \{.*line-height: (\d+px)/m)![1];
-    expect(css).toContain(`.ti-scenario-none::before { content: "\\a0"; font: ${size}/${line} var(--font-pen); }`);
+    // Ширины у невидимой строки нет: иначе длинное название на телефоне переносится раньше.
+    expect(css).toContain(`.ti-scenario-none::before { content: "\\a0"; display: inline-block; width: 0; font: ${size}/${line} var(--font-pen); }`);
+  });
+
+  test.each([
+    ['крупнейший держатель внутри группы, как у LOFI', { clusters: [seller, { ...seller, id: 'linked-2', wallets: ['0xd3', '0xd4'] }], largestHolder: { address: '0xd1', tokens: '3000000000000000', supplyPct: 0.3 } }, 5],
+    ['продавцов нет', { clusters: [] }, 3],
+  ])('место занято заранее: исходов меньше, чем ждали, — список той же высоты: %s', async (_, part, left) => {
+    const screen = await open(`fewer${left}`, { late: ['clusters'] });
+    const rows = () => screen.outs().querySelectorAll('.ti-scenario').length;
+    const places = screen.outs().childNodes.length;
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    // Место — на столько рядов, сколько стоит в ожидании; ряд — `--row`, правило только для экрана токена.
+    const held = Number(css.match(/^main > \.check > \.outs \.ti-scenarios \{ min-height: calc\((\d) \* var\(--row\)\); \}$/m)![1]);
+    expect(rows()).toBe(held);
+    await screen.gives('clusters', { ...report, ...part });
+    expect([rows(), screen.outs().childNodes.length]).toEqual([left, places]);
   });
 
   test('программа чтения с экрана получает сразу одну итоговую сумму', async () => {
