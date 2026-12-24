@@ -1,7 +1,8 @@
 'use client';
 // Пример на старте (DESIGN.md «Start»): тот же расчёт, что на экране токена, по снимку ответов маршрутов
-// (snapshot.json пишет record.mjs). Без сети: страница / ради примера ничего не запрашивает.
+// (snapshot.json пишет record.mjs, первая монета — LOFI). Без сети: страница ради примера ничего не запрашивает.
 import Link from 'next/link';
+import { DEFAULT_AMOUNT_USD } from '../../lib/thresholds.ts';
 import type { ClusterReport, CurveResponse, TokenResponse } from '../../src/contracts';
 import { iceOf } from '../ink/pen';
 import { Amount } from '../ink/text';
@@ -9,20 +10,22 @@ import { model, outcomeLevel } from '../token-screen/model';
 import { tokenHref, usd } from '../ui';
 import recorded from './snapshot.json';
 
+/** Одна монета снимка: ответы маршрутов без свечей и адресов. */
 export interface Snapshot {
   coinType: string;
-  amountUsd: number;
   token: TokenResponse;
   curve: CurveResponse;
   clusters: ClusterReport;
+  sells: string[];              // ненулевые остатки крупнейшей связанной группы, по возрастанию
 }
 
 const day = (at: string) =>
   new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function Demo({ snapshot = recorded as unknown as Snapshot }: { snapshot?: Snapshot | null }) {
+export function Demo({ snapshot = (recorded as unknown as Snapshot[])[0] }: { snapshot?: Snapshot | null }) {
   if (!snapshot) return null;
-  const { coinType, amountUsd, token, curve, clusters } = snapshot;
+  const amountUsd = DEFAULT_AMOUNT_USD;
+  const { coinType, token, curve, clusters } = snapshot;
   const { verdict, answer, outcomes, ownUsd } = model({
     token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd,
   });

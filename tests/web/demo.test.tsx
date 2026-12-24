@@ -9,18 +9,19 @@ import { text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 
-const snapshot = recorded as unknown as Snapshot;
+const snapshot = (recorded as unknown as Snapshot[])[0]!;
+const amountUsd = 1000;
 
 describe('пример на старте', () => {
   test('дата в подписи — из stamp снимка, ссылка ведёт на тот же токен и сумму', () => {
     const later = { ...snapshot, curve: { ...snapshot.curve, stamp: { ...snapshot.curve.stamp, at: '2027-01-05T23:59:00Z' } } };
     const markup = html(<Demo snapshot={later} />);
     expect(text(markup)).toContain('Example, data from 5 Jan 2027');
-    expect(markup).toContain(`href="/t/${encodeURIComponent(snapshot.coinType)}?amount=${snapshot.amountUsd}"`);
+    expect(markup).toContain(`href="/t/${encodeURIComponent(snapshot.coinType)}?amount=${amountUsd}"`);
   });
 
   test('записанный снимок: суммы из расчёта экрана токена, вложенное зачёркнуто, условие названо', () => {
-    const { token, curve, clusters, amountUsd } = snapshot;
+    const { token, curve, clusters } = snapshot;
     const { outcomes, answer } = model({ token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd });
     const markup = html(<Demo />);
     expect(outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)).toHaveLength(2);
