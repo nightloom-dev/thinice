@@ -7,7 +7,7 @@ import { Pen } from '../ink/marks.tsx';
 import { cx, inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { events } from '../token-screen/scenario.ts';
 import { mapHref, StampLabel } from '../ui';
-import { change24h, LINK_WORDS } from './links.ts';
+import { LINK_WORDS, sinceYesterday } from './links.ts';
 import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, Source, useHeld } from './parts.tsx';
 
 /**
@@ -38,12 +38,14 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
   // Группа, которая всё продала, раньше вас уже не продаст: в долю и число кошельков не идёт, но галочку снимает.
   const holding = counted.clusters.filter((c) => BigInt(c.tokens) > 0n);
   const linked = holding.filter((c) => c.kind === 'linked');
-  const wallets = linked.reduce((sum, c) => sum + c.wallets.length, 0);
+  const count = (groups: Cluster[]) => groups.reduce((sum, c) => sum + c.wallets.length, 0);
+  const wallets = count(linked);
   if (counted.check.status === 'unknown') {
     const { detail } = counted.check;
-    if (!wallets) return { none: whyNot(detail) };
-    // Рядом стоит «Show the 6 wallets we found»: «Not checked» с ней спорило бы.
-    return { truth: `at least ${wallets} linked wallets`, state: 'cracks', says: partly(detail, 2) };
+    const found = count(counted.clusters.filter((c) => c.kind === 'linked'));
+    if (!found) return { none: whyNot(detail) };
+    // Рядом стоит «Show the 6 wallets we found»: «Not checked» с ней спорило бы, даже когда найденные уже всё продали.
+    return { truth: wallets ? `at least ${wallets} linked wallets` : `the ${found} found have sold`, state: 'cracks', says: partly(detail, 2) };
   }
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
   const creator = holding.find((c) => c.kind === 'creator');
@@ -87,7 +89,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
   const { check, largestHolder } = report;
   // Те же продавцы, id и имена, что на графике. Группы, которые уже всё продали, сюда не попадают.
   const sellers = events({ report }).map(({ id, pen }) => ({ id, name: capital(pen), group: report.clusters.find((c) => c.id === id) }));
-  const found = sellers.some(({ group }) => group?.kind === 'linked');
+  const found = report.clusters.some(({ kind }) => kind === 'linked');
   const why = check.status !== 'unknown' ? check.detail : found ? partly(check.detail) : [NOT_CHECKED, ...reasons(check.detail)].join('. ');
   const empty = report.clusters.filter((c) => BigInt(c.tokens) === 0n).length;
 
@@ -122,7 +124,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                   <div>
                     <b>{name}</b>
                     <span>{sharePct((group ?? largestHolder!).supplyPct)} of supply</span>
-                    {group && <span>In 24 h: {change24h(group.netChange24h, m.decimals)}</span>}
+                    {group && <span>{group.wallets.length === 1 ? 'Holds' : 'Hold'} {sinceYesterday(group.netChange24h, m.decimals, m.info?.supply)}</span>}
                     {group && !m.unsellable && <span>Worth: {worth(group)}</span>}
                   </div>
                   {!m.unsellable && comesBack(id)}

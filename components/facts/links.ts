@@ -11,15 +11,7 @@ export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
 
 const compact = (raw: bigint, decimals: number) => (Number(raw) / 10 ** decimals).toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 
-export function change24h(raw: string, decimals: number | null) {
-  const delta = BigInt(raw);
-  if (delta === 0n) return 'no change';
-  const word = delta < 0n ? 'down' : 'up';
-  if (decimals === null) return `${word}, amount unknown`;
-  return `${word} ${compact(delta < 0n ? -delta : delta, decimals)} tokens`;
-}
-
-/** То же после «Hold»: «300K fewer than a day ago, 0.03% of supply». `supply` — весь выпуск в единицах `raw`; нет его — без доли. */
+/** Что с монетами группы за сутки, после «Hold»: «300K fewer than a day ago, 0.03% of supply». `supply` — весь выпуск в единицах `raw`; нет его — без доли. */
 export function sinceYesterday(raw: string, decimals: number | null, supply?: string | null) {
   const delta = BigInt(raw);
   if (delta === 0n) return 'as many as a day ago';

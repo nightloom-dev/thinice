@@ -122,7 +122,7 @@
 
 | Строка | Печать | Перо | Внутри |
 | --- | --- | --- | --- |
-| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», почему это один владелец, ссылка на карту |
+| Holders | «476 wallets checked» — счёт наш, без черты | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту |
 | Pool | объявленный TVL; где заголовков колонок нет, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 %, пять крупнейших пулов и «Show all 19 pools», LP, объём |
 | Contract | короткий адрес контракта, мелко и без черты: зачёркнутый читается как неверный | «can mint more» или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
 | Simulation | «Our formula says $X»; суммы нет — «Our formula has no sum for this outcome», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «not run yet» | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
