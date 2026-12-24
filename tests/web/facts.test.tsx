@@ -279,6 +279,27 @@ describe('«Try again» внутри строки', () => {
     const data = { ...token(), liquidity: { ...liquidity, entry: { ...liquidity.entry, check: check('entry', 'unknown', 'Entry timing', 'No data') } } };
     expect([again('pool', { token: { data } }), again('pool', { token: { data }, holding: 1_000_000 })]).toEqual([1, 0]);
   });
+
+  test('главный пул не Cetus и без комиссии (LOFI): повтор этого не изменит, а отказ источника рядом — изменит', () => {
+    const data = (dex: string, feePct: number | null, part: Partial<TokenResponse> = {}): Partial<ScreenState> => {
+      const { liquidity } = token();
+      const feeCheck = feePct === null ? check('pool_fee', 'unknown', 'Pool fee', 'Not reported') : liquidity.feeCheck;
+      const lp = check('lp', 'unknown', 'Liquidity concentration', 'No data');
+      return { token: { data: { ...token(), lp, liquidity: { ...liquidity, feeCheck, pools: [{ ...liquidity.pools[0]!, dex, feePct }] }, ...part } } };
+    };
+    const lofi = data('turbos-finance', null);
+    expect(again('pool', lofi)).toBe(0);
+    // Причина остаётся на экране: пропадает только кнопка.
+    expect(shown(lofi, 'pool').match(/Not checked/g)).toHaveLength(2);
+    // Каждая причина — только о своей проверке.
+    expect([again('pool', data('turbos-finance', 0.25)), again('pool', data('cetus', 0.25)), again('pool', data('cetus', null))]).toEqual([0, 1, 1]);
+    // Источник отказал: лента сделок, кривая или сами пулы.
+    const volume = check('volume', 'unknown', 'Volume quality', 'No data');
+    const none = { ...token().liquidity, pools: [], mainPool: null, feeCheck: check('pool_fee', 'unknown', 'Pool fee', 'GeckoTerminal is unavailable') };
+    for (const part of [data('turbos-finance', null, { volume }), { ...lofi, curve: down }, data('turbos-finance', null, { liquidity: none })]) {
+      expect(again('pool', part)).toBe(1);
+    }
+  });
 });
 
 describe('Holders внутри', () => {
