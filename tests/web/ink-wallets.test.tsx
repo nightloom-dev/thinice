@@ -353,27 +353,47 @@ describe('петля на телефонной раскладке', () => {
     'доли убывают': (i: number) => 5 / (i + 1),
     'крупные вперемешку с мелкими': (i: number) => (i % 3 ? 0.01 : 5),
   };
+  const pen = Number(readFileSync('components/ink/tokens.css', 'utf8').match(/--stroke-pen: ([\d.]+)px/)![1]);
+  /** Просвет от края кольца до ближайшего кружка и на сколько край кольца выше или ниже поля рисунка. */
+  const measure = (width: number, one: WalletGroup) => {
+    tab.doc.width = width;
+    const box = tab.doc.createElement('div');
+    const root = createRoot(box as unknown as Element);
+    flushSync(() => root.render(<WalletMap groups={[one]} sold={none} onPress={() => {}} />));
+    const svg = box.querySelector('.map-in')!.childNodes[0]!;
+    const drawn = svg.childNodes.map(({ attrs }) => attrs);
+    const dots = drawn.filter(({ cx }) => cx).map(({ cx, cy, r }) => ({ x: Number(cx), y: Number(cy), r: Number(r) }));
+    const rings = drawn.filter(({ d }) => d).map(({ d }) => trace(d!));
+    expect([dots.length, rings.length]).toEqual([one.wallets.length, 1]);
+    const height = Number(svg.attrs.viewBox!.split(' ')[3]);
+    flushSync(() => root.unmount());
+    return {
+      gap: Math.min(...rings.flat().flatMap(([x, y]) => dots.map((dot) => Math.hypot(x - dot.x, y - dot.y) - dot.r - pen / 2))),
+      over: Math.max(...rings.flat().map(([, y]) => Math.max(-y, y - height) + pen / 2)),
+    };
+  };
 
   // Ширины, где дуга между сторонами петли срезала кружки сильнее всего, и края раскладки.
-  test.each([335, 398, 440, 580, 619])('карта %i px: край кольца не ближе 2 px к кружкам, сколько бы их ни было до 60', { timeout: 30_000 }, (width) => {
-    const pen = Number(readFileSync('components/ink/tokens.css', 'utf8').match(/--stroke-pen: ([\d.]+)px/)![1]);
-    tab.doc.width = width;
-    const close: string[] = [];
+  test.each([335, 398, 440, 580, 619])('карта %i px: край кольца не ближе 2 px к кружкам и не дальше 4 px за полем, сколько бы их ни было до 60', { timeout: 30_000 }, (width) => {
+    const bad: string[] = [];
     for (const [name, share] of Object.entries(shares)) {
       for (let n = 2; n <= 60; n++) {
-        const box = tab.doc.createElement('div');
-        const root = createRoot(box as unknown as Element);
-        flushSync(() => root.render(<WalletMap groups={[group({ shares: Array.from({ length: n }, (_, i) => share(i)) })]} sold={none} onPress={() => {}} />));
-        const drawn = box.querySelector('.map-in')!.childNodes[0]!.childNodes.map(({ attrs }) => attrs);
-        const dots = drawn.filter(({ cx }) => cx).map(({ cx, cy, r }) => ({ x: Number(cx), y: Number(cy), r: Number(r) }));
-        const rings = drawn.filter(({ d }) => d).map(({ d }) => trace(d!));
-        expect([dots.length, rings.length]).toEqual([n, 1]);
-        const gap = Math.min(...rings.flat().flatMap(([x, y]) => dots.map((dot) => Math.hypot(x - dot.x, y - dot.y) - dot.r - pen / 2)));
-        if (gap < 2) close.push(`${name}, ${n}: ${gap.toFixed(1)} px`);
-        flushSync(() => root.unmount());
+        const { gap, over } = measure(width, group({ shares: Array.from({ length: n }, (_, i) => share(i)) }));
+        if (gap < 2 || over > 4) bad.push(`${name}, ${n}: просвет ${gap.toFixed(1)}, за полем ${over.toFixed(1)} px`);
       }
     }
-    expect(close).toEqual([]);
+    expect(bad).toEqual([]);
+  });
+
+  // Купившие в разное время стоят на разных концах карты: отрезок кольца между ними — почти вся её ширина.
+  test.each([335, 355, 395, 575, 619])('карта %i px: кольцо вокруг 2–3 купивших в разное время не дальше 4 px за полем', (width) => {
+    for (const sizes of [[5, 0.01], [0.01, 5], [5, 0.01, 0.01], [0.01, 0.01, 5], [0.01, 5, 0.01]]) {
+      const one = group({ shares: sizes });
+      const wallets = one.wallets.map((wallet, i) => ({ ...wallet, boughtAt: new Date(Date.UTC(2026, 11, 20, i)).toISOString() }));
+      const { gap, over } = measure(width, { ...one, wallets });
+      expect(over, `${sizes}`).toBeLessThanOrEqual(4);
+      expect(gap, `${sizes}`).toBeGreaterThanOrEqual(2);
+    }
   });
 });
 
