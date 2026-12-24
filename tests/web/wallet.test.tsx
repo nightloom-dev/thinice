@@ -58,7 +58,7 @@ const journal = (out: string) => {
 };
 type Trade = NonNullable<WalletReport['trades']>[number];
 const trade = (byte: number, at: string, part: Partial<Trade> = {}): Trade =>
-  ({ digest: digest(byte), at: `${at}:00Z`, symbol: 'LOFI', side: 'buy', usd: 100, ...part });
+  ({ digest: digest(byte), at: `${at}:00Z`, symbol: 'LOFI', side: 'buy', usd: 100, checked: true, ...part });
 /** Проверено всё; ошибки REPORT — у сделок 1 и 2. */
 const TRADED: WalletReport = {
   ...REPORT,
@@ -190,17 +190,24 @@ describe('кошелёк', () => {
     expect(habits({ ...TRADED, trades: [trade(5, '2026-12-20T10:00', { digest: '../../t/0x2' })] }, 7)).not.toContain('<a ');
   });
 
-  test('сделка могла остаться непроверенной — галочки нет, цена ошибки остаётся', () => {
+  test('галочка — у каждой сделки своя: непроверенное у других её не снимает', () => {
+    const [sold, bought, ...wrong] = TRADED.trades!;
     for (const gap of [{ pricesMissing: 1 }, { thinIceNotMeasured: 1 }]) {
-      const out = habits({ ...TRADED, ...gap }, 30);
-      expect(journal(out).ticks).toEqual([false, false, false, false]);
+      const out = habits({ ...TRADED, ...gap, trades: [sold!, { ...bought!, checked: false }, ...wrong] }, 30);
+      // Две последние проверены полностью, но с ошибкой: вместо галочки — её цена.
+      expect(journal(out).ticks).toEqual([true, false, false, false]);
       expect(journal(out).rows.at(-1)).toContain('-$420');
+      expect(text(out)).toContain('A tick is a clean trade, even if it lost. A trade without a sign may not be fully checked.');
+    }
+  });
+
+  test('проверено не всё или поля checked нет (старый кэш) — галочки нет, даже если счётчики по нулям', () => {
+    for (const checked of [false, undefined]) {
+      const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked })) }, 30);
+      expect(journal(out).ticks).toEqual([false, false, false, false]);
       expect(text(out)).toContain('A trade without a sign may not be fully checked.');
       expect(text(out)).not.toContain('A tick is');
     }
-    // Покупка моложе суток: рост после неё ещё не измерить. Продаже это не мешает.
-    const fresh = [trade(7, '2026-12-22T10:00', { side: 'sell' }), trade(6, '2026-12-21T14:33'), trade(5, '2026-12-21T14:32')];
-    expect(journal(habits({ ...TRADED, diagnoses: [], trades: fresh }, 7)).ticks).toEqual([true, false, true]);
   });
 
   test('сделка с двумя ошибками — одна строка с ценой дороже; тильт без цены — словами', () => {
