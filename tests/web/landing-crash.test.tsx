@@ -117,3 +117,8 @@ test('у ссылки-монеты цель не меньше 44 px, и сумм
   expect(css).toMatch(/\.coin \{ position: relative; z-index: 1;/);
   expect(css).toMatch(/\.coin::after \{[^}]*height: max\(100%, var\(--control\)\)/);
 });
+
+test('линейка на главной обещаний не даёт — строка подписи под шкалой места не занимает', () => {
+  expect(html(<Crash />)).toMatch(/<section class="crash">.*class="ti-ruler-ends"/s);
+  expect(readFileSync('components/landing/crash.css', 'utf8')).toMatch(/^\.land \{\n(?: .*\n)*? {2}\.crash \.ti-ruler-ends \{ display: none; \}$/m);
+});
