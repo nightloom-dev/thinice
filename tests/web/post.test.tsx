@@ -262,6 +262,25 @@ describe('первая строка', () => {
     for (const part of [{ text: post }, { coin: { ...coin, amountUsd: 700 } }, { coin: undefined }]) expect(render({ text: aped, ...part })).not.toContain('Follow it');
   });
 
+  test('сеть не даёт продать — в разборе коротко, текст её ошибки только у крупной суммы', () => {
+    const blockedBy = (detail: string) => {
+      const data = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail } };
+      const part = { state: { ...state, token: { data } } };
+      const markup = render({ text: aped, ...part });
+      return { said: first(part), row: text(rows(markup).at(-1)!), held: text(/<p class="held".*?<\/p>/.exec(markup)![0]), end: text(markup.split('What comes back')[1]!) };
+    };
+    const detail = `The network rejects a buy and an immediate sale: ${'MoveAbort in 0x2::coin::split, '.repeat(9)}code 7`;
+    const { said, row, held, end } = blockedBy(detail);
+    expect(said).toBe('1 of 3 claims doesn’t match the chain. Follow it with $500 and $0 comes back. The network blocks selling it.');
+    expect(said.length).toBeLessThan(held.length);
+    expect(row).toBe('Aped $500 $0 back The network blocks selling it.');
+    expect(end).toContain(detail);
+    // Начало этой фразы пишет проверка: сменится там — длинный текст вернётся в первую строку.
+    expect(readFileSync('lib/simulate/sellable.ts', 'utf8')).toContain('`The network rejects ');
+    // Рынка нет — сеть ни при чём.
+    expect(blockedBy('No market to sell this coin').said).toContain('$0 comes back. No market to sell this coin.');
+  });
+
   test('пока суммы нет — место под фразу занято строкой, которую не видно и не слышно', () => {
     const held = (part: Partial<Checked> = {}) => /<p class="held" aria-hidden="true">.*?<\/p>/.exec(render({ text: aped, ...part }))?.[0];
     for (const part of [{ state: undefined }, { explain: undefined }]) {
