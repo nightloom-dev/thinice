@@ -14,7 +14,7 @@ const sample = (mint = check('mint', 'Minting', 'No one can mint more')): TokenR
   ...token(),
   rights: {
     token: { coinType: '0x1::lofi::LOFI', name: 'Lofi', symbol: 'LOFI', decimals: 9, iconUrl: null, supply: '1' },
-    checks: [mint, check('freeze', 'Freezing', 'No deny list'), check('upgrade', 'Upgrades', 'The package cannot change the token')],
+    checks: [mint, check('freeze', 'Freezing', 'No deny list'), check('upgrade', 'Upgrades', 'The package can be upgraded, but an upgrade cannot change the supply')],
     creator: null,
     notes: [NOTE],
     stamp: { source: 'Sui GraphQL', at: '2026-12-22T12:00:00Z', checkpoint: 1 },
@@ -34,7 +34,7 @@ describe('права и продаваемость', () => {
     expect(items(markup)).toEqual([
       'Minting OK No one can mint more. Source: Sui GraphQL',
       'Freezing OK No deny list. Source: Sui GraphQL',
-      'Upgrades OK The package cannot change the token. Source: Sui GraphQL',
+      'Upgrades OK The package can be upgraded, but an upgrade cannot change the supply. Source: Sui GraphQL',
       'Sellable OK A test sale went through. Source: Sui GraphQL',
     ]);
     expect(markup).toContain(`<p>${NOTE}</p>`);

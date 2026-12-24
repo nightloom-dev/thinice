@@ -44,7 +44,7 @@ const rights = (mint: Status): RightsReport => ({
   checks: [
     check("mint", mint, "Minting", mint === "ok" ? "No one can mint more" : "One address can mint more"),
     check("freeze", "ok", "Freezing", "No deny list"),
-    check("upgrade", "ok", "Upgrades", "The package cannot change the token"),
+    check("upgrade", "ok", "Upgrades", "The package can be upgraded, but an upgrade cannot change the supply"),
   ],
   creator: CREATOR,
   notes: ["The creator can still change the code, but not the supply or balances."],

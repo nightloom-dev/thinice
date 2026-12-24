@@ -581,7 +581,7 @@ describe('Token rights', () => {
     const inside = region(whole, 'Token rights');
     expect(inside).toContain('Minting OK No one can mint more. Source: Sui GraphQL');
     expect(inside).toContain('Freezing OK No deny list');
-    expect(inside).toContain('Upgrades OK The package cannot change the token');
+    expect(inside).toContain('Upgrades OK The package can be upgraded, but an upgrade cannot change the supply');
     expect(inside).toContain('Sellable OK A test sale went through');
     expect(inside).toContain('The creator can still change the code, but not the supply or balances.');
     expect(inside).not.toMatch(/Warning|Danger/);
