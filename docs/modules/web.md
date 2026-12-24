@@ -38,7 +38,7 @@
 - Имена и символы — только как текст, никакого `dangerouslySetInnerHTML`. Иконки — через прокси (A-32). Адрес монеты виден всегда.
 - Без кошелька работает всё, кроме отправки. Адрес gRPC в браузере — A-14.
 - Кошелёк может сам заблокировать сделку, которая отменится: демонстрацию отмены делает `tools` (SPEC §7.4).
-- Пример на старте — `components/demo/`: считает `model()` по `snapshot.json`. Снимок обновляет `node components/demo/record.mjs <адрес сайта>`, руками числа не правим.
+- Снимок четырёх монет — `components/demo/snapshot.json`, пишет его `node components/demo/record.mjs <адрес>`, не руками. По нему считают пример на старте (LOFI) и `components/landing/model.ts`.
 - Карточка — `components/snapshot/`: `index.tsx` — страница `/v/[id]`, `dialog.tsx` — окно «Card for X» (`TokenCard` — кнопка Share и под постом, `WalletCard` — кошелёк), `image.tsx` — один рисунок на всё для `next/og`: только flex и inline-стили, цвета из `components/ink/tokens.css`, шрифты — TTF из `public/fonts/`. PNG и текст поста (заголовок `x-card-text`) окно берёт с адреса картинки: `/v/[id]/opengraph-image` или `/api/wallet/card` (ADR-0033). Новая карточка — ещё одна функция, которая возвращает `Drawing`.
 - Логотип и персонажа Lofi не использовать. Подвал: «Not an official Lofi product. Not financial advice.» и политика приватности (SPEC §8).
 - Карту кошельков урезаем третьей: строка Holders должна работать без неё.

@@ -11,14 +11,22 @@ import { placeNotes, type Note } from '../../components/ink/notes.ts';
 import { usd } from '../../components/ink/pen.ts';
 import { TimeTags } from '../../components/ink/time.tsx';
 import { events, runScenario } from '../../components/token-screen/scenario.ts';
-import type { ClusterReport, TokenResponse } from '../../src/contracts';
+import type { Candle, ClusterReport, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { text } from './text';
 
 // Живой ответ маршрутов по LOFI. Снимок перезаписывают: ожидания считаем из него же, чисел не пишем.
-const { token, curve, clusters, amountUsd } = recorded as unknown as Snapshot;
+const { token: bare, curve, clusters } = (recorded as unknown as Snapshot[])[0]!;
+const amountUsd = 1000;
+// Свечей и адресов в снимке нет: здесь придуманные, цена — порядка LOFI.
+const wave = (i: number) => 0.0047 * (1 + Math.sin(i / 5) / 20);
+const candles: Candle[] = Array.from({ length: 96 }, (_, i) => ({
+  at: new Date(Date.UTC(2026, 11, 19, 9 + i)).toISOString(),
+  open: wave(i), high: wave(i) * 1.01, low: wave(i) * 0.98, close: wave(i + 1), volumeUsd: 100 + i,
+}));
+const token: TokenResponse = { ...bare, liquidity: { ...bare.liquidity, candles } };
 const raw = (coins: number) => String(BigInt(coins) * 10n ** BigInt(token.rights.token.decimals!));
-const linked = clusters.clusters.find((c) => c.kind === 'linked')!;
+const linked = { ...clusters.clusters.find((c) => c.kind === 'linked')!, wallets: Array.from({ length: 390 }, (_, i) => `0xb${i}`) };
 const report: ClusterReport = {
   ...clusters,
   clusters: [{ ...linked, id: 'linked-1', tokens: raw(3_000_000) }, { ...linked, id: 'creator-2', kind: 'creator', tokens: raw(500_000) }],
@@ -137,7 +145,6 @@ describe('график «что если»', () => {
   });
 
   test('свечи — только настоящие: у молодого пула их меньше, а вкладка называет, сколько дней есть', () => {
-    const candles = token.liquidity.candles!;
     const bodies = (count: number) => paths(draw(chart({}, 8, { liquidity: { ...token.liquidity, candles: candles.slice(-count) } })), 'ti-candle(?: ti-candle-down)?').join('').split('M').length - 1;
     expect(bodies(1)).toBe(1);
     expect(bodies(3)).toBe(3);

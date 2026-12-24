@@ -8,11 +8,13 @@ import type { ClusterReport, QueueSource, Status, TokenResponse } from '../../sr
 
 // Живой ответ маршрутов по LOFI (components/demo/record.mjs): кривая и права настоящие. Снимок перезаписывают —
 // ожидания считаем из него же, чисел не пишем.
-const { token, curve, clusters, amountUsd } = recorded as unknown as Snapshot;
+const { token, curve, clusters } = (recorded as unknown as Snapshot[])[0]!;
+const amountUsd = 1000;
 const decimals = token.rights.token.decimals!;
 const raw = (coins: number) => String(BigInt(coins) * 10n ** BigInt(decimals));
 
-const linked = clusters.clusters.find((c) => c.kind === 'linked')!;
+// Адресов в снимке нет: здесь придуманные.
+const linked = { ...clusters.clusters.find((c) => c.kind === 'linked')!, wallets: Array.from({ length: 390 }, (_, i) => `0xb${i}`) };
 /** Три продавца, которые вместе с покупкой влезают в сетку этой кривой. */
 const report: ClusterReport = {
   ...clusters,
