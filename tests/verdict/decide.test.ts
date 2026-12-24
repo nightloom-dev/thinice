@@ -35,6 +35,13 @@ test.each([
   expect(decide(input({ clustersSupplyPct })).level).toBe(level);
 });
 
+test.each([
+  [6.6912, '6.69%'],
+  [12.345, '12.35%'],
+])('доля кластеров %d в причине — как на экране, до сотых: %s', (clustersSupplyPct, share) => {
+  expect(decide(input({ clustersSupplyPct })).reason.text).toBe(`Linked wallets hold ${share} of supply, ahead of your $1,000`);
+});
+
 // AC-2: TreasuryCap у обычного адреса приходит как mint = danger.
 test.each(['mint', 'freeze', 'upgrade', 'sellable'] as const)('%s danger — broken', (id) => {
   expect(decide(input({}, { [id]: 'danger' }))).toMatchObject({ level: 'broken', reason: { checkId: id, lossUsd: 1000 } });
