@@ -48,15 +48,15 @@ const LOCK = /\b(?:lock|burn)/i;
 // Размер — сумма: «$5M», «500k», «2 million», «5,000,000». В «2 pools» и «100% of LP» числа не о нём.
 const SIZE = /\$ ?\d|\d ?(?:[kmb]|thousand|million|billion)\b|\d,\d{3}/i;
 
-/** Пояснение к статусу. `token` — ответ о монете: с ним видно, какое право названо и есть ли что смотреть в Pool. */
-export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp' | 'liquidity'>): string {
+/** Пояснение к статусу. `token` — ответ о монете: с ним видно, какое право названо и есть ли что смотреть в Pool; `where` — где эта строка. */
+export function whyOf({ quote, type }: Claim, status: ClaimStatus, token?: Pick<TokenResponse, 'rights' | 'lp' | 'liquidity'>, where = 'in the full check'): string {
   if (type === 'other' && LIQUIDITY.test(quote)) {
     if (LOCK.test(quote)) {
       const holders = token?.lp && token.lp.status !== 'unknown';
-      return `We can’t confirm a lock.${holders ? ' Who holds the liquidity is under Pool in the full check.' : ''}`;
+      return `We can’t confirm a lock.${holders ? ` Who holds the liquidity is under Pool ${where}.` : ''}`;
     }
     if (SIZE.test(quote)) {
-      return `We don’t check this number.${token?.liquidity.pools.length ? ' The pool’s real depth is under Pool in the full check.' : ''}`;
+      return `We don’t check this number.${token?.liquidity.pools.length ? ` The pool’s real depth is under Pool ${where}.` : ''}`;
     }
   }
   if (type === 'safety') {
@@ -96,7 +96,8 @@ export const headline = (statuses: (ClaimStatus | undefined)[]) => {
   return `${right < statuses.length ? 'Only ' : ''}${of} could be checked, and ${right === 1 ? 'it matches' : 'they match'} the chain.`;
 };
 
-/** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста и `token` дают пояснение, как на /post. */
+/** Без data и error — загрузка: цитаты из поста уже стоят, статусы придут. `claims` из поста и `token` дают пояснение, как на /post.
+ *  Экран монеты — сам полная проверка: строка Pool стоит на нём же, ниже. Место под ответ занято заранее (screens.css, `.from-post`). */
 export function Claims({ data, claims = [], token, error }: { data?: Explanation['claims']; claims?: Claim[]; token?: TokenResponse; error?: string }) {
   const rows: { quote: string; status?: ClaimStatus }[] = data ?? claims;
   return (
@@ -109,7 +110,7 @@ export function Claims({ data, claims = [], token, error }: { data?: Explanation
             <li key={i}>
               <q>{quote}</q>
               <span className="ans">{status ? MARK[status] : error === undefined ? '\u00a0' : NOT_CHECKED}</span>
-              <p>{status && claim ? whyOf(claim, status, token) : '\u00a0'}</p>
+              <p>{status && claim ? whyOf(claim, status, token, 'below') : '\u00a0'}</p>
             </li>
           );
         })}

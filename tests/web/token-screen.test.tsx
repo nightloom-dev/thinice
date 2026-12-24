@@ -4,6 +4,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { load, loadClusters } from '../../components/load';
 import { dueQuote, model, outcomeLevel, reopened, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
+import { headline, whyOf } from '../../components/claims';
 import { Holders } from '../../components/facts/holders.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Pick } from '../../components/ink/forms.tsx';
@@ -194,7 +195,7 @@ test('пост с суммой открытия возвращает на неё
   expect(same.fixUsd).toBeUndefined();
 });
 
-test('обещания из поста: пояснения те же, что на /post, — по ответу о монете; до него статусы ждут', () => {
+test('обещания из поста: пояснения — по ответу о монете, как на /post, а Pool — ниже на этом же экране; до ответа статусы ждут', () => {
   const quotes = [{ quote: 'Mint is renounced', type: 'safety' as const }, { quote: 'liquidity is locked', type: 'other' as const }];
   const explain = { amountUsd: 1_000, post: { claims: quotes, text: 'Mint is renounced, liquidity is locked' }, data: {
     text: '', by: 'ai' as const, level: 'solid' as const, pricesAt: null,
@@ -204,7 +205,9 @@ test('обещания из поста: пояснения те же, что н�
   const lp = { id: 'lp', status: 'ok', title: 'Liquidity', detail: 'Burned', source: 'Sui GraphQL' } as const;
   const seen = claims({ token: { data: { ...token(), lp } } });
   expect(seen).toContain('supported Minting: this check found no problem.');
-  expect(seen).toContain('We can’t confirm a lock. Who holds the liquidity is under Pool in the full check.');
+  expect(seen).toContain('We can’t confirm a lock. Who holds the liquidity is under Pool below.');
+  const markup = render({ explain });
+  expect(markup.indexOf('aria-label="Claims in the post"')).toBeLessThan(markup.indexOf('>Pool</span>'));
   expect(claims({ token: {} })).toContain('Checking the claims…');
   expect(claims({ token: {} })).not.toMatch(/supported|not checkable/);
   // Отказ — тоже ответ: статусы есть, пояснение общее.
@@ -661,19 +664,28 @@ describe('кошельки проверены не до конца', () => {
     expect(sold).toContain('>Show the 3 wallets we found</a>');
   });
 
-  test('связанных групп две: ссылка считает кошельки обеих, как строка Holders; проверка полная — крупнейшей', () => {
+  test('связанных групп две: вердикт и ссылка считают кошельки обеих, как строка Holders; проверка полная — крупнейшей', () => {
+    const base = { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1' }, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } } as const;
     const two = (tokens: [string, string], check = partial().check) => {
       const { clusters: [first], ...rest } = partial(tokens[0]);
-      const clusters = [first!, { ...first!, id: 'g2', wallets: ['0xe1', '0xe2'], tokens: tokens[1] }, { ...first!, id: 'g3', kind: 'creator' as const, wallets: ['0xf1'] }];
-      return render({ clusters: { data: { ...rest, clusters, check } } });
+      const clusters = [first!, { ...first!, id: 'g2', wallets: ['0xe1', '0xe2'], supplyPct: 0.3, tokens: tokens[1] }, { ...first!, id: 'g3', kind: 'creator' as const, wallets: ['0xf1'] }];
+      return render({ clusters: { data: { ...rest, clusters, check } }, base });
     };
     const [some, more] = [coins(400_000), coins(1_000_000)];
     // Вторая группа всё продала — её нет ни в строке Holders, ни на карте. Продали обе — ссылка про всех найденных.
-    for (const [tokens, count, row] of [[[more, some], 5, 'at least 5 linked wallets'], [[more, '0'], 3, 'at least 3 linked wallets'], [['0', '0'], 5, 'the 5 found have sold']] as const) {
-      expect(two([...tokens])).toContain(`>Show the ${count} wallets we found</a>`);
-      expect(text(fact(two([...tokens]), 'Holders'))).toContain(row);
+    for (const [tokens, count, row, why] of [
+      [[more, some], 5, 'at least 5 linked wallets', 'Danger. At least 5 linked wallets hold 1.1% of supply, and not every wallet was checked.'],
+      [[more, '0'], 3, 'at least 3 linked wallets', 'Danger. At least 3 linked wallets hold 0.8% of supply, and not every wallet was checked.'],
+      [['0', '0'], 5, 'the 5 found have sold', 'Thin ice. Your sale lowers the price by 3.15%, and the pool fee is 0.25%.'],
+    ] as const) {
+      const markup = two([...tokens]);
+      expect(markup).toContain(`>Show the ${count} wallets we found</a>`);
+      expect(text(fact(markup, 'Holders'))).toContain(row);
+      expect(level(markup)).toBe(why);
     }
-    expect(two([more, some], report('0').check)).toContain('>Show the 3 wallets</a>');
+    const whole = two([more, some], report('0').check);
+    expect(whole).toContain('>Show the 3 wallets</a>');
+    expect(level(whole)).toMatch(/^Danger\. 3 linked wallets hold 0\.8% of supply, /);
   });
 
   test('найденную часть не посчитать — причина в проверке, а не в котировке', () => {
@@ -700,7 +712,11 @@ test('«Worst case» называет условие: кто продаёт ра
   expect(worst({ ...NONE, largestHolder: holder })).toBe('if 1 wallet sells first');
 });
 
-const print = fontWidth('public/fonts/besley-400.ttf');
+const besley = fontWidth('public/fonts/besley-400.ttf'), widths = new Map<string, number>();
+const print = (words: string) => widths.get(words) ?? widths.set(words, besley(words)).get(words)!;
+/** Действует ли правило с таким `@media` на экране этой ширины; без условия — на любом. */
+const onScreen = (media: string, screen: number) => media.split(', ').some((part) => [...part.matchAll(/(min|max)-width: (\d+)px/g)]
+  .every(([, side, px]) => (side === 'min' ? screen >= Number(px) : screen <= Number(px))));
 /** Сколько строк займёт текст; `measure` — ширина строки размером 1. */
 const lines = (words: string, size: number, width: number, measure = print) => words.split(' ').reduce(([n, line], word) => {
   const next = line ? `${line} ${word}` : word;
@@ -711,7 +727,7 @@ test('место под фразой — ровно под самый длинн
   // Правила `.under` по порядку: последнее подходящее главнее.
   const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.under \{ min-height: ([\d.]+)lh/gm)]
     .map(([, media = '', lh]) => ({
-      on: (screen: number) => media.split(', ').some((part) => [...part.matchAll(/(min|max)-width: (\d+)px/g)].every(([, side, px]) => (side === 'min' ? screen >= Number(px) : screen <= Number(px)))),
+      on: (screen: number) => onScreen(media, screen),
       px: Number(lh) * 21.6,
     }));
   const { sellable, liquidity, ...rest } = token();
@@ -723,12 +739,17 @@ test('место под фразой — ровно под самый длинн
   const whole = { ...lofi.curve!.data!, sell: [...lofi.curve!.data!.sell, { tokens: 100_000_000, usd: 39_600 }] };
   const group390 = (['you', 'linked', 'holder', 'all', 1] as const).map((outcome) => under(render({ ...lofi, wider: { data: whole }, outcome })));
   expect(group390[1]!.fine).toMatch(/^Worst case /);
+  // Неполная проверка с двумя большими группами: в строке вердикта — кошельки и доля обеих.
+  const crowd = (n: number, supplyPct: number) => ({ ...group.clusters[0]!, id: `g${n}`, wallets: Array.from({ length: n }, (_, i) => `0x${n}${i}`), supplyPct });
+  const two = under(render({ clusters: { data: { ...group, clusters: [crowd(1_390, 16.69), crowd(120, 11.24)], check: { ...group.check, status: 'unknown' } } },
+    base: { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1390' }, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } } }));
+  expect(two.level).toBe('Danger. At least 1510 linked wallets hold 27.93% of supply, and not every wallet was checked.');
   // Суммы нет — нет и источника под вердиктом.
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
-    })))).concat(group390);
+    })))).concat(group390, two);
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
   for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
@@ -737,6 +758,42 @@ test('место под фразой — ровно под самый длинн
     const tallest = Math.max(...seen.map(height));
     expect([screen, tallest <= held, held - tallest < 24.3]).toEqual([screen, true, true]);
   }
+});
+
+test('место под обещаниями поста — под самый длинный ответ на любой ширине: статусы не сдвигают факты', () => {
+  const statuses = ['supported', 'contradicted', 'not checkable'] as const;
+  const lp = { ...token(), lp: { id: 'lp' as const, status: 'ok' as const, title: 'Liquidity', detail: '', source: 'Sui GraphQL' } };
+  const whys = [...new Set((['safety', 'holders', 'liquidity', 'price_target', 'other'] as const).flatMap((type) => statuses.flatMap((status) =>
+    ['Mint is renounced', 'liquidity is locked', 'liquidity is $5M deep', 'safe'].flatMap((quote) =>
+      [token('danger'), token('unknown'), lp, undefined].map((data) => whyOf({ quote, type }, status, data, 'below'))))))];
+  // Обещаний в ответе не больше 50 (/api/explain).
+  const heads = [1, 2, 50].flatMap((of) => [0, 1, of - 1, of].flatMap((n) => statuses.map((status) =>
+    headline(Array.from({ length: of }, (_, i) => (i < n ? status : 'not checkable'))))));
+  const markup = render({ explain: { amountUsd: 1_000, post: { claims: [{ quote: 'safe', type: 'safety' }], text: 'safe' }, data: {
+    text: '', by: 'ai', level: 'solid', pricesAt: null, claims: [{ quote: 'safe', status: 'supported' }],
+  } } });
+  const source = text(markup.match(/<\/ul><p class="fine">(Statuses .*?)<\/p>/)![1]!);
+
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  const held = (selector: string, screen: number) => [...css.matchAll(/^(?:@media (.*?) \{ )?(\.from-post [^{]*?) \{ min-height: (\d)lh/gm)]
+    .filter(([, media = '', to]) => to === selector && onScreen(media, screen)).map(([, , , count]) => Number(count)).at(-1) ?? 1;
+  const rows = (says: string[], size: number, box: number) => Math.max(...says.map((said) => lines(said, size, box)));
+  // Полоса прокрутки на компьютере отнимает до 17 px, а @media считает и её.
+  for (const bar of [0, 17]) for (let screen = bar ? 400 : 320; screen <= 1440; screen++) {
+    const all = screen - bar - 2 * Math.max(20, Math.min(screen * 0.0333, 48)), limit = 60 * print('0') * 16;   // `.detail p` — 60ch
+    // С 861 px пояснение — третья колонка: рядом 190 px и два промежутка по 20.
+    const why = rows(whys, 16, Math.min(limit, screen > 860 ? (all - 230) / 2 : all));
+    expect([screen, why <= held('.from-post .rights p', screen)]).toEqual([screen, true]);
+    expect([screen, rows(heads, 19, all) <= held('.from-post h2', screen)]).toEqual([screen, true]);
+    expect([screen, rows([source], 16, Math.min(limit, all)) <= held('.from-post .rights + .fine', screen)]).toEqual([screen, true]);
+  }
+  // Лишнего места нет: одно число строк на все экраны не годится.
+  for (const [screen, why, head, fine] of [[320, 3, 3, 2], [400, 2, 2, 2], [860, 2, 1, 1], [861, 3, 1, 1], [1440, 2, 1, 1]] as const) {
+    expect([screen, held('.from-post .rights p', screen), held('.from-post h2', screen), held('.from-post .rights + .fine', screen)]).toEqual([screen, why, head, fine]);
+  }
+  // Колонка статуса — под самое длинное слово сразу: на телефоне цитата рядом не переносится заново. Слева 14 px, у кольца ещё 4, у галочки 1,3em.
+  const column = Number(css.match(/^\.from-post \.ans \{ min-width: (\d+)px/m)![1]);
+  for (const [word, extra] of [['supported', 1.3 * 16], ['contradicted', 4], ['not checkable', 0], ['Not checked', 0]] as const) expect(print(word) * 16 + extra + 14).toBeLessThanOrEqual(column);
 });
 
 test('место под потерей и безубытком: любой исход помещается при любой потере', () => {
@@ -1239,7 +1296,7 @@ describe('под исходами — почему «Not checked»', () => {
   test('место занято под любые две причины и кнопку на любой ширине, и лишней строки нет; трёх причин не перечисляем', () => {
     const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media (.*?) \{ )?\.outs-why \{ min-height: (\d)lh/gm)].map(([, media = '', count]) => ({
       count: Number(count),
-      on: (screen: number) => media.split(', ').some((part) => [...part.matchAll(/(min|max)-width: (\d+)px/g)].every(([, side, px]) => (side === 'min' ? screen >= Number(px) : screen <= Number(px)))),
+      on: (screen: number) => onScreen(media, screen),
     }));
     expect(rules).toHaveLength(2);
     // Кнопка — одно слово: внутри неё строка не рвётся.
