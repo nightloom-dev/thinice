@@ -316,7 +316,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .mistakes > li { min-width: 0; } .wallet > section + .fine { margin-top: var(--space-4); }
 .mistakes .ti-log-box { margin-top: var(--space-2); } .wallet .unseen { margin-top: var(--space-4); }
 /* one answer for several mistakes: the names take the width they need, and the answers still start on one line */
-.wallet .unseen dt { flex-basis: auto; }
+.wallet .unseen dt { flex: 0 1 auto; }
 @media (min-width: 721px) { .wallet .unseen { grid-template-columns: auto 1fr; } .wallet .unseen > div { display: contents; } }
 :is(.mistakes, .journal) .ti-log th { overflow-wrap: anywhere; }
 /* every trade of the period, under the mistakes */
