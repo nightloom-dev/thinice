@@ -25,6 +25,7 @@ const slack = 1.05;                     // кольцо от руки места
 const edge = 9;                         // просвет до кольца и половина его толщины
 const gutter = 16;                      // между временем покупки и теми, кому монету переслали
 const passed = 'got it\nby transfer';   // на широкой карте — в одну строку
+const second = 'same group, got coins by transfer';
 
 /** `home` — где круг хотел бы стоять по горизонтали; нет — в середине. */
 interface Circle { x: number; y: number; r: number; home?: number }
@@ -285,22 +286,24 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     const { circles, ring } = line.rows[i]!;
     const pile = heap(sent, group, width - right);
     const h = Math.max(bought.length ? ring.ry * 2 : 0, sent.length ? pile.h : 0);
-    const [left, top] = [right + (width - right - pile.w) / 2, (h - pile.h) / 2];
+    // Обе части стоят на нижнем краю ряда: под каждой — её подпись.
+    const [left, top] = [right + (width - right - pile.w) / 2, h - pile.h];
     const dots = [
-      ...bought.map((wallet, n) => dot(wallet, circles[n]!.x, circles[n]!.y - ring.y + h / 2)),
+      ...bought.map((wallet, n) => dot(wallet, circles[n]!.x, circles[n]!.y - ring.y + h - ring.ry)),
       ...pile.dots.map((d) => ({ ...d, x: d.x + left, y: d.y + top })),
     ].map((d) => ({ ...d, order: queue.get(d.address) }));
     const rings = ringed(group) ? [
-      ...(bought.length ? [{ of: 'bought', d: hoop(dots.slice(0, bought.length), ring.x, h / 2, ring.rx, ring.ry) }] : []),
-      ...(sent.length ? [{ of: 'sent', d: hoop(dots.slice(bought.length), left + pile.w / 2, h / 2, pile.w / 2, pile.h / 2) }] : []),
+      ...(bought.length ? [{ of: 'bought', d: hoop(dots.slice(0, bought.length), ring.x, h - ring.ry, ring.rx, ring.ry) }] : []),
+      ...(sent.length ? [{ of: 'sent', d: hoop(dots.slice(bought.length), left + pile.w / 2, h - pile.h / 2, pile.w / 2, pile.h / 2) }] : []),
     ] : [];
-    return { group, w: width, h, dots, label: labelOf(group), rings };
+    // У группы два кольца — правое без подписи читалось бы как ещё одна группа. Число — ширина места под ним.
+    return { group, w: width, h, dots, label: labelOf(group), rings, apart: rings.length > 1 ? width - right : 0 };
   });
   const others = groups.filter((group) => !timed.includes(group)).flatMap((group) => {
     const own = ownOf(group);
     if (!own.length) return [];
     const { w, h, dots } = heap(own, group, width);
-    return [{ group, w, h, dots, label: labelOf(group), rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
+    return [{ group, w, h, dots, label: labelOf(group), apart: 0, rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
   });
   const marks = timeMarks(
     line.rows.flatMap(({ circles }, i) => circles.map(({ x }, n) => ({ x, after: after(rows[i]!.bought[n]!) }))),
@@ -316,6 +319,15 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
 type Field = ReturnType<typeof lay>['others'][number];
 
 type Sold = ReadonlySet<string>;
+/** Кресты. Вместе с картой они последние, после всех колец и подписей, и одним жестом: по одному с паузами заняли бы всё её время. */
+const Crosses = ({ dots, written }: { dots: Field['dots']; written?: Sold | null }) => (
+  <g data-ink-whole={written === null ? Math.min(1_000, dots.length * 200) : undefined}>
+    {dots.map(({ address, x, y, r }) => (
+      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} pathLength={1}
+        data-ink={written?.has(address) ? undefined : 'strike'} data-ink-order={written === null ? 1 : undefined} />
+    ))}
+  </g>
+);
 /** `written` — чьи кресты уже стоят, перо пишет остальные; `null` — ещё не обведено и кольцо. Без него рисунок не пишется. */
 const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, written }: { field: Field; width?: number; sold?: Sold; written?: Sold | null }) => (
   <svg viewBox={`0 0 ${width} ${h}`} role="img" aria-label={label}>
@@ -323,9 +335,7 @@ const Circles = ({ field: { group, w, h, dots, label, rings }, width = w, sold, 
       <circle key={address} className={group.linked ? 'ti-wallet-linked' : 'ti-wallet'} cx={x} cy={y} r={r}
         {...(written === null && order !== undefined && { 'data-ink': 'dot', 'data-ink-order': order })} />
     ))}
-    {dots.filter(({ address }) => sold?.has(address)).map(({ address, x, y, r }) => (
-      <path key={address} className="ti-stroke ti-stroke-pen" d={crossAt(x, y, Math.max(9, r * 0.95))} pathLength={1} data-ink={written?.has(address) ? undefined : 'strike'} />
-    ))}
+    <Crosses dots={dots.filter(({ address }) => sold?.has(address))} written={written} />
     {/* Ключ — чьё кольцо, а не контур: он меняется с шириной, и новый штрих остался бы без своей очереди. */}
     {rings.map(({ of, d }) => <path key={of} className="ti-stroke ti-stroke-pen" d={d} pathLength={1} data-ink={written === null ? 'ring' : undefined} />)}
   </svg>
@@ -369,7 +379,10 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
           );
         })}
       </div>
-      {field.group.note && <Pen as="p" ink={!written}>{field.group.note}</Pen>}
+      <div className="map-notes">
+        {field.group.note && <Pen as="p" ink={!written}>{field.group.note}</Pen>}
+        {field.apart > 0 && <Pen as="p" ink={!written} className="map-second" style={{ width: field.apart }}>{second}</Pen>}
+      </div>
     </div>
   );
   return (

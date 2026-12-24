@@ -21,22 +21,22 @@ const BEFORE = 'if price returns to where it was before you bought';
 
 export function MapScreen({ coinType, amountUsd }: { coinType: string; amountUsd: number }) {
   const { state, retry } = useReports(coinType, amountUsd);
-  const [sold, setSold] = useState(NOBODY);
-  return <MapView coinType={coinType} state={state} sold={sold} onSold={setSold} onRetry={() => { setSold(NOBODY); retry(); }} />;
+  const [sold, setSold] = useState<ReadonlySet<string> | null>(null);
+  return <MapView coinType={coinType} state={state} sold={sold} onSold={setSold} onRetry={() => { setSold(null); retry(); }} />;
 }
 
 interface Props {
   coinType: string;
   state: ScreenState;
-  sold: ReadonlySet<string>;          // адреса тех, кто продаёт раньше пользователя
+  /** Адреса тех, кто продаёт раньше пользователя. `null` — он ещё никого не выбирал: вычеркнута крупнейшая связанная группа. */
+  sold: ReadonlySet<string> | null;
   onSold: (sold: ReadonlySet<string>) => void;
   onRetry: () => void;
 }
 
-export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
+export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Props) {
   // Кто вычеркнут на карте. Фраза считает по ним, а не по нажатым: пока перо пишет, она о прежних и меняется один раз, в конце.
   const [written, setWritten] = useState<ReadonlySet<string> | null>(null);   // null — перо ещё не обвело группы
-  const told = written ?? sold;
   const { clusters, curve, token, amountUsd } = state;
   const m = model(state);
   const { counted, curves, decimals, dead } = m;
@@ -49,6 +49,9 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
   const backAfter = (who: ReadonlySet<string>) => (curves ? queueUsd(curves, amountUsd, coins(soldRaw(sellers, who))) : null);
   const everyone = (list: MapSeller[]) => new Set(list.flatMap(({ wallets }) => wallets));
   const linked = sellers.filter(({ group }) => group?.kind === 'linked');
+  // Группы идут от крупнейшей, проданных среди них нет: первая — та же, с которой открывается экран токена.
+  const sold = dead ? NOBODY : picked ?? everyone(linked.slice(0, 1));
+  const told = written ?? sold;
 
   const rows = sellers.map((seller) => ({ id: seller.id, label: capital(seller.pen), who: everyone([seller]) }));
   if (sellers.length > 1) rows.push({ id: 'all', label: 'All of them', who: everyone(sellers) });
@@ -112,9 +115,10 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
       </div>
       {!clusters.data && !clusters.error && <div className="map-wait" />}
       {sellers.length > 0 && (
-        // Кружки по порядку покупки и кольца групп — 1,2 с, вычеркнуть кошельки — 0,5 с вместе с запасом Writing в 0,1 с (docs/design/MOTION.md).
+        // Кружки по порядку покупки, кольца групп и первые кресты — 1,2 с; дальше вычеркнуть кошельки — 0,5 с вместе с запасом Writing
+        // в 0,1 с (docs/design/MOTION.md).
         <Writing answer={['map', coinType, ...groups.map(({ note }) => note), ...sold].join(' ')} budgetMs={written ? 400 : 1_200} onDone={() => setWritten(sold)}>
-          <WalletMap groups={groups} sold={dead ? NOBODY : sold} written={written} onPress={dead ? undefined : press} />
+          <WalletMap groups={groups} sold={sold} written={written} onPress={dead ? undefined : press} />
         </Writing>
       )}
       {(dead || !waiting) && sellers.map((seller) => <Proof key={seller.id} seller={seller} worthUsd={dead ? undefined : curves ? sell(curves, coins(seller.tokens)) : null} decimals={decimals} />)}
@@ -136,7 +140,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
   if (group) {
     why = [...new Set(group.links.map(({ type }) => capital(LINK_WORDS[type])))];
     if (group.kind === 'linked') title = oneOwner(group) ? `Why ${count} wallets are one owner` : `What links ${count} wallets`;
-    else title = count === 1 ? 'What we know about the creator' : `What links ${count - 1} other ${count === 2 ? 'wallet' : 'wallets'} to the creator`;
+    else title = count === 1 ? 'What we know about the creator' : `What links ${count} wallets in the creator’s group`;
     if (!why.length) why = [count === 1 ? 'No linked wallets found' : NOT_CHECKED];
   }
   return (

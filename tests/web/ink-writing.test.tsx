@@ -243,6 +243,14 @@ test('data-ink-whole — один жест по частям: время одн�
   expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '50ms'], ['330ms', '50ms'], ['380ms', '50ms'], ['430ms', '50ms'], ['560ms', '200ms']]);
 });
 
+test('число в data-ink-whole — своё время жеста, сколько бы в нём ни было штрихов', () => {
+  const crosses = (n: number) => <svg><g data-ink-whole={1_000}>{Array.from({ length: n }, (_, i) => <path key={i} data-ink="strike" />)}</g></svg>;
+  for (const n of [4, 50]) {
+    const w = mount({ answer: `own ${n}`, children: <>{crosses(n)}<Pen>ok</Pen></> });
+    expect(w.times().slice(-2)).toEqual([[`${1_000 - 1_000 / n}ms`, `${1_000 / n}ms`], ['1080ms', '200ms']]);
+  }
+});
+
 test('кружки карты — первыми и по порядку покупки, секунда на всех; кольцо и слова — после', () => {
   const w = mount({ answer: 'dots', children: <><svg><circle data-ink="dot" data-ink-order={2} /><circle data-ink="dot" data-ink-order={0} /><path data-ink="ring" /></svg><Pen>ok</Pen><svg><circle data-ink="dot" data-ink-order={1} /><circle data-ink="dot" data-ink-order={3} /></svg></> });
   expect(w.times()).toEqual([['500ms', '250ms'], ['0ms', '250ms'], ['1080ms', '300ms'], ['1460ms', '200ms'], ['250ms', '250ms'], ['750ms', '250ms']]);
@@ -262,7 +270,7 @@ test.each([[1160, 100], [350, 40]])('карта кошельков на %i px: �
     const starts = (ink: string) => w.el.querySelectorAll('[data-ink]').filter(({ dataset }) => dataset.ink === ink)
       .sort((a, b) => Number(a.dataset.inkOrder) - Number(b.dataset.inkOrder)).map(({ vars }) => parseInt(vars['--ink-at']!));
     const [dots, rings, words] = [starts('dot'), starts('ring'), starts('word')];
-    expect([w.state(), dots.length, rings.length, words.length]).toEqual(['on', members ? most : 0, members ? 2 : 1, 1]);
+    expect([w.state(), dots.length, rings.length, words.length]).toEqual(['on', members ? most : 0, members ? 2 : 1, members ? 2 : 1]);
     // Каждый позже предыдущего: по порядку покупки, потом кольца и слова. Без задержки — NaN, и сравнение не пройдёт.
     const queue = [...dots, ...rings, ...words];
     queue.forEach((at, i) => expect(at).toBeGreaterThan(queue[i - 1] ?? -1));
