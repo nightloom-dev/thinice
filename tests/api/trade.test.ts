@@ -44,15 +44,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("digest — разбор сделки, повтор из кэша", async () => {
+test("digest — разбор сделки; с непроверенным повторяется из кэша только 30 секунд", async () => {
   const sui = createSuiReader({ url: "http://sui.test" });
   const query = vi.spyOn(sui, "query");
   const get = handle(sui);
   const first = await get();
   expect(first).toMatchObject({ status: 200, body: { digest: BUY, swap: { symbol: "LOFI", side: "buy" } } });
   const calls = query.mock.calls.length;
+  expect(first.body.unchecked.length).toBeGreaterThan(0);
+  vi.advanceTimersByTime(29_000);
   expect(await get()).toEqual(first);
   expect(query.mock.calls.length).toBe(calls);
+  vi.advanceTimersByTime(2_000);
+  await get();
+  expect(query.mock.calls.length).toBeGreaterThan(calls);
 });
 
 test.each(["", "lofi", "a".repeat(42), "a".repeat(45), `0${"a".repeat(43)}`])(
