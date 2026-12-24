@@ -27,7 +27,7 @@ const overlap = (a: Box, b: Box) => a.left < b.left + b.width && b.left < a.left
 const away = ({ left, top, width, height }: Box, x: number, y: number) =>
   Math.hypot(Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
 
-describe.each([['1280 px', desktop], ['390 px', phone]])('падение, %s', (_, page) => {
+describe.each([['1280 px', desktop], ['390 px', phone], ['1024×1366', tablet], ['1440×2560', monitor]])('падение, %s', (_, page) => {
   describe.each(groups)('%s', (_name, sold) => {
     const g = fall(page, sold);
 
@@ -170,6 +170,14 @@ test('высота падения в CSS — та же, что посчитан�
   }
   const [, share, rest] = css.match(/padding-bottom: min\(([\d.]+)vw \+ ([\d.]+)px/)!;
   expect(Math.abs(fall(phone, lofi).below - 3.9 * Number(share) - Number(rest))).toBeLessThan(1);
+  // И до той же ширины окна, до которой фраза стоит под остатком. Первый экран телефона растёт вместе с шириной.
+  const below = (screen: number) => {
+    const by = screen / 390, { x, y, em } = phone.tip;
+    return fall({ ...phone, width: screen - 40, tip: { ...phone.tip, x: x * by, y: y * by, em: em * by } }, lofi).below;
+  };
+  const widest = Number(css.match(/max-width: (\d+)px\) \{\s*\.drop \{ padding-bottom/)![1]);
+  expect(below(widest)).toBeGreaterThan(0);
+  expect(below(widest + 1)).toBe(0);
 });
 
 test('остаток к вложенному: две значащие цифры, не меньше «0.01x»', () => {

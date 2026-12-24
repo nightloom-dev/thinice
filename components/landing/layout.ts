@@ -223,7 +223,9 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
 
   // Последняя — рядом с остатком, а если там тесно — под ним.
   const lastWide = measure(last.struck.join(' '), 'print') + gap + penScale * measure(last.truth, 'pen');
-  const free = (rest.from - 40) / lastWide, under = free < 52, size = under ? Math.min(width / lastWide, most) : Math.min(free, page.sum * 0.62);
+  // Сумма чуть выше конца линии бывает левее остатка: на каждой высоте фраза или левее неё, или целиком под ней.
+  const free = Math.min(...way.map((s) => Math.max((s.from - 40) / lastWide, (end + hang - s.y - airy) / 1.2)));
+  const under = free < 52, size = under ? Math.min(width / lastWide, most) : Math.min(free, page.sum * 0.62);
   phrases.push({
     ...last, way: 'row', size, pen: size * penScale, indent: 0, left: 0, top: end + hang + sumTall + (under ? 30 : -size * 1.2),
     width: size * lastWide, height: size * 1.12, shownAt: 0, crossedAt: end - 1,

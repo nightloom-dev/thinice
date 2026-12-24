@@ -37,7 +37,7 @@
     .fall { height: calc(1430px + 34px + var(--sum) * .8); }
   }
   /* На узком экране «100x» стоит под остатком: место под неё — до скрипта, точное потом ставит он. */
-  @media (max-width: 511px) {
+  @media (max-width: 541px) {
     .drop { padding-bottom: min(23.8vw + 20.5px, 124px); }
   }
 }
