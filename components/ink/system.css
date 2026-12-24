@@ -286,7 +286,8 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 /* wallet tabs on a phone: no room beside the word, so the pen note sits right on top of it */
 @container (max-width: 680px) {
   .ti-tabs-in { border: 0; } .ti-tabs-in > :not(.ti-tabs) { order: -1; flex-basis: 100%; }
-  .ti-tabs-in > .ti-tabs { flex: 1 0 100%; justify-content: space-between; gap: 0 10px; font-size: 17px; border-bottom: var(--stroke-line) solid var(--line); }
+  .ti-tabs-in > .ti-tabs { flex: 1 0 100%; font-size: 17px; border-bottom: var(--stroke-line) solid var(--line); }
   .ti-tabs-line .pen-small { position: absolute; right: 0; top: -2px; margin: 0; font-size: 27px; }
 }
-@container (max-width: 345px) { .ti-tabs-in > .ti-tabs { font-size: 16px; gap: 0 6px; } }
+/* three tabs (300px of words) do not fit a phone with the usual gap: they share what is left */
+@container (max-width: 375px) { .ti-tabs-in > .ti-tabs { font-size: 16px; } .ti-tabs-in > .ti-tabs:has(> :nth-child(3)) { column-gap: clamp(6px, 50cqi - 150px, 28px); } }

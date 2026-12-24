@@ -60,7 +60,7 @@ function Journal({ rows, about }: { rows: LogRow[]; about: string }) {
   const first = 10;
   const signs = [
     rows.some(({ ok }) => ok) && 'A tick is a clean trade, even if it lost.',
-    rows.some(({ ok, pen }) => !ok && pen === undefined) && 'A trade without a sign may not be fully checked.',
+    rows.some(({ ok, pen }) => !ok && pen === undefined) && 'A trade with no tick or ring may not be fully checked.',
     rows.some(({ small }) => small) && 'Dollar amounts are missing: no price data came.',
   ].filter(Boolean).join(' ');
   return (
@@ -100,10 +100,10 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
   // Списка сделок нет (старый кэш) — судим по счётчикам, хотя они за всю историю.
   const partly = dated ? dated.some(({ checked }) => !checked) : pricesMissing > 0;
   const unmeasured = !dated && thinIceNotMeasured > 0;
-  // Один ответ на несколько ошибок — одна строка.
+  // Ответ — заголовком над всеми ошибками, к которым он относится.
   const others = new Map<string, Diagnosis['kind'][]>();
   for (const kind of KINDS.filter((one) => groups.every((group) => group.kind !== one))) {
-    const says = !report ? '\u00a0' : partly || (unmeasured && kind === 'thin_ice') ? 'Not fully checked.' : 'None found.';
+    const says = !report ? '\u00a0' : partly || (unmeasured && kind === 'thin_ice') ? 'Not fully checked:' : 'None found:';
     others.set(says, [...(others.get(says) ?? []), kind]);
   }
 
@@ -122,18 +122,18 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
       recent.length > wrong && 'A trade with more than one mistake counts once, by the costliest.',
       recent.some(({ estimate }) => estimate) && 'Some of the cost is an estimate.',
       recent.some(({ costUsd }) => costUsd === null) && 'The cost of tilt is not counted: it depends on later sales.',
-      partly && 'The real total may be higher.',
+      partly && 'Some trades are not fully checked, so the real total may be higher.',
     ];
 
   // Счётчики непроверенного отчёт даёт за всю историю, а не за период: всё о ней — одной сноской под списком сделок.
-  const were = (n: number) => `${n} ${n === 1 ? 'was' : 'were'}`;
+  const were = (n: number) => `${count(n, 'trade')} ${n === 1 ? 'was' : 'were'}`;
   const gaps = [
-    pricesMissing > 0 && `${were(pricesMissing)} only partly checked: price data was missing.`,
+    pricesMissing > 0 && `${were(pricesMissing)} only partly checked because price data was missing.`,
     thinIceNotMeasured > 0 && `${were(thinIceNotMeasured)} outside Cetus pools, where “${DIAGNOSES.thin_ice}” is not measured.`,
   ].filter(Boolean).join(' And ');
   const fine = (
     <p className="fine">
-      {gaps && <>Of all trades in the last {HISTORY_DAYS} days, {gaps}<br /></>}
+      {gaps && <>Across all {HISTORY_DAYS} days{journal?.length ? ', not only the trades above' : ''}: {gaps}<br /></>}
       {journal && <>We read up to {HISTORY_MAX_TRANSACTIONS} transactions of the last {HISTORY_DAYS} days.<br /></>}
       {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
     </p>
@@ -170,8 +170,8 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
           <dl className="unseen print-row">
             {[...others].map(([says, kinds]) => (
               <div key={says}>
-                {kinds.map((kind) => <dt key={kind}>{DIAGNOSES[kind]} <span>{MEANS[kind]}</span></dt>)}
-                <dd>{says}</dd>
+                <dt>{says}</dt>
+                {kinds.map((kind) => <dd key={kind}><b>{DIAGNOSES[kind]}.</b> {MEANS[kind]}</dd>)}
               </div>
             ))}
           </dl>

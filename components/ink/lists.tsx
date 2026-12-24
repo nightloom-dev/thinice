@@ -258,7 +258,7 @@ export function HoldingsTable({ rows, total = false, waiting = false }: { rows: 
                 <tr key={id}>
                   <td colSpan={why ? 4 : 3} className="ti-holdings-more">
                     <details>
-                      <summary><b>{token}</b> {reason}</summary>
+                      <summary><b>{token}.</b> {reason}</summary>
                       <ul>{coins.map((coin) => <li key={coin.id}>{coinName(coin)}</li>)}</ul>
                     </details>
                   </td>

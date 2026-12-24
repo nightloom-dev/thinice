@@ -53,10 +53,10 @@ const habits = (report: WalletReport, days: number) => html(<Habits report={repo
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
   says: text(item!.split('<table')[0]!), trades: rows(item!).map((cells) => cells.join(' ')),
 }));
-/** Чего не нашли или не проверили: названия через запятую и общий ответ. Пояснения у названий — отдельно, в `means`. */
-const others = (out: string) => [...out.matchAll(/<div>((?:<dt>.*?<\/dt>)+)<dd>(.*?)<\/dd>/g)]
-  .map(([, names, says]) => text(`${[...names!.matchAll(/<dt>(.*?) <span>/g)].map(([, name]) => name).join(', ')} ${says}`));
-const means = (out: string) => [...out.matchAll(/<dt>(.*?) <span>(.*?)<\/span><\/dt>/g)].map(([, name, says]) => `${name}: ${says}`);
+/** Чего не нашли или не проверили: ответ — заголовок группы, под ним её названия. Пояснения у названий — отдельно, в `means`. */
+const others = (out: string) => [...out.matchAll(/<div><dt>(.*?)<\/dt>((?:<dd>.*?<\/dd>)+)<\/div>/g)]
+  .map(([, says, names]) => text(`${says} ${[...names!.matchAll(/<dd><b>(.*?)\.<\/b>/g)].map(([, name]) => name).join(', ')}`));
+const means = (out: string) => [...out.matchAll(/<dd><b>(.*?)\.<\/b> (.*?)<\/dd>/g)].map(([, name, says]) => `${name}: ${says}`);
 /** Фраза под заголовком. */
 const reason = (out: string) => text(/<div class="print-lead">(.*?)<\/div>/.exec(out)![1]!);
 /** Сноска под списком сделок. */
@@ -134,6 +134,9 @@ describe('кошелёк', () => {
     expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe(`${CLOSE}\n5 days to sell at 5% of daily volume`);
     expect(why({ volume24hUsd: 3_999 })).toBe(`${CLOSE}\n2 days to sell at 5% of daily volume`);
     for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBe(CLOSE);
+    // Меньше $50 — срок не пишем: сама потеря остаётся.
+    expect(why({ volume24hUsd: 100, paperUsd: 50, handUsd: 50 })).toBe(`${CLOSE}\n10 days to sell at 5% of daily volume`);
+    for (const paperUsd of [49.9, 1.2]) expect(why({ volume24hUsd: 2, paperUsd, handUsd: paperUsd })).toBe(CLOSE);
     // Без пути выхода срока нет: продавать некуда и за год.
     expect(why({ volume24hUsd: 1 }, dead)).toBe('no exit market');
 
@@ -192,10 +195,10 @@ describe('кошелёк', () => {
     for (const report of [{ ...REPORT, unpriced: TWO }, { ...EMPTY, unpriced: TWO }]) {
       const out = view(report);
       expect(rows(out)).toHaveLength(report.positions.length + 1);
-      expect(rows(out).at(-1)).toEqual([`2 coins not checked ${why} WHO 0x3::who::WHO X 0x7777…7777::x::X`]);
+      expect(rows(out).at(-1)).toEqual([`2 coins not checked. ${why} WHO 0x3::who::WHO X 0x7777…7777::x::X`]);
       expect(out.split('<table')[1]!.split(why)).toHaveLength(2);
       const [, summary, inside] = out.match(/<details><summary>(.*?)<\/summary>(.*?)<\/details>/)!;
-      expect(text(summary!)).toBe(`2 coins not checked ${why}`);
+      expect(text(summary!)).toBe(`2 coins not checked. ${why}`);
       expect([...inside!.matchAll(/href="([^"]*)"/g)].map(([, href]) => href))
         .toEqual(TWO.map(({ coinType }) => `/t/${encodeURIComponent(coinType)}?amount=1000`));
     }
@@ -266,7 +269,7 @@ describe('кошелёк', () => {
       // Две последние проверены полностью, но с ошибкой: вместо галочки — её цена.
       expect(journal(out).ticks).toEqual([true, false, false, false]);
       expect(journal(out).rows.at(-1)).toContain('$420 lost');
-      expect(text(out)).toContain('A tick is a clean trade, even if it lost. A trade without a sign may not be fully checked.');
+      expect(text(out)).toContain('A tick is a clean trade, even if it lost. A trade with no tick or ring may not be fully checked.');
     }
   });
 
@@ -274,7 +277,7 @@ describe('кошелёк', () => {
     for (const checked of [false, undefined]) {
       const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked })) }, 30);
       expect(journal(out).ticks).toEqual([false, false, false, false]);
-      expect(text(out)).toContain('A trade without a sign may not be fully checked.');
+      expect(text(out)).toContain('A trade with no tick or ring may not be fully checked.');
       expect(text(out)).not.toContain('A tick is');
     }
   });
@@ -332,14 +335,14 @@ describe('кошелёк', () => {
       { says: 'FOMO 1 trade. It bought near the top of the day’s range, right after a fast price rise. Next time, look at the day’s range before buying. $420 lost', trades: ['2026-12-01 LOFI $420 lost'] },
       { says: 'Overpaid pool 1 trade. A pool of the same pair charges a lower fee (compared with today’s fees). Next time, set a lower pool fee limit in the order. $12 lost', trades: ['2026-12-02 DEAD estimate $12 lost'] },
     ]);
-    expect(others(out)).toEqual(['Too big, Tilt None found.']);
+    expect(others(out)).toEqual(['None found: Too big, Tilt']);
     expect(out.match(/class="ti-mistake/g)).toHaveLength(2);
     // Не нашли ничего — ни рисунков, ни пустого списка под них.
     for (const pricesMissing of [0, 3]) {
       const none = habits({ ...REPORT, diagnoses: [], pricesMissing }, 30);
-      // Один ответ — одна строка: своя только у «Too big», которую измерили не у всех.
-      expect(others(none)).toEqual(pricesMissing ? ['Too big, FOMO, Tilt, Overpaid pool Not fully checked.']
-        : ['Too big Not fully checked.', 'FOMO, Tilt, Overpaid pool None found.']);
+      // Один ответ — один заголовок: свой только у «Too big», которую измерили не у всех.
+      expect(others(none)).toEqual(pricesMissing ? ['Not fully checked: Too big, FOMO, Tilt, Overpaid pool']
+        : ['Not fully checked: Too big', 'None found: FOMO, Tilt, Overpaid pool']);
       expect(none).not.toMatch(/ti-mistake|class="mistakes"/);
     }
     // Нашли все четыре — строк печатью нет.
@@ -397,8 +400,8 @@ describe('кошелёк', () => {
   });
 
   test('«Too big» измерили не у всех — «Not fully checked», а не $0; у скольких сделок — в сноске, а не в ошибках', () => {
-    const missed = 'Of all trades in the last 90 days, 3 were outside Cetus pools, where “Too big” is not measured.';
-    expect(others(habits(REPORT, 30))).toEqual(['Too big Not fully checked.', 'Tilt None found.']);
+    const missed = 'Across all 90 days: 3 trades were outside Cetus pools, where “Too big” is not measured.';
+    expect(others(habits(REPORT, 30))).toEqual(['Not fully checked: Too big', 'None found: Tilt']);
     const thin = { ...REPORT.diagnoses[0]!, kind: 'thin_ice' as const };
     expect(mistakes(habits({ ...REPORT, diagnoses: [thin] }, 30))[0]!.says)
       .toBe('Too big 1 trade. The buy was large for this pool and pushed its own price up. Next time, buy less or split the buy. $420 lost');
@@ -422,14 +425,14 @@ describe('кошелёк', () => {
     // Счётчик — за всю прочитанную историю, какой бы период ни выбрали: сноска так и говорит.
     for (const days of [7, 30]) {
       expect(footnote(habits({ ...REPORT, thinIceNotMeasured: 0, pricesMissing: 3 }, days)))
-        .toMatch(/^Of all trades in the last 90 days, 3 were only partly checked: price data was missing\. Sui GraphQL/);
+        .toMatch(/^Across all 90 days: 3 trades were only partly checked because price data was missing\. Sui GraphQL/);
     }
     expect(footnote(habits({ ...REPORT, thinIceNotMeasured: 1, pricesMissing: 1 }, 30)))
-      .toContain('Of all trades in the last 90 days, 1 was only partly checked: price data was missing. And 1 was outside Cetus pools, where');
+      .toContain('Across all 90 days: 1 trade was only partly checked because price data was missing. And 1 trade was outside Cetus pools, where');
     const out = habits({ ...REPORT, pricesMissing: 3 }, 30);
-    expect(text(out)).toContain('The real total may be higher.');
-    expect(others(out)).toEqual(['Too big, Tilt Not fully checked.']);
-    expect(text(habits(REPORT, 30))).not.toContain('only partly checked');
+    expect(text(out)).toContain('Some trades are not fully checked, so the real total may be higher.');
+    expect(others(out)).toEqual(['Not fully checked: Too big, Tilt']);
+    expect(text(habits(REPORT, 30))).not.toMatch(/only partly checked|real total/);
   });
 
   test('заголовок и ошибки — только за выбранный период, про 90 дней — одна сноска под списком сделок', () => {
@@ -437,19 +440,21 @@ describe('кошелёк', () => {
     const trades = TRADED.trades!.map((one) => ({ ...one, checked: one.digest !== digest(4) }));
     const report = { ...TRADED, trades, pricesMissing: 21, diagnoses: [REPORT.diagnoses[0]!] };
     const [month, week] = [habits(report, 30), habits(report, 7)];
-    expect(reason(month)).toBe('In the last 30 days: 1 mistake in 1 trade. The real total may be higher.');
+    expect(reason(month)).toBe('In the last 30 days: 1 mistake in 1 trade. Some trades are not fully checked, so the real total may be higher.');
     expect(text(week)).toContain('2 trades, not fully checked In the last 7 days there may be mistakes we did not see.');
-    expect(others(week)).toEqual(['Too big, FOMO, Tilt, Overpaid pool Not fully checked.']);
+    expect(others(week)).toEqual(['Not fully checked: Too big, FOMO, Tilt, Overpaid pool']);
     for (const out of [month, week]) {
       expect(text(out.split('aria-label="All trades"')[0]!)).not.toMatch(/90|21/);
       expect(text(out).match(/only partly checked/g)).toHaveLength(1);
-      expect(footnote(out)).toContain('Of all trades in the last 90 days, 21 were only partly checked: price data was missing.');
+      expect(footnote(out)).toContain('Across all 90 days, not only the trades above: 21 trades were only partly checked because price data was missing.');
     }
     // Все сделки периода проверены — ответ за период полный, что бы ни пропало раньше.
     const clean = habits({ ...TRADED, pricesMissing: 21 }, 7);
     expect(text(clean)).toContain('2 trades, no mistakes found In the analysed trades of the last 7 days.');
-    expect(others(clean)).toEqual(['Too big, FOMO, Tilt, Overpaid pool None found.']);
-    expect(footnote(clean)).toContain('21 were only partly checked');
+    expect(others(clean)).toEqual(['None found: Too big, FOMO, Tilt, Overpaid pool']);
+    expect(footnote(clean)).toContain('21 trades were only partly checked');
+    // Над сноской сделок нет — «the trades above» не говорим.
+    expect(footnote(habits({ ...report, trades: [] }, 7))).toMatch(/^Across all 90 days: 21 trades were/);
     // Счётчики по нулям, а сделка периода не проверена: «None found» было бы неправдой.
     expect(text(habits({ ...report, pricesMissing: 0 }, 7))).not.toMatch(/None found|no mistakes/);
   });
@@ -479,7 +484,7 @@ describe('кошелёк', () => {
       expect(text(out)).not.toMatch(/nothing found/i);
       expect(text(out).match(/Try again/g)).toHaveLength(1);
       expect(out.indexOf('Try again')).toBeGreaterThan(out.indexOf('All trades'));
-      expect(out).toMatch(/<div class="btns"><p class="fine">Of all trades(?:(?!<\/p>).)*<\/p><button[^>]*>Try again</);
+      expect(out).toMatch(/<div class="btns"><p class="fine">Across all 90 days(?:(?!<\/p>).)*<\/p><button[^>]*>Try again</);
       const [button, ...more] = retry({ diagnoses, pricesMissing: 2 });
       expect(more).toEqual([]);
       tried.mockClear();
@@ -517,7 +522,7 @@ describe('кошелёк', () => {
 
   test('ошибок 0, но цены не найдены — не говорит no mistakes и не называет $0', () => {
     const out = text(view({ ...EMPTY, pricesMissing: 3 }, { tab: 'trades' }));
-    expect(out).toContain('Of all trades in the last 90 days, 3 were only partly checked');
+    expect(out).toContain('Across all 90 days: 3 trades were only partly checked');
     expect(out).toContain('Its last 30 days not fully checked');
     expect(out).not.toMatch(/no mistakes|none found|mistakes cost|\$/i);
   });
