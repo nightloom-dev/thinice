@@ -6,6 +6,7 @@ import Loading from '../../app/v/[id]/loading';
 import { Snapshot, summary } from '../../components/snapshot';
 import { CardImage, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
 import { memoryStore, type Store } from '../../lib/cache';
+import { GRID_MAX_USD } from '../../lib/thresholds';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
 import { text } from './text';
 
@@ -42,28 +43,29 @@ describe('страница', () => {
     expect(seen).toContain('$812 back −19% if price returns to where it was before you bought and linked wallets sell first.');
     expect(seen).toContain('Thin ice. Exit queue: If linked wallets sell first, you lose $188 of your $1,000');
     const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
-    expect(seen).toContain(`Ice holds up to $928 If you sell first ${stamp}`);
+    expect(seen).toContain(`Ice holds up to No amount is safe ${stamp}`);
     expect(seen).toContain(`You keep if price returns $968 If price returns to where it was before you bought ${stamp}`);
     expect(seen).toContain(`You keep if linked wallets exit first $812 ${stamp}`);
     expect(seen).not.toContain('Preliminary');
   });
 
   test('«Ice holds up to» на странице и картинке округляется вниз', () => {
-    const card = { ...CARD, iceHoldsUsd: 149.6 };
+    const card: CardSnapshot = { ...CARD, iceHoldsUsd: 149.6, verdict: { ...CARD.verdict, level: 'solid' } };
     expect(text(page(card))).toContain('Ice holds up to $149 ');
     expect(drawn(card)).toContain('Ice holds up to $149 ');
     expect(drawn(card)).not.toContain('$150');
   });
 
   test.each([
-    ['solid', CARD.iceHoldsUsd, false],
-    ['cracking', CARD.iceHoldsUsd, true],
-    ['broken', CARD.iceHoldsUsd, true],
-    ['broken', null, false],
-  ] as const)('«If you sell first» у порога: %s, порог %s', (level, iceHoldsUsd, shown) => {
+    ['solid', CARD.iceHoldsUsd, '$928'],
+    ['cracking', CARD.iceHoldsUsd, 'No amount is safe'],
+    ['broken', CARD.iceHoldsUsd, 'No amount is safe'],
+    ['broken', null, 'No amount is safe Even the smallest entry loses too much if price returns.'],
+  ] as const)('порог называем, только когда вердикт solid: %s, порог %s', (level, iceHoldsUsd, shown) => {
     const card = { ...CARD, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
     for (const seen of [text(page(card)), drawn(card)]) {
-      expect(seen.includes('If you sell first')).toBe(shown);
+      expect(seen).toContain(`Ice holds up to ${shown} `);
+      expect(seen.includes('$928')).toBe(shown === '$928');
     }
   });
 
@@ -76,15 +78,17 @@ describe('страница', () => {
     const post = new URL(hrefOf(markup, 'Post on X'));
     expect(post.origin + post.pathname).toBe('https://x.com/intent/post');
     expect(post.searchParams.get('url')).toBe(url);
-    expect(post.searchParams.get('text')).toBe('LOFI, $1,000 in: Thin ice. $812 comes back if linked wallets sell first.');
+    expect(post.searchParams.get('text')).toBe(
+      'LOFI, $1,000 in: Thin ice. $812 comes back if price returns to where it was before you bought and linked wallets sell first.',
+    );
     expect(hrefOf(markup, 'Save image')).toBe(`/v/${CARD.id}/opengraph-image`);
     expect(markup).toContain(`download="thinice-${CARD.id}.png"`);
     expect(hrefOf(markup, 'Check again')).toBe(`/t/${encodeURIComponent(CARD.coinType)}?amount=1000`);
   });
 
-  test('null вместо цифры: лёд не держит, очередь unknown с причиной', () => {
+  test('null вместо цифры: безопасной суммы нет, очередь unknown с причиной', () => {
     const seen = text(page(NO_FIGURES));
-    expect(seen).toContain('Ice doesn’t hold');
+    expect(seen).toContain('No amount is safe Even the smallest entry');
     expect(seen).toContain('exit first Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
     expect(seen).not.toContain('$0');
   });
@@ -111,6 +115,14 @@ describe('страница', () => {
     expect(new URL(hrefOf(markup, 'Post on X')).searchParams.getAll('url')).toEqual([url]);
     expect(summary({ ...CARD, symbol: '' })).toMatch(/^Token, /);
     expect(summary({ ...CARD, symbol: 'W'.repeat(9_000) })).toMatch(/^W{40}…, /);
+  });
+
+  test('пост со ссылкой — не длиннее 280 знаков X при самом длинном символе и сумме', () => {
+    // X считает иероглифы, эмодзи и «…» за два знака, любую ссылку — за 23.
+    const weight = (post: string) => [...post].reduce((sum, c) => sum + (c.codePointAt(0)! <= 0x10ff ? 1 : 2), 0);
+    const longest = { ...CARD, symbol: '冰'.repeat(300), amountUsd: GRID_MAX_USD, queueUsd: GRID_MAX_USD };
+    expect(summary(longest)).toContain('$20,000 comes back if price returns to where it was before you bought and linked wallets sell first.');
+    expect(weight(summary(longest)) + ' '.length + 23).toBeLessThanOrEqual(280);
   });
 });
 
@@ -161,12 +173,12 @@ describe('картинка', () => {
     const seen = drawn(CARD);
     // Обе суммы, условие, вердикт с причиной, три цифры, тип монеты и времена.
     for (const part of ['Buying LOFI for $1,000 $812 back', 'Thin ice. −19% if price returns to where it was before you bought and linked wallets sell first.',
-      'Exit queue: If linked wallets sell first, you lose $188 of your $1,000.', 'Ice holds up to $928', 'You keep if price returns $968',
+      'Exit queue: If linked wallets sell first, you lose $188 of your $1,000.', 'Ice holds up to No amount is safe', 'You keep if price returns $968',
       'You keep if linked wallets exit first $812', CARD.coinType, 'Checked 2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', 'prices from 2026-12-22 09:10 UTC']) {
       expect(seen).toContain(part);
     }
     const none = drawn(NO_FIGURES);
-    expect(none).toContain('Ice doesn’t hold');
+    expect(none).toContain('No amount is safe Even the smallest entry');
     expect(none).toContain('Not checked Linked wallets were not found or could not be checked, or the price curve does not cover them.');
   });
 
@@ -192,7 +204,7 @@ describe('картинка', () => {
     const card = { ...CARD, queueUsd: null };
     expect(text(page(card))).toContain('$1,000 $968 back −3% if price returns to where it was before you bought and you sell first');
     expect(drawn(card)).toContain('$968 back Thin ice. −3% if price returns to where it was before you bought and you sell first.');
-    expect(summary(card)).toBe('LOFI, $1,000 in: Thin ice. $968 comes back if price returns.');
+    expect(summary(card)).toBe('LOFI, $1,000 in: Thin ice. $968 comes back if price returns to where it was before you bought and you sell first.');
   });
 
   test.each([

@@ -130,7 +130,7 @@ describe('карточка монеты', () => {
 
 test('кошелёк: «Hide the address» сразу убирает прежнюю картинку и текст, адреса нет и в ссылке поста', async () => {
   const page = mount(<WalletCard address="0xabc" />);
-  page.click(page.find('BUTTON', 'Card for X')!);
+  page.click(page.find('BUTTON', 'Share')!);
   expect(waiting[0]!.url).toBe('/api/wallet/card?address=0xabc');
   waiting[0]!.answer(picture('Wallet 0xabc'));
   await until(() => expect(page.find('IMG')).toBeDefined());
