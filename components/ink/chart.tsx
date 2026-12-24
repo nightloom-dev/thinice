@@ -47,7 +47,7 @@ export const lastStep = WOBBLE.length - 1;
 
 /** Одно-два слова на чёрную метку: целиком событие названо в списке и для чтения с экрана. */
 const tagWords: Record<string, string> = { sui: 'SUI', mint: 'mint', freeze: 'block', holder: 'holder' };
-const tagOf = (e: ScenarioEvent) => tagWords[e.id] ?? (e.pen.startsWith('creator') ? 'creator' : e.pen.split(', ').at(-1)!.replace(' wallets', ''));
+const tagOf = (e: ScenarioEvent) => tagWords[e.id] ?? (e.pen.startsWith('the creator') ? 'creator' : e.pen.split(', ').at(-1)!.replace(' wallets', ''));
 
 /** Подпись пером, разбитая на строки не шире `width`. */
 const wrap = (text: string, width: number, size: number) => penText(text).split(' ').reduce((done, word) => {

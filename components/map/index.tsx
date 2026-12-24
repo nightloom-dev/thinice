@@ -100,16 +100,17 @@ export function MapView({ coinType, state, sold, onSold, onRetry }: Props) {
             <p className="outs-head print-row">If they sell before you</p>
             <ScenarioList label="Who sells before you" value={chosen} onChange={(id) => onSold(id === chosen ? NOBODY : rows.find((row) => row.id === id)!.who)}
               items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : backAfter(who) }))} />
+            {sellers.length > 0 && (
+              <div className="btns cross-out" role="group" aria-labelledby="cross-out">
+                <p id="cross-out" className="print-base">Cross out:</p>
+                {linked.length > 0 && <Button size="sm" onClick={() => onSold(everyone(linked))}>All linked wallets</Button>}
+                <Button size="sm" onClick={() => onSold(NOBODY)}>Nobody</Button>
+              </div>
+            )}
           </div>
         )}
       </div>
       {!clusters.data && !clusters.error && <div className="map-wait" />}
-      {sellers.length > 0 && !dead && (
-        <div className="btns after">
-          {linked.length > 0 && <Button size="sm" onClick={() => onSold(everyone(linked))}>All linked wallets</Button>}
-          <Button size="sm" onClick={() => onSold(NOBODY)}>Nobody</Button>
-        </div>
-      )}
       {sellers.length > 0 && (
         // Кружки по порядку покупки и кольца групп — 1,2 с, вычеркнуть кошельки — 0,5 с вместе с запасом Writing в 0,1 с (docs/design/MOTION.md).
         <Writing answer={['map', coinType, ...groups.map(({ note }) => note), ...sold].join(' ')} budgetMs={written ? 400 : 1_200} onDone={() => setWritten(sold)}>

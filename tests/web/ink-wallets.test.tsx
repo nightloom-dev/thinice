@@ -1,7 +1,7 @@
 import { type ComponentProps, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { LinkedWallets, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
+import { LinkedWallets, loopAround, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
 import { text } from './text';
 
 const address = (i: number) => `0x${i.toString(16).padStart(64, 'a')}`;
@@ -106,12 +106,12 @@ describe('карта кошельков', () => {
 
   test('у каждой группы хотя бы один круг, даже если она мельче всех видимых; кругов не больше 60', () => {
     const big = group({ shares: Array.from({ length: 390 }, () => null), supplyPct: 6.69 });
-    const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'creator and linked wallets' });
+    const tiny = group({ id: 'creator', shares: Array.from({ length: 8 }, () => null), supplyPct: 0.0131, from: 390, note: 'the creator’s group, 8 wallets' });
     const markup = map([big, tiny]);
     expect(count(markup, '<circle')).toBe(60);
     expect(markup).toContain('aria-label="8 linked wallets circled as one group, 0.0131% of supply"');
     expect(markup).toContain('one of 8 wallets that hold 0.0131% together');
-    expect(text(markup)).toContain('creator and linked wallets');
+    expect(text(markup)).toContain('the creator’s group, 8 wallets');
     expect(text(markup)).toContain('and 338 more wallets');
   });
 
@@ -216,6 +216,47 @@ describe('карта по времени покупки', () => {
     }
     for (const [, left, width] of markup.matchAll(/<p style="left:([\d.]+)(?:px)?;width:([\d.]+)px"/g)) expect(Number(left) + Number(width)).toBeLessThanOrEqual(335);
     expect(text(markup)).toContain('and 351 more wallets');
+  });
+
+  test('телефон: поле не выше экрана в 375 px и кружок не мельче 14 px, сколько бы из 40 ни получили монету переводом', () => {
+    for (let sent = 0; sent <= 40; sent++) {
+      // Все 40 видимых — крупнейшие; половина времён слиплась у запуска.
+      const markup = map([timed(Array.from({ length: 390 }, (_, i): [number, number | null] => [5 / (i + 1), i < sent ? null : i % 2 ? 0 : i * 60]))]);
+      expect(Number(markup.match(/class="map-in" style="width:335px;height:([\d.]+)px"/)![1])).toBeLessThanOrEqual(375);
+      const dots = circles(markup);
+      expect(dots).toHaveLength(40);
+      expect(Math.min(...dots.map(({ r }) => r))).toBeGreaterThanOrEqual(7);
+      expect(narrowest(dots.map((dot) => ({ ...dot, r: 22 })))).toBeGreaterThanOrEqual(-1e-6);
+      for (const { x } of dots) expect(Math.abs(x - 335 / 2)).toBeLessThanOrEqual(335 / 2 - 22);
+      expect(text(markup)).toContain('and 350 more wallets');
+      expect(text(markup)).toContain('The smallest are drawn larger, so you can see them.');
+      expect([...markup.matchAll(/data-ink-order="(\d+)"/g)].map((m) => Number(m[1]))).toEqual(dots.map((_, i) => i));
+      const bought = dots.slice(0, 40 - sent).map(({ x }) => x);
+      expect(bought).toEqual([...bought].sort((a, b) => a - b));
+    }
+  });
+
+  test('телефон, доли и время неизвестны: 60 кружков тоже не выше экрана', () => {
+    const markup = map([group({ shares: Array.from({ length: 390 }, () => null) })]);
+    expect(count(markup, '<circle')).toBe(60);
+    expect(Number(markup.match(/class="map-in" style="width:[\d.]+px;height:([\d.]+)px"/)![1])).toBeLessThanOrEqual(375);
+    expect(text(markup)).not.toContain('drawn larger');
+  });
+
+  test('петля обходит каждый кружок, не задевая', () => {
+    const shapes = [[[0, 0, 20]], [[0, 0, 7], [44, 0, 20]], [[0, 0, 20], [150, -115, 7], [290, -115, 7], [290, 115, 7], [150, 76, 12]], [[0, 0, 7], [0, 300, 7], [44, 150, 20]]];
+    for (const shape of shapes) {
+      const own = shape.map(([x, y, r]) => ({ x: x!, y: y!, r: r! }));
+      const [first, ...parts] = loopAround(own).slice(1).split('C').map((part) => part.trim().split(' ').map(Number));
+      let [px, py] = first as [number, number];
+      for (const [ax, ay, bx, by, x, y] of parts as [number, number, number, number, number, number][]) {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const at = (a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
+          for (const dot of own) expect(Math.hypot(at(px, ax, bx, x) - dot.x, at(py, ay, by, y) - dot.y)).toBeGreaterThan(dot.r + 2);
+        }
+        [px, py] = [x, y];
+      }
+    }
   });
 
   test.each([335, 1160])('ряды на %i px: кольцо внутри, купивший раньше не правее такого же соседа', { timeout: 30_000 }, (width) => {

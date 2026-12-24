@@ -3,7 +3,7 @@
 // Известно, когда кошелёк купил, — на карте он стоит по времени (ADR-0032); нет — место круга ничего не значит.
 import { useMemo, useState } from 'react';
 import { Pen, printWidth, useSize } from './marks.tsx';
-import { count, crossAt, penText, ringAt, sharePct, shortAddress } from './pen.ts';
+import { count, crossAt, penText, type Point, ringAt, sharePct, shortAddress } from './pen.ts';
 
 export interface WalletGroup {
   id: string;
@@ -18,6 +18,8 @@ const visible = 60;                     // столько кругов чита�
 const timely = { phone: 40, wide: 100 };   // столько — на карте со временем покупки: на телефоне она делится надвое
 const target = 44;                      // место под палец
 const phone = 335;                      // до измерения: страница с сервера не шире телефона
+const least = 7;                        // на телефоне кружок не мельче 14 px
+const comb = { row: 38.2, rows: 9 };    // соты из мест под палец: девять рядов с кольцом — 364 px, меньше ширины экрана
 const figure = 412;                     // ширина рисунка LinkedWallets
 const slack = 1.05;                     // кольцо от руки местами заходит внутрь эллипса на 5%
 const edge = 9;                         // просвет до кольца и половина его толщины
@@ -122,6 +124,47 @@ export function swarm(rows: { size: number; at: number }[][], width: number) {
   }
 }
 
+/**
+ * Телефон: места под палец стоят сотами, `at` — доля ширины, где круг хотел бы стоять; каждый по очереди берёт ближайшее
+ * свободное. Эллипс на той же ширине уходит на полтора экрана вниз. `y` — от середины поля, `h` — с запасом на кольцо.
+ */
+function honeycomb(ats: number[], width: number) {
+  const [even, odd] = [width, width - target / 2].map((w) => Math.max(1, Math.floor(w / target))) as [number, number];
+  const span = Math.max(even - 1, odd - 0.5) * target;
+  const from = (width - span) / 2;
+  const free: { x: number; y: number }[] = [];
+  for (let row = 0; row <= comb.rows >> 1 || free.length < ats.length; row++) {
+    for (const y of row ? [-row, row] : [0]) {
+      for (let i = 0; i < (row % 2 ? odd : even); i++) free.push({ x: from + (i + (row % 2) / 2) * target, y: y * comb.row });
+    }
+  }
+  const spots = ats.map((at) => {
+    const far = ({ x, y }: { x: number; y: number }) => (x - from - at * span) ** 2 + 3 * y * y;   // вбок охотнее, чем вверх и вниз
+    const near = free.reduce((best, spot) => (far(spot) < far(best) ? spot : best));
+    return free.splice(free.indexOf(near), 1)[0]!;
+  });
+  const [top, bottom] = [Math.min(...spots.map(({ y }) => y)), Math.max(...spots.map(({ y }) => y))];
+  return { spots: spots.map(({ x, y }) => ({ x, y: y - (top + bottom) / 2 })), h: spots.length ? bottom - top + target + 14 : 0, from, to: from + span };
+}
+
+const quarter: Point[] = [[0, -1], [0.38, -0.92], [0.71, -0.71], [0.92, -0.38]];
+const sides = [...quarter, ...quarter.map(([x, y]): Point => [-y, x]), ...quarter.map(([x, y]): Point => [-x, -y]), ...quarter.map(([x, y]): Point => [y, -x])];
+/** Петля от руки вокруг самих кружков, а не мест под палец: с каждой стороны касается крайнего, концы пера расходятся. */
+export function loopAround(circles: Circle[]) {
+  const ends = [...sides, ...sides.slice(0, 2)].map(([dx, dy], i) => {
+    const reach = ({ x, y, r }: Circle) => x * dx + y * dy + r;
+    const { x, y, r } = circles.reduce((best, circle) => (reach(circle) > reach(best) ? circle : best));
+    const away = r + 6 + i / 5;
+    return { x: x + dx * away, y: y + dy * away, along: [-dy, dx] as const };
+  });
+  const f = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  return `M${f(ends[0]!.x, ends[0]!.y)}${ends.slice(1).map((to, i) => {
+    const from = ends[i]!;
+    const bend = Math.sqrt((to.x - from.x) ** 2 + (to.y - from.y) ** 2) * 0.35;   // дуга вокруг одного круга выходит круглой
+    return `C${f(from.x + from.along[0] * bend, from.y + from.along[1] * bend)} ${f(to.x - to.along[0] * bend, to.y - to.along[1] * bend)} ${f(to.x, to.y)}`;
+  }).join('')}`;
+}
+
 const steps: [ms: number, name: string, counts: number[]][] = [
   [1_000, 'sec', [10, 30]], [60_000, 'min', [1, 2, 5, 10, 30]], [3_600_000, 'hour', [1, 3, 6, 12]], [86_400_000, 'day', [1, 2, 7, 30, 90, 365]],
 ];
@@ -162,6 +205,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     .sort((a, b) => b.share - a.share);
   const shown = new Set(groups.flatMap((group) => all.find((wallet) => wallet.group === group) ?? []));
   const small = width < 620;
+  const combed = small && byTime;
   const timed = byTime ? groups.filter(({ wallets }) => wallets.some(({ boughtAt }) => boughtAt !== undefined)) : [];
   const most = timed.length ? timely[small ? 'phone' : 'wide'] : visible;
   for (const wallet of all) if (shown.size < most) shown.add(wallet);
@@ -170,7 +214,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   const total = all.reduce((sum, wallet) => sum + (shown.has(wallet) ? wallet.share : 0), 0);
   const scale = Math.min((small ? 20 : 37) / Math.sqrt(all[0]?.share || 1), timed.length ? Math.sqrt((width * 75) / (total || 1)) : Infinity);
   type Own = (typeof all)[number];
-  const radius = ({ share }: Own) => Math.max(small ? 2.2 : 3, scale * Math.sqrt(share));
+  const radius = ({ share }: Own) => Math.max(combed ? least : small ? 2.2 : 3, scale * Math.sqrt(share));
   const place = (wallet: Own) => Math.max(radius(wallet) + 2, reach / 2);
   const ringed = (group: WalletGroup) => group.linked && group.wallets.length > 1;
   const dot = (wallet: Own, x: number, y: number) => {
@@ -188,11 +232,18 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   };
   /** Кучка, где место круга ничего не значит. */
   const heap = (own: Own[], group: WalletGroup, room: number) => {
+    if (combed && own.length) {
+      const { spots, h } = honeycomb(own.map(() => 0.5), room);
+      const left = Math.min(...spots.map(({ x }) => x)) - target / 2;
+      const w = Math.max(...spots.map(({ x }) => x)) + target / 2 - left;
+      return { w, h, dots: own.map((wallet, i) => dot(wallet, spots[i]!.x - left, spots[i]!.y + h / 2)) };
+    }
     const [grow, pad] = ringed(group) ? [slack, edge] : [1, 0];
     const { rx, ry, circles } = pack(own.map(place), (room - pad * 2) / grow);
     const [w, h] = [(rx * grow + pad) * 2, (ry * grow + pad) * 2];
     return { w, h, dots: own.map((wallet, i) => dot(wallet, circles[i]!.x + w / 2 - rx, circles[i]!.y + h / 2 - ry)) };
   };
+  const hoop = (own: Circle[], x: number, y: number, rx: number, ry: number) => (combed ? loopAround(own) : ringAt(x, y, rx - 4, ry - 4));
   const ownOf = (group: WalletGroup) => all.filter((wallet) => wallet.group === group && shown.has(wallet));
 
   // Слева — по времени покупки, справа — кому монету переслали; у каждой группы свой ряд, шкала одна.
@@ -215,9 +266,18 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   const passedWidth = Math.ceil(Math.max(...sentText.split('\n').map((line) => printWidth(line))));
   let room = buyers.length ? width : 0;
   if (buyers.length && sentTo.length) {
-    room = Math.min(Math.max((width * area(buyers)) / area([...buyers, ...sentTo]), width * 0.25), width - gutter - passedWidth);
+    const share = area(sentTo) / area([...buyers, ...sentTo]);
+    // На телефоне — целыми местами под палец: иначе в узкой половине не хватит рядов.
+    const wanted = combed ? width - gutter - Math.round(share * Math.floor((width - gutter) / target)) * target : width * (1 - share);
+    room = Math.min(Math.max(wanted, width * 0.25), width - gutter - passedWidth);
   }
-  const line = swarm(rows.map(({ bought }) => bought.map((wallet) => ({ size: place(wallet), at: way(after(wallet)) }))), room);
+  const line = combed ? {
+    ...honeycomb([], room),
+    rows: rows.map(({ bought }) => {
+      const { spots, h } = honeycomb(bought.map((wallet) => way(after(wallet))), room);
+      return { circles: spots.sort((a, b) => a.x - b.x || a.y - b.y), ring: { x: 0, y: 0, rx: 0, ry: h / 2 } };   // купивший раньше — левее
+    }),
+  } : swarm(rows.map(({ bought }) => bought.map((wallet) => ({ size: place(wallet), at: way(after(wallet)) }))), room);
   const queue = new Map([...buyers].sort((a, b) => after(a) - after(b)).concat(sentTo).map(({ address }, i) => [address, i]));
   const right = room && sentTo.length ? room + gutter : 0;
 
@@ -231,8 +291,8 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
       ...pile.dots.map((d) => ({ ...d, x: d.x + left, y: d.y + top })),
     ].map((d) => ({ ...d, order: queue.get(d.address) }));
     const rings = ringed(group) ? [
-      ...(bought.length ? [{ of: 'bought', d: ringAt(ring.x, h / 2, ring.rx - 4, ring.ry - 4) }] : []),
-      ...(sent.length ? [{ of: 'sent', d: ringAt(left + pile.w / 2, h / 2, pile.w / 2 - 4, pile.h / 2 - 4) }] : []),
+      ...(bought.length ? [{ of: 'bought', d: hoop(dots.slice(0, bought.length), ring.x, h / 2, ring.rx, ring.ry) }] : []),
+      ...(sent.length ? [{ of: 'sent', d: hoop(dots.slice(bought.length), left + pile.w / 2, h / 2, pile.w / 2, pile.h / 2) }] : []),
     ] : [];
     return { group, w: width, h, dots, label: labelOf(group), rings };
   });
@@ -240,7 +300,7 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
     const own = ownOf(group);
     if (!own.length) return [];
     const { w, h, dots } = heap(own, group, width);
-    return [{ group, w, h, dots, label: labelOf(group), rings: ringed(group) ? [{ of: 'all', d: ringAt(w / 2, h / 2, w / 2 - 4, h / 2 - 4) }] : [] }];
+    return [{ group, w, h, dots, label: labelOf(group), rings: ringed(group) ? [{ of: 'all', d: hoop(dots, w / 2, h / 2, w / 2, h / 2) }] : [] }];
   });
   const marks = timeMarks(
     line.rows.flatMap(({ circles }, i) => circles.map(({ x }, n) => ({ x, after: after(rows[i]!.bought[n]!) }))),
@@ -249,7 +309,9 @@ function lay(groups: WalletGroup[], width: number, reach: number, byTime = true)
   if (sentTo.length) marks.push({ text: sentText, left: right + (width - right - passedWidth) / 2, width: passedWidth });
   // «Меньше» — только если доля каждого скрытого известна; на карте со временем среди скрытых бывают и равные показанным.
   const word = !timed.length && rest.every(({ supplyPct }) => supplyPct !== null) ? 'smaller wallet' : 'more wallet';
-  return { lanes, marks, others, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
+  // Мельчайшие нарисованы крупнее своей доли — подпись про площадь должна это сказать.
+  const raised = combed && all.some((wallet) => shown.has(wallet) && scale * Math.sqrt(wallet.share) < least);
+  return { lanes, marks, others, raised, even: all.some(({ supplyPct }) => supplyPct === null), rest: rest.length ? `and ${count(rest.length, word)}` : null };
 }
 type Field = ReturnType<typeof lay>['others'][number];
 
@@ -290,7 +352,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
   const [box, width] = useSize<HTMLDivElement>(phone);
   const [look, setLook] = useState<string | null>(null);
   const reach = onPress ? target : 0;
-  const { lanes, marks, others, even, rest } = useMemo(() => lay(groups, width, reach), [groups, width, reach]);
+  const { lanes, marks, others, raised, even, rest } = useMemo(() => lay(groups, width, reach), [groups, width, reach]);
   const seen = [...lanes, ...others].flatMap(({ dots }) => dots).find(({ address }) => address === look);
   const draw = (field: Field) => (
     <div key={field.group.id} className="map-group">
@@ -319,7 +381,7 @@ export function WalletMap({ groups, sold, written = null, onPress }: { groups: W
       </div>
       {rest && <p className="map-more">{rest}</p>}
       <p className="map-more">
-        Each circle is a wallet, its area is its share of supply.{marks[0]?.text === 'launch' && ' Left to right: when it first bought.'}
+        Each circle is a wallet, its area is its share of supply.{raised && ' The smallest are drawn larger, so you can see them.'}{marks[0]?.text === 'launch' && ' Left to right: when it first bought.'}
         {even && ' Where we know only the total of a group, each wallet without a known share counts as an equal part.'}
       </p>
       {onPress && (

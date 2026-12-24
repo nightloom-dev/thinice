@@ -37,8 +37,12 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
       continue;
     }
     const x: QueueSource = { source: 'cluster', clusterId: seller.id };
-    if (seller.kind === 'creator') add(seller.id, 'sell', 'The creator and linked wallets sell', 'creator and linked wallets', tokens, x);
-    else {
+    if (seller.kind === 'creator') {
+      // Чья группа и сколько в ней: рядом с «390 linked wallets» имя без числа читалось как «все вместе».
+      const alone = seller.wallets.length === 1;
+      const group = `creator’s group, ${seller.wallets.length} wallets`;
+      add(seller.id, 'sell', alone ? 'The creator sells' : `The ${group}, sells`, alone ? 'the creator' : `the ${group}`, tokens, x);
+    } else {
       const name = `${seller.wallets.length} linked wallets`;
       // Кошельков поровну — по числу группы в списке не различить.
       const twin = linked.some((c) => c !== seller && BigInt(c.tokens) > 0n && c.wallets.length === seller.wallets.length);
