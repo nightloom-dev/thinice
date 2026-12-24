@@ -221,6 +221,8 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
   .ti-facts-head { display: none; } .ti-fact-who { display: block; }
   .ti-fact-row { grid-template-columns: minmax(0, 1fr) 22px; row-gap: 8px; padding: 14px 0; }
   .ti-fact-row > * { grid-column: 1; } .ti-fact-row > .ti-down { grid-column: 2; grid-row: 1; }
+  /* Nothing stands under the arrow: small print takes the whole line, and the longest one still fits a 375px phone. */
+  .ti-fact-row > .print-base { grid-column: 1 / -1; }
   .ti-fact .pen-total { font-size: 40px; }
 }
 

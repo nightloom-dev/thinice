@@ -28,13 +28,23 @@ export function oneOwner({ wallets, links }: Cluster) {
 const reasons = (detail: string) => detail.split('. ')
   .map((phrase) => phrase.split(', ').filter((part) => !part.includes('%')).join(', ')).filter(Boolean);
 const whyNot = (detail: string) => <>{NOT_CHECKED}. <small>{reasons(detail)[0]}</small></>;
+/** Проверка неполная, но кого-то нашла. Причина от маршрута бывает с теми же словами впереди: второй раз их не пишем. */
+const partly = (detail: string, phrases?: number) => ['The check is not complete', ...reasons(detail.replace('The check is not complete: ', ''))]
+  .slice(0, phrases).join('. ').replace(/\.?$/, '.');
 
-export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string): Answer {
+/** `says` — печать слева: у неполной проверки, которая кого-то нашла, там вместо счёта кошельков — чего в ней не хватает. */
+export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string): Answer & { says?: string } {
   if (!counted) return error === undefined ? {} : { none: whyNot(error) };
-  if (counted.check.status === 'unknown') return { none: whyNot(counted.check.detail) };
   // Группа, которая всё продала, раньше вас уже не продаст: в долю и число кошельков не идёт, но галочку снимает.
   const holding = counted.clusters.filter((c) => BigInt(c.tokens) > 0n);
   const linked = holding.filter((c) => c.kind === 'linked');
+  const wallets = linked.reduce((sum, c) => sum + c.wallets.length, 0);
+  if (counted.check.status === 'unknown') {
+    const { detail } = counted.check;
+    if (!wallets) return { none: whyNot(detail) };
+    // Рядом стоит «Show the 6 wallets we found»: «Not checked» с ней спорило бы.
+    return { truth: `at least ${wallets} linked wallets`, state: 'cracks', says: partly(detail, 2) };
+  }
   const sold = !linked.length && counted.clusters.some((c) => c.kind === 'linked');
   const creator = holding.find((c) => c.kind === 'creator');
   const linkedPct = linked.reduce((sum, c) => sum + c.supplyPct, 0);
@@ -48,7 +58,7 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
   const state = GESTURE[rows.holders.tone];
   if (!linked.length) return { truth: 'no links found', state };
   // Один ли это владелец, сказано внутри строки: «one owner, 6.69%» не говорило, чего эти проценты.
-  return { truth: `${linked.reduce((sum, c) => sum + c.wallets.length, 0)} linked wallets, ${sharePct(linkedPct)}`, state };
+  return { truth: `${wallets} linked wallets, ${sharePct(linkedPct)}`, state };
 }
 
 interface Props extends FactProps {
@@ -77,6 +87,8 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
   const { check, largestHolder } = report;
   // Те же продавцы, id и имена, что на графике. Группы, которые уже всё продали, сюда не попадают.
   const sellers = events({ report }).map(({ id, pen }) => ({ id, name: capital(pen), group: report.clusters.find((c) => c.id === id) }));
+  const found = sellers.some(({ group }) => group?.kind === 'linked');
+  const why = check.status !== 'unknown' ? check.detail : found ? partly(check.detail) : [NOT_CHECKED, ...reasons(check.detail)].join('. ');
   const empty = report.clusters.filter((c) => BigInt(c.tokens) === 0n).length;
 
   const comesBack = (id: string) => {
@@ -96,7 +108,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
     <div className="detail">
       <div className="pools-at">
         {held && status}
-        <p className={held || undefined}>{check.status === 'unknown' ? [NOT_CHECKED, ...reasons(check.detail)].join('. ') : check.detail}</p>
+        <p className={held || undefined}>{why}</p>
       </div>
       <div className={cx('two', held)}>
         {/* Продавать некому — колонки нет: заголовок над пустым списком обещал бы суммы. */}

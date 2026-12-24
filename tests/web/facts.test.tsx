@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { type ComponentProps, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { events } from '../../components/token-screen/scenario.ts';
 import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
 import { CHECKPOINT, curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport, ExplainResponse, Status, TokenResponse } from '../../src/contracts';
+import { fontWidth } from './font.ts';
 import { text } from './text.ts';
 
 // React пишет о ключах и неверной разметке в console.error: в этих частях такого быть не должно.
@@ -118,6 +120,35 @@ describe('закрытые строки: хорошо, плохо, не пров
     }
   });
 
+  test('проверка неполная, но связанные найдены и держат монеты: перо пишет, сколько их, рядом — чего не хватает; доли нет', () => {
+    const why = '3 wallets could not be checked, 2 transactions could not be read in full';
+    const rest = "Checked 40 early buyers; transfers are searched in each wallet's first 50 transactions.";
+    const part = (detail: string, ...clusters: Cluster[]) =>
+      ({ clusters: { data: report({ check: check('clusters', 'unknown', 'Linked wallets', detail), clusters }) }, wider: { data: curve } });
+    const pair: Cluster = { ...LINKED, id: 'g2', wallets: [4, 5].map(wallet), tokens: coins(1_000) };
+    // У крошечной группы доля округляется до нуля, и маршрут начинает причину теми же словами: дважды они не стоят.
+    for (const start of ['At least 6.7% is held by linked wallets, ', 'The check is not complete: ']) {
+      const found = part(`${start}${why}. ${rest}`, LINKED);
+      expect(fact('Holders', found)).toEqual({ says: `Holders The check is not complete. ${why}. at least 3 linked wallets`, tick: false });
+      expect(judged(found)).toBe('cracks');
+      expect(cells('Holders', found)).toContain(`<span class="print-base">The check is not complete. ${why}.</span>`);
+      expect(cells('Holders', found)).not.toContain('ti-struck');
+      // Внутри то же самое, и повторить можно по-прежнему.
+      const inside = shown(found, 'holders').split('at least 3 linked wallets')[1]!;
+      expect(inside.trim()).toMatch(new RegExp(`^The check is not complete\\. ${why}\\. Checked 40 early buyers;`));
+      expect(inside).toContain('Try again');
+      expect(shown(found, 'holders').split('What comes back')[0]).not.toMatch(/Not checked|%/);
+    }
+    expect(fact('Holders', part(why, LINKED, pair)).says).toBe(`Holders The check is not complete. ${why}. at least 5 linked wallets`);
+    // В причине одна доля — остаются слова без неё.
+    expect(fact('Holders', part('At least 0.8% is held together', LINKED)).says).toBe('Holders The check is not complete. at least 3 linked wallets');
+    // Нашли одного создателя или группу, которая всё продала, — связанных, кто ещё продаст, не нашли.
+    for (const other of [{ ...LINKED, kind: 'creator' as const }, { ...LINKED, tokens: '0' }]) {
+      expect(fact('Holders', part(why, other)).says).toBe(`Holders Not checked. ${why}`);
+      expect(shown(part(why, other), 'holders')).not.toContain('The check is not complete');
+    }
+  });
+
   test('сколько кошельков и чья доля: всех связанных групп вместе', () => {
     const weak = (['checkpoint', 'size'] as const).map((type) => ({ from: wallet(1), to: wallet(3), type }));
     const partly = { ...LINKED, links: [LINKED.links[0]!, ...weak] };
@@ -211,11 +242,16 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown' }) } })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
     expect(fact('Contract', { token: { data: rights({ freeze: 'unknown', mint: 'warn' }) } }).says).toContain('can mint more');
     expect(fact('Contract', { token: down })).toEqual({ says: 'Contract 0xf22d…7503 Not checked', tick: false });
-    // Ответа ещё нет: адрес не зачёркнут. Есть — зачёркнут, но напечатан мельче ответа, как адреса везде.
     expect(fact('Contract', { token: {} })).toEqual({ says: 'Contract 0xf22d…7503', tick: false });
-    expect(cells('Contract', { token: {} })).not.toContain('ti-stroke');
-    expect(cells('Contract')).toMatch(/<span class="print-base"><[^>]*ti-struck/);
-    expect(cells('Contract')).not.toContain('print-says');
+    // Зачёркнутый адрес читался бы как неверный: черты нет, каким бы ни был ответ. Напечатан он мельче ответа, как адреса везде.
+    for (const data of [undefined, token(), rights({ mint: 'warn' }), rights({ mint: 'danger' }), rights({ sellable: 'danger' })]) {
+      const row = cells('Contract', { token: { data } });
+      expect(row).toMatch(/<span class="print-base"><code[^>]*>0xf22d…7503<\/code><\/span>/);
+      expect(row).not.toContain('ti-struck');
+      expect(gesture('Contract', { token: { data } })).toEqual([]);
+    }
+    // У соседей зачёркнуто утверждение: там жест остался.
+    expect(gesture('Pool', { amountUsd: 20_000 })).toEqual(['through']);
   });
 
   test('Simulation', () => {
@@ -240,9 +276,13 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} not run yet`);
     expect(fact('Simulation', { clusters: { data: { ...NONE, largestHolder: HOLDER } } }).says).toBe(`${sum(2_000_000)} not run yet`);
     expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11)} not run yet`);
-    // Суммы ещё или совсем нет, продать нельзя — числа в строке нет.
-    for (const part of [{ clusters: {} }, { curve: {} }, { curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation Our formula, same pool not run yet');
+    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «no sum» говорить рано: место под строку пустое.
+    for (const part of [{ curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
+      expect(fact('Simulation', part).says).toBe('Simulation Our formula has no sum for this outcome not run yet');
+    }
+    for (const part of [{ clusters: {} }, { curve: {} }, { token: {} }]) {
+      expect(fact('Simulation', part).says).toBe('Simulation not run yet');
+      expect(cells('Simulation', part)).toContain('<span class="print-base">\u00a0</span>');
     }
     // Формула — не ответ: кегль как у адреса в Contract, а не как у сумм трекера.
     for (const part of [{}, { curve: {} }, proof()]) {
@@ -250,6 +290,15 @@ describe('закрытые строки: хорошо, плохо, не пров
       expect(cells('Simulation', part)).not.toContain('print-says');
     }
   });
+});
+
+test('Simulation без суммы: фраза в одну строку, как и с суммой, — и на экране 375 px', () => {
+  const phrase = 'Our formula has no sum for this outcome';
+  expect(fact('Simulation', { curve: down }).says).toContain(phrase);
+  // Строка таблицы на таком экране — 335 px; мелкая печать занимает её всю, место под стрелкой пустое.
+  expect(fontWidth('public/fonts/besley-400.ttf')(phrase) * 16).toBeLessThanOrEqual(335);
+  expect(readFileSync('components/ink/tokens.css', 'utf8')).toMatch(/^\.print-base \{[^}]*font-size: 16px;/m);
+  expect(readFileSync('components/ink/system.css', 'utf8')).toMatch(/^@container \(max-width: 700px\) \{\n(?: {2}.*\n)*? {2}\.ti-fact-row > \.print-base \{ grid-column: 1 \/ -1; \}$/m);
 });
 
 describe('«Try again» внутри строки', () => {
