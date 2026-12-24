@@ -3,10 +3,17 @@ import { schema, tradeHandler } from "../../app/api/trade/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";
+import { readTrade } from "../../lib/wallet.ts";
 import type { MarketData, Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
 import type { TradeReport } from "../../src/contracts/wallet.ts";
 import recorded from "../fixtures/sui/wallet/trade.json" with { type: "json" };
+
+// По умолчанию — настоящий разбор; готовый отчёт подставляют только тесты срока кэша.
+vi.mock("../../lib/wallet.ts", async (original) => {
+  const real = await original<typeof import("../../lib/wallet.ts")>();
+  return { ...real, readTrade: vi.fn(real.readTrade) };
+});
 
 // Покупка LOFI, сдвинувшая пул на 5%: история отправителя — запись mainnet.
 const BUY = "Ebj7KS2cqgf5xjUp3dQci7qKVmoFxnvHCmX32ft1ekMk";
@@ -58,6 +65,29 @@ test("digest — разбор сделки; с непроверенным пов
   vi.advanceTimersByTime(2_000);
   await get();
   expect(query.mock.calls.length).toBeGreaterThan(calls);
+});
+
+const candle = { at: recorded.recordedAt, open: 1, high: 1, low: 1, close: 1 };
+const detail = { tokens: 1, priceUsd: 1, movedPct: null, poolFeePct: 0.25, candles: [candle] };
+const sell = {
+  digest: BUY, unchecked: [], diagnoses: [], swap: { symbol: "LOFI", side: "sell", usd: 1 }, detail,
+} as unknown as TradeReport;
+
+test.each<[string, TradeReport, number]>([
+  ["полный", sell, 300],
+  ["не обмен", { ...sell, swap: null, detail: undefined }, 300],
+  ["без свечей", { ...sell, detail: { ...detail, candles: [] } }, 30],
+  ["без detail", { ...sell, detail: undefined }, 30],
+])("отчёт с пустым unchecked, %s — держится в кэше свой срок", async (_name, report, ttlSec) => {
+  const read = vi.mocked(readTrade).mockClear().mockResolvedValueOnce(report).mockResolvedValueOnce(report);
+  const get = handle(downSui);
+  await get();
+  vi.advanceTimersByTime((ttlSec - 1) * 1000);
+  await get();
+  expect(read).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(2_000);
+  await get();
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 test.each(["", "lofi", "a".repeat(42), "a".repeat(45), `0${"a".repeat(43)}`])(

@@ -8,8 +8,15 @@ import { WALLET_CACHE_TTL_SEC, WALLET_PARTIAL_CACHE_TTL_SEC } from "../../../lib
 import { readTrade } from "../../../lib/wallet.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
+import type { TradeReport } from "../../../src/contracts/wallet.ts";
 
 export const schema = z.object({ digest: z.string().regex(DIGEST, "Expected a transaction digest") });
+
+// Неполный и отчёт с пустым графиком: отказ свечей только ради detail в unchecked не попадает.
+const ttlOf = (r: TradeReport) =>
+  r.unchecked.length > 0 || (r.swap && !r.detail?.candles.length)
+    ? WALLET_PARTIAL_CACHE_TTL_SEC
+    : WALLET_CACHE_TTL_SEC;
 
 export const tradeHandler = (deps: { sui: SuiReader; quoter: Quoter; market: MarketData }) =>
   async ({ digest }: z.output<typeof schema>, { store }: { store: Store }) =>
@@ -19,4 +26,4 @@ export const tradeHandler = (deps: { sui: SuiReader; quoter: Quoter; market: Mar
       // Ошибка в кэш не попадает: только что отправленная транзакция найдётся при повторе.
       if (!report) throw new ApiFailure("INVALID_INPUT", "Transaction not found");
       return report;
-    }, (r) => (r.unchecked.length > 0 ? WALLET_PARTIAL_CACHE_TTL_SEC : WALLET_CACHE_TTL_SEC))).value;
+    }, ttlOf)).value;
