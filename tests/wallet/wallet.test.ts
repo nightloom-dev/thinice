@@ -4,7 +4,7 @@ import { UpstreamError } from '../../lib/market/retry.ts';
 import { createSuiReader } from '../../lib/sui.ts';
 import { readTrade, readWallet } from '../../lib/wallet.ts';
 import { USDC } from '../../src/contracts/network.ts';
-import { CANDLES_MAX } from '../../lib/thresholds.ts';
+import { CANDLES_MAX, MAX_CONCURRENT_QUOTES } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
 import balances from '../fixtures/sui/balances.json' with { type: 'json' };
@@ -112,8 +112,9 @@ test('лимит источника кончился после первого �
   const report = await readWallet({ sui: reader(), quoter, market: limited, entryTiming }, recorded.address);
   expect(report.diagnoses.map((d) => [d.kind, d.digest])).toEqual([['thin_ice', DIGEST]]);
   expect(report.pricesMissing).toBeGreaterThan(0);
-  // Лимит — на минуту: после отказа источник больше не спрашиваем ни о чём.
-  expect(asked).toHaveLength(2);
+  // Лимит — на минуту: после отказа новых запросов нет, есть только те, что уже ушли вместе с отказавшим.
+  expect(asked.length).toBeLessThanOrEqual(1 + MAX_CONCURRENT_QUOTES);
+  expect(new Set(asked).size).toBe(asked.length);
 });
 
 test('источник отвечает медленно — свечи запрашиваем, пока не вышел бюджет, остальное считаем непроверенным', async () => {
@@ -294,7 +295,7 @@ test('отказ pools — переплата не проверена: сдел�
   expect(report.pricesMissing).toBe(2);
   expect(report.byKind).toEqual({});
   // Курс SUI и переплата по TOK — по одному запросу на монету.
-  expect(asked).toEqual([SUI, TOK]);
+  expect(asked.sort()).toEqual([SUI, TOK]);
 });
 
 test('не Cetus: detail разбора — movedPct null, свечи главного пула, комиссия неизвестна', async () => {
