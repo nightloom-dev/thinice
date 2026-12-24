@@ -110,7 +110,7 @@ export function noted(answer: CheckResult): Line[] {
   });
 }
 
-/** Ответ на запрос. Без answer — кнопку ещё не нажимали: стоит сохранённый пример. */
+/** Ответ на запрос. Без answer — кнопку ещё не нажимали: стоит сохранённый пример. Пока ждём, прежний ответ или пример остаётся на месте. */
 export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote<CheckResult> }) {
   const status = useRef<HTMLParagraphElement>(null);
   // Запрос ушёл — подводим экран к этой строке: в одной колонке она далеко под кнопкой. Сколько должно быть видно, решает
@@ -118,7 +118,7 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
   useEffect(() => {
     if (loading) status.current?.scrollIntoView({ block: 'nearest' });
   }, [loading]);
-  const error = answer?.error;
+  const error = loading ? undefined : answer?.error;
   const shown = answer?.data ?? example;
   const about = `answer for ${usdCents(shown.amountUsd)} of ${shown.symbol}, ${utc(shown.generatedAt)}.`;
   return (
@@ -126,7 +126,7 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
       <Code title="Answer" lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>
         {error ? <p role="alert">Error: {error.message}</p> : (
           <p role="status" ref={status}>
-            {loading ? 'Checking… this can take up to a minute.'
+            {loading ? `Checking… this can take up to a minute. Until then, the ${answer?.data ? 'last answer' : 'example'} stays below.`
               : answer ? `Live ${about}`
               : `Example: a real ${about} Press “Check token” to see a live response.`}
           </p>

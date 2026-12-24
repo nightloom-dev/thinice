@@ -299,7 +299,7 @@ function DontBuy({ curve, scenario, token, amountUsd, blocked, old, onAnyway, on
       <Pen as="p" size="total" className="stamp">don’t buy it</Pen>
       <p>{none ? 'The ice does not hold even the smallest entry. We recommend no amount.' : 'No amount is safe here.'}</p>
       {blocked?.reason && <p>{blocked.reason}.</p>}
-      <Button variant="primary" onClick={onClose}>Keep {usd(amountUsd)}</Button>
+      <Button variant="primary" onClick={onClose}>Don’t buy, keep {usd(amountUsd)}</Button>
       {!none && !old && <button type="button" className="text" onClick={() => onAnyway?.(true)}>Buy anyway, with limits</button>}
     </>
   );

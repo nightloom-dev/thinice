@@ -23,6 +23,8 @@ main { padding-top: var(--space-4); }
 .down { flex: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .ringed { position: relative; display: inline-block; padding: 0 2px; }
 .ringed .ti-mark { left: -12px; top: -5px; width: calc(100% + 24px); height: calc(100% + 10px); }
+/* The ring reaches 10px past the word: the colon and the comma stay outside. */
+.json .ringed { margin: 0 10px; }
 .json .ringed .ti-mark { left: -8px; top: 0; width: calc(100% + 16px); height: 100%; }
 
 /* a printed word to choose from */
@@ -365,7 +367,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .try-it .ti-btn[aria-disabled="true"] { border-style: dashed; background: var(--paper); color: var(--ink-soft); cursor: progress; }
 .code-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .agents .code-head h2 { margin: 0; padding: 0; border: 0; }
-/* A coin type has no place to break: the block scrolls, the page does not. */
+/* A coin type has no place to break: the block scrolls, the page does not. On a phone it breaks anywhere. */
 .agents .json { overflow-x: auto; margin-top: var(--space-2); }
 /* One height for the example, the wait, the answer and an error: nothing below moves. The checks scroll inside. */
 .reply { --code: min(806px, 80vh); }
@@ -374,14 +376,14 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .reply > p { min-height: 2lh; scroll-margin-top: calc(var(--bar, 76px) + 60px); } @media (max-width: 600px) { .reply > p { min-height: 3lh; } }
 .agents .json:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .json .ti-pen { user-select: none; -webkit-user-select: none; }
-.reply.is-busy :is(.json, .code-head p) { visibility: hidden; }
+.reply.is-busy .json { color: var(--ink-soft); }
 .agents :is(li, .codes, .fine) code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .agents ol { margin-bottom: var(--space-4); }
 .codes { width: 100%; border-collapse: collapse; text-align: left; }
 .codes :is(th, td) { padding: 10px var(--space-3) 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: baseline; }
 .codes thead th { padding-top: 0; font-weight: 700; }
 @media (max-width: 600px) { .codes thead { display: none; } .codes :is(tbody, tr, th, td) { display: block; } .codes tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .codes :is(th, td) { padding: 0; border: 0; } }
-.agents .two + h2 { margin-top: var(--space-5); }
+.agents .two { row-gap: var(--space-4); } .agents .two + h2 { margin-top: var(--space-5); }
 /* The phrase: the coin opens its field below, the amount is edited in place. The name comes from the coin type and may be long. */
 .ask-line { line-height: 1.5; }
 .ask-line .sum { border-bottom: 1px solid var(--ink); }
@@ -531,7 +533,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .post-end .pen-amount { font-size: 90px; }
   .coins :is(th, td):nth-child(4) { display: none; } .coins :is(th, td):nth-child(n) { width: auto; padding-right: 10px; font-size: 16px; } .coins td.ti-pen:nth-child(n) { font-size: 34px; }
     .tape a { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); } .c-mini { display: none; }
-  .json code { font-size: 16px; white-space: pre-wrap; } .json div { flex-wrap: wrap; row-gap: 0; min-height: 0; } .json code { line-height: 27px; } .json .ti-pen { line-height: 1; margin-left: 20px; }
+  .json code { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; } .json div { flex-wrap: wrap; row-gap: 0; min-height: 0; } .json code { line-height: 27px; } .json .ti-pen { line-height: 1; margin-left: 20px; }
   .print-title { font-size: 40px; }
   .btns .ti-btn { flex: 1 1 auto; }
   .btns .as-btn { justify-content: center; }
@@ -629,7 +631,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .log.is-receipt thead .ti-pen { margin-left: 16px; font-size: 32px; font-weight: 400; line-height: .5; }
 .log.is-receipt .is-now th small { display: block; margin-top: 4px; letter-spacing: 0; } .log.is-receipt .went .ti-tick { width: 24px; height: 28px; margin: -4px 0 0 10px; }
 .stale { margin-bottom: var(--space-4); padding-top: 0; }
-.lost-name { overflow-wrap: anywhere; }
+.lost-name { overflow-wrap: anywhere; } .lost-name code { font: inherit; }
 .coins th a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .outs .map-open + .map-open { display: block; width: max-content; margin-top: 16px; }
 @media (max-width: 720px) { .w-tabs nav.tabs { justify-content: space-between; gap: 0 10px; font-size: 17px; } .w-tabs .pen-small span { display: none; } .w-tabs .tabs .pen-small { margin-left: 5px; } }

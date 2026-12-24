@@ -1,5 +1,6 @@
 // Общие слова, суммы, адреса и подвал экранов. Вид — части components/ink/ (ADR-0031).
 import Link from 'next/link';
+import { Fragment } from 'react';
 import type { Stamp, Status, Verdict } from '../../src/contracts';
 import { shortAddress, usd, usdSmall } from '../ink/pen.ts';
 
@@ -58,9 +59,10 @@ export function StampLabel({ stamp }: { stamp: Stamp }) {
   );
 }
 
-/** «0x555f…5010::sonic::SONIC»: полный тип монеты — в `title`. Короткий адрес, «0x2», остаётся как есть. */
+/** «0x555f…5010::sonic::SONIC»: полный тип монеты — в `title`. Короткий адрес, «0x2», остаётся как есть. Не помещается — переносится после «::». */
 export function CoinType({ children: type }: { children: string }) {
-  return <code title={type}>{type.replace(/0x[0-9a-f]{10,}/gi, (address) => shortAddress(address))}</code>;
+  const parts = type.replace(/0x[0-9a-f]{10,}/gi, (address) => shortAddress(address)).split('::');
+  return <code title={type}>{parts.map((part, i) => <Fragment key={i}>{i > 0 && <>::<wbr /></>}{part}</Fragment>)}</code>;
 }
 
 export function Footer() {

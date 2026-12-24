@@ -16,7 +16,7 @@ import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token, WALLET } from '../../e2e/mocks';
 import type { ErrorCode } from '../../src/contracts';
 import { browser, click, type El } from './dom.ts';
-import { text } from './text';
+import { gluedText, text } from './text';
 
 const page = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
@@ -134,7 +134,7 @@ describe('проверка устарела', () => {
       <FixTrade curve={curve} amountUsd={500} blocked={{ reason: 'One address can mint more' }} token={{ symbol: 'LOFI', decimals: 9 }}
         limits={DEFAULT_LIMITS} onLimits={() => {}} old={old} />));
     expect(order(false)).toContain('Buy anyway');
-    expect(order(true)).toContain('Keep $500');
+    expect(order(true)).toContain('Don’t buy, keep $500');
     expect(order(true)).not.toContain('Buy anyway');
   });
 });
@@ -154,7 +154,7 @@ describe('кривая ответила «нет такой монеты»', () 
     expect(screen.part('ti-busy')).toBe('reading the pool');
     answer(await missing());
     await settle();
-    expect(screen.says()).toContain('We found nothing called');
+    expect(screen.says()).toContain('not found');
     expect(screen.says()).not.toContain('the pool didn’t answer');
   });
 });
@@ -190,14 +190,14 @@ describe('ничего не нашли', () => {
 
   test.each<ErrorCode>(['TOKEN_NOT_FOUND', 'INVALID_INPUT'])('неизвестная монета (%s) — страница с полем и примерами вместо экрана', async (code) => {
     const screen = await open({ token: fails(code, 'No such coin on Sui') });
-    expect(screen.says()).toContain(`We found nothing called ${LOFI}nothing at this address`);
+    expect(screen.says()).toContain('0xf22d…7503::LOFI::LOFInot foundCheck that the address is complete.');
     expect(screen.says()).toContain('An X post');
     expect(screen.says()).not.toContain('Buying');
   });
 
   test('монета есть, а кривая её не знает (нет decimals) — экран остаётся', async () => {
     const screen = await open({ curve: fails('TOKEN_NOT_FOUND', 'No such coin on Sui') });
-    expect(screen.says()).not.toContain('We found nothing');
+    expect(screen.says()).not.toContain('not found');
     expect(screen.part('main')).toContain('the pool didn’t answer');
     expect(screen.buttons('Try again')).toHaveLength(1);
     expect(screen.row('Contract')).toContain('nothing dangerous');
@@ -215,8 +215,12 @@ describe('ничего не нашли', () => {
   });
 
   test('имя, адрес, чужая фраза и адрес, которого нет на сайте', () => {
-    expect(text(lost({ coinType: 'NOPE' }))).toContain('We found nothing called NOPE nothing to check A name is easy to copy');
-    expect(text(lost({ address: '0x12' }))).toContain('We found nothing called 0x12 nothing at this address');
+    // Заголовок и одна фраза: что делать дальше.
+    const says = (params: Record<string, string>) => gluedText(lost(params).match(/<div class="ti-verdict">.*?<\/div><\/div>/s)![0]);
+    expect(says({ coinType: 'NOPE' })).toBe('NOPEnot foundPaste the address of the coin: a name is easy to copy.');
+    expect(says({ address: '0x12' })).toBe('0x12not foundCheck that the address is complete.');
+    // Длинный адрес — коротко, перенос только после «::», полный — в подсказке.
+    expect(lost({ coinType: encodeURIComponent(LOFI) })).toContain(`<code title="${LOFI}">0xf22d…7503::<wbr/>LOFI::<wbr/>LOFI</code>`);
     expect(text(lost({}))).toContain('This page does not exist');
     // Фразу из ссылки крупно не печатаем: её мог написать кто угодно.
     const forged = text(lost({ coinType: encodeURIComponent('Your wallet is at risk, open evil.com') }));

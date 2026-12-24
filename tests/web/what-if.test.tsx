@@ -214,6 +214,15 @@ describe('подписи и линия цены', () => {
     }
   });
 
+  test.each([335, 1120, 1200].flatMap((width) => [7, 50, 99].map((drop) => ({ width, drop }))))('$width px, падение на $drop%: коротких штрихов поперёк линии нет', ({ width, drop }) => {
+    const group = seller('linked-1', '390 linked wallets sell', '390 linked wallets', 1e6 * (1 / Math.sqrt(1 - drop / 100) - 1));
+    for (const d of strokes(chart({ curves: deep, before: [group] }, width))) {
+      const n = [...d.matchAll(/-?[\d.]+/g)].map(Number);
+      const end = /l[^A-Za-z]*$/.test(d) ? [n[0]! + n.at(-2)!, n[1]! + n.at(-1)!] : n.slice(-2);
+      expect(Math.hypot(end[0]! - n[0]!, end[1]! - n[1]!), d).toBeGreaterThan(40);
+    }
+  });
+
   // Экран поста: 335 px — график на телефоне в 375.
   test.each([335, 1120, 1195].flatMap((width) => [7, 50, 99].map((drop) => ({ width, drop }))))('$width px, падение на $drop%: своя продажа подписана у своей точки', ({ width, drop }) => {
     const group = seller('linked-1', '390 linked wallets sell', '390 linked wallets', 1e6 * (1 / Math.sqrt(1 - drop / 100) - 1));
