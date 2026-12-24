@@ -264,7 +264,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .tw-pen { justify-self: start; }
 /* The answer in print is lower than a word in pen: its place is as high as the wait, so the lines below stay. */
 .tw > :nth-child(2) { min-height: calc(.8 * var(--tw-pen)); align-content: center; }
-/* The longest reason is 644px wide: one line on a wide screen, two or three on a narrow one. They are kept from the start, so nothing jumps when it comes. */
+/* The longest reason is 648px wide: one line on a wide screen, two or three on a narrow one. They are kept from the start, so nothing jumps when it comes. */
 @media (max-width: 720px) { .tw-why { min-height: 2lh; } }
 @media (max-width: 370px) { .tw-why { min-height: 3lh; } }
 @media (max-width: 620px) { .post-from { min-height: 60px; } }
