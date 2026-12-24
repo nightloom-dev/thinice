@@ -225,6 +225,8 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
   /* Nothing stands under the arrow: small print takes the whole line, and the longest one still fits a 375px phone. */
   .ti-fact-row > .print-base { grid-column: 1 / -1; }
 }
+/* The widest Pool answer, «about $4.4M sold drops it 20%» with a tick, takes two lines from here down: the place for both is held before it comes. */
+@container (max-width: 477px) { .ti-fact-long { min-height: 2lh; } }
 
 /* log: what happened in print, what it is worth in pen */
 .ti-log-box { container-type: inline-size; }
