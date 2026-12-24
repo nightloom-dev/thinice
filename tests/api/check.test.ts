@@ -8,12 +8,13 @@ import { route } from "../../lib/http.ts";
 import { CURVE_CACHE_TTL_SEC, RATE_CHECKS_PER_MIN } from "../../lib/thresholds.ts";
 import type { CheckResult } from "../../src/contracts/api.ts";
 import type { MarketData, Quoter, TradeFeed } from "../../src/contracts/market.ts";
+import type { SuiReader } from "../../src/contracts/sui.ts";
 import { lofi, market, quoter, sui } from "./fakes.ts";
 
 const BUDGET_MS = 1_000; // срок в тесте свой: фейковые таймеры
 
 const handle = (
-  deps: { market?: MarketData & TradeFeed; quoter?: Quoter } = {},
+  deps: { market?: MarketData & TradeFeed; quoter?: Quoter; aggregator?: AggregatorClient; sui?: SuiReader } = {},
   store: Store = memoryStore(),
   keep: (search: Promise<unknown>) => void = () => {},
 ) => {
@@ -59,12 +60,31 @@ test("полный ответ", async () => {
   expect(body.exit.expectedUsd).toBeCloseTo(997.87, 1);
   expect(body.exit.bestUsd).toBeGreaterThanOrEqual(body.exit.expectedUsd);
   expect(body.exit.breakevenPct).toBeCloseTo((1000 / body.exit.expectedUsd - 1) * 100, 6);
-  expect(body.iceHoldsUsd).toBeGreaterThan(1000);
+  expect(body.iceHoldsUsd).toBe(0); // продаваемость не проверена — безопасной суммы нет
   expect(body.queue).toMatchObject({ source: "cluster", supplyPct: 0.1 });
   expect(body.queue!.leftUsd).toBeLessThan(body.exit.expectedUsd);
   expect(body.checkpoint).toBeGreaterThan(0);
   expect(Date.parse(body.generatedAt)).not.toBeNaN();
   expect(body.pricesAt).toBe("2026-12-22T00:00:00Z"); // время кривой, а не ответа
+});
+
+// Пробная продажа проходит: sellable — ok.
+const simulating = { ...sui, simulate: async () => ({ ok: true, checkpoint: 1 }) } as unknown as SuiReader;
+const aggregator = { routerSwap: async ({ inputCoin }: { inputCoin: unknown }) => inputCoin } as unknown as AggregatorClient;
+
+test.each([
+  ["все проверки пройдены", 0.1, "ok", true],
+  ["кошельки проверены не до конца", 0.1, "unknown", false],
+  ["danger в проверках", 0.1, "danger", false],
+  ["крупная связанная группа", 40, "ok", false],
+])("iceHoldsUsd (%s)", async (_name, supplyPct, status, holds) => {
+  const store = await withCluster({
+    check: { id: "clusters", status, title: "Linked wallets", detail: "", source: "Sui GraphQL" },
+    clusters: [{ kind: "linked", ...PART, supplyPct }], largestHolder: null,
+  });
+  const { body } = await handle({ aggregator, sui: simulating }, store)();
+  if (holds) expect(body.iceHoldsUsd).toBeGreaterThan(1000);
+  else expect(body.iceHoldsUsd).toBe(0);
 });
 
 test("кривая старше срока кэша, Cetus молчит — pricesAt прежний, generatedAt — время ответа", async () => {

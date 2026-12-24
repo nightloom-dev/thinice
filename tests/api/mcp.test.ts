@@ -49,6 +49,7 @@ test("успешный вызов — CheckResult", async () => {
   const result = await call(server());
   expect(result.isError).toBeFalsy();
   expect(result.structuredContent).toMatchObject({ coinType: lofi.coinType, symbol: "LOFI", amountUsd: 1000 });
+  expect(result.structuredContent).toMatchObject({ iceHoldsUsd: 0 }); // продаваемость не проверена
   expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent);
 });
 

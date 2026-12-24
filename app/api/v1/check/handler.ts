@@ -17,7 +17,7 @@ export const schema = z.object({
 /** `keep` — after() из next/server: без него на Vercel поиск кластеров замрёт вместе с ответом и не дойдёт до кэша. */
 export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search: Promise<unknown>) => void) =>
   async ({ coinType, amountUsd }: z.output<typeof schema>, { store }: { store: Store }): Promise<CheckResult> => {
-    const { token, clusters, search, curves, curveError, checks, seller, returned, queue, leftAt, verdict } =
+    const { token, clusters, search, curves, curveError, checks, seller, returned, queue, leftAt, verdict, noSafe } =
       await fullCalc(deps, { coinType, amountUsd }, store, clustersBudgetMs);
     keep(search);
     const { checkpoint } = token.rights.stamp;
@@ -39,7 +39,8 @@ export const checkHandler = (deps: Deps, clustersBudgetMs: number, keep: (search
       verdict: verdict.level,
       coinType, symbol: token.rights.token.symbol, amountUsd,
       exit: { bestUsd: bestUsd(curves, amountUsd), expectedUsd: returned, breakevenPct: breakeven },
-      iceHoldsUsd: curves.iceHoldsUsd ?? 0,
+      // Экран не называет безопасной ни одну сумму — здесь «лёд не держит» (A-35).
+      iceHoldsUsd: noSafe ? 0 : curves.iceHoldsUsd ?? 0,
       queue: ahead && { source: ahead.source, supplyPct: ahead.supplyPct, leftUsd },
       checks,
       checkpoint,
