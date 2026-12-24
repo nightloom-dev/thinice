@@ -23,3 +23,18 @@ export const NEXT_TIME: typeof WHY = {
   tilt: (who) => `Next time, wait before ${who === 'you' ? 'you buy' : 'buying'} again.`,
   overpaid_pool: () => 'Next time, set a lower pool fee limit in the order.',
 };
+
+/**
+ * Что нужно проверке из `TradeReport.unchecked`. Причину отчёт не называет (ADR-0028), поэтому фраза верна для каждого
+ * случая, когда `diagnoseTrades` кладёт сюда проверку. «This check», а не «It»: «it» рядом — чужой кошелёк.
+ */
+export const NEEDS: Record<Diagnosis['kind'], string> = {
+  // Пул не Cetus, или сделка сдвинула цену, а её суммы в долларах нет.
+  thin_ice: 'This check needs the price in a Cetus pool before and after the trade, and the amount in dollars.',
+  // Сутки не прошли, мало истории, или нет цены монеты, оплаты либо второй монеты пула.
+  fomo: 'This check needs hourly dollar prices of the coins in this trade, for a day before it and a day after.',
+  // Нет цены у сделки с одной из этих монет, или проданное куплено не в этой истории.
+  tilt: 'This check needs dollar prices for the trades in this coin and in the coins sold shortly before, and what those coins had cost.',
+  // Пул не Cetus, нет списка пулов или комиссии, или пул дороже соседних, а суммы в долларах нет.
+  overpaid_pool: 'This check needs the Cetus pool of the trade, today’s fees of that pool and of others for the same pair, and the amount in dollars.',
+};
