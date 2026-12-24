@@ -566,6 +566,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .w-dot:hover { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
 .w-dot:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .map-foot { min-height: calc(2lh + 11px); margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-soft); }
+@media (max-width: 420px) { .map-foot { min-height: calc(3lh + 11px); } }
 .map-foot b { color: var(--ink); }
 .cross-out { margin-top: var(--space-3); } .cross-out > p { flex: 0 0 100%; } @media (max-width: 1100px) { .cross-out .ti-btn { padding: 0 10px; } }
 .outs-head { font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

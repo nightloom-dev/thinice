@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { type ComponentProps, isValidElement, type ReactNode, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -5,6 +6,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { LinkedWallets, loopAround, pack, swarm, timeMarks, type WalletGroup, WalletMap } from '../../components/ink/wallets.tsx';
 import { browser, click, type El } from './dom.ts';
+import { fontWidth } from './font.ts';
 import { text } from './text';
 
 const address = (i: number) => `0x${i.toString(16).padStart(64, 'a')}`;
@@ -324,6 +326,40 @@ describe('подсказка под картой', () => {
     focus('focusin', other);
     expect(hint()).toMatch(/holds 4% of supply\. Tap it to make it sell\.$/);
     flushSync(() => root.unmount());
+  });
+
+  test('место занято под самую длинную: страница под картой не прыгает', () => {
+    const print = fontWidth('public/fonts/besley-400.ttf'), bold = fontWidth('public/fonts/besley-800.ttf');
+    // Адрес жирный и из самых широких знаков; перенос — по пробелам, 16 px.
+    const lines = (hint: string, width: number) => hint.split(' ').reduce(([n, used], word, i) => {
+      const own = (i || !word.startsWith('0x') ? print(word) : bold(word)) * 16, next = used + print(' ') * 16 + own;
+      return i && next > width ? [n + 1, own] as const : [n, i ? next : own] as const;
+    }, [1, 0] as readonly [number, number])[0];
+    const who = Array.from({ length: 390 }, (_, i) => `0xbbbb${i.toString(16).padStart(56, '0')}bbbb`);
+    const hints = [6.69, 66.69, 0.001].flatMap((supplyPct) => {
+      const many = { id: 'linked-1', linked: true, supplyPct, wallets: who.map((address) => ({ address, supplyPct: null })) };
+      const box = tab.doc.createElement('div');
+      const root = createRoot(box as unknown as Element);
+      const seen = [none, new Set(who)].flatMap((sold) => {
+        flushSync(() => root.render(<WalletMap groups={[many]} sold={sold} onPress={() => {}} />));
+        return (['focusin', 'focusout'] as const).map((type) => {
+          flushSync(() => { box.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: box.querySelector('.w-dot') })); });
+          return box.querySelector('.map-foot')!.textContent;
+        });
+      });
+      flushSync(() => root.unmount());
+      return seen;
+    });
+    expect(hints).toContain('0xbbbb…bbbb, one of 390 wallets that hold 6.69% together. It sells first. Tap to undo.');
+
+    // Правила по порядку: последнее подходящее главнее.
+    const rules = [...readFileSync('components/ink/screens.css', 'utf8').matchAll(/^(?:@media \(max-width: (\d+)px\) \{ )?\.map-foot \{ min-height: calc\((\d)lh/gm)]
+      .map(([, max, held]) => ({ max: Number(max ?? Infinity), held: Number(held) }));
+    // Поля страницы на телефоне — по 20 px.
+    for (const screen of [320, 360, 375, 390, 412, 430, 600]) {
+      const held = rules.filter(({ max }) => screen <= max).at(-1)!.held;
+      expect([screen, Math.max(...hints.map((hint) => lines(hint, screen - 40))) <= held]).toEqual([screen, true]);
+    }
   });
 });
 
