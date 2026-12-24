@@ -1,8 +1,14 @@
 // Расчёт лендинга (DESIGN.md «Лендинг `/`») поверх снимка components/demo/snapshot.json: сеть не нужна, React нет.
 import { queueUsd, returnedUsd } from '../../lib/curve.ts';
 import type { Snapshot } from '../demo';
+import recorded from '../demo/snapshot.json';
 import { count, type Ice, iceOf, lossLevel } from '../ink/pen.ts';
 import { model, outcomeLevel, toTokens } from '../token-screen/model';
+
+/** Четыре монеты снимка. Первая — LOFI: по ней заголовок и падение. */
+export const coins = recorded as unknown as Snapshot[];
+/** Сколько вкладывает читатель в примере. */
+export const putUsd = 2000;
 
 /** Сколько кошельков группы уже продали и сколько после этого вернётся. */
 export interface Step { sold: number; usd: number }

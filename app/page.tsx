@@ -1,6 +1,5 @@
-import { redirect } from 'next/navigation';
+import { Landing } from '../components/landing';
 
-/** До лендинга (docs/design/DESIGN.md «Лендинг `/`») главной нет: сразу к вопросу. */
 export default function HomePage() {
-  redirect('/check');
+  return <Landing />;
 }

@@ -66,24 +66,48 @@ test('тот же ключ после размонтирования — без 
   expect(mount({ answer: 'another' }).state()).toBe('on');
 });
 
-test('слова из HTML сервера после гидрации не прячутся и не пишутся заново; следующие — пишутся', () => {
-  const words = (answer: string) => <Writing answer={answer}><b data-ink="word">{answer}</b></Writing>;
+/** Разметка пришла с сервера, React её подхватил. `before` — до гидрации. */
+function hydrate(props: Props) {
+  const words = (answer: string) => <Writing {...props} answer={answer}><b data-ink="word">{answer}</b></Writing>;
+  const html = renderToStaticMarkup(words(props.answer!));
   const box = tab.doc.createElement('div');
   const sent = box.appendChild(tab.doc.createElement('div'));
+  const before = html.match(/^<div data-writing="(\w+)">/)?.[1];
+  if (before) sent.setAttribute('data-writing', before);
   const word = sent.appendChild(tab.doc.createElement('b'));
   word.setAttribute('data-ink', 'word');
-  word.appendChild(tab.doc.createTextNode('from the server'));
-  expect(renderToStaticMarkup(words('from the server'))).toBe('<div><b data-ink="word">from the server</b></div>');
-
+  word.appendChild(tab.doc.createTextNode(props.answer!));
   const lost = vi.fn();
   let root!: ReturnType<typeof hydrateRoot>;
-  flushSync(() => { root = hydrateRoot(box as unknown as Element, words('from the server'), { onRecoverableError: lost }); });
+  flushSync(() => { root = hydrateRoot(box as unknown as Element, words(props.answer!), { onRecoverableError: lost }); });
   flushSync(() => {});
   expect([box.childNodes[0] === sent, lost.mock.calls]).toEqual([true, []]);   // это гидрация, а не новый рендер
-  expect([sent.attrs['data-writing'], word.vars['--ink-at'], vi.getTimerCount()]).toEqual([undefined, undefined, 0]);
-  flushSync(() => root.render(words('the answer')));
-  expect(sent.attrs['data-writing']).toBe('on');
-  flushSync(() => root.unmount());
+  return {
+    html, before, word, state: () => sent.attrs['data-writing'],
+    show: (answer: string) => flushSync(() => root.render(words(answer))),
+    unmount: () => flushSync(() => root.unmount()),
+  };
+}
+
+test('слова из HTML сервера после гидрации не прячутся и не пишутся заново; следующие — пишутся', () => {
+  const w = hydrate({ answer: 'from the server' });
+  expect(w.html).toBe('<div><b data-ink="word">from the server</b></div>');
+  expect([w.state(), w.word.vars['--ink-at'], vi.getTimerCount()]).toEqual([undefined, undefined, 0]);
+  w.show('the answer');
+  expect(w.state()).toBe('on');
+  w.unmount();
+});
+
+test('cssMs: пишет уже HTML сервера, время штрихов не трогаем; второй раз за сеанс всё на месте', () => {
+  const w = hydrate({ answer: 'css', cssMs: 1500 });
+  expect([w.before, w.state(), w.word.vars]).toEqual(['on', 'on', {}]);
+  vi.advanceTimersByTime(1599);
+  expect(w.state()).toBe('on');
+  vi.advanceTimersByTime(1);
+  expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
+  w.unmount();
+  expect(mount({ answer: 'css', cssMs: 1500 }).state()).toBeUndefined();
+  expect(mount({ answer: 'css, not served', cssMs: 1500 }).state()).toBe('on');
 });
 
 test('смена ответа пишет заново, в том числе прежний ключ; перерисовка с тем же — нет', () => {
@@ -313,6 +337,18 @@ test('whenSeen: ряд ждёт показа, наблюдатель один н
   b.unmount();
   expect(targets.size).toBe(0);
   expect(mount({ answer: 'row-b', whenSeen: true }).state()).toBe('wait');
+});
+
+test('whenSeen из HTML сервера: до чего не долистали — ждёт показа, что уже на экране — не трогаем', () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
+  tab.doc.top = 799;
+  const near = hydrate({ answer: 'on screen', cssMs: 1500, whenSeen: true });
+  expect([near.before, near.state()]).toEqual([undefined, undefined]);
+  tab.doc.top = 800;
+  const far = hydrate({ answer: 'below', cssMs: 1500, whenSeen: true });
+  expect([far.before, far.state()]).toEqual([undefined, 'wait']);
+  near.unmount();
+  far.unmount();
 });
 
 test('whenSeen без IntersectionObserver — сразу готово', () => {

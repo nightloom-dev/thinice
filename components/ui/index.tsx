@@ -45,6 +45,10 @@ export const readAmount = (asked: unknown) => (Number.isFinite(Number(asked)) &&
 /** Время в UTC, чтобы сервер и браузер нарисовали одно и то же. */
 export const utc = (at: string) => `${at.slice(0, 16).replace('T', ' ')} UTC`;
 
+/** День снимка, тоже в UTC: «24 Dec 2026». */
+export const day = (at: string) =>
+  new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 /** «источник · время». */
 export function StampLabel({ stamp }: { stamp: Stamp }) {
   return (

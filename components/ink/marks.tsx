@@ -15,7 +15,7 @@ export const Tick = () => (
 );
 
 /** Ширина блока в пикселях; до первого измерения — `first`, и `unsized` прячет то, что стоит по этой ширине (screens.css). */
-export function useSize<T extends HTMLElement>(first: number) {
+export function useSize<T extends Element>(first: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState<number>();
   useLayoutEffect(() => {
@@ -28,6 +28,18 @@ export function useSize<T extends HTMLElement>(first: number) {
     return () => observer.disconnect();
   }, [first]);
   return [ref, width ?? first, width === undefined && 'unsized'] as const;
+}
+
+/** Кольцо вокруг целой фразы идёт по контуру, а не открывается слева направо, как `Over`. Рисунок растянут, поэтому пунктир motion.css
+ *  браузер меряет в пикселях экрана, а контур — в своих единицах: `pathLength` переводит одно в другое. */
+function Around() {
+  const wide = 735;
+  const [ref, width] = useSize<SVGSVGElement>(wide);
+  return (
+    <svg ref={ref} className="ti-mark" viewBox={`0 0 ${wide} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <path className="ti-stroke" d={STROKE.around} pathLength={wide / width} data-ink="ring" />
+    </svg>
+  );
 }
 
 let paper: CanvasRenderingContext2D | null = null;
@@ -64,7 +76,7 @@ export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, classNam
 // Нет данных — не «держит»: без обеих сумм жест называют явно.
 type StruckBy =
   | { amountUsd: number; backUsd: number; blocked?: boolean; state?: undefined }
-  | { state: Ice | 'ring' | 'old'; amountUsd?: number; backUsd?: undefined; blocked?: undefined };
+  | { state: Ice | 'ring' | 'around' | 'old'; amountUsd?: number; backUsd?: undefined; blocked?: undefined };
 /**
  * Сумма или слова, зачёркнутые по тому, сколько из них осталось. Новое число — всегда текстом рядом.
  * `live` — сумма на линейке, одна на `Writing`: сменился вид штриха — он рисуется и пока человек тянет.
@@ -74,13 +86,13 @@ export function Struck({ amountUsd, backUsd, state, blocked, small, live, childr
   return (
     <span className="ti-struck">
       {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
-      <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} live={live ? how : undefined} />
+      {how === 'around' ? <Around /> : <Over d={STROKE[small && how === 'through' ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? '2px' : undefined} live={live ? how : undefined} />}
     </span>
   );
 }
 
 export function Wordmark({ href, size, className }: { href?: string; size?: number; className?: string }) {
-  const inner = <><span className="ti-pen" aria-hidden="true">thin</span><span aria-hidden="true">ICE</span></>;
+  const inner = <><span className="ti-pen" data-ink="word" aria-hidden="true">thin</span><span aria-hidden="true">ICE</span></>;
   const same = { className: cx('ti-wordmark', className), 'aria-label': 'THINICE', style: size ? { fontSize: size } : undefined };
   return href ? <Link href={href} {...same}>{inner}</Link> : <span role="img" {...same}>{inner}</span>;
 }

@@ -6,6 +6,7 @@
 // Штрихи внутри `data-ink-whole` — один жест по частям (цитата по словам): время одного штриха на всех, пауз между ними нет.
 // `data-ink-on` — штрих у линии (`line`): в очереди не стоит, начинается, когда линия нарисована на эту долю, 0–1.
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
+// `cssMs` — исключение: время штрихов стоит в CSS экрана, очередь не считаем. Так первый экран пишет сам HTML сервера.
 // `slide` — блок с одним ребёнком, который выезжает сверху вниз: новость под шапкой. Штрихи внутри него ждут.
 import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -81,10 +82,10 @@ function until(ms: number, done: () => void) {
 }
 
 /** Пишет штрихи внутри `root`. Возвращает «дописать мгновенно»: без `data-writing` всё стоит на месте. */
-function write(root: HTMLElement, { budgetMs, afterMs, whenSeen, onStart, onDone }: {
-  budgetMs: number; afterMs: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
+function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart, onDone }: {
+  budgetMs: number; afterMs: number; cssMs?: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
 }) {
-  const total = plan(root, budgetMs, afterMs);
+  const total = cssMs ?? plan(root, budgetMs, afterMs);
   let cancel = () => {};
   const stop = () => {
     cancel();
@@ -144,8 +145,8 @@ export function useNudge<T extends HTMLElement>(on: boolean) {
   return ref;
 }
 
-export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, afterMs = 0, whenSeen = false, onDone, className, children }: {
-  as?: 'div' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
+export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, afterMs = 0, cssMs, whenSeen = false, onDone, className, children }: {
+  as?: 'div' | 'header' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
   /** Ключ ответа и части экрана: у двух обёрток ключи разные, иначе вторая сочтёт ответ уже показанным. `null` — ответ ещё в пути. */
   answer: string | null;
   /** Человек тянет: анимаций нет. Кроме одной — у `<Struck live>` сменился вид штриха. */
@@ -153,6 +154,8 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   budgetMs?: number;
   /** Очередь ждёт столько: сначала дописывает соседняя обёртка. В бюджет не входит. */
   afterMs?: number;
+  /** Время штрихам раздал CSS экрана (`--ink-at`, `--ink-for`), всё вместе — столько. Без `whenSeen` пишет с первого кадра, ещё до скрипта. */
+  cssMs?: number;
   /** Начать, когда обёртка попала на экран. */
   whenSeen?: boolean;
   /** Всё на месте: дописано, дописано нажатием или писать не пришлось. */
@@ -165,10 +168,13 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   // Рисунки внутри меряют свою ширину в layout-эффекте и перерисовываются под неё. Очередь раздаём следующим проходом, уже по
   // готовой раскладке: он идёт в том же кадре.
   const [measured, setMeasured] = useState(false);
-  // Слова из HTML сервера уже на экране: спрятать и писать их заново — мигание. Своё хранилище отвечает `true` только при гидрации.
+  // Слова из HTML сервера уже на экране: спрятать и писать их заново — мигание. Кроме тех, до которых не долистали, и тех, что
+  // сервер прислал пишущимися. Своё хранилище отвечает `true` только на сервере и при гидрации.
   const [served] = useState(useSyncExternalStore(never, () => false, () => true));
+  const writes = served && cssMs !== undefined && !whenSeen;
   useLayoutEffect(() => {
-    if (served && answer !== null) shown.add(answer);
+    const seen = () => !whenSeen || root.current!.getBoundingClientRect().top < window.innerHeight;
+    if (served && answer !== null && !writes && seen()) shown.add(answer);
     setMeasured(true);
   }, []);
   // Layout-эффект: готовый ответ не должен мигнуть до начала письма.
@@ -189,8 +195,8 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
       return finish();
     }
     live.current.stop?.();
-    return write(root.current!, { budgetMs, afterMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
-    // budgetMs, afterMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
+    return write(root.current!, { budgetMs, afterMs, cssMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
+    // budgetMs, afterMs, cssMs, whenSeen и onDone читаются на старте: сами по себе они ничего не переписывают.
   }, [answer, still, measured]);
   // После каждого рендера и без снятия: следующий шаг пальца с тем же видом штриха начатое не обрывает.
   useLayoutEffect(() => {
@@ -201,5 +207,5 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
     stop?.();
     if (still && !reducedMotion()) live.current.stop = redraw(root.current!, el);
   });
-  return <As ref={(el: HTMLElement | null) => { root.current = el; }} className={className}>{children}</As>;
+  return <As ref={(el: HTMLElement | null) => { root.current = el; }} className={className} data-writing={writes ? 'on' : undefined}>{children}</As>;
 }

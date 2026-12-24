@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Страницы `/` (пока → `/check`), `/check`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `app/not-found.tsx` (`components/lost/`), `app/error.tsx` и картинка карточки 1200×675 `/v/[id]/opengraph-image`.
+Страницы `/` (лендинг), `/check`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `app/not-found.tsx` (`components/lost/`), `app/error.tsx` и картинка карточки 1200×675 `/v/[id]/opengraph-image`.
 
 ## Зависит от
 
@@ -23,6 +23,7 @@
 - Каждый блок экрана — свой каталог в `components/` и своя задача. Структура и вид — `docs/design/DESIGN.md` (ADR-0031), части и CSS — `components/ink/`, отложенное — `docs/design/LATER.md`. Верхнюю панель (`top-bar`) ставит каждая страница, не `app/layout.tsx`. Страница кладёт панель и `main` в `div.ti-page.frame`; весь CSS (`components/ink/ink.css`) подключает `app/layout.tsx`.
 - Экран токена (`token-screen/view.tsx`) сверху вниз: фраза с суммой и вердиктом, рядом исходы (`ScenarioList`), график `WhatIfChart`, линейка `AmountRuler` с кнопками, пост и обещания — `claims`, факты — `facts`. Исход — набор id событий до продажи, его считает `runScenario`. «Make your own» ставит на место исходов список событий (`EventList`), под график — чёрные метки. План, пределы и отправка — панель «Order», `swap`: при ней исходы и линейка скрыты. По сценарию фразы (`PlanScenario`) считаются только «At risk» и «Comes back». «sending» — когда подпись уже есть (`onSending`).
 - Перо на экране токена — три `Writing` рядом: фраза, исходы, график. Ключ ответа — монета, сумма и сценарий, у фразы ещё и сколько вернётся. Тянут линейку или метку — `still` до остановки. Ждём ответ — `answer={null}`, черту под «reading the pool» двигает только число пришедших ответов (`done` у `Verdict`). Штрих, который появляется вместе с линией графика, помечают `data-ink-on` (доля линии, 0–1).
+- Лендинг `/` — `components/landing/`: без `TopBar`, стили только внутри `.land` (`landing.css`), числа — `model.ts` из снимка `components/demo/snapshot.json`, без сети. Перо пишет ещё HTML сервера: время штрихов стоит в CSS (`--ink-at`, `--ink-for`), `Writing` знает только их сумму (`cssMs`). Поменял время в CSS — поменяй и `cssMs`.
 - Раздел X post — `components/post/`: `index.tsx` спрашивает маршруты, `view.tsx` раскладывает текст по цитатам и показывает статусы. Слово трогаем, только если `claims[].quote` дословно есть в тексте. Сумма — `model()`, та же, что на экране токена; она же — у суммы из поста (`splitPost`). Пока нет статусов или этой суммы, `Writing` получает `answer={null}` и не пишет.
 - Доказательства — `components/facts/`: строки Holders, Pool, Contract, Simulation на `FactList` (открыта одна) и Explanation под ними. Id продавцов — как у `events()`.
 - Карта кошельков — `components/map/`: `model.ts` — продавцы (те же, что у `events()`) и сколько монет продадут нажатые, `index.tsx` — экран. Отчёты грузит `token-screen/reports.ts`, сумма — из кривой, без сети. Доли и время покупки — из `Cluster.members` (ADR-0032); нет поля (старый кэш) — часть группы поровну и раскладка без шкалы времени. Сумма меняется один раз, когда перо дописало (`onDone` у `Writing`).
