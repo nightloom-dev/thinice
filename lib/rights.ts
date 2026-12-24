@@ -240,9 +240,10 @@ export async function readRights(sui: SuiReader, coinType: string): Promise<Righ
   ]);
 
   const notes: string[] = [];
-  if (upgrading.holder && upgrading.verdict[0] === "ok") {
-    const limits = meta.regulatedState === "UNREGULATED" ? "change supply or freeze balances" : "change supply";
-    notes.push(`UpgradeCap is held by ${upgrading.holder}. It cannot ${limits}.`);
+  // Про выпуск уже сказала проверка «Upgrades». Заметка нужна, только если может добавить про балансы.
+  if (upgrading.holder && upgrading.verdict[0] === "ok" && meta.regulatedState === "UNREGULATED") {
+    const who = upgrading.holder[0]!.toUpperCase() + upgrading.holder.slice(1);
+    notes.push(`${who} can still change the code, but not the supply or balances.`);
   }
 
   return {

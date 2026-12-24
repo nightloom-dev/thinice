@@ -39,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals());
 test("AC-1: у $LOFI все три ok, UpgradeCap у создателя — пояснение", async () => {
   const report = await read("lofi");
   expect(report?.checks.map((c) => [c.id, c.status])).toEqual([["mint", "ok"], ["freeze", "ok"], ["upgrade", "ok"]]);
-  expect(report?.notes).toEqual(["UpgradeCap is held by the creator. It cannot change supply or freeze balances."]);
+  expect(report?.notes).toEqual(["The creator can still change the code, but not the supply or balances."]);
   expect(report?.creator).toBe("0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab");
   expect(report?.token).toMatchObject({ symbol: "LOFI", decimals: 9, supply: "1000000000000000000" });
   expect(report?.stamp).toMatchObject({ source: "Sui GraphQL", checkpoint: expect.any(Number) });
@@ -79,7 +79,7 @@ test("регулируемая монета вне белого списка —
     return data;
   });
   expect(report?.checks[1]).toMatchObject({ status: "danger", detail: expect.stringContaining("pause all transfers") });
-  expect(report?.notes).toEqual(["UpgradeCap is held by the creator. It cannot change supply."]);
+  expect(report?.notes).toEqual([]);   // о выпуске уже сказала проверка «Upgrades», о балансах добавить нечего
 });
 
 test("пустой regulatedState — unknown", async () => {
@@ -103,15 +103,15 @@ test.each([
 });
 
 test.each([
-  ["создателя", "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab", "the creator"],
-  ["чужого адреса", "0x1", "an address"],
-])("UpgradeCap у ConsensusAddressOwner %s: держатель назван в detail и notes", async (_, address, holder) => {
+  ["создателя", "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab", "the creator", "The creator"],
+  ["чужого адреса", "0x1", "an address", "An address"],
+])("UpgradeCap у ConsensusAddressOwner %s: держатель назван в detail и notes", async (_, address, holder, who) => {
   const patch = (data: Json, query: string) => {
     if (isCap(query)) data.object.owner = { __typename: "ConsensusAddressOwner", address: { address, asObject: null } };
     return data;
   };
   const fixed = await read("lofi", patch);
-  expect(fixed?.notes).toEqual([`UpgradeCap is held by ${holder}. It cannot change supply or freeze balances.`]);
+  expect(fixed?.notes).toEqual([`${who} can still change the code, but not the supply or balances.`]);
   const open = await read("lofi", (data, query) => {
     if (isMetadata(query)) data.coinMetadata.supplyState = null;
     if (isTreasury(query)) data.objects.nodes[0].owner = { __typename: "Shared" };
