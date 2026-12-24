@@ -21,16 +21,19 @@ function prices(market: MarketData, now: number) {
   const deadline = Date.now() + WALLET_PRICES_BUDGET_MS;
   const failures: unknown[] = [];
   let answered = 0;
+  // Лимит источника — на минуту: каждый следующий запрос только ждал бы своих повторов.
+  let limited = false;
 
   /** null — источник не ответил или на него больше нет времени. */
   async function ask<T>(call: () => Promise<T>): Promise<T | null> {
-    if (Date.now() >= deadline) return null;
+    if (limited || Date.now() >= deadline) return null;
     try {
       const result = await call();
       answered++;
       return result;
     } catch (error) {
       failures.push(error);
+      limited = error instanceof Error && error.message.startsWith('429');
       return null;
     }
   }
@@ -64,7 +67,10 @@ function prices(market: MarketData, now: number) {
   }
 
   async function mainPool(coinType: string): Promise<string | null> {
-    return [...((await pools(coinType)) ?? [])].sort((a, b) => b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
+    // Большой пул без сделок свечей не даёт: у NAVX и WAL самый крупный — такой (2026-12-24). Мерим меньшим из TVL и оборота.
+    const traded = (p: Pool) => Math.min(p.tvlUsd, p.volume24hUsd);
+    return [...((await pools(coinType)) ?? [])]
+      .sort((a, b) => traded(b) - traded(a) || b.tvlUsd - a.tvlUsd)[0]?.address ?? null;
   }
 
   /** Цена монеты в USD перед `at`: close последнего закрытого часа. USDC — 1. null — свечей нет. */
@@ -287,8 +293,10 @@ export async function readWallet(
   d: { sui: SuiReader; quoter: Quoter; market: MarketData; entryTiming: EntryTimingFn },
   address: string,
 ): Promise<WalletReport> {
-  const [portfolio, trades] = await Promise.all([readPortfolio(d, address), readTrades(d.sui, address)]);
-  const { diagnoses, pricesMissing, unchecked, usdOf } = await diagnoseTrades(d.market, d.entryTiming, trades);
+  const [portfolio, { trades, diagnoses, pricesMissing, unchecked, usdOf }] = await Promise.all([
+    readPortfolio(d, address),
+    readTrades(d.sui, address).then(async (trades) => ({ trades, ...(await diagnoseTrades(d.market, d.entryTiming, trades)) })),
+  ]);
   return {
     ...portfolio,
     diagnoses,
