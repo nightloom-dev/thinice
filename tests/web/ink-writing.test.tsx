@@ -161,6 +161,17 @@ test('still: сменился вид штриха у суммы на линей�
   expect(css).toMatch(/\[data-ink-now\] \{ animation: ti-write/);
 });
 
+test('still и cssMs: штрих рисуется сразу, а его длительность остаётся за CSS экрана', () => {
+  const w = mount({ ...step(1000, 'holds'), cssMs: 750 });
+  w.show({ ...step(1100, 'cracks'), cssMs: 750 });
+  expect([w.state(), drawn(w), vi.getTimerCount()]).toEqual([undefined, [[1, '0ms', undefined]], 1]);
+  // Сколько длится штрих, знает только CSS: снимаем не раньше, чем прошло всё его время.
+  vi.advanceTimersByTime(750);
+  expect(drawn(w)).toHaveLength(1);
+  vi.runAllTimers();
+  expect(drawn(w)).toEqual([]);
+});
+
 test('still: вид прежний или сменился у другого штриха — анимации нет', () => {
   const w = mount(step(1000, 'cracks'));
   w.show(step(1100, 'cracks'));
