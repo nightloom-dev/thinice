@@ -52,7 +52,7 @@ export function entryTiming(candles: Candle[], at: string, priceUsd?: number): E
   const position = range24hPct === null ? 'Price flat over 24h' : `Price at ${range24hPct.toFixed(0)}% of the 24h range`;
 
   return {
-    check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1)}% in 4h`),
+    check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1).replace('-', '−')}% in 4h`),
     range24hPct,
     range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_HOURS * HOUR_MS), price),
     change4hPct,
@@ -95,7 +95,7 @@ export function volumeQuality(trades: Trade[]): Check {
     share >= VOLUME_MIRROR_WARN_PCT ? 'warn' : 'ok',
     // Вниз, чтобы 49.6% не читалось как порог 50%.
     `${Math.floor(share)}% of volume from wallets with matching buys and sells; ` +
-      `net flow of the top ${sellers.length} sellers: ${net < 0 ? '-' : '+'}$${Math.abs(net).toLocaleString('en-US')}; ` +
+      `net flow of the top ${sellers.length} sellers: ${net < 0 ? '−' : '+'}$${Math.abs(net).toLocaleString('en-US')}; ` +
       `last ${trades.length} trades`,
   );
 }
@@ -126,7 +126,10 @@ export async function readLiquidity(
     };
   }
 
-  const main = [...found].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
+  // Крупный пул без сделок свечей не даёт (NAVX, 2026-12-24): мерим меньшим из TVL и оборота, как lib/wallet.ts (ADR-0019).
+  // `|| 0`: прочерк вместо числа стал бы NaN и сломал сортировку.
+  const traded = (p: Pool) => Math.min(p.tvlUsd, p.volume24hUsd) || 0;
+  const main = [...found].sort((a, b) => traded(b) - traded(a) || b.tvlUsd - a.tvlUsd)[0];
   // null — отказ источника: тогда поля candles в отчёте нет.
   const [candles, dates] = await Promise.all([
     main && market.candles(main.address, { coinType, limit: WEEK_HOURS }).catch(() => null),

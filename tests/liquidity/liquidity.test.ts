@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { entryTiming, readLiquidity } from '../../lib/liquidity.ts';
+import { createMarketData } from '../../lib/market.ts';
 import type { Candle, MarketData, Pool } from '../../src/contracts/market.ts';
+import recordedCandles from '../fixtures/geckoterminal/candles.json' with { type: 'json' };
+import lofi from '../fixtures/geckoterminal/pools.json' with { type: 'json' };
 
 const NOW = '2026-12-22T12:30:00.000Z';
 const HOUR = 3_600_000;
@@ -28,7 +31,10 @@ const market = (pools: Pool[], candles: Candle[] = day(100, 90, 110)) => ({
 });
 
 beforeEach(() => vi.useFakeTimers({ now: new Date(NOW) }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 test.each([
   ['ровно верхние 3% и ровно +25%', 125, 28, 128, 'warn'],
@@ -42,6 +48,10 @@ test('цифры входа: диапазоны 24ч и 7д, изменение 
   const candles = [...day(125, 75, 175), candle(48, 100, 25, 225), candle(-1, 999)].reverse();
   expect(entryTiming(candles, NOW)).toMatchObject({ range24hPct: 50, range7dPct: 50, change4hPct: 25 });
   expect(entryTiming(candles, NOW).check).toMatchObject({ id: 'entry', status: 'ok' });
+});
+
+test('падение за 4ч пишется знаком минуса, а не дефисом', () => {
+  expect(entryTiming(day(95, 90, 110), NOW).check.detail).toBe('Price at 25% of the 24h range, −5.0% in 4h');
 });
 
 test('изменение за 4ч: пустой час не сдвигает опорную цену', () => {
@@ -74,7 +84,7 @@ test.each([
   expect(entry.check.detail).not.toBe('');
 });
 
-test('главный пул — самый глубокий, первый — самый старый, TVL — сумма, свечи из главного', async () => {
+test('сделок нет ни у одного: главный пул — самый глубокий, первый — самый старый, TVL — сумма, свечи из главного', async () => {
   const m = market([
     pool('new', { createdAt: '2026-05-01T00:00:00Z', tvlUsd: 10 }),
     pool('deep', { tvlUsd: 5000 }),
@@ -85,6 +95,48 @@ test('главный пул — самый глубокий, первый — с
   expect(report.pools).toHaveLength(3);
   expect(report.entry.check.status).toBe('ok');
   expect(m.candles).toHaveBeenCalledWith('deep', { coinType: '0x1::a::A', limit: 168 });
+});
+
+/** Пул, как его отдаёт GeckoTerminal. */
+const raw = (address: string, dex: string, name: string, tvl: string, h24?: string | null) => ({
+  attributes: { address, name, reserve_in_usd: tvl, volume_usd: { h24 }, pool_created_at: '2026-01-01T00:00:00Z' },
+  relationships: { dex: { data: { id: dex } } },
+});
+/** Отчёт по сырому ответу источника и пул, у которого спросили свечи. */
+async function fromRaw(data: unknown[]) {
+  let asked: string | undefined;
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked = /pools\/(\w+)\/ohlcv/.exec(url)?.[1] ?? asked;
+    return Response.json(url.includes('/ohlcv/') ? recordedCandles : { data });
+  });
+  return { report: await readLiquidity(createMarketData({ baseUrl: 'https://gt.test' }), '0x1::a::A'), asked: () => asked };
+}
+
+test('крупный пул без сделок проигрывает живому поменьше: числа NAVX 2026-12-24', async () => {
+  const { report, asked } = await fromRaw([
+    raw('dead', 'bluefin', 'NAVX / USDC 0.001%', '251939', '0.0'),
+    raw('live', 'cetus', 'NAVX / SUI 0.25%', '79249', '8623'),
+  ]);
+  expect(report).toMatchObject({ mainPool: 'live', tvlUsd: 331_188 });
+  expect(report.feeCheck).toMatchObject({ status: 'ok', detail: 'Main pool (cetus) fee is 0.25%' });
+  expect(asked()).toBe('live');
+});
+
+test.each([
+  ['почти пустой оборот крупного пула не спасает', '10', 'live'],
+  ['оборота нет в ответе', undefined, 'live'],
+  ['оборот null', null, 'live'],
+  ['прочерк вместо оборота', '-', 'live'],
+  ['меньшее из TVL и оборота равно — решает TVL', '900', 'big'],
+])('главный пул: %s', async (_, h24, main) => {
+  const pools = [raw('small', 'cetus', 'A / SUI', '50', '100000'), raw('big', 'cetus', 'A / SUI', '500000', h24), raw('live', 'cetus', 'A / SUI', '900', '1000')];
+  expect((await fromRaw(pools)).report.mainPool).toBe(main);
+  expect((await fromRaw(pools.reverse())).report.mainPool).toBe(main);
+});
+
+test('LOFI: главный пул прежний — и самый крупный, и живой', async () => {
+  const { report } = await fromRaw(lofi.data);
+  expect(report.mainPool).toBe('0xd6147f5f50e2f9f593557e497c9ee0f2387652e2a4ad73ee28bd0bdef5e3f51d');
 });
 
 test('у одного из пулов нет даты — первый пул неизвестен', async () => {
