@@ -123,14 +123,14 @@ test("кластеры из кэша: очередь в фактах, обеща
   const store = memoryStore();
   const report = {
     check: { id: "clusters", status: "danger", title: "Linked wallets", detail: "", source: "Sui GraphQL" },
-    clusters: [{ kind: "linked", tokens: String(1_000_000n * 10n ** 9n), supplyPct: 10 }],
+    clusters: [{ kind: "linked", tokens: String(1_000_000n * 10n ** 9n), supplyPct: 12.346 }],
     largestHolder: null, analysedWallets: 3, stamp: { source: "Sui GraphQL", at: "2026-12-22T00:00:00Z" },
   };
   await store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({ value: report, at: new Date().toISOString() }), 600);
   const claims = [{ quote: "no whales", type: "holders" }, { quote: "100x", type: "price_target" }];
   const { body } = await handle({ ai: noKey }, store)({ claims });
   expect(body.text).toContain("You keep if linked wallets sell first: $");
-  expect(body.text).toContain("Supply held by linked wallets: 10%.");
+  expect(body.text).toContain("Supply held by linked wallets: 12.35%.");
   expect(body.claims).toEqual([
     { quote: "no whales", status: "contradicted" },
     { quote: "100x", status: "not checkable" },

@@ -179,6 +179,10 @@ test("кошельки проверены не до конца — суммы з
   expect(full.queueUsd).not.toBeNull();
   expect(partial.queueUsd).toBeNull();
   expect(partial.verdict.level).toBe(full.verdict.level);
+  // Потеря по очереди — главная причина: в ней тоже нет суммы за частью группы.
+  expect(full.verdict.reason).toMatchObject({ checkId: "queue", lossUsd: expect.any(Number) });
+  expect(partial.verdict.reason).toMatchObject({ checkId: "queue", lossUsd: null });
+  expect(partial.verdict.reason.text).not.toContain("$");
 });
 
 test("крупнейшая связанная группа всё продала — очереди за ней нет", async () => {

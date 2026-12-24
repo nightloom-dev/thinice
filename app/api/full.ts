@@ -74,12 +74,16 @@ export async function fullCalc(
   // Найденная часть вердикт не смягчает, но наружу её сумму не отдаём.
   const judged = curves && seller ? await leftAt(seller.tokens) ?? NaN : null;
   const queue = partial ? null : judged;
-  const verdict = decide({
+  const decided = decide({
     // A-27: пока кластеры ищутся, decide() их проверку не получает — отсюда verdict.preliminary.
     checks: found === "late" ? checks.filter((check) => check !== clustersCheck) : checks,
     entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: judged,
     clustersSupplyPct: clusters ? supplyPct : null,
   });
+  // Причина с суммой за частью группы уходит на карточку и в explain: уровень оставляем, сумму убираем.
+  const verdict = partial && decided.reason.checkId === "queue"
+    ? { ...decided, reason: { ...decided.reason, text: "Linked wallets can sell before you, and not every wallet was checked", lossUsd: null } }
+    : decided;
 
   // Как у ползунка и плана покупки: iceHoldsUsd чужих продаж и проверок не учитывает.
   const sellFirst = decide({ checks, entryUsd: amountUsd, returnedUsd: amountUsd, clusterQueueUsd: null, clustersSupplyPct: clusters ? supplyPct : null });

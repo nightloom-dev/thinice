@@ -36,7 +36,7 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
       if (curves && curves.iceHoldsUsd !== null && !noSafe) fact("ice_holds_usd", "Ice holds up to", money(Math.floor(curves.iceHoldsUsd))); // вниз, как usdFloor на экране
       if (queue !== null && Number.isFinite(queue)) fact("queue_usd", "You keep if linked wallets sell first", money(queue));
     }
-    if (linked.length) fact("linked_supply_pct", "Supply held by linked wallets", `${supplyPct.toLocaleString("en-US", { maximumSignificantDigits: 3 })}%`);
+    if (linked.length) fact("linked_supply_pct", "Supply held by linked wallets", `${Number(supplyPct.toFixed(2))}%`);
 
     const request: ExplainInput = { verdict, facts, claims, checks };
     // Лимит AI исчерпан — не ошибка, а шаблон (AC-7).
