@@ -59,7 +59,7 @@ export function compare(was: Snapshot, now: Snapshot): Difference {
     if (before === 'unknown' || after === 'unknown') result.gaps.push(REASON_NAMES[id].toLowerCase());
     else if (before !== after) {
       const worse = before === 'ok' || after === 'danger';   // по порядку ok, warn, danger
-      result.rights.push(`${REASON_NAMES[id]} ${worse ? 'got worse' : id === 'sellable' ? 'looks better' : 'look better'} since your last check.`);
+      result.rights.push(`${REASON_NAMES[id]} ${worse ? 'got worse' : id === 'sellable' ? 'looks better' : 'look better'}.`);
       result.worse ||= worse;
     }
   }

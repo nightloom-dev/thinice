@@ -194,7 +194,7 @@ exit market», причина и «No way out», графика и линейк�
   «2 changed». Фраза под ним — на сколько изменилась сумма и число новостей: «2 coins changed: less comes back from 1.»;
   новости закрыты — вместо числа «The list is kept only in this browser.»
   У сумм в новости — «for the tokens you hold, if you sell first.», монет на руках нет — «for $2,000, if you sell first.»;
-  о правах — «Mint rights got worse since your last check.» или «… look better…», без слов статуса;
+  о правах — «Mint rights got worse.» или «… look better…», без слов статуса;
   на странице этой же монеты «See it» нет.
   Купили здесь — сравниваем с первой проверкой после покупки: сама покупка сдвигает цену. До неё — «Not checked since you
   bought». Под суммой — «Only buys made on this site. Sales are not subtracted.», рядом ссылка «Forget this purchase».

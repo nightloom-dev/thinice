@@ -156,7 +156,7 @@ describe('было — стало', () => {
   test('что изменилось — названо: группа, права, сумма; дрожь в пределах «держит» — не новость', () => {
     const now = { ...SNAPSHOT, backUsd: 103, linkedPct: 12, rights: { ...SNAPSHOT.rights, sellable: 'danger' as const } };
     const found = compare(SNAPSHOT, now);
-    expect(inWords(found)).toBe('Linked wallets now hold 12% of supply, not 30%. Selling got worse since your last check. Less comes back.');
+    expect(inWords(found)).toBe('Linked wallets now hold 12% of supply, not 30%. Selling got worse. Less comes back.');
     expect(found.sum).toEqual({ amount: 400, back: 103 });
     expect(compare(SNAPSHOT, { ...SNAPSHOT, backUsd: 600 }).changes).toEqual(['More comes back.']);
     expect(inWords(compare(SNAPSHOT, { ...SNAPSHOT, backUsd: 392, linkedPct: 30.5 }))).toBe('Nothing changed.');
@@ -169,9 +169,9 @@ describe('было — стало', () => {
       return [...rights, worse];
     };
     for (const [low, high] of [['ok', 'warn'], ['ok', 'danger'], ['warn', 'danger']] as const) {
-      expect(said('mint', low, high)).toEqual(['Mint rights got worse since your last check.', true]);
-      expect(said('mint', high, low)).toEqual(['Mint rights look better since your last check.', false]);
-      expect(said('sellable', high, low)).toEqual(['Selling looks better since your last check.', false]);
+      expect(said('mint', low, high)).toEqual(['Mint rights got worse.', true]);
+      expect(said('mint', high, low)).toEqual(['Mint rights look better.', false]);
+      expect(said('sellable', high, low)).toEqual(['Selling looks better.', false]);
     }
   });
 
@@ -224,14 +224,14 @@ describe('вкладка Watching', () => {
     const rights = (part: Partial<Snapshot['rights']>) => ({ rights: { ...SNAPSHOT.rights, ...part } });
     const markup = list(coin({ backUsd: 103 }), coin(rights({ mint: 'warn' }), { coinType: '0x2::b::B' }));
     expect(text(markup)).toContain('Watching 2 coins, rights got worse on 1 $297 less comes back than at first.');
-    expect(markup).toContain('<span class="print-row">Mint rights got worse since your last check.</span>');
-    expect(text(markup)).toContain('Mint rights got worse since your last check. If you buy for $500. 0x2::b::B $400 Stop watching');
+    expect(markup).toContain('<span class="print-row">Mint rights got worse.</span>');
+    expect(text(markup)).toContain('Mint rights got worse. If you buy for $500. 0x2::b::B $400 Stop watching');
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.watching .ti-log th .print-row { color: var(--ink); }');
     expect(text(list(coin(rights({ upgrade: 'danger' }))))).toContain('rights got worse on 1');
     // Стало лучше — не тревога, но в строке названо так же.
     const better = list(coin({ ...rights({ upgrade: 'ok' }), backUsd: 103 }));
     expect(text(better)).toContain('Watching 1 coin, less comes back from 1');
-    expect(better).toContain('<span class="print-row">Upgrade rights look better since your last check.</span>');
+    expect(better).toContain('<span class="print-row">Upgrade rights look better.</span>');
   });
 
   test('новостей во фразе столько же, сколько на вкладке, и сказано, у скольких меньше', () => {
@@ -533,7 +533,7 @@ describe('новость под шапкой', () => {
     closeNews(LOFI);
     expect(news()).toBeUndefined();
     remember(LOFI, reports({ token: { data: blocked }, clusters: { data: clusters(12) } }));
-    expect(news()).toEqual(['Selling got worse since your last check.', 'Less comes back.']);
+    expect(news()).toEqual(['Selling got worse.', 'Less comes back.']);
     // Закрыли и эту, потом ещё одну неполную: сравниваем с последним, что видели, а не с первым снимком.
     closeNews(LOFI);
     remember(LOFI, reports({ token: down, curve: down, clusters: { data: clusters(5) } }));
