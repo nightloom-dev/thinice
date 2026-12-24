@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
+import { detailedTrade, LOFI, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 
 test("AC-10: на 375 px без кошелька доступно всё, кроме отправки свопа", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -90,6 +90,32 @@ test("AC-10: на 375 px разбор сделки идёт одной коло�
   const left = await Promise.all(rows.map(async (row) => Math.round((await row.boundingBox())!.x)));
   expect(new Set(left).size, String(left)).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("AC-10: на 375 px сделка со свечами — график с кольцом и таблица «As it went» не шире экрана", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page, { trade: detailedTrade });
+  await page.goto(`/w/tx/${TRADE_DIGEST}`);
+  const receipt = page.getByRole("region", { name: "Trade" });
+  const chart = receipt.getByRole("img", { name: /^LOFI by the hour, .* bought, \$10,000, 2026-12-21 12:00 UTC$/ });
+  await expect(chart).toBeVisible();
+  const ring = chart.locator(".ti-stroke-ring");
+  await expect(ring).toBeVisible();
+  const { x, width } = (await ring.boundingBox())!;
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(x + width).toBeLessThanOrEqual(375);
+
+  // Шапка таблицы с «As it went» на телефоне скрыта: таблицу узнаём по строкам.
+  const table = receipt.getByRole("table");
+  await expect(table).toBeVisible();
+  const rows = [/It paid\s*\$10,000/, /Its buy moved the price\s*36\.1%/, /The pool took\s*1%\s*another takes less/, /24 hours later.*\$9,429\s*-\$571/];
+  await expect(table.locator("tbody tr")).toHaveCount(rows.length);
+  await expect(table.locator("tbody tr")).toContainText(rows);
+
+  const line = [receipt.getByRole("heading", { level: 1 }), table, receipt.getByRole("heading", { name: "what we see" })];
+  const left = await Promise.all(line.map(async (row) => Math.round((await row.boundingBox())!.x)));
+  expect(new Set(left).size, String(left)).toBe(1);
+  expect(await page.evaluate(() => document.fonts.ready.then(() => document.documentElement.scrollWidth))).toBeLessThanOrEqual(375);
 });
 
 test("AC-10: на 375 px разбор поста с длинной цитатой и суммой от $10,000 не шире экрана", async ({ page }) => {
