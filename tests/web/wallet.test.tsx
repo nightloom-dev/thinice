@@ -184,7 +184,7 @@ describe('кошелёк', () => {
   test('тип монеты коротко, полностью — в подсказке и в ссылке', () => {
     const [sonic, quote] = [`0x555f${'0'.repeat(56)}5010::sonic::SONIC`, `0x${'ab'.repeat(32)}::usd::USD`];
     const cell = (coinType: string) => view({ ...REPORT, positions: [{ ...REPORT.positions[1]!, coinType }], unpriced: [] });
-    expect(cell(sonic)).toContain(`<code title="${sonic}">0x555f…5010::<wbr/>sonic::<wbr/>SONIC</code>`);
+    expect(cell(sonic)).toContain(`<code title="${sonic}">0x555f…5010<wbr/>::sonic<wbr/>::SONIC</code>`);
     expect(cell(sonic)).toContain(`href="/t/${encodeURIComponent(sonic)}?amount=1000"`);
     // Адреса внутри типа сокращаются тоже, а короткий остаётся как есть.
     expect(text(cell(`${quote.replace('usd::USD', 'lp::LP')}<${quote}, 0x2::sui::SUI>`)))

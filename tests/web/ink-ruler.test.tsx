@@ -49,7 +49,7 @@ describe('линейка суммы', () => {
       expect(ruler({ safeUpTo })).not.toContain('ti-stroke-hatch');
       expect(label({ safeUpTo })).not.toMatch(/safe|holds/);
     }
-    expect(label({ safeUpTo: null })).toContain('Not checked');
+    expect(label({ safeUpTo: null })).toContain('Safe amount not checked');
   });
 
   test('свой предел: последняя позиция — ровно он, NaN нет', () => {

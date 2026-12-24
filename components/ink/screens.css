@@ -19,6 +19,7 @@ main { padding-top: var(--space-4); }
 .btns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); font-weight: 600; }
 .fine { max-width: 62ch; margin-top: var(--space-2); color: var(--ink-soft); }
+.stamp time { white-space: nowrap; }
 .down { flex: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .ringed { position: relative; display: inline-block; padding: 0 2px; }
 .ringed .ti-mark { left: -12px; top: -5px; width: calc(100% + 24px); height: calc(100% + 10px); }
@@ -252,7 +253,7 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
 .tw .ti-struck { max-width: 100%; white-space: break-spaces; }
 .post-sum { flex: 1 1 320px; min-width: 0; min-height: 320px; }
-.post-sum code { font: inherit; overflow-wrap: anywhere; }
+.post-sum code { display: inline-block; font: inherit; overflow-wrap: anywhere; }
 .post-end > .c-day { flex: 0 0 100%; min-width: 0; }
 /* $10,000 and more still fit a phone. */
 @media (max-width: 420px) { .post-end .ti-amount .pen-amount { font-size: 21vw; } }
@@ -562,7 +563,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 /* watching */
 .log.is-list th small { display: block; margin-top: 4px; } .log.is-list th a { color: inherit; text-underline-offset: 5px; text-decoration-thickness: 1px; }
 /* Two lines under the name: what we found, then the short address. */
-.watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { font: inherit; } .watching .ti-log th .print-row { color: var(--ink); } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
+.watching .ti-log th small :is(span, code) { display: block; } .watching .ti-log th code { min-width: 13ch; font: inherit; } .watching .ti-log th .print-row { color: var(--ink); } .watching .ti-log th, .ti-notice p { overflow-wrap: anywhere; }
 .watching .ti-log-do .ti-text { display: block; margin: 16px 0 0 auto; white-space: nowrap; }
 :is(.watching, .after):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
 /* A narrow list has no column heads: the sum stands under the note and says itself what it is. */
