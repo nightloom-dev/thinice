@@ -1,7 +1,7 @@
 // Разбор поста (DESIGN.md «X post»): печатью — текст поста, пером — что показали наши проверки. Без сети и состояния.
 import type { ReactNode } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
-import type { ExplainResponse, Explanation, ParsedInput } from '../../src/contracts';
+import type { ExplainResponse, Explanation, ParsedInput, Stamp } from '../../src/contracts';
 import { headline, whyOf } from '../claims';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
@@ -162,7 +162,7 @@ const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
 const LONGEST = `${outcomeText('linked', false, false, 1_000)}.`;
 /** «Сходится» рядом с большой потерей или без суммы читалось бы как одобрение. */
 const NOT_PRICE = ' It says nothing about the price.';
-/** Отказ сети приходит с текстом её ошибки любой длины: в разборе — коротко, целиком он стоит у крупной суммы. */
+/** Отказ сети приходит с текстом её ошибки любой длины: на экране — коротко, целиком он раскрывается под разбором. */
 const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
 type Model = ReturnType<typeof model>;
@@ -177,6 +177,27 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why };
 }
 
+/** Доля, безубыток и источник. Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */
+function BreakEven({ amountUsd, back, unchecked, stamp, coinType }: { amountUsd: number; back: number; unchecked: boolean; stamp?: Stamp; coinType: string }) {
+  return (
+    <>
+      <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
+      {unchecked && <p>Linked wallets were not checked.</p>}
+      {stamp && <p className="fine"><StampLabel stamp={stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
+    </>
+  );
+}
+
+/** Самый длинный ответ об этой монете: держит место, пока настоящего нет. Тип монеты известен сразу, символ — ещё нет: берём имя из типа. Ноль — самая широкая цифра шрифта. */
+function LongestMoney({ coinType, amountUsd, above }: { coinType: string; amountUsd: number; above: boolean }) {
+  return (
+    <>
+      {!above && <Amount label={`Buying ${coinType.split('::').at(-1)}. ${LONGEST}`} amount={amountUsd} back={amountUsd} state="through" />}
+      <BreakEven amountUsd={amountUsd} back={amountUsd / 10_000} unchecked stamp={{ source: 'Cetus Aggregator', at: '0000-00-00T00:00:00Z' }} coinType={coinType} />
+    </>
+  );
+}
+
 /** Сумма крупно, доля и безубыток. `above` — в посте есть сумма: она с условием уже стоит наверху, и здесь её нет; `waiting` — там условия ещё нет. */
 function Money({ coinType, state, m, above, waiting, onRetry }: {
   coinType: string; state?: ScreenState; m?: Model; above: boolean; waiting: boolean; onRetry: () => void;
@@ -186,7 +207,15 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   const { answer, info, noMarket, unsellable } = m;
   const { back, state: ice, why } = exitOf(state, m);
   const buying = `Buying ${info?.symbol ?? 'this token'}.`;
-  if (unsellable) return above ? <p>{buying} {why}</p> : <Amount label={`${buying} ${why}`} amount={amountUsd} back={0} state={ice} />;
+  if (unsellable) {
+    const said = `${buying} ${shortly(why!)}`;
+    return (
+      <>
+        {above ? <p>{said}</p> : <Amount label={said} amount={amountUsd} back={0} state={ice} />}
+        {shortly(why!) !== why && <details><summary>What the network answered</summary><p>{why}</p></details>}
+      </>
+    );
+  }
   if (noMarket) return <p>{why}</p>;
   if (state.curve.error) return <Failed onRetry={onRetry}>{why}</Failed>;
   if (back === undefined) return <p><b>{NOT_CHECKED}</b> {why}</p>;
@@ -195,10 +224,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   return (
     <>
       {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />}
-      {/* Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */}
-      <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
-      {(state.clusters.data?.check.status ?? 'unknown') === 'unknown' && <p>Linked wallets were not checked.</p>}
-      {answer.stamp && <p className="fine"><StampLabel stamp={answer.stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
+      <BreakEven amountUsd={amountUsd} back={back} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} stamp={answer.stamp} coinType={coinType} />
     </>
   );
 }
@@ -332,7 +358,10 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
       </section>
       {coin && (
         <section className="post-end" aria-label="What comes back">
-          <div className={cx('post-sum print-row', !hasSum && 'is-whole')} role="status"><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
+          <div className="post-sum print-row" role="status">
+            <div><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
+            <div className="held" aria-hidden="true"><LongestMoney {...coin} above={hasSum} /></div>
+          </div>
           <div>
             <TokenCard {...coin} label="Share">
               <Button variant="primary" href={tokenHref(coin.coinType, coin.amountUsd)} prefetch={false}>Check this trade</Button>

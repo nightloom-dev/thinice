@@ -153,6 +153,7 @@ test("AC-10: на 375 px разбор поста с длинной цитато�
   await expect(page.getByRole("link", { name: "Check this trade" })).toBeVisible();
   // Сумма назад — у фразы поста, под разбором — доля и безубыток.
   await expect(page.getByRole("listitem").filter({ hasText: "Aping $20000" })).toContainText(/\$[\d,]+ back/);
-  await expect(page.getByRole("region", { name: "What comes back" })).toContainText("To break even");
+  // Только видимое: то же самое есть в копии, которая держит место.
+  await expect(page.getByRole("region", { name: "What comes back" })).toContainText("To break even", { useInnerText: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

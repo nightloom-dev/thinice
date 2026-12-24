@@ -256,20 +256,16 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
 .post-from { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
-/* The answer takes the place of the question, and the money adds to it. The longest form of both lies unseen in the same cell and keeps the place. */
-.post-title { display: grid; grid-template-columns: minmax(0, 1fr); }
-:is(.post-from, .post-title) > * { grid-area: 1 / 1; } :is(.post-from, .post-title) > .held { visibility: hidden; }
+/* The answer takes the place of the question, and the money adds to it. The longest form of both lies unseen in the same cell and keeps the place. So does the longest answer under the post, with the type of this very coin. */
+:is(.post-title, .post-sum) { display: grid; grid-template-columns: minmax(0, 1fr); }
+:is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; } :is(.post-from, .post-title, .post-sum) > .held { visibility: hidden; }
 :is(.post-from, .post-title) .pen-value { line-height: .5; vertical-align: -.1em; } .post-title .pen-value { font-size: 1.4em; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
 .tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. A word wider than the screen breaks. */
 .tw .ti-struck { max-width: 100%; white-space: break-spaces; }
-/* As tall as its answer: the share, the way to break even, a word about the linked wallets and the source. A post without a sum adds the big one with its condition. */
-.post-sum { --sum: 0px; min-height: calc(5lh + var(--sum)); } .post-sum.is-whole { --sum: 264px; }
-@media (max-width: 690px) { .post-sum { min-height: calc(7lh + var(--sum)); } }
-@media (max-width: 400px) { .post-sum { min-height: calc(8lh + var(--sum)); } }
-@media (max-width: 354px) { .post-sum { min-height: calc(9lh + var(--sum)); } }
-.post-sum code { display: inline-block; font: inherit; overflow-wrap: anywhere; }
+.post-sum code { display: inline-block; font: inherit; } .post-sum :is(code, details) { overflow-wrap: anywhere; }
+.post-sum summary { padding: 11px 0; cursor: pointer; }
 /* $10,000 and more still fit a phone. */
 @media (max-width: 420px) { .post-end .ti-amount .pen-amount { font-size: 21vw; } }
 /* As wide as its words: the pen opens the box from left to right, and an empty tail would eat its time. */
