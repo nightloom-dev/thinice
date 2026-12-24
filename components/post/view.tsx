@@ -209,7 +209,7 @@ function read(checked: Checked) {
   const text = checked.text.slice(0, AI_MAX_CHARS);
   const post = splitPost(text, claims.map(({ quote }) => quote), coin?.amountUsd);
   const m = state && model(state);
-  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её. Нет такой строки — ответы о монете перу не важны.
+  // Перо пишет один раз: строка с суммой ждёт статусы, а статусы — её. Нет такой строки — статусы не ждут ответов о монете.
   const hasSum = post.lines.some(({ sum }) => sum !== undefined);
   const ready = (!claims.length || !!checked.explain) && (!!state || !hasSum);
   const explain = ready ? checked.explain : undefined;
@@ -254,7 +254,8 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
   const found = (claim: number) => {
     const { quote } = claims[claim]!;
     const status = statuses[claim];
-    return { quote, said: status, state: status && GESTURE[status], why: status && whyOf(claims[claim]!, status, state?.token.data), waiting: !explain };
+    // Пояснение зависит от ответа о монете: до него место пустое, иначе текст сменился бы на глазах.
+    return { quote, said: status, state: status && GESTURE[status], why: status && state && whyOf(claims[claim]!, status, state.token.data), waiting: !explain };
   };
   /** Ответ на сумму из поста: сколько вернётся, а если нисколько — почему. */
   const counted = (quote: string) => ({

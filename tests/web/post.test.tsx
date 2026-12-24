@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { whyOf } from '../../components/claims';
 import { PostScreen } from '../../components/post';
 import { type Checked, PostTitle, PostView, splitPost } from '../../components/post/view';
 import { STROKE } from '../../components/ink/pen.ts';
@@ -9,6 +10,7 @@ import { POST_EXAMPLE, ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
+import { fontWidth } from './font.ts';
 import { gluedText, text } from './text';
 
 // DOM в тестах нет: хуки React держим в массиве, экран «перерисовываем» вызовом компонента.
@@ -429,6 +431,45 @@ describe('пояснение к статусу', () => {
       expect(why(quote, 'safety', 'supported', null), quote).toBe(`supported ${common}`);
     }
     for (const quote of ['no mint, no freeze', 'not a honeypot']) expect(why(quote, 'safety', 'supported'), quote).toBe(`supported ${common}`);
+  });
+
+  test('ответа о монете ещё нет, а статусы пришли — место под пояснение пустое, готовый текст на глазах не меняется', () => {
+    const quotes = [{ quote: 'Mint is renounced', type: 'safety' as const }, { quote: 'liquidity is locked', type: 'other' as const }];
+    const part = {
+      text: 'Mint is renounced, liquidity is locked', claims: quotes,
+      explain: { data: { ...explained, claims: [{ quote: quotes[0]!.quote, status: 'supported' as const }, { quote: quotes[1]!.quote, status: 'not checkable' as const }] } },
+    };
+    const whys = (state: Checked['state']) => [...render({ ...part, state }).matchAll(/<p class="tw-why fine">([^<]*)<\/p>/g)].map(([, why]) => why);
+    expect(rows(render({ ...part, state: undefined })).map(text)).toEqual(['Mint is renounced , supported', 'liquidity is locked not checkable']);
+    expect(whys(undefined)).toEqual(['\u00a0', '\u00a0']);
+    expect(whys({ ...state!, token: { data: lp('ok') } })).toEqual([
+      'Minting: this check found no problem.', 'We can’t confirm a lock. Who holds the liquidity is under Pool in the full check.',
+    ]);
+    // Отказ — тоже ответ: пояснение общее, но оно есть.
+    expect(whys({ ...state!, token: { error } })).toEqual([common, 'We can’t confirm a lock.']);
+  });
+
+  test('место под пояснение не меньше самого длинного на любой ширине: строки под ним не сдвигаются', () => {
+    const types = ['safety', 'holders', 'liquidity', 'price_target', 'other'] as const;
+    const says = types.flatMap((type) => (['supported', 'contradicted', 'not checkable'] as const).flatMap((status) =>
+      ['Mint is renounced', 'liquidity is locked', 'safe'].flatMap((quote) =>
+        [token('danger'), token('unknown'), lp('ok'), undefined].map((data) => whyOf({ quote, type }, status, data)))));
+    const print = fontWidth('public/fonts/besley-400.ttf'), space = print(' ') * 16;
+    const lines = (words: string, box: number) => words.split(' ').reduce(({ count, at }, word) => {
+      const wide = print(word) * 16;
+      return at && at + space + wide > box ? { count: count + 1, at: wide } : { count, at: at + (at ? space : 0) + wide };
+    }, { count: 1, at: 0 }).count;
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    // Предел ширины у `.fine` — 62ch: с ним длинная фраза рвалась бы и на широком экране.
+    expect(css).toMatch(/^\.tw-why \{[^}]*max-width: none;/m);
+    const kept = [...css.matchAll(/^@media \(max-width: (\d+)px\) \{ \.tw-why \{ min-height: (\d)lh; \} \}/gm)].map(([, until, count]) => ({ until: Number(until), count: Number(count) }));
+    expect(kept).toHaveLength(2);
+    expect(readFileSync('components/ink/system.css', 'utf8')).toContain('.ti-page { padding-inline: max(var(--space-3), min(3.33vw, var(--space-5))); }');
+    for (let screen = 320; screen <= 1440; screen++) {
+      const place = kept.findLast(({ until }) => screen <= until)?.count ?? 1;
+      const box = screen - 2 * Math.max(20, Math.min(screen * 0.0333, 48));
+      expect(Math.max(...says.map((words) => lines(words, box))), `${screen} px`).toBeLessThanOrEqual(place);
+    }
   });
 
   test('статус решила другая проверка — названную в цитате не виним', () => {
