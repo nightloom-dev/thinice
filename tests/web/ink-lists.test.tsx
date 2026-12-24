@@ -154,6 +154,15 @@ test('журнал: таблица с заголовками, старая су�
   expect(right).toContain('ti-tick');
 });
 
+test('журнал: сумма говорит, что она такое, только в узком списке, где шапки нет', () => {
+  const [, sum, none] = rows(html(<Log rows={[{ id: 'a', what: 'LOFI', pen: 420, unit: 'lost' }, { id: 'b', what: 'NEW', pen: 7 }]} head={['When', 'Trade', 'Lost']} />));
+  expect(text(sum!)).toBe('LOFI $420 lost');
+  expect(text(none!)).toBe('NEW $7');
+  const [wide, narrow] = readFileSync('components/ink/system.css', 'utf8').split(/(?=@container \(max-width: 820px\) \{\s*\.ti-log thead \{ display: none; \})/);
+  expect(wide).toContain('.ti-log td.ti-pen small { display: none; }');
+  expect(narrow).toMatch(/^[^@]*@container[^@]*\.ti-log td\.ti-pen small \{ display: block;/);
+});
+
 test('монеты: непроверенная — «Not checked», а не $0, и в итог не входит', () => {
   const shown = html(
     <HoldingsTable
