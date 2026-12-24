@@ -166,7 +166,16 @@ main > .check > .outs .ti-scenarios { min-height: calc(6 * var(--row)); }
 .detail > p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
 .detail summary { padding: 11px 0; cursor: pointer; } .detail details li { line-height: 32px; }
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail a { color: inherit; }
-.pools-box { overflow-x: auto; }
+.pools-box { container-type: inline-size; overflow-x: auto; }
+/* Five columns need about 430px. Narrower, a pool takes two lines: the pair and the fee go under the DEX. The 6px keep the focus line whole. */
+@container (max-width: 480px) {
+  .pools, .pools :is(thead, tbody, tfoot) { display: block; }
+  .pools tr { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; gap: 4px 12px; padding: 12px 0 12px 6px; border-top: 1px solid var(--line); }
+  .pools :is(th, td) { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .pools :is(thead, tbody) tr > :nth-child(2) { grid-area: 2 / 1; } .pools :is(thead, tbody) tr > :nth-child(3) { grid-area: 2 / 2 / auto / -1; }
+}
+/* «Try again» under the proof; pressed, it leaves its place empty. */
+.detail + .after { margin-top: calc(-1 * var(--space-2)); } .btns.is-empty { visibility: hidden; }
 .explained h2 { margin-bottom: var(--space-2); } .explained .pen-small { margin-left: 8px; line-height: .6; } .explained { min-height: 220px; }
 /* The pen opens the answer from left to right, so its box is as wide as its words. */
 .ti-fact-row > .pen-total { justify-self: start; }

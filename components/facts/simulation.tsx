@@ -14,8 +14,8 @@ const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
 
 export function simulationFact({ state, m }: FactProps): Pick<FactRow, 'says' | 'truth' | 'state' | 'none' | 'waiting'> {
   const proof = proofOf(state, m);
-  // До симуляции — сумма по кривой. Её нет — тоже две строки печати: придёт сумма, и страница не прыгнет.
-  const says = m.formulaUsd === null ? 'Our formula, same pool' : `${usd(m.formulaUsd)} by our formula`;
+  // До симуляции — сумма по кривой. Её нет — фраза той же высоты: придёт сумма, и страница не прыгнет.
+  const says = m.formulaUsd === null ? 'Our formula, same pool' : `Our formula says ${usd(m.formulaUsd)}`;
   const { data } = proof ?? {};
   if (!data?.ok || data.curveUsd === null) return { says, waiting: !!proof && !data && !proof.error, none: proof ? undefined : 'not run yet' };
   // Формула наша, но здесь проверяют её саму: черта и значит «посчитали неверно».

@@ -1,9 +1,12 @@
 // Строка Pool: сколько денег держит цену, пулы, LP, объём и момент входа (SPEC §5.5, §5.6).
+import { useState } from 'react';
 import { priceBands } from '../../lib/curve.ts';
 import { GRID_MIN_USD } from '../../lib/thresholds.ts';
 import type { Curves } from '../../src/contracts';
+import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { pct, usd } from '../ink/pen.ts';
+import type { ScreenState } from '../token-screen/model';
 import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, Source } from './parts.tsx';
 
 /** Сколько долларов продаж опускают цену на dropPct. null — глубже сетки, 0 — раньше первой её точки (ADR-0012). */
@@ -26,20 +29,28 @@ export function poolAnswer({ curves, noMarket, rows }: FactProps['m']): Answer {
   return { truth: `${word} ${short(sum, 2)} moves it 20%`, state: GESTURE[rows.money.tone] };
 }
 
+/** Проверки строки по ответу о монете. Момент входа — про покупку: держателю он не нужен. */
+export const poolChecks = ({ token: { data }, holding }: ScreenState) => (data
+  ? [data.liquidity.feeCheck, data.lp, data.volume, holding === undefined ? data.liquidity.entry?.check : undefined].filter((check) => check !== undefined)
+  : []);
+
 const range = (at: number | null) => (at === null ? 'not available' : `price at ${at.toFixed(0)}%`);
 
-export function Pool({ state: { token, curve, holding }, m }: FactProps) {
+export function Pool({ state, m }: FactProps) {
+  const { token, curve, holding } = state;
+  const [all, setAll] = useState(false);
   const curves = m.curves?.sell.length ? m.curves : undefined;
   const report = token.data?.liquidity;
-  const pools = report?.pools ?? [];
+  const pools = [...(report?.pools ?? [])].sort((a, b) => b.tvlUsd - a.tvlUsd);
+  const first = 5;
+  const largest = pools.filter(({ address }, i) => i < first || address === report!.mainPool);
   const tvlUsd = pools.length ? report!.tvlUsd : undefined;
   const missing = (failed: boolean) => (failed ? NOT_CHECKED : BLANK);
   // Полоса — доля от объявленного TVL; глубже сетки — вся.
   const width = (sold: number | null) => (sold === null ? 100 : Math.min(100, (sold / tvlUsd!) * 100 || 0));
-  // Момент входа — про покупку: держателю он не нужен.
   const entry = holding === undefined ? report?.entry : undefined;
   const checks = token.data
-    ? [report!.feeCheck, token.data.lp, token.data.volume, entry?.check].filter((check) => check !== undefined)
+    ? poolChecks(state)
     : ['Pool fee', 'Liquidity concentration', 'Volume quality', ...(holding === undefined ? ['Entry timing'] : [])].map((title) => ({ title }));
   return (
     <div className="detail">
@@ -71,7 +82,7 @@ export function Pool({ state: { token, curve, holding }, m }: FactProps) {
                   <tr>{['DEX', 'Pair', 'Fee', 'TVL', '24h volume'].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {pools.map((pool) => (
+                  {(all ? pools : largest).map((pool) => (
                     <tr key={pool.address}>
                       <th scope="row"><Explorer kind="object" id={pool.address}>{pool.dex}</Explorer>{pool.address === report!.mainPool && ' (main)'}</th>
                       <td>{pool.pair}</td>
@@ -89,6 +100,9 @@ export function Pool({ state: { token, curve, holding }, m }: FactProps) {
               </table>
             </div>
           ) : <p role="status">{token.error ? `${NOT_CHECKED}. ${token.error.message}` : report ? report.feeCheck.detail : 'Reading the pools…'}</p>}
+          {pools.length > largest.length && (
+            <Button variant="text" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${pools.length} pools`}</Button>
+          )}
           <Source stamp={report?.stamp} />
         </div>
       </div>

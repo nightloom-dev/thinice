@@ -359,7 +359,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         )}
         <div className="wide facts">
           <Facts coinType={coinType} state={state} m={m} open={open} onOpen={setOpen} shown={ids} onToggle={toggle}
-            onCheck={onCheck} onExplain={onExplain} />
+            onCheck={onCheck} onExplain={onExplain} onRetry={onRetry} />
         </div>
       </div>
     </>

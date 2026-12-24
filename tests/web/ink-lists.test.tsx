@@ -119,6 +119,15 @@ test('факты: место под ответ и «we checked» занято д
   );
 });
 
+test('чьи слова: подпись стоит вне черты и видна ровно там, где заголовков колонок нет', () => {
+  const [row] = rows(html(<FactList rows={[{ ...FACTS[0]!, who: 'Trackers show' }]} onOpen={() => {}} />), '<div class="ti-fact"');
+  expect(row).toMatch(/<span class="ti-fact-who print-base">Trackers show <\/span><span class="ti-struck">/);
+  // Спрятано через display: none — программа чтения с экрана слышит либо заголовок, либо подпись.
+  const css = readFileSync('components/ink/system.css', 'utf8');
+  expect(css).toMatch(/^\.ti-fact-who \{ display: none;/m);
+  expect(css).toMatch(/^ {2}\.ti-facts-head \{ display: none; \} \.ti-fact-who \{ display: block; \}$/m);
+});
+
 test('журнал: таблица с заголовками, старая сумма зачёркнута, нынешняя в кольце, будущая без суммы', () => {
   const shown = html(
     <Log
