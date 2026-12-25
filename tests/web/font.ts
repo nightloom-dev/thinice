@@ -29,5 +29,8 @@ export function fontWidth(file: string) {
     return offset ? id : (id + u16(deltas + i * 2)) & 0xffff;
   };
   const advance = (id: number) => u16(hmtx + Math.min(id, u16(hhea + 34) - 1) * 4) / u16(head + 18);
-  return (text: string) => [...text].reduce((sum, c) => sum + advance(glyph(c.charCodeAt(0))), 0);
+  // Знак ищется перебором отрезков cmap, а тесты меряют одни и те же буквы на сотнях ширин экрана.
+  const widths = new Map<string, number>();
+  const width = (c: string) => widths.get(c) ?? widths.set(c, advance(glyph(c.charCodeAt(0)))).get(c)!;
+  return (text: string) => [...text].reduce((sum, c) => sum + width(c), 0);
 }
