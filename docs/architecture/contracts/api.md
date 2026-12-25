@@ -77,7 +77,8 @@ interface CardSnapshot {              // SPEC §11.3
   прав или симуляции.
 - `CheckResult.queue = null` — впереди никого не нашли; при `clusters` = `unknown` поиск не закончен. `leftUsd: null` —
   продавец есть, а сумма не посчитана (ADR-0029).
-- `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «лёд не держит». Внутри и в `/api/curve` — `null`.
+- `CheckResult.iceHoldsUsd` — число (SPEC §9): `0` значит «безопасную сумму не называем»: лёд не держит или
+  проверка прав, продажи или кошельков не закончена (в `checks` есть `unknown`). Внутри и в `/api/curve` «не держит» — `null`.
 - `liquidity.firstPool = null` — кластеры не ищем, их проверка `unknown`.
 - `/api/stress` с `cluster` или `holder` берёт отчёт `/api/clusters` из кэша; отчёта ещё нет — `INVALID_INPUT` с просьбой
   сначала запросить `/api/clusters`.
