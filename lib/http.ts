@@ -2,7 +2,7 @@
 import type { z } from "zod";
 import type { ApiError, ErrorCode } from "../src/contracts/common.ts";
 import { sharedStore, toJson, type Store } from "./cache.ts";
-import { RATE_AI_PER_MIN, RATE_CHECKS_PER_MIN } from "./thresholds.ts";
+import { RATE_AI_PER_MIN, RATE_CHECKS_PER_MIN, RATE_SCREEN_PER_MIN } from "./thresholds.ts";
 
 const STATUS: Record<ErrorCode, number> = {
   INVALID_INPUT: 400,
@@ -20,7 +20,9 @@ export class ApiFailure extends Error {
   }
 }
 
-type RateKind = "check" | "ai";
+// ADR-0036: `check` тратит один запрос экрана, остальные его запросы — `screen`.
+type RateKind = "check" | "ai" | "screen";
+const LIMIT: Record<RateKind, number> = { check: RATE_CHECKS_PER_MIN, ai: RATE_AI_PER_MIN, screen: RATE_SCREEN_PER_MIN };
 
 export async function rateLimit(store: Store, kind: RateKind, ip: string): Promise<void> {
   // Недоступный Redis не роняет маршрут (ADR-0009): считать нечем — запрос пропускаем.
@@ -28,7 +30,7 @@ export async function rateLimit(store: Store, kind: RateKind, ip: string): Promi
     console.error(error);
     return 0;
   });
-  if (count > (kind === "ai" ? RATE_AI_PER_MIN : RATE_CHECKS_PER_MIN)) {
+  if (count > LIMIT[kind]) {
     throw new ApiFailure("RATE_LIMITED", "Too many requests, try again in a minute");
   }
 }

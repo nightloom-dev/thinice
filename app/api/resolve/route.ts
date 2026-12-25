@@ -44,4 +44,4 @@ export const POST = route(schema, async ({ text }, { store, ip }) => {
     if (error instanceof AiUnavailable) return stamped(await resolveWithoutAi(text, deps.market));
     throw error;
   }
-});
+}, { rate: "screen" });
