@@ -5,7 +5,7 @@ import { z } from "zod";
 import { explain } from "../../../lib/ai.ts";
 import type { Store } from "../../../lib/cache.ts";
 import { rateLimit } from "../../../lib/http.ts";
-import { AI_MAX_CHARS } from "../../../lib/thresholds.ts";
+import { AI_MAX_CHARS, CRACKING_CLUSTER_SUPPLY_PCT, GRID_MAX_USD } from "../../../lib/thresholds.ts";
 import type { ExplainInput, Fact } from "../../../src/contracts/ai.ts";
 import type { ExplainResponse } from "../../../src/contracts/api.ts";
 import { schema as coin } from "../curve/handler.ts";
@@ -32,9 +32,13 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
     const fact = (id: string, about: string, value: string) => facts.push({ id, about, value });
     // Продать нельзя — сумм выхода нет и в тексте, как на экране.
     if (token.sellable.status !== "danger") {
-      if (returned !== null) fact("exit_usd", "You keep if price returns to where it was before you bought", money(returned));
-      if (curves && curves.iceHoldsUsd !== null && !noSafe) fact("ice_holds_usd", "Ice holds up to", money(Math.floor(curves.iceHoldsUsd))); // вниз, как usdFloor на экране
-      if (queue !== null && Number.isFinite(queue)) fact("queue_usd", "You keep if linked wallets sell first", money(queue));
+      if (returned !== null) fact("exit_usd", "If price returns to where it was before you bought, you keep", money(returned));
+      if (curves && curves.iceHoldsUsd !== null && !noSafe) {
+        // Край сетки — не предел льда: дальше мы не проверяли (на экране «any amount holds»).
+        const about = curves.iceHoldsUsd >= GRID_MAX_USD ? "Ice holds at every amount we check, up to" : "Ice holds up to";
+        fact("ice_holds_usd", about, money(Math.floor(curves.iceHoldsUsd))); // вниз, как usdFloor на экране
+      }
+      if (queue !== null && Number.isFinite(queue)) fact("queue_usd", "If linked wallets sell first, you keep", money(queue));
     }
     // Округлилась до нуля (на экране «under 0.01%») — долю не называем.
     const share = (id: string, about: string, pct: number) => {
@@ -45,7 +49,8 @@ export const explainHandler = ({ sui, quoter, aggregator, market, ai }: Deps & {
     if (clusters && clusters.check.status !== "unknown") {
       share("linked_supply_pct", "Supply held by linked wallets", supplyPct);
       const creator = clusters.clusters.find((cluster) => cluster.kind === "creator");
-      if (creator) share("creator_supply_pct", "Supply held by the creator", creator.supplyPct);
+      // Мелкую долю создателя AI подаёт как риск: называем с того же порога, что и экран.
+      if (creator && creator.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT) share("creator_supply_pct", "Supply held by the creator", creator.supplyPct);
     }
 
     const request: ExplainInput = { verdict, facts, claims, checks };

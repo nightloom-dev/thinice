@@ -71,7 +71,7 @@ function keptCheck(fresh: Check, old: Check | undefined, readAt: string | undefi
   if (!failed) return { check: fresh, at: new Date().toISOString() };
   if (!old || !readAt || Date.now() - Date.parse(readAt) >= STALE_TTL_SEC * 1000) return { check: fresh, at: undefined };
   const mark = "; as of ";
-  return { check: old.detail.includes(mark) ? old : { ...old, detail: `${old.detail}${mark}${readAt}` }, at: readAt };
+  return { check: old.detail.includes(mark) ? old : { ...old, detail: `${old.detail}${mark}${readAt.slice(0, 16).replace("T", " ")} UTC` }, at: readAt };
 }
 
 /**
