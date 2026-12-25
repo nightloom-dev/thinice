@@ -44,7 +44,7 @@ export interface CheckResult {        // SPEC §9
   verdict: Verdict["level"];
   coinType: string; symbol: string; amountUsd: number;
   exit: { bestUsd: number; expectedUsd: number; breakevenPct: number };
-  iceHoldsUsd: number;                // 0 — лёд не держит (A-35)
+  iceHoldsUsd: number;                // 0 — безопасной суммы нет: лёд не держит или проверка не закончена (A-35)
   queue: { source: "cluster" | "holder" | "preset"; supplyPct: number; leftUsd: number | null } | null;
                                       // null — впереди никого не нашли; leftUsd: null — есть, но не посчитано (ADR-0029)
   checks: Check[];
