@@ -8,12 +8,16 @@ export const cx = (...names: (string | false | null | undefined)[]) => names.fil
 export const usd = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 /** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
 export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
+/** Сколько вернётся: точно или предел сверху, «under $12» (ADR-0037). */
+export const backText = (n: number, atMost?: boolean) => (atMost ? `under ${usd(Math.ceil(n))}` : usdSmall(n));
 /** Доля со знаком: 0.18 — «+18%». Меньше процента — с десятой: «0%» рядом с потерей был бы неправдой. */
 export const pct = (share: number) => {
   const exact = share * 100;
   const p = Number(exact.toFixed(Math.abs(exact) < 1 ? 1 : 0));
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
+/** Сколько потеряно: «−98%», у предела — «−98% or worse». Предел не завышает: дробь отбрасываем. */
+export const lossText = (share: number, atMost?: boolean) => (atMost && share < 0 ? `−${Math.floor(-share * 100)}% or worse` : pct(share));
 /** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». */
 export const growth = (percent: number) => (percent < 1_000 ? `${percent.toLocaleString('en-US')}%`
   : `about ${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2 })}×`);

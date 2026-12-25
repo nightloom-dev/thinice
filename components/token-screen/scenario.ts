@@ -1,9 +1,9 @@
 // Свой сценарий (ADR-0031): кто продаёт до тебя и после, что с ценой по шагам и сколько вернётся. Без сети и React.
 // Цену двигают только продажи из сценария и падение SUI: это не прогноз.
-import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
+import { buy, priceDropAtLeastPct, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import type { ClusterReport, Curves, QueueSource, TokenResponse } from '../../src/contracts';
-import { exitUsd, type OutcomeId, sellers, toTokens, type model } from './model.ts';
+import { exitOf, type OutcomeId, sellers, toTokens, type model } from './model.ts';
 
 /** Доля выпуска в готовом исходе и в событии «создатель выпустил ещё». */
 export const SUPPLY = QUEUE_PRESETS_PCT[2];
@@ -124,17 +124,18 @@ export const inWords = (events: ScenarioEvent[]) => events.map((e) =>
   e.title.replace(/^The /, 'the ').replace(/sells?(?= \(|$)/, '$& first'));
 
 /**
- * Цена после каждого из четырёх шагов от p0. null — за сеткой или продавцы неизвестны,
+ * Цена после каждого из четырёх шагов от p0; за сеткой — предел: выше она не будет (ADR-0037). null — продавцы неизвестны,
  * undefined — шага нет (до вас никто не продаёт; в «Holding» нет покупки и возврата цены).
  */
-export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number, holding?: number) {
+export function steps(c: Curves, amountUsd: number, tokens: number | null, p0: number, holding?: number, tvlUsd = 0) {
+  const fall = (sold: number) => priceDropPct(c, sold) ?? priceDropAtLeastPct(c, sold, tvlUsd);
   const after = (pct: number | null, sign: 1 | -1) => (pct === null ? null : p0 * (1 + (sign * pct) / 100));
   const q = holding ?? buy(c, amountUsd);
   return [
     holding === undefined ? after(priceRisePct(c, amountUsd), 1) : undefined,
     holding === undefined ? p0 : undefined,
-    tokens === 0 ? undefined : after(tokens === null ? null : priceDropPct(c, tokens), -1),
-    after(tokens === null || q === null ? null : priceDropPct(c, tokens + q), -1),
+    tokens === 0 ? undefined : after(tokens === null ? null : fall(tokens), -1),
+    after(tokens === null || q === null ? null : fall(tokens + q), -1),
   ] as const;
 }
 
@@ -145,6 +146,8 @@ export interface ScenarioInput {
   events: ScenarioEvent[];
   at: Record<string, number>;       // id события → шаг 0…11; события без шага в сценарии нет
   sellAt: number;                   // шаг, на котором продаёшь ты
+  tvlUsd?: number;                  // денег в пулах: предел за краем кривой
+  more?: boolean;                   // продавцов может быть больше названных: кошельки проверены не до конца
   quoted: ReturnType<typeof model>['quoted']; // из model(): тот же набор продавцов — та же сумма, что у готового исхода
 }
 
@@ -152,9 +155,10 @@ export interface ScenarioInput {
  * Цена в конце каждого из 12 шагов — долей от цены до покупки; покупка — на шаге 0, к шагу 1 цена вернулась (SPEC §2).
  * Час задаёт только порядок. Событие на одном шаге с твоей продажей — раньше неё: сумму не завышаем.
  * kept — какая доля выручки остаётся: SUI упал — меньше 1, продажи закрыты — 0.
+ * atMost — сумма или цена не точная, а предел сверху: продают больше, чем покрывает кривая, или продавцов может быть больше.
  * stamp — время точной котировки, если сумма из неё; нет — сумма и время из кривой. Цена по шагам — всегда из кривой.
  */
-export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, quoted }: ScenarioInput) {
+export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, tvlUsd = 0, more, quoted }: ScenarioInput) {
   const by = (step: number) => {
     // Складываем в порядке списка, а не часов: одинаковый набор — до последнего знака одна сумма.
     const happened = all.filter((e) => (at[e.id] ?? Infinity) <= step);
@@ -167,16 +171,23 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
   };
   const { sold: soldBefore, who, sui, blocked } = by(sellAt);
   const quote = blocked ? undefined : quoted(who);
-  const back = quote ? quote.usd : exitUsd(curves, amountUsd, soldBefore, holding);
+  const { usd: back, atMost } = exitOf(curves, amountUsd, soldBefore, tvlUsd, { holding, quote, more });
+  const own = holding ?? buy(curves, amountUsd) ?? NaN;
+  const last = curves.sell.at(-1)?.tokens ?? 0;
 
   const frames = Array.from({ length: 12 }, (_, step) => {
     const now = by(step);
-    const [bought, , others, out] = steps(curves, amountUsd, now.sold, now.sui, holding);
+    const [bought, , others, out] = steps(curves, amountUsd, now.sold, now.sui, holding, tvlUsd);
+    const yours = step >= sellAt && !blocked;
     let price: number | null;
-    if (step >= sellAt && !blocked) price = out;
+    if (yours) price = out;
     else if (others !== undefined) price = others;
     else price = step === 0 && bought !== undefined ? bought : now.sui;
-    return { step, price };
+    return { step, price, atMost: price !== null && ((!!more && now.sold > 0) || now.sold + (yours ? own : 0) > last) };
   });
-  return { frames, exitUsd: blocked ? 0 : back === null ? null : back * sui, blocked, soldBefore, kept: blocked ? 0 : sui, stamp: quote?.stamp };
+  return {
+    // SUI упал — предел остаётся круглым и не ниже настоящего.
+    frames, exitUsd: blocked ? 0 : back === null ? null : atMost ? Math.ceil(back * sui) : back * sui, atMost: !blocked && !!atMost,
+    blocked, soldBefore, kept: blocked ? 0 : sui, stamp: atMost && quote?.usd == null ? undefined : quote?.stamp,
+  };
 }

@@ -172,10 +172,19 @@ export function exitUsd(c: Curves, amountUsd: number, tokens: number, holding?: 
 /** Предел сверху (ADR-0037). Округляем вверх один раз здесь: сумма, потеря и процент на экране считаются от него. */
 const under = (limit: number | null): Exit => (limit === null ? { usd: null } : { usd: Math.floor(limit) + 1, atMost: true });
 
-/** Как `exitUsd`, а если продают больше, чем покрывает кривая, — предел: больше этой суммы не вернётся. */
-export function exitOf(c: Curves, amountUsd: number, tokens: number, tvlUsd: number, holding?: number): Exit {
-  const usd = exitUsd(c, amountUsd, tokens, holding);
-  return usd === null ? under(exitAtMostUsd(c, holding ?? buy(c, amountUsd) ?? NaN, tokens, tvlUsd)) : { usd };
+/**
+ * Сумма для экрана за продавцами `tokens`: точная котировка, без неё кривая, а если продают больше её сетки — предел.
+ * Пределом сумма становится и тогда, когда продавцов может быть больше: `more`. Сетка сумму покрывает, а котировка
+ * отказала — usd: null, кривую вместо неё не подставляем.
+ */
+export function exitOf(c: Curves, amountUsd: number, tokens: number, tvlUsd: number,
+  { holding, quote, more }: { holding?: number; quote?: { usd: number | null }; more?: boolean } = {}): Exit {
+  const exact = quote ? quote.usd : exitUsd(c, amountUsd, tokens, holding);
+  if (exact !== null && !more) return { usd: exact };
+  const limit = under(exact ?? exitAtMostUsd(c, holding ?? buy(c, amountUsd) ?? NaN, tokens, tvlUsd));
+  // Предел выше собственного выхода о продавцах ничего не говорит.
+  const own = exitUsd(c, amountUsd, 0, holding);
+  return limit.usd !== null && own !== null && limit.usd > own ? { usd: null } : limit;
 }
 
 /** Сколько дадут за монеты, если продать их разом; за краем кривой — предел сверху. */
@@ -260,19 +269,10 @@ export function model(s: ScreenState) {
   const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
   const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
   const tvlUsd = token.data?.liquidity.tvlUsd ?? 0;
-  /**
-   * То же для экрана: точная котировка, без неё кривая, а если продают больше её сетки — предел сверху. Пределом сумма
-   * становится и тогда, когда продавцов может быть больше `tokens`: `more`.
-   */
-  const back = (tokens: number, quote?: { usd: number | null; stamp: Stamp }, more = false): IfFirst => {
-    const exact = quote ? quote.usd : afterOthers(tokens);
-    const stamp = (exact === null ? undefined : quote?.stamp) ?? curves?.stamp;
-    if (exact !== null && !more) return { usd: exact, stamp };
-    const limit = exact === null && curves ? exitOf(curves, amountUsd, tokens, tvlUsd, holding) : under(exact);
-    // Предел не ниже собственного выхода о продавцах ничего не говорит. Сетка сумму покрывает, а котировка отказала —
-    // кривую вместо неё не подставляем.
-    const useful = limit.atMost && !(fromCurve !== null && limit.usd! > fromCurve);
-    return useful ? { ...limit, stamp } : { usd: null, stamp: quote?.stamp ?? stamp };
+  const back = (tokens: number, quote?: { usd: number | null; stamp: Stamp }, more?: boolean): IfFirst => {
+    const sum = curves ? exitOf(curves, amountUsd, tokens, tvlUsd, { holding, quote, more }) : { usd: quote?.usd ?? null };
+    // Предел считает кривая, даже когда котировка пришла: она отказала.
+    return { ...sum, stamp: (sum.atMost && quote?.usd == null ? undefined : quote?.stamp) ?? curves?.stamp };
   };
   /** Для decide(): предел сверху доказывает только потерю больше порога, не доказал — сумма неизвестна. */
   const proven = ({ usd, atMost }: Exit, pct: number) => (atMost && !((1 - usd! / amountUsd) * 100 > pct) ? null : usd);
