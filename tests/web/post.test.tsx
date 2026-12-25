@@ -623,9 +623,9 @@ describe('сумма под разбором', () => {
     const markup = render();
     // S(B(500)) на кривой из моков.
     expect(money({})).toMatch(/Buying LOFI\. If price returns to where it was before you bought and you sell first: \$500 \$49\d back/);
-    expect(money({})).toMatch(/ back −[\d.]+% To break even, the price has to rise [\d.]+%/);
+    expect(money({})).toMatch(/ back −[\d.]+% of your \$500 To break even, the price has to rise [\d.]+%/);
     // Сумма есть в посте — она с условием стоит наверху, здесь остаются доля, безубыток и источник.
-    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/^"> −[\d.]+% To break even, the price has to rise [\d.]+% Sui GraphQL · 2026-12-22 12:00 UTC · 0xf22d…7503::LOFI::LOFI Check this trade/);
+    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/^"> −[\d.]+% of your \$500 To break even, the price has to rise [\d.]+% Sui GraphQL · 2026-12-22 12:00 UTC · 0xf22d…7503::LOFI::LOFI Check this trade/);
     expect(money({})).toContain('2026-12-22 12:00 UTC');
     // Адрес монеты коротко, полностью — в подсказке.
     expect(money({})).toContain('0xf22d…7503::LOFI::LOFI');
@@ -739,7 +739,7 @@ describe('график под суммой', () => {
         .replace(/<(div|p) class="held".*?<\/\1>/g, '').replace(/<div class="ti-sr">.*?<\/table>/g, '');
       const back = /and (\$\d+) comes back/.exec(text(seen))![1]!;
       expect(text(seen).split(back)).toHaveLength(4);
-      expect(text(/<div class="post-sum.*?<div class="btns">/.exec(seen)![0])).not.toContain('$');
+      expect(text(/<div class="post-sum.*?<div class="btns">/.exec(seen)![0]).replace(' of your $500 ', ' ')).not.toContain('$');
     }
   });
 

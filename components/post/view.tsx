@@ -181,7 +181,7 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
 function BreakEven({ amountUsd, back, unchecked, stamp, coinType }: { amountUsd: number; back: number; unchecked: boolean; stamp?: Stamp; coinType: string }) {
   return (
     <>
-      <p><b>{pct(back / amountUsd - 1)}</b> {evenLine((amountUsd / back - 1) * 100)}</p>
+      <p><b>{pct(back / amountUsd - 1)}</b> of your {usd(amountUsd)} {evenLine((amountUsd / back - 1) * 100)}</p>
       {unchecked && <p>Linked wallets were not checked.</p>}
       {stamp && <p className="fine"><StampLabel stamp={stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
     </>

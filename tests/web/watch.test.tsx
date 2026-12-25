@@ -209,8 +209,9 @@ describe('вкладка Watching', () => {
   test('изменилось: старая сумма зачёркнута, новая пером, и сказано что', () => {
     const markup = list(coin({ backUsd: 103 }), coin({}, { coinType: '0x2::b::B', symbol: 'B' }));
     expect(text(markup)).toContain('Watching 2 coins, less comes back from 1 $297 less comes back than at first.');
-    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} $400 $103 ${BACK} Stop watching`);
-    expect(markup).toMatch(/ti-struck[^>]*>\$400<svg/);
+    expect(text(markup)).toContain(`If you buy for $500. Less comes back. ${SHORT} was $400 $103 ${BACK} Stop watching`);
+    // «was» — мелкой печатью, черта его не задевает.
+    expect(markup).toMatch(/<span class="ti-nowrap"><span class="print-base">was <\/span><span class="ti-struck">\$400<svg/);
     expect(text(markup)).toContain(`If you buy for $500. Nothing changed. 0x2::b::B $400 ${BACK} Stop watching`);
   });
 
@@ -358,6 +359,14 @@ describe('вкладка Watching', () => {
     expect(system).not.toMatch(/\.ti-tabs-line \.pen-small[^{]*\{ display: none/);
     put(coin({ backUsd: 103 }));
     expect(mount(<WalletTabs value="hand" own base="/w" />).textContent).toContain('Watching 1 new');
+  });
+
+  test('на 375 px «was», прошлая сумма и новая стоят в одну строку', () => {
+    const system = readFileSync('components/ink/system.css', 'utf8');
+    expect(system).toContain('.ti-log tbody .ti-log-print { grid-column: 1; width: auto; margin-top: 4px; font-size: 22px; } .ti-pair { gap: 14px; } .ti-pair > .ti-pen { font-size: 38px; }');
+    const [print, pen] = [fontWidth('public/fonts/besley-400.ttf'), fontWidth('public/fonts/nanum-pen.ttf')];
+    // Поля страницы — по 20 px. Кривая кончается на $20,000, запас — ещё разряд.
+    expect(print('was ') * 16 + print('$200,000') * 22 + 14 + pen('$200,000') * 38).toBeLessThanOrEqual(375 - 2 * 20);
   });
 
   test('«all quiet» — только когда всё сравнили и ничего не изменилось', () => {

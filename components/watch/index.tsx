@@ -163,7 +163,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
             {boughtAt && <span>{COUNTED}</span>}
             <CoinType>{coinType}</CoinType>
           </>,
-          ...(found?.sum ? { print: usdSmall(found.sum.amount), pen: found.sum.back, unit } : worth(last)),
+          ...(found?.sum ? { before: 'was', print: usdSmall(found.sum.amount), pen: found.sum.back, unit } : worth(last)),
           action: <>
             <Button variant="text" aria-label={`Stop watching ${symbol}`} onClick={() => onStop?.(coinType)}>Stop watching</Button>
             {/* Строки под шапкой на этой вкладке нет: новость закрывают здесь. */}

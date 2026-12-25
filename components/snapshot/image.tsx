@@ -7,10 +7,10 @@ import { ImageResponse } from 'next/og';
 import type { CSSProperties } from 'react';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
 import { count, type Ice, iceState, inPen, pct, shortAddress, STROKE, usd, usdSmall } from '../ink/pen.ts';
-import { utc } from '../ui';
+import { shortType, utc } from '../ui';
 import { BEFORE, condition, type Figure, figures, mainSum, preliminaryText, reasonText, summary, symbolOf, wordOf } from './index';
 
-/** Всё, что на картинке. `stamps` — тип монеты, время и чекпоинт: только им можно быть мельче 22 px. `reply` — текст поста к ней. */
+/** Всё, что на картинке. `stamps` — время с чекпоинтом и тип монеты: только им можно быть мельче 30 px. `reply` — текст поста к ней. */
 export interface Drawing {
   title: string; lead?: string; amountUsd: number; backUsd: number; state: Ice;
   says: string; why?: string; figures?: Figure[]; foot?: string[]; stamps: string[]; reply: string;
@@ -19,21 +19,29 @@ export interface Drawing {
 // Эмодзи next/og рисует картинками с чужого CDN и без него падает целиком: символ монеты пишем без них.
 const EMOJI = /\p{Extended_Pictographic}|\p{RI}|\p{EMod}|[\u{E0020}-\u{E007F}]|\u200D|\uFE0F|\u20E3/gu;
 
+/** Цифра для картинки: подпись короче страничной, «you keep» говорит сама сумма — «$968 back». Сноска — только если без неё цифра врёт. */
+function brief({ label, value, note }: Figure, { verdict }: CardSnapshot): Figure {
+  const sum = value.startsWith('$');
+  if (!label.startsWith('You keep')) return { label, value, note: sum && verdict.level !== 'solid' ? 'if you sell first' : undefined };
+  // Кошельков могло и не быть: одно «Not checked» было бы неправдой.
+  return { label: label.replace('You keep if', 'If'), value: sum ? `${value} back` : value, note: note && !sum && !verdict.preliminary ? 'or none were found' : undefined };
+}
+
 export function tokenDrawing(card: CardSnapshot): Drawing {
   const { sumUsd, outcome, state } = mainSum(card);
   const cause = reasonText(card);
   const loss = `${pct(sumUsd / card.amountUsd - 1)}${condition(card)}.`;
   // Крупно — причина вердикта, под ней потеря. Причина о том же исходе назвала бы ту же потерю второй раз: тогда крупно сама потеря.
   const told = card.verdict.reason.checkId === (outcome ? { linked: 'queue', you: 'exit' }[outcome] : 'sellable');
-  // Куда вернётся цена, говорим один раз: сказала причина — в потере коротко, сноски к цифре нет.
+  // Куда вернётся цена, говорим один раз: сказала причина — в потере коротко.
   const place = ` ${BEFORE.toLowerCase()}`;
   return {
     title: `Buying ${symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}`, lead: 'for ',
     amountUsd: card.amountUsd, backUsd: sumUsd, state,
     says: `${wordOf(card)}. ${told ? loss : cause}`,
     why: `${told ? '' : cause.includes(place) ? loss.replace(place, '') : loss}${preliminaryText(card)}`.trim(),
-    figures: figures(card).map((figure) => (figure.note === BEFORE ? { ...figure, note: undefined } : figure)),
-    stamps: [card.coinType, `Checked ${utc(card.createdAt)} · Sui checkpoint ${card.checkpoint} · prices from ${utc(card.pricesAt)}`],
+    figures: figures(card).map((figure) => brief(figure, card)),
+    stamps: [`Checked ${utc(card.createdAt)} · Sui checkpoint ${card.checkpoint} · prices from ${utc(card.pricesAt)}`, shortType(card.coinType)],
     reply: summary(card),
   };
 }
@@ -72,19 +80,23 @@ function stretch(path: string, width: number, height: number) {
   return path.replace(/-?\d+/g, (n) => ((Number(n) * (i++ % 2 ? height : width)) / 100).toFixed(1));
 }
 
+/** Сколько строк займёт текст во всю ширину. Знак Besley 400 — в среднем полкегля, конец строки теряет до слова. */
+const lines = (text: string, size: number) => Math.ceil((text.length * size * 0.5) / 1020);
+
 export function CardImage({ drawing, colors, site }: { drawing: Drawing; colors: Record<string, string>; site: string }) {
-  const { title, lead = '', amountUsd, backUsd, state, says, why, figures, foot = [], stamps } = drawing;
+  const { title, lead = '', amountUsd, backUsd, state, says, why = '', figures, foot = [], stamps: [checked, ...names] } = drawing;
   const back = `${inPen(backUsd)} back`;
-  // Кегль один на обе строки: такой, чтобы длинная влезла. Рукописный — в 1.42 раза крупнее, буквы в нём вдвое уже.
-  // Чем больше строк под суммами, тем мельче заголовок, иначе они сошлись бы.
-  const n = Math.max(48, Math.min(why ? 84 : figures ? 96 : 104, Math.floor(1060 / Math.max(ems(title), ems(lead + usd(amountUsd)) + 0.4 + 1.42 * 0.58 * ems(back)))));
-  // Под суммами три цифры — строки плотнее и выше; без них воздух, как в макете.
-  const [base, row] = figures ? [40 + n * 0.75, n * 1.3] : [152, 152];
+  // Суммы — такие крупные, как позволяют строки под ними и ширина. Рукописный — в 1.42 раза крупнее, буквы в нём вдвое уже.
+  const under = 48 * lines(says, 40) + 39 * [why, ...foot].reduce((sum, line) => sum + lines(line, 30), 0)
+    + (figures ? (figures.some(({ note }) => note) ? 122 : 83) : 0) + 12 * [why, figures, foot.length].filter(Boolean).length;
+  const n = Math.min(104, Math.floor((480 - under) / 2.35), Math.floor(1060 / (ems(lead + usd(amountUsd)) + 0.4 + 1.42 * 0.58 * ems(back))));
+  // Длинное имя мельчает одно: сумм оно не трогает.
+  const name = Math.max(30, Math.min(n, Math.floor(1060 / ems(title))));
   const [width, height] = [ems(usd(amountUsd)) * n * 1.08, n * 1.25];
   return (
-    <div style={{ ...colors, display: 'flex', width: '100%', height: '100%', background: 'var(--paper)', color: 'var(--ink)', fontFamily: 'Besley', fontWeight: 400, fontSize: 16, lineHeight: 1.35 }}>
-      <div style={{ ...column, position: 'absolute', left: 58, top: base - n * 0.91, width: 1060, ...print, fontSize: n, lineHeight: 1 }}>
-        <div style={{ ...clip, height: row }}>{title}</div>
+    <div style={{ ...colors, display: 'flex', width: '100%', height: '100%', background: 'var(--paper)', color: 'var(--ink)', fontFamily: 'Besley', fontWeight: 400, fontSize: 30, lineHeight: 1.3 }}>
+      <div style={{ ...column, position: 'absolute', left: 58, top: 40 - name * 0.16, width: 1060, ...print, fontSize: n, lineHeight: 1 }}>
+        <div style={{ ...clip, fontSize: name, height: name * 0.91 + n * 0.39 }}>{title}</div>
         <div style={{ display: 'flex' }}>
           {lead && <div style={{ whiteSpace: 'pre' }}>{lead}</div>}
           <div style={{ display: 'flex', position: 'relative' }}>
@@ -96,15 +108,15 @@ export function CardImage({ drawing, colors, site }: { drawing: Drawing; colors:
           <div style={{ ...pen, fontSize: n * 1.42, marginLeft: n * 0.34, marginTop: 8 - n * 0.22, transform: 'rotate(-2.3deg)', transformOrigin: 'left bottom' }}>{back}</div>
         </div>
       </div>
-      {/* Картинку смотрят в ленте телефона, втрое мельче: 22 px — нижняя граница для всего, кроме `stamps`. */}
-      <div style={{ ...column, position: 'absolute', left: 58, right: 58, bottom: 36, gap: 12, color: 'var(--ink-soft)', fontSize: 22, lineHeight: 1.3 }}>
-        <div style={{ color: 'var(--ink)', fontSize: figures ? 40 : 30, lineHeight: 1.2 }}>{says}</div>
+      {/* Картинку смотрят в ленте телефона, в 3.5 раза мельче: 30 px — нижняя граница для всего, кроме `stamps`. */}
+      <div style={{ ...column, position: 'absolute', left: 58, right: 58, bottom: 36, gap: 12, color: 'var(--ink-soft)' }}>
+        <div style={{ color: 'var(--ink)', fontSize: 40, lineHeight: 1.2 }}>{says}</div>
         {why && <div>{why}</div>}
         {figures && (
           <div style={{ display: 'flex', gap: 28 }}>
             {figures.map(({ label, value, note }, i) => (
-              // Ширина — по самой длинной подписи каждой цифры: подписи стоят в одну строку, цифры — вровень.
-              <div key={label} style={{ ...column, width: [340, 288, 400][i] }}>
+              // Ширина — по самой длинной строке каждой цифры: всё стоит в одну строку, цифры — вровень.
+              <div key={label} style={{ ...column, width: [350, 278, 400][i] }}>
                 <div>{label}</div>
                 <div style={{ color: 'var(--ink)', fontSize: 34, fontWeight: 800 }}>{value}</div>
                 {note && <div>{note}</div>}
@@ -112,15 +124,18 @@ export function CardImage({ drawing, colors, site }: { drawing: Drawing; colors:
             ))}
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div style={{ ...column, width: 810 }}>
-            {foot.map((line) => <div key={line}>{line}</div>)}
-            {stamps.map((line) => <div key={line} style={{ ...clip, fontSize: 16 }}>{line}</div>)}
-            <div style={clip}>{`${site} · Not financial advice`}</div>
-          </div>
-          <div style={{ display: 'flex', lineHeight: 1 }}>
-            <div style={{ ...pen, fontSize: 82 }}>thin</div>
-            <div style={{ ...print, color: 'var(--ink)', fontSize: 54, marginTop: 16, marginLeft: 6 }}>ICE</div>
+        {foot.length > 0 && <div style={column}>{foot.map((line) => <div key={line}>{line}</div>)}</div>}
+        <div style={column}>
+          <div style={{ ...clip, fontSize: 20 }}>{checked}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <div style={{ ...column, width: 810 }}>
+              {names.map((line) => <div key={line} style={{ ...clip, fontSize: 20 }}>{line}</div>)}
+              <div style={clip}>{`${site} · Not financial advice`}</div>
+            </div>
+            <div style={{ display: 'flex', lineHeight: 0.8 }}>
+              <div style={{ ...pen, fontSize: 82 }}>thin</div>
+              <div style={{ ...print, color: 'var(--ink)', fontSize: 54, marginTop: 16, marginLeft: 6 }}>ICE</div>
+            </div>
           </div>
         </div>
       </div>
