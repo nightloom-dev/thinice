@@ -154,7 +154,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                 </details>
               </div>
             ))}
-            {empty > 0 && <p className="fine">{`${empty}${sellers.some((s) => s.group) ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now`}</p>}
+            {empty > 0 && <p className="fine">{`${empty}${sellers.some((s) => s.group) ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now.`}</p>}
             {largestHolder && (
               <p>
                 {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}

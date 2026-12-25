@@ -5,7 +5,7 @@ import type { Check, Stamp } from '../../src/contracts';
 import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
-import { cx, STROKE } from '../ink/pen.ts';
+import { cx, shortAddress, STROKE } from '../ink/pen.ts';
 import type { Remote } from '../load';
 import type { model, ScreenState, Tone } from '../token-screen/model';
 import { BADGES, StampLabel } from '../ui';
@@ -37,10 +37,13 @@ export const capital = (words: string) => words.charAt(0).toUpperCase() + words.
 export const short = (n: number, digits = 3) =>
   `$${n.toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: digits })}`;
 
-/** Адрес, объект или монета в обозревателе. Ссылка — только на настоящий адрес, иначе остаётся текст. */
+/** Адрес, объект или монета в обозревателе. Ссылка — только на настоящий адрес, иначе остаётся текст. Короткий адрес не переносится. */
 export function Explorer({ kind, id, children }: { kind: 'account' | 'object' | 'coin'; id: string; children: ReactNode }) {
   if (!(kind === 'coin' ? isValidStructTag(id) : isValidSuiAddress(id))) return children;
-  return <a href={`https://suiscan.xyz/mainnet/${kind}/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer">{children}</a>;
+  return (
+    <a className={children === shortAddress(id) ? 'ti-nowrap' : undefined}
+      href={`https://suiscan.xyz/mainnet/${kind}/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer">{children}</a>
+  );
 }
 
 export const Source = ({ stamp }: { stamp?: Stamp }) => <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : BLANK}</p>;
@@ -51,8 +54,13 @@ export const sentence = (words: string) => words.replace(/\.?$/, '.');
 /**
  * Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина.
  * `none` — чем назвать `unknown`, если дело не в проверке. `held` — проверки прежние, ждём новых: видны только названия.
+ * Источник у всех один — под списком его один раз называет `Source`, разные — он в каждой строке. `apart` — разные всегда:
+ * место в строках занято и до ответа.
  */
-export function Checks({ checks, error, held }: { checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean }) {
+export function Checks({ checks, error, held, apart }: {
+  checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean; apart?: boolean;
+}) {
+  const own = apart || new Set(checks.map(({ source }) => source)).size > 1;
   const word = (status?: Check['status'], none = NOT_CHECKED) => {
     if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
     if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over d={STROKE.ring} ring /></span>;
@@ -66,7 +74,7 @@ export function Checks({ checks, error, held }: { checks: (Pick<Check, 'title'> 
           <span className={cx('ans', held && 'is-empty')}>{word(status, none)}</span>
           <div className={held ? 'is-empty' : undefined}>
             <p>{detail === undefined ? BLANK : sentence(detail)}</p>
-            <small>{source ? `Source: ${source}` : BLANK}</small>
+            {own && <small>{source ? `Source: ${source}` : BLANK}</small>}
           </div>
         </li>
       ))}

@@ -27,9 +27,9 @@ export function Contract({ coinType, state: { token } }: Pick<FactProps, 'state'
       <Checks error={token.error?.message} held={!!held}
         checks={data ? [...data.rights.checks, data.sellable] : ['Minting', 'Freezing', 'Upgrades', 'Sellability'].map((title) => ({ title }))} />
       {data?.rights.notes.map((note) => <p key={note} className={held || undefined}>{note}</p>)}
+      <Source stamp={token.data?.rights.stamp} />
       <p className="fine">Coin address: <Explorer kind="coin" id={coinType}><code>{typeParts(coinType)}</code></Explorer></p>
       {creator && <p className={cx('fine', held)}>Creator: <Explorer kind="account" id={creator}>{shortAddress(creator)}</Explorer></p>}
-      <Source stamp={token.data?.rights.stamp} />
     </section>
   );
 }
