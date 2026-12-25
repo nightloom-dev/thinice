@@ -9,10 +9,10 @@
 
   /* Крупные буквы выше, чем выглядят: без z-index они легли бы на ссылки шапки. */
   .top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: var(--head); }
-  .top .ti-wordmark { --ink-at: .1s; --ink-for: .3s; }
-  .top nav { display: flex; gap: 28px; }
+  .top .ti-wordmark { font-size: 34px; --ink-at: .1s; --ink-for: .3s; }
+  .top nav { display: flex; align-items: center; gap: 28px; }
   .top a { display: flex; align-items: center; min-height: var(--control); text-decoration: none; }
-  .top a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+  .top a:not(.ti-btn):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 
   /* Первый экран. --f — размер печати, перо вдвое крупнее. */
   .hero { --f: min(13.9vw, 44svh - 112px); position: relative; z-index: 1; display: flex; flex-direction: column; min-height: calc(100svh - var(--head)); padding: clamp(8px, 2.6svh, 28px) 0 clamp(22px, 4svh, 40px); }
@@ -23,8 +23,7 @@
   /* Точка внутри последнего штриха «$», снята со шрифта: где она, насколько штрих уходит вправо на единицу вниз, сколько ещё идёт
      вниз и какой он толщины. 50% — середина строки, какой бы высоты она ни была. */
   .tip-dollar { position: absolute; left: .2305em; top: calc(50% + .067em); --lean: .158; --reach: .12; --ink: .061; }
-  .what { display: flex; justify-content: space-between; align-items: center; gap: 20px 48px; margin-top: auto; padding-top: 24px; }
-  .what .print-says { font-size: min(clamp(26px, 2.7vw, 46px), var(--f) * .195); }
+  .what { margin-top: auto; padding-top: 24px; font-size: min(clamp(26px, 2.7vw, 46px), var(--f) * .195); }
 
   /* Кто это делает: вопрос в кольце, ответ — логотип. */
   .asked { padding: clamp(120px, 15vw, 220px) 0 40px; }
@@ -44,30 +43,31 @@
     .bye { grid-template-columns: auto; }
     .bye .ti-pen { font-size: 2.2em; line-height: .6; }
     .bye .ti-pen:last-child { margin-top: .13em; }
-    .what { flex-direction: column; align-items: flex-start; padding-left: calc(var(--f) * 1.07); }
-    .what .print-says { font-size: min(4.6vw, 40px); }
+    .what { padding-left: calc(var(--f) * 1.07); font-size: min(4.6vw, 40px); }
   }
   @media (max-width: 700px) {
     --head: 64px;
-    .what .print-says { max-width: 10.6em; font-size: min(25px, 6.4vw); }
+    .top nav { gap: 16px; }
+    .what { max-width: calc(10.6em + var(--f) * 1.07); font-size: min(25px, 6.4vw); }
     .big { font-size: 11.2vw; }
     .asked .big { font-size: 7.3vw; }
     .asked .ti-wordmark { font-size: calc((100vw - 40px) / 4.67); }
   }
   @media (max-width: 450px) {
-    .what { align-items: stretch; }
-    .hero .ti-btn { padding-inline: 8px; }
+    .top .ti-wordmark { font-size: 28px; }
+    .top nav, .top .ti-btn { font-size: 15px; }
+    .top nav { gap: 12px; }
+    .top .ti-btn { padding: 0 9px; }
     .last { flex-direction: column-reverse; align-items: stretch; margin-top: 10vw; }
   }
   @media (max-width: 350px) {
-    .top nav { gap: 14px; font-size: 17px; }
-    .hero .ti-btn { font-size: 18px; }
+    .top nav, .top .ti-btn { font-size: 14px; }
+    .top .ti-wordmark { font-size: 22px; }
   }
-  /* Телефон на боку: места по высоте мало, слова и кнопка — справа от заголовка. */
+  /* Телефон на боку: места по высоте мало, слова — справа от заголовка. */
   @media (max-height: 520px) and (orientation: landscape) {
     --head: 56px;
     .hero { --f: min(16.1vw - 46px, 41svh - 36px); }
-    .what { position: absolute; right: 0; bottom: 22px; flex-direction: column; align-items: stretch; gap: 14px; padding: 0; }
-    .what .print-says { max-width: 10.6em; font-size: 20px; }
+    .what { position: absolute; right: 0; bottom: 22px; max-width: 10.6em; padding: 0; font-size: 20px; }
   }
 }
