@@ -446,7 +446,7 @@ describe('пост из X', () => {
     const { box } = mount(post('LP is burned forever, nobody can sell and it is 100x soon. The whole team is doxxed', [
       ['The whole team is doxxed', 'contradicted'], ['100x soon', 'not checkable'], ['nobody can sell', 'supported'], ['LP is burned forever', 'contradicted'],
     ]));
-    expect(written(box)).toEqual(['LP is burned forever', 'contradicted', 'nobody can sell', 'supported', 'The whole team is doxxed', 'contradicted']);
+    expect(written(box)).toEqual(['LP is burned forever', 'contradicted', 'nobody can sell', 'supported', 'not checkable', 'The whole team is doxxed', 'contradicted']);
   });
 
   const coinState: ScreenState = { token: { data: token() }, curve: { data: curve }, clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } }, amountUsd: 500 };

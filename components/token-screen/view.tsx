@@ -19,7 +19,7 @@ import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
-import { BADGES, DOT, mapHref, NO_QUEUE_QUOTE, outcomeText, sellsFirst, StampLabel } from '../ui';
+import { BADGES, DOT, mapHref, NO_QUEUE_QUOTE, outcomeText, sellsFirst } from '../ui';
 import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
@@ -238,7 +238,6 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
-  const stamp = scenario?.stamp ?? (custom ? m.curves?.stamp : answer.stamp);
   const { worst } = answer;
   const group = largestLinked(m.counted);
   // Проверка неполная — в ссылке кошельки всех найденных групп, то же число, что в строке Holders: проданные группы — только если других нет.
@@ -271,7 +270,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
     return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
-  // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает не больше трёх строк (screens.css, `.under`).
+  // Условие худшего случая — коротко, как на карте: на телефоне оно занимает не больше трёх строк (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
     : sellsFirst(seller(worst.outcome), false, group?.wallets.length));
   const post = explain?.post;
@@ -303,11 +302,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               {!limited && <p className="fine">{curve.error!.message}</p>}
               <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
             </>}
-            {gesture && stamp && (
+            {/* Источник и время — только в строках фактов ниже: так решил человек 25.12. */}
+            {gesture && !custom && (answer.estimate || worst) && (
               <p className="fine">
-                {!custom && answer.estimate && `Estimate${DOT}`}
-                {!custom && worst && (usd(worst.usd) === usd(sum!) ? `This is the worst case${DOT}` : `Worst case ${usd(worst.usd)} if ${first}${DOT}`)}
-                <StampLabel stamp={stamp} />
+                {[answer.estimate && 'Estimate', worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case' : `Worst case ${usd(worst.usd)} if ${first}`)].filter(Boolean).join(DOT)}
               </p>
             )}
             {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
@@ -359,7 +357,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setOpened(true)}
             budgetMs={opened ? penMs.change : penMs.chart} afterMs={opened ? 0 : penMs.chartAfter}>
             <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
-              events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} told={gesture && stamp} onDrop={toggle}
+              events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
               // Метки — только у своего сценария: готовый исход не двигают.
               onMove={mine && ((id, step) => {
                 setStill(true);
