@@ -11,7 +11,7 @@ import { Pick } from '../../components/ink/forms.tsx';
 import { ScenarioList } from '../../components/ink/lists.tsx';
 import { Verdict } from '../../components/ink/text.tsx';
 import { lastStep } from '../../components/ink/chart.tsx';
-import snapshot from '../../components/demo/snapshot.json';
+import recorded from '../fixtures/web/screens.json';
 import { eventsOf, inTurn, screenEvents } from '../../components/token-screen/scenario.ts';
 import { TokenView } from '../../components/token-screen/view';
 import { outcomeText, usd } from '../../components/ui';
@@ -53,13 +53,13 @@ const trap = () => {
   const t = token();
   return { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger' as const } } } };
 };
-/** Настоящие LOFI и DEEP (components/demo). */
+/** Настоящие LOFI и DEEP, запись 24.12.2026: снимок лендинга перезаписывают, а здесь ждём точные числа. */
 const real = (i: number): Partial<ScreenState> => {
-  const { token, curve, clusters } = snapshot[i] as unknown as { token: TokenResponse; curve: CurveResponse; clusters: ClusterReport };
+  const { token, curve, clusters } = recorded[i] as unknown as { token: TokenResponse; curve: CurveResponse; clusters: ClusterReport };
   return { token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd: 2_000 };
 };
-const deep = real(3), lofi = real(0);
-// В снимке от группы LOFI остался один адрес из 390.
+const deep = real(1), lofi = real(0);
+// В записи от группы LOFI остался один адрес из 390.
 lofi.clusters!.data!.clusters[0]!.wallets = Array.from({ length: 390 }, (_, n) => `0xb${n}`);
 /** DEEP, у которого дошли все проверки: вердикт solid. */
 const safeDeep = (supplyPct = 54.435): Partial<ScreenState> => {

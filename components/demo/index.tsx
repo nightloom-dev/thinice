@@ -24,7 +24,8 @@ export function Demo({ snapshot = (recorded as unknown as Snapshot[])[0] }: { sn
   const amountUsd = DEFAULT_AMOUNT_USD;
   const { coinType, token, curve, clusters } = snapshot;
   const { verdict, answer, outcomes, ownUsd } = model({
-    token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd,
+    // Кривая в снимке записана после кошельков: второй раз её не ждём, иначе суммы группы не видно.
+    token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd,
   });
   // Свой выход и исход, по которому вынесен вердикт. Суммы нет — нет и сравнения.
   const sums = outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)

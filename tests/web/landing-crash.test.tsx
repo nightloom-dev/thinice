@@ -63,30 +63,35 @@ test('четыре строки по снимку на $2,000, линейка м
   page.close();
 });
 
-test('US: на $2,000 черта без галочки, на $500 подчёркнута и с галочкой', () => {
+test('TURBOS: на $2,000 лёд проломлен, на $500 — трещина; галочка — только у монеты, которая держит', () => {
   const page = open();
-  const us = () => page.read().find((row) => row.symbol === 'US')!;
-  expect(us()).toMatchObject({ ice: 'cracks', solid: false });
+  const row = (symbol: string) => page.read().find((r) => r.symbol === symbol)!;
+  expect(row('TURBOS')).toMatchObject({ ice: 'through', solid: false, reason: 'Can mint more' });
   page.drag(500);
-  expect(us()).toMatchObject({ ice: 'holds', solid: true, reason: 'Creator holds 40%' });
+  expect(row('TURBOS')).toMatchObject({ ice: 'cracks', solid: false, reason: 'Can mint more' });
+  expect(page.read().filter((r) => r.solid).map((r) => r.symbol)).toEqual(['TRUTH']);
+  page.drag(10_000);
+  expect(row('TRUTH')).toMatchObject({ ice: 'cracks', solid: false });
+  page.drag(putUsd);
+  expect(row('TRUTH')).toMatchObject({ ice: 'holds', solid: true });
   page.close();
 });
 
 test('строку пишет показ, до которой не долистали — ждёт и под пальцем; штрих рисуется только со сменой вида', () => {
   const page = open();
-  const us = page.read().findIndex((row) => row.symbol === 'US');
+  const turbos = page.read().findIndex((row) => row.symbol === 'TURBOS');
   const now = () => page.lines().map((el) => el.querySelector('[data-ink-now]') !== null);
   const state = () => page.lines().map((el) => el.attrs['data-writing']);
   expect(state()).toEqual(['wait', 'wait', 'wait', 'wait']);
-  page.seen(us);
-  expect(state()[us]).toBe('on');
+  page.seen(turbos);
+  expect(state()[turbos]).toBe('on');
   wait(1000);
-  expect(state().map((at, i) => at === (i === us ? undefined : 'wait'))).toEqual([true, true, true, true]);
+  expect(state().map((at, i) => at === (i === turbos ? undefined : 'wait'))).toEqual([true, true, true, true]);
 
   page.drag(1000);   // вид тот же
   expect(now()).toEqual([false, false, false, false]);
   page.drag(500);
-  expect(now()).toEqual(coins.map((_, i) => i === us));
+  expect(now()).toEqual(coins.map((_, i) => i === turbos));
   expect(state().filter((at) => at === 'wait')).toHaveLength(3);
   wait(1000);
   expect(now()).toEqual([false, false, false, false]);
