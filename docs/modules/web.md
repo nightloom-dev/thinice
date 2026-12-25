@@ -1,9 +1,9 @@
 # Модуль web
 
 - Владелец: artem (см. OWNERS)
-- Пути: `app/page.tsx`, `app/check/`, `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `components/`, `tests/web/`
+- Пути: `app/page.tsx`, `app/check/`, `app/t/`, `app/w/`, `app/post/`, `app/v/`, `app/agents/`, `app/privacy/`, `app/{error,not-found}.tsx`, `components/`, `tests/web/`
 - Контракты: своего нет, потребляет `contracts/api.md`
-- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031, ADR-0033
+- Связанные ADR: ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0015, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0023, ADR-0025, ADR-0026, ADR-0028, ADR-0029, ADR-0031, ADR-0032, ADR-0033, ADR-0034, ADR-0035
 - Для карточки: `read: docs/spec/SPEC.md#12. Интерфейс, docs/spec/SPEC.md#2. Уточнения, docs/architecture/contracts/api.md#Контракт, docs/architecture/contracts/common.md#Контракт, docs/spec/sources/PRODUCT.md#Главная визуальная метафора`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-Страницы `/` (лендинг), `/check`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `app/not-found.tsx` (`components/lost/`), `app/error.tsx` и картинка карточки 1200×675 `/v/[id]/opengraph-image`.
+Страницы `/` (лендинг), `/check`, `/t/[coinType]`, `/t/[coinType]/map`, `/w`, `/w/[address]`, `/w/tx/[digest]`, `/v/[id]`, `/post`, `/agents`, `/privacy`, «не найдено» (`components/lost/`), `app/error.tsx` и картинка карточки 1200×675 `/v/[id]/opengraph-image`.
 
 ## Зависит от
 
@@ -33,13 +33,13 @@
 - Watching — `components/watch/`: `store.ts` — монеты в `localStorage` (чужое и испорченное отбрасываем, отказ записи — `false`), `checks.ts` — снимок, «было — стало», проверка по одной монете, `index.tsx` — кнопка, вкладка, «Since you bought» и строка новости (её ставит `TopBar`). Пока человек тянет или печатает (`busy.ts`), строка новости ждёт. Новая проверка монеты — любой полный ответ `useReports`. `was: null` — точки отсчёта ещё нет: её ставит `addCheck` первой проверкой после покупки. Минутный предел сервера держит `room` из `components/load.ts`.
 - Ползунок в сеть не ходит: считает `curve` в браузере, точные котировки — через 300 мс после остановки (AC-4).
 - Подпись главной цифры — «If price returns to where it was before you bought», не «Immediate exit».
-- Цвет всегда вместе со словом и иконкой. Ползунок с клавиатуры, контраст от 4.5:1, `prefers-reduced-motion`, ширина от 375 px.
+- Жест пера — всегда рядом со словами, тема одна, светлая. Ползунок с клавиатуры, контраст от 4.5:1, `prefers-reduced-motion`, ширина от 375 px.
 - У каждого блока свои состояния: загрузка, `unknown` с причиной, ошибка источника. Рядом с цифрой источник и время.
 - Состояния экрана сделки (`tests/web/states.test.tsx`): слова ожидания — по тому, чей ответ ещё не пришёл; `/api/curve` отказал — ни сумм, даже точных, ни вердикта, графика и линейки; рынка нет — «No way out» без графика и линейки; кошельки `unknown` (`partial`) — «linked» и «all» без суммы; старше `SCREEN_STALE_MS` — «Check again» вместо покупки, начатую сделку не трогаем. Монеты или кошелька нет — `notFound()`.
-- Имена и символы — только как текст, никакого `dangerouslySetInnerHTML`. Иконки — через прокси (A-32). Адрес монеты виден всегда.
+- Имена и символы — только как текст, никакого `dangerouslySetInnerHTML`. Иконок монет нет (A-32). Адрес монеты виден всегда.
 - Без кошелька работает всё, кроме отправки. Адрес gRPC в браузере — A-14.
 - Кошелёк может сам заблокировать сделку, которая отменится: демонстрацию отмены делает `tools` (SPEC §7.4).
-- Снимок четырёх монет — `components/demo/snapshot.json`, пишет его `node components/demo/record.mjs <адрес>`, не руками. По нему считают пример на старте (LOFI) и `components/landing/model.ts`.
+- Снимок четырёх монет — `components/demo/snapshot.json`, пишет его `node components/demo/record.mjs <адрес>`, не руками. По нему считают пример на `/check` и `landing/model.ts`.
 - Карточка — `components/snapshot/`: `index.tsx` — страница `/v/[id]`, `dialog.tsx` — окно «Card for X» (`TokenCard` — кнопка Share и под постом, `WalletCard` — кошелёк), `image.tsx` — один рисунок на всё для `next/og`: только flex и inline-стили, цвета из `components/ink/tokens.css`, шрифты — TTF из `public/fonts/`. PNG и текст поста (заголовок `x-card-text`) окно берёт с адреса картинки: `/v/[id]/opengraph-image` или `/api/wallet/card` (ADR-0033). Новая карточка — ещё одна функция, которая возвращает `Drawing`. Порог льда — по полю `safe` снимка (ADR-0035), не по вердикту.
 - Логотип и персонажа Lofi не использовать. Подвал: «Not an official Lofi product. Not financial advice.» и политика приватности (SPEC §8).
 - Карту кошельков урезаем третьей: строка Holders должна работать без неё.
