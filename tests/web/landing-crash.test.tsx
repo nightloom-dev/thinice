@@ -70,6 +70,10 @@ test('TURBOS: на $2,000 лёд проломлен, на $500 — трещин�
   page.drag(500);
   expect(row('TURBOS')).toMatchObject({ ice: 'cracks', solid: false, reason: 'Can mint more' });
   expect(page.read().filter((r) => r.solid).map((r) => r.symbol)).toEqual(['TRUTH']);
+  page.drag(10_000);
+  expect(row('TRUTH')).toMatchObject({ ice: 'cracks', solid: false });
+  page.drag(putUsd);
+  expect(row('TRUTH')).toMatchObject({ ice: 'holds', solid: true });
   page.close();
 });
 
