@@ -23,7 +23,7 @@ function useWindow(event: 'scroll' | 'resize', read: () => boolean) {
 }
 const isDeep = () => window.scrollY > deepPx;
 const isPhone = () => window.innerWidth <= phonePx;
-const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
+const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]');
 
 /** «LOFI for $5,000» — та же монета с другой суммой: спрашиваем её адрес, тикер бывает и у подделки. */
 function askedOf(text: string, coin: Opened['coin']) {
@@ -68,7 +68,10 @@ export function Find() {
     if (await submit(value, askedOf(value.trim(), open?.from?.coin))) leave();
   }
   useAway(box, !!open, () => { if (!loading) leave(); });   // ждём ответ — он должен быть виден
-  useEffect(() => () => setOpen(null), [pathname]);
+  useEffect(() => () => {
+    setOpen(null);
+    field.current?.blur();   // останься фокус в поле, оно не открылось бы снова
+  }, [pathname]);
   // «/» ставит в поле, а вставленное мимо полей попадает сюда. Открыт диалог — фокус поле не возьмёт.
   useEffect(() => {
     const key = (event: KeyboardEvent) => {

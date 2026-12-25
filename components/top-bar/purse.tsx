@@ -18,12 +18,12 @@ const soft = (words: string) => <span className="soft">{words}</span>;
 function notes({ report, error }: Answer) {
   if (error) return { hand: soft('not checked'), trades: soft('not checked') };
   if (!report) return { hand: soft('checking'), trades: soft('checking') };
-  const { positions, handUsd, diagnoses, trades, pricesMissing, stamp } = report;
+  const { positions, unpriced, handUsd, diagnoses, trades, pricesMissing, stamp } = report;
   const recent = within(stamp, WALLET_PERIODS_DAYS[1]);
   const wrong = diagnoses.filter(recent).length;
   const partly = trades ? trades.filter(recent).some(({ checked }) => !checked) : pricesMissing > 0;
   return {
-    hand: positions.length ? pen(handUsd) : soft('no coins'),
+    hand: positions.length ? pen(handUsd) : soft(unpriced.length ? 'not checked' : 'no coins'),
     trades: wrong ? pen(count(wrong, 'mistake')) : soft(partly ? 'not fully checked' : 'no mistakes'),
   };
 }
@@ -43,7 +43,13 @@ export function Purse({ address, connect = <Button variant="primary" disabled>Co
   const watching = (useCoins() ?? []).filter(({ on }) => on).length;
   const news = useNews();
   useAway(box, open, () => setOpen(false));
-  useEffect(() => () => setOpen(false), [path, address]);
+  useEffect(() => () => setOpen(false), [path]);
+  // Подключили или отключили кошелёк — нажатой кнопки больше нет: фокус возвращаем туда, откуда меню открыли.
+  useEffect(() => {
+    if (!open) return;
+    setOpen(false);
+    button.current?.focus();
+  }, [address]);
   // Отчёт дорогой: спрашиваем, только когда меню открыли, и один раз на кошелёк. Отказ — ещё раз при следующем открытии.
   useEffect(() => {
     if (!open || !address || (answer.of === address && !answer.error)) return;

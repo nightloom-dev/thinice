@@ -112,6 +112,36 @@ test('тикера нет ни у одной монеты — страница �
   expect(bar.list()).not.toContain('Enter');   // это ответ, а не строка для нового текста
 });
 
+test('«/» ставит в поле, вставленное мимо полей попадает в него; из чужого поля не забираем', () => {
+  const bar = panel();
+  const send = (event: Event, more: object, target?: object) => {
+    if (target) Object.defineProperty(event, 'target', { value: target });
+    flushSync(() => { tab.doc.dispatchEvent(Object.assign(event, more)); });
+  };
+  const paste = { clipboardData: { getData: () => '  0xa1\n' } };
+  const other = { closest: () => ({}) };
+  tab.doc.activeElement = null;
+  send(new Event('keydown'), { key: '/' }, other);
+  send(new Event('paste'), paste, other);
+  expect(tab.doc.activeElement).toBeNull();
+  send(new Event('keydown'), { key: '/' });
+  expect(tab.doc.activeElement).toBe(bar.field());
+  bar.focus();
+  send(new Event('paste'), paste);
+  expect(bar.value()).toBe('0xa1');
+});
+
+test('сменился путь под панелью — поле закрыто и без фокуса: иначе набранного в нём не видно', async () => {
+  const bar = panel();
+  bar.field().focus();
+  bar.type('0xa1');
+  nav.path = '/w';
+  bar.render();
+  await settle();
+  expect(bar.list()).toBeUndefined();
+  expect(tab.doc.activeElement).toBeNull();
+});
+
 test('Escape во время загрузки отменяет запрос: поздний ответ не уводит и не стирает ввод', async () => {
   const bar = panel();
   bar.type('0xa1');
