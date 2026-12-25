@@ -32,6 +32,8 @@ const SELLS_FIRST = {
   linked: 'linked wallets sell first',
   holder: 'the largest holder sells first',
   all: 'all big sellers sell first',
+  creator: 'the creator sells first',
+  creatorWallet: 'the creator’s largest wallet sells first',
 };
 type Seller = keyof typeof SELLS_FIRST | number;
 /** Кто продаёт раньше вас. Число — доля выпуска из «Customize scenario». `wallets` — сколько кошельков в связанной группе. */

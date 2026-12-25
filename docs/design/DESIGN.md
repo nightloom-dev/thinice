@@ -108,11 +108,11 @@
 | --- | --- | --- |
 | Фраза | «Buying ▾ LOFI ▾ for $2,000», пером «$707 back»; ниже причина и безубыток. Сумма правится на месте, «2k» понимает | `model()` в `components/token-screen/model.ts`: `answer`, `verdict` |
 | «Holding» | «Holding LOFI worth $…», потеря от середины цен (A-46). «You paid» — только если покупка сделана в этом браузере | то же |
-| Исходы | `ScenarioList`: You sell first, linked wallets, largest holder, everyone, 1 % выпуска; ещё «SUI falls 10%», «The creator mints 1%», «The creator blocks sales» | `outcomes` из `model()`, `rights.checks` |
+| Исходы | `ScenarioList`: You sell first, linked wallets, largest holder, everyone (продаёт один создатель с долей от 5 % — «The creator sells first»), 1 % выпуска; ещё «SUI falls 10%», «The creator mints 1%», «The creator blocks sales» | `outcomes` из `model()`, `rights.checks` |
 | Свой сценарий | «Before you sell»: галочка на продавца и час; Done возвращает к исходам | `sellers()`; порядок → одна сумма |
 | График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, выноски у событий, глубина пула | `liquidity.candles`, `lib/curve` |
 | Линейка суммы | $100–$20,000, логарифм, штриховка выше `iceHoldsUsd`. Один `input type=range` | `/api/curve`; без сети при движении (AC-4) |
-| Кнопки | «Fix this trade» (или «Buy safely», если держит), «Share» | `components/swap`, карточка |
+| Кнопки | «Fix this trade» (держит — «Buy safely», с долей создателя от 5 % — «Buy with limits», а вердикт начинается с «Safe if you sell first.»), «Share» | `components/swap`, карточка |
 | Факты | «Facts / we checked», строки раскрываются | ниже |
 
 Нельзя продать: «Sales blocked», назад $0, вместо покупки — что делать. График: правее «сейчас» цену двигают только продажи
@@ -125,7 +125,7 @@
 | Holders | «476 wallets checked» — счёт наш, без черты; внутри его не повторяем | «390 linked wallets, 6.69%», «no links found»; не вышло — «Not checked» и причина, без доли; проверка неполная, но связанные найдены, — «at least 6 linked wallets», а найденные уже всё продали — «the 6 found have sold»; слева вместо счёта «The check is not complete.» и причина | «What comes back if they sell first», доля группы, «Worth $39,297 if sold at once» и что с ней за сутки, теми же словами, что на карте, почему это один владелец, ссылка на карту; как считали — мелко внизу, а чего проверке не хватило — сверху |
 | Pool | объявленный TVL, над ним мелко «Trackers show» | «about $2.6K sold drops it 20%» | лесенка глубины 10, 20, 50 % в том же округлении, пять крупнейших пулов и «Show all 19 pools», LP, объём |
 | Contract | короткий адрес контракта, мелко и без черты: зачёркнутый читается как неверный | «can mint more», право у контракта — «a contract controls minting», или «nothing dangerous» | Minting, Freezing, Upgrades с доказательствами и ссылками |
-| Simulation | «If linked wallets sell first, our formula says $X»: продавец назван всегда — главная сумма экрана бывает за другим; суммы нет — «Not checked if linked wallets sell first», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «open to run it», у раскрытой строки — пусто | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
+| Simulation | «If linked wallets sell first, our formula says $X»: продавец назван всегда — главная сумма экрана бывает за другим; суммы нет — «Not run yet, open to run it», у раскрытой строки — «Not checked if linked wallets sell first», ещё считаем — пусто | «the network says $Y»; до запуска — печатью «open to run it», у раскрытой строки — пусто | условие и кнопка «Check against live network state»; после нажатия под ней котировка, разница, чекпоинт |
 
 Под списком исходов, когда у части нет суммы, — причины без повторов, не больше двух, один раз на экране; при трёх — «Not enough data for these.». «Try again» рядом, только если повтор может помочь. Место под причины занято заранее, одним запасом внизу блока: список, причины и ссылки идут подряд. До ответа ссылок не видно.
 

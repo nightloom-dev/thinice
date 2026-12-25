@@ -305,11 +305,19 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(holder({ scannedAt: at })).toBe(`${sum(2_000_000, 1_000, 'the largest holder sells')} open to run it`);
     expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11, 1_000, '1% of supply sells')} open to run it`);
     const partial = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Two wallets did not answer') });
-    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation Not checked if linked wallets we found sell first open to run it');
+    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation Not run yet, open to run it');
     expect(fact('Simulation', { ...proof(), clusters: { data: partial } }).says).toContain('If linked wallets we found sell first, our formula says $967.74');
-    // Суммы нет, продать нельзя — числа в строке нет. Ещё считаем — «Not checked» говорить рано: место под обе строки пустое.
+    // Крупнейший держатель — внутри группы создателя: назван создатель, а не «largest holder».
+    const own = report({ clusters: [{ ...LINKED, id: 'c', kind: 'creator' }] });
+    const creator = (address: string) => fact('Simulation', { clusters: { data: { ...own, largestHolder: { ...HOLDER, address } } }, wider: { data: curve } }).says;
+    expect(creator(wallet(1))).toBe(`${sum(2_000_000, 1_000, 'the creator’s largest wallet sells')} open to run it`);
+    expect(creator('0xother')).toBe(`${sum(2_000_000, 1_000, 'the largest holder among analysed wallets sells')} open to run it`);
+    // Суммы нет, продать нельзя — числа в строке нет, и не запускали — одна фраза. Ещё считаем — «Not checked» говорить рано: место под обе строки пустое.
     for (const part of [{ curve: down }, { token: { data: rights({ sellable: 'danger' }) } }]) {
-      expect(fact('Simulation', part).says).toBe('Simulation Not checked if linked wallets sell first open to run it');
+      expect(fact('Simulation', part).says).toBe('Simulation Not run yet, open to run it');
+      // Запустили без ответа или раскрыли — условие названо, как раньше.
+      expect(fact('Simulation', { ...part, proof: { amountUsd: 1_000, x: BASE, ...down } }).says).toBe('Simulation Not checked if linked wallets sell first Not checked');
+      expect(text(markup(part, 'simulation'))).toContain('Simulation Not checked if linked wallets sell first');
     }
     for (const part of [{ clusters: {} }, { curve: {} }, { token: {} }]) {
       expect(fact('Simulation', part).says).toBe('Simulation open to run it');
