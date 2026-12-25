@@ -103,6 +103,7 @@ export const STALE_TTL_SEC = 86_400;     // сколько просроченн�
 export const AI_MAX_CHARS = 4_000;
 export const AI_TIMEOUT_MS = 8_000;
 export const RATE_CHECKS_PER_MIN = 30;
+export const RATE_SCREEN_PER_MIN = 200; // остальные запросы того же экрана: до 6 на экран, единицу проверки тратит один маршрут
 export const RATE_AI_PER_MIN = 10;
 export const RETRIES_ON_429 = 2;
 export const GECKO_PRICE_BATCH = 30;   // адресов в одном запросе token_price, лимит GeckoTerminal
