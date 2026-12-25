@@ -5,7 +5,7 @@ import { stored } from '../stored';
 export interface Opened {
   what: string;                                                      // «Buying», «Wallet»: чем это приходится человеку
   text: string;                                                      // как это назвали бы в поле: «LOFI for $2,000»
-  back?: number;                                                     // сколько вернётся; нет — не посчитано
+  back?: number | string;                                            // сколько вернётся; словами — предел, «under $12»; нет — не посчитано
   coin?: { coinType: string; symbol: string; amountUsd: number };    // сумму меняют прямо в поле
   own?: boolean;                                                     // сумма за свой сценарий: в последние проверки не идёт
   always?: boolean;                                                  // видно и наверху страницы: чужой кошелёк, «не нашли»
@@ -41,7 +41,7 @@ export function useOpened(next: Opened | undefined) {
     const opened = key ? JSON.parse(key) as Opened : undefined;
     tell(opened);
     const { coin, back, own } = opened ?? {};
-    const settled = coin && back !== undefined && !own
+    const settled = coin && typeof back === 'number' && !own
       ? setTimeout(() => lately.keep((all) => [{ ...coin, backUsd: back }, ...all.filter(({ coinType }) => coinType !== coin.coinType)].slice(0, remembered)), settledMs)
       : undefined;
     return () => {

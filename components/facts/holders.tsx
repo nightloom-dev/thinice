@@ -4,7 +4,8 @@ import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Cluster } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { inPen, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { backText, inPen, sharePct, shortAddress, usd } from '../ink/pen.ts';
+import { soldOf, toTokens } from '../token-screen/model.ts';
 import { events } from '../token-screen/scenario.ts';
 import { mapHref, StampLabel } from '../ui';
 import { LINK_WORDS, sinceYesterday } from './links.ts';
@@ -96,18 +97,20 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
   const empty = report.clusters.filter((c) => BigInt(c.tokens) === 0n).length;
 
   const comesBack = (id: string) => {
-    const back = (id === 'holder' ? m.sellers?.holder : m.sellers?.groups[id])?.usd ?? null;
+    const { usd: back, atMost } = (id === 'holder' ? m.sellers?.holder : m.sellers?.groups[id]) ?? { usd: null };
     const on = shown.includes(id);
     return (
       <>
-        {!m.valueLoading && back === null ? <span>{NOT_CHECKED}</span> : <Pen size="value">{m.valueLoading ? BLANK : inPen(back!)}</Pen>}
+        {!m.valueLoading && back === null ? <span>{NOT_CHECKED}</span> : <Pen size="value">{m.valueLoading ? BLANK : inPen(backText(back!, atMost))}</Pen>}
         <Button size="sm" disabled={!!held || m.valueLoading || back === null} onClick={() => onToggle(id)}>{on ? 'Take off the chart' : 'Put on the chart'}</Button>
       </>
     );
   };
   // Те же слова, что на карте.
-  const worth = ({ valueUsd }: Cluster) => (valueUsd === null && !m.valueLoading ? `Worth: ${NOT_CHECKED.toLowerCase()}`
-    : `Worth ${m.valueLoading ? '…' : usdSmall(valueUsd!)} if sold at once`);
+  const worth = ({ tokens }: Cluster) => {
+    const { usd: sold, atMost } = m.curves && m.decimals !== null ? soldOf(m.curves, toTokens(tokens, m.decimals), m.tvlUsd) : { usd: null };
+    return sold === null && !m.valueLoading ? `Worth: ${NOT_CHECKED.toLowerCase()}` : `Worth ${m.valueLoading ? '…' : backText(sold!, atMost)} if sold at once`;
+  };
 
   return (
     <div className="detail pools-at">

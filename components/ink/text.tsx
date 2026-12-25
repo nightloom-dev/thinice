@@ -94,6 +94,8 @@ type VerdictProps = {
   reason?: ReactNode;
   /** На сколько процентов цена должна вырасти, чтобы вернуть вложенное. С минусом — сколько может упасть, пока ты в плюсе. */
   breakEven?: number;
+  /** Сумма — предел сверху: «under $12 back» (ADR-0037). */
+  atMost?: boolean;
   /** Кегль для длинных имён. Со словами вместо суммы включён сам. */
   long?: boolean;
   as?: 'h1' | 'h2';
@@ -102,8 +104,6 @@ type VerdictProps = {
     /** Вместо «Buying TOKEN for». */
     title?: ReactNode; action?: string; token?: string;
     amount: number; back: number;
-    /** `back` — предел сверху: «under $12 back» (ADR-0037). */
-    atMost?: boolean;
     /** Жест, если его решает не только потеря: вердикт не solid или раньше продают другие (DESIGN.md «Принцип»). */
     state?: Ice;
     /** Есть — сумму можно править на месте. */
@@ -117,11 +117,11 @@ type VerdictProps = {
 );
 
 /** Главная фраза экрана: печатью — что ты делаешь, пером — сколько вернётся. */
-export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: VerdictProps) {
+export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ...p }: VerdictProps) {
   let answer;
   if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} done={p.done}>{p.say}</Said></>;
   else {
-    const { title, action = 'Buying', token, amount, back, atMost, state = iceState(amount, back, atMost), onAmount, live } = p;
+    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back, atMost), onAmount, live } = p;
     const holds = state === 'holds';
     const struck = <Struck amountUsd={amount} state={state} live={live} />;
     answer = (
@@ -134,13 +134,13 @@ export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: Ve
       </>
     );
   }
-  const even = evenLine(breakEven, p.amount !== undefined && p.atMost);
+  const even = evenLine(breakEven, atMost);
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
         <div className="print-lead" role={p.busy ? 'status' : undefined}>
-          {reason && p.amount !== undefined && <><b>{lossText(p.back / p.amount - 1, p.atMost)}</b>{' '}</>}
+          {reason && p.amount !== undefined && <><b>{lossText(p.back / p.amount - 1, atMost)}</b>{' '}</>}
           {reason}
           {even}
         </div>

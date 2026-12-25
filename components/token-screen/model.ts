@@ -187,6 +187,9 @@ export function exitOf(c: Curves, amountUsd: number, tokens: number, tvlUsd: num
   return limit.usd !== null && own !== null && limit.usd > own ? { usd: null } : limit;
 }
 
+/** Для decide(): предел сверху доказывает только потерю больше порога, не доказал — сумма неизвестна. */
+export const proven = ({ usd, atMost }: Exit, amountUsd: number, pct: number) => (atMost && !((1 - usd! / amountUsd) * 100 > pct) ? null : usd);
+
 /** Сколько дадут за монеты, если продать их разом; за краем кривой — предел сверху. */
 export function soldOf(c: Curves, tokens: number, tvlUsd: number): Exit {
   const usd = sell(c, tokens);
@@ -274,8 +277,6 @@ export function model(s: ScreenState) {
     // Предел считает кривая, даже когда котировка пришла: она отказала.
     return { ...sum, stamp: (sum.atMost && quote?.usd == null ? undefined : quote?.stamp) ?? curves?.stamp };
   };
-  /** Для decide(): предел сверху доказывает только потерю больше порога, не доказал — сумма неизвестна. */
-  const proven = ({ usd, atMost }: Exit, pct: number) => (atMost && !((1 - usd! / amountUsd) * 100 > pct) ? null : usd);
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
   const judged = quoteFor(base);
   const noMarket = s.curve.error?.code === 'NO_MARKET';
@@ -287,14 +288,14 @@ export function model(s: ScreenState) {
     // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный. Найденная часть
     // группы вердикт не смягчает: потеря не меньше её. Не посчитать и её — причиной останется сама проверка.
     const queue = clusterTokens === null ? undefined : back(clusterTokens, quoted([base]));
-    const clusterQueueUsd = !queue ? null : proven(queue, CRACKING_QUEUE_LOSS_PCT) ?? (partial ? null : NaN);
+    const clusterQueueUsd = !queue ? null : proven(queue, amountUsd, CRACKING_QUEUE_LOSS_PCT) ?? (partial ? null : NaN);
     const own = judged ? { usd: judged.returnedUsd } : back(0);
     // Без decimals причина другая, её называет answer.reason.
     if (holding === undefined && Number.isNaN(clusterQueueUsd) && decimals !== null) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
     const input = {
       checks,
       entryUsd: amountUsd,
-      returnedUsd: proven(own, CRACKING_LOSS_PCT),
+      returnedUsd: proven(own, amountUsd, CRACKING_LOSS_PCT),
       clusterQueueUsd,
       clustersSupplyPct,
     };
