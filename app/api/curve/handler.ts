@@ -32,14 +32,14 @@ export const curveHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }
     const amounts = [outside, ...clusters.map((c) => BigInt(c.tokens))];
     const sellers = String(amounts.reduce((sum, tokens) => sum + tokens, 0n));
     // Их сумма — часть входа: кластеры нашлись после первого запроса — кривую считаем заново (ADR-0015, A-15).
-    let supplyLost = false;
+    let incomplete = false; // источник отказал по дороге
     const { value } = await cached<CurveResponse>(store, "curve", `${type}:${sellers}`, CURVE_CACHE_TTL_SEC, async () => {
       const { coinMetadata: token } = await sui.query<Metadata>(METADATA, { coin: type });
       const decimals = token?.decimals ?? null;
       if (!token || decimals === null) throw new ApiFailure("TOKEN_NOT_FOUND", "No such coin on Sui");
       // X_max — максимум из суммы продавцов и 1% выпуска (ADR-0027, A-44).
       const supply = await supplyOf(sui, store, type, token.supply).catch(() => {
-        supplyLost = true;
+        incomplete = true;
         return null;
       });
       const xMax = (tokens: number) => Math.max(tokens, Number(supply ?? 0) / 100) / 10 ** decimals;
@@ -50,11 +50,16 @@ export const curveHandler = ({ sui, quoter }: { sui: SuiReader; quoter: Quoter }
       const largest = xMax(Math.max(...amounts.map(Number)));
       const top = (c: Curves) => c.sell.at(-1)!.tokens;
       if (largest < xMax(Number(sellers)) && top(curves) < largest + curves.buy.at(-1)!.tokens) {
-        const narrower = await upTo(largest);
+        // Первая кривая уже посчитана: отказ источника на второй весь ответ не роняет.
+        const narrower = await upTo(largest).catch((error: { code?: string }) => {
+          if (error.code !== "UPSTREAM_UNAVAILABLE") throw error;
+          incomplete = true;
+          return null;
+        });
         if (narrower && top(narrower) > top(curves)) curves = narrower;
       }
       return { ...curves, iceHoldsUsd: iceHoldsUsd(curves) };
-    // Кривая без выпуска из-за отказа источника неполная: следующий запрос считает заново.
-    }, () => (supplyLost ? 0 : CURVE_CACHE_TTL_SEC));
+    // Кривая без выпуска или без второго захода из-за отказа источника неполная: следующий запрос считает заново.
+    }, () => (incomplete ? 0 : CURVE_CACHE_TTL_SEC));
     return value;
   };

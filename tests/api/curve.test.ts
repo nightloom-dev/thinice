@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { curveHandler, schema } from "../../app/api/curve/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
+import { UpstreamError } from "../../lib/market/retry.ts";
 import { route } from "../../lib/http.ts";
 import type { CurveResponse } from "../../src/contracts/api.ts";
 import type { Quoter } from "../../src/contracts/market.ts";
@@ -86,6 +87,29 @@ test("на сумму всех продавцов маршрута нет — к
   const short = (await curve(60n)).sell.at(-1)!.tokens;
   expect(short).toBeGreaterThan(30_000_000);
   expect(short).toBeLessThan(60_000_000);
+});
+
+test("отказ источника на второй кривой — отдаём первую и не кэшируем её", async () => {
+  const report = { clusters: [group("linked", 66n, "0xa")], largestHolder: { address: "0xc", tokens: millions(47n) } };
+  // Выше 80M маршрута нет. Котировки покупки сверх первых двенадцати — уже вторая кривая, на ней агрегатор отказывает.
+  let down = true;
+  let buys = 0;
+  const quoter: Quoter = {
+    async quote(from, to, amount) {
+      if (to === TYPE && ++buys > 12 && down) throw new UpstreamError("429");
+      return from === TYPE && amount > BigInt(millions(80n)) ? null : pool.quote(from, to, amount);
+    },
+  };
+  const store = memoryStore();
+  await store.set(`cache:clusters:${TYPE}`, JSON.stringify({ value: report, at: "2026-12-22T00:00:00Z" }), 600);
+  const get = handle({ quoter }, store);
+  const first = await get();
+  expect(first.status).toBe(200);
+  down = false;
+  buys = 0;
+  const second = (await get()).body;
+  expect(xMax(second)).toBeCloseTo(66_000_000, 0);
+  expect(first.body.sell.at(-1)!.tokens).toBeLessThan(second.sell.at(-1)!.tokens);
 });
 
 test.each([
