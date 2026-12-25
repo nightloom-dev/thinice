@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Curves } from '../../src/contracts/curve.ts';
-import { depthUsd, priceBands, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
+import { depthUsd, priceBands, priceDropAtLeastPct, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
 import { GRID_MAX_USD, PRICE_BAND_PCT } from '../../lib/thresholds.ts';
 import lofi from '../fixtures/lofi/no-tide.json' with { type: 'json' };
 import { pool } from './pool.ts';
@@ -117,4 +117,20 @@ test('flat tails: S falls 100%, B has no price after its last priced middle', ()
     ...sweep(priced).map((a) => priceRisePct(flat, a)),
   ];
   expect(numbers.every(Number.isFinite)).toBe(true);
+});
+
+test('ADR-0037: past the grid the price falls at least this much, inside it there is no limit to give', () => {
+  const small = pool({ tokens: 10_000_000, usd: 50_000, feePct, xMax: 1_000_000 });
+  const top = lastSell(small.curves).tokens;
+  const real = (q: number) => (1 - (1 + (g * q) / 10_000_000) ** -2) * 100;
+  let before = priceDropPct(small.curves, top)!;
+  for (const times of [1.5, 3, 20, 500]) {
+    const least = priceDropAtLeastPct(small.curves, times * top, 100_000)!;
+    expect(least, `${times} grids`).toBeLessThanOrEqual(real(times * top));
+    expect(least, `${times} grids`).toBeGreaterThanOrEqual(before);
+    before = least;
+  }
+  expect(priceDropAtLeastPct(small.curves, 3 * top, 0)).toBeCloseTo(priceDropPct(small.curves, top)!, 9);
+  expect(priceDropAtLeastPct(small.curves, top, 100_000)).toBeNull();
+  expect(priceDropAtLeastPct(small.curves, NaN, 100_000)).toBeNull();
 });

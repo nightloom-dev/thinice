@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  bestUsd, breakevenPct, buy, depthUsd, iceHoldsUsd, queueBestUsd, queueUsd, returnedUsd, sell, splitPlan,
+  bestUsd, breakevenPct, buy, depthUsd, exitAtMostUsd, iceHoldsUsd, queueBestUsd, queueUsd, returnedUsd, sell, soldAtMostUsd, splitPlan,
 } from '../../lib/curve.ts';
 import { pool } from './pool.ts';
 
@@ -153,5 +153,50 @@ describe('edges', () => {
     expect(splitPlan(c, 1_000)).toBeNull();
     const thin = pool({ tokens: 1_000_000, usd: 100_000, feePct: 0.25, xMax: 10_000 }).curves;
     expect(splitPlan(thin, 20_000)).toMatchObject({ steps: 5, stepUsd: 4_000 });
+  });
+});
+
+describe('ADR-0037: past the grid the exit has an upper limit', () => {
+  // The router quotes sales up to a tenth of the pool's coins; the sellers hold up to 500 pools.
+  const small = pool({ tokens: 10_000_000, usd: 50_000, feePct: 0.25, xMax: 1_000_000 });
+  const top = small.curves.sell.at(-1)!;
+  const tvlUsd = 100_000;
+  const sellers = [1, 3, 20, 500].map((times) => times * top.tokens);
+
+  test.each([50, 1_000, 5_000])('entry $%d: never below what the pool really pays', (a) => {
+    const q = small.buy(a);
+    for (const x of sellers) {
+      const real = small.sell(x + q) - small.sell(x);
+      const limit = exitAtMostUsd(small.curves, q, x, tvlUsd)!;
+      expect(limit, `X = ${x}`).toBeGreaterThanOrEqual(real);
+      expect(limit, `X = ${x}`).toBeLessThan(a);
+      expect(exitAtMostUsd(small.curves, q, x, 0), `X = ${x}, no TVL`).toBeGreaterThanOrEqual(limit);
+    }
+  });
+
+  test('more sellers, less money: the limit falls towards zero', () => {
+    const limits = sellers.map((x) => exitAtMostUsd(small.curves, small.buy(1_000), x, tvlUsd)!);
+    expect(limits).toEqual(limits.toSorted((l, r) => r - l));
+    expect(limits.at(-1)).toBeLessThan(20);
+  });
+
+  test("the user's own coins are more than the grid holds", () => {
+    for (const q of [1.01, 2, 50].map((times) => times * top.tokens)) {
+      expect(soldAtMostUsd(small.curves, q, tvlUsd)).toBeGreaterThanOrEqual(small.sell(q));
+      expect(soldAtMostUsd(small.curves, q, tvlUsd)).toBeLessThanOrEqual(top.usd + tvlUsd);
+      for (const x of [0, top.tokens / 2, ...sellers]) {
+        expect(exitAtMostUsd(small.curves, q, x, tvlUsd), `Q = ${q}, X = ${x}`).toBeGreaterThanOrEqual(small.sell(x + q) - small.sell(x));
+      }
+    }
+    expect(soldAtMostUsd(small.curves, top.tokens, tvlUsd)).toBeNull();
+    expect(soldAtMostUsd(small.curves, NaN, tvlUsd)).toBeNull();
+  });
+
+  test('null inside the grid and for unknown amounts', () => {
+    const q = small.buy(1_000);
+    expect(exitAtMostUsd(small.curves, q, top.tokens - q, tvlUsd)).toBeNull();
+    expect(exitAtMostUsd(small.curves, NaN, top.tokens, tvlUsd)).toBeNull();
+    expect(exitAtMostUsd(small.curves, q, NaN, tvlUsd)).toBeNull();
+    expect(exitAtMostUsd({ ...small.curves, sell: [] }, q, top.tokens, tvlUsd)).toBeNull();
   });
 });

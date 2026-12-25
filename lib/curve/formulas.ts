@@ -60,6 +60,25 @@ export function queueUsd(c: Curves, a: number, x: number): number | null {
   return before === null || after === null ? null : after - before;
 }
 
+// Past the grid (ADR-0037): the most S(tokens) can be. Selling more never raises the average price, and the pools cannot
+// pay more than they hold on top of what is already quoted. null: inside the grid, or the amount is unknown.
+export function soldAtMostUsd(c: Curves, tokens: number, tvlUsd: number): number | null {
+  const top = c.sell.at(-1);
+  if (!top || !(tokens > top.tokens)) return null;
+  const even = (top.usd * tokens) / top.tokens;
+  return tvlUsd > 0 ? Math.min(even, top.usd + tvlUsd) : even;
+}
+
+// The most S(X + Q) − S(X) can be for a user with q tokens. S is concave, so they get no more than the last q of the grid
+// bring, and no better average price than the x tokens sold before them. null: inside the grid, where queueUsd answers.
+export function exitAtMostUsd(c: Curves, q: number, x: number, tvlUsd: number): number | null {
+  const top = c.sell.at(-1);
+  if (!top || !(q > 0 && x >= 0 && x + q > top.tokens)) return null;
+  const last = soldAtMostUsd(c, q, tvlUsd) ?? top.usd - sell(c, top.tokens - q)!;
+  if (x === 0) return last;
+  return Math.min(last, (q * (soldAtMostUsd(c, x, tvlUsd) ?? sell(c, x)!)) / x);
+}
+
 // Best case of the queue: S(X) − S(X − Q), defined only for X ≥ Q.
 export function queueBestUsd(c: Curves, a: number, x: number): number | null {
   const q = buy(c, a);

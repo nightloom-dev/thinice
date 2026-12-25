@@ -19,13 +19,14 @@ const REQUIRED = [
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
-export function decide(i: VerdictInput): Verdict {
+/** `atMost` — сумма известна только как предел сверху (ADR-0037): потеря не меньше, и текст говорит «at least». */
+export function decide(i: VerdictInput, atMost: { returned?: boolean; queue?: boolean } = {}): Verdict {
   const check = (id: CheckId) => i.checks.find((c) => c.id === id);
   // Нечисловой вход — как «нет кривой»: сравнения с NaN ложны и дали бы solid.
   const entryKnown = Number.isFinite(i.entryUsd) && i.entryUsd > 0;
   const entry = entryKnown ? usd(i.entryUsd) : "money";
   const lost = (left: number) => Math.max(0, i.entryUsd - left);
-  const exitText = (loss: number) => `If price returns to where it was before you bought, you lose ${usd(loss)} of your ${entry}`;
+  const exitText = (loss: number) => `If price returns to where it was before you bought, you lose ${atMost.returned ? "at least " : ""}${usd(loss)} of your ${entry}`;
   const found: Finding[] = [];
   const add = (level: Finding["level"], checkId: Reason["checkId"], text: string, lossUsd: number | null = null) =>
     found.push({ level, checkId, text, lossUsd });
@@ -56,7 +57,7 @@ export function decide(i: VerdictInput): Verdict {
   } else {
     const loss = lost(i.clusterQueueUsd);
     const pct = (loss * 100) / i.entryUsd;
-    const text = `If linked wallets sell first, you lose ${usd(loss)} of your ${entry}`;
+    const text = `If linked wallets sell first, you lose ${atMost.queue ? "at least " : ""}${usd(loss)} of your ${entry}`;
     if (pct >= BROKEN_QUEUE_LOSS_PCT) add("broken", "queue", text, loss);
     else if (pct >= CRACKING_QUEUE_LOSS_PCT) add("cracking", "queue", text, loss);
   }

@@ -1,7 +1,7 @@
 // Marginal price along the curves: contracts/curve.md, ADR-0027. One walk over the grid serves the price change,
 // the depth and the bands.
 import type { Curves } from '../../src/contracts/curve.ts';
-import { sell } from './formulas.ts';
+import { sell, soldAtMostUsd } from './formulas.ts';
 import { snapToTop } from './interpolate.ts';
 
 type Node = [x: number, price: number];
@@ -52,6 +52,15 @@ function priceRatio(nodes: Node[], x: number): number | null {
 export function priceDropPct(c: Curves, tokens: number): number | null {
   const ratio = priceRatio(sellNodes(c), tokens);
   return ratio === null ? null : (1 - ratio) * 100;
+}
+
+// Past the grid (ADR-0037): the price falls at least this much, by the same two limits as exitAtMostUsd.
+// null: inside the grid, or the amount is unknown.
+export function priceDropAtLeastPct(c: Curves, tokens: number, tvlUsd: number): number | null {
+  const nodes = sellNodes(c);
+  const top = nodes.at(-1);
+  if (!top || !(tokens > top[0])) return null;
+  return (1 - Math.min(top[1], soldAtMostUsd(c, tokens, tvlUsd)! / tokens) / nodes[0]![1]) * 100;
 }
 
 export function priceRisePct(c: Curves, usd: number): number | null {
