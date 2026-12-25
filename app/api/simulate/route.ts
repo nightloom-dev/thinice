@@ -6,4 +6,4 @@ import { simulateHandler } from "./handler.ts";
 
 export const maxDuration = 60; // отчёт кластеров без кэша считается ~10 с (ADR-0003)
 
-export const POST = route(schema, simulateHandler({ sui, quoter, market }));
+export const POST = route(schema, simulateHandler({ sui, quoter, market }), { rate: "screen" });

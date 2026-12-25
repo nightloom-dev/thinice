@@ -16,4 +16,4 @@ function createClients(): Omit<SwapDeps, 'guardPackageId'> {
   };
 }
 
-export const POST = route(swapSchema, swapHandler(process.env.NEXT_PUBLIC_GUARD_PACKAGE_ID, () => (clients ??= createClients())));
+export const POST = route(swapSchema, swapHandler(process.env.NEXT_PUBLIC_GUARD_PACKAGE_ID, () => (clients ??= createClients())), { rate: "screen" });

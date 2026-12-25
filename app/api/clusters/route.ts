@@ -5,4 +5,4 @@ import { clustersHandler } from "./handler.ts";
 
 export const maxDuration = 60; // ADR-0003
 
-export const GET = route(schema, clustersHandler({ sui, market }));
+export const GET = route(schema, clustersHandler({ sui, market }), { rate: "screen" });
