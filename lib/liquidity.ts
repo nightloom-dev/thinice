@@ -49,10 +49,15 @@ export function entryTiming(candles: Candle[], at: string, priceUsd?: number): E
   const range24hPct = rangePct(day, price);
   const peak =
     range24hPct !== null && range24hPct >= 100 - PEAK_TOP_RANGE_PCT && change4hPct >= PEAK_GROWTH_4H_PCT;
-  const position = range24hPct === null ? 'Price flat over 24h' : `Price at ${range24hPct.toFixed(0)}% of the 24h range`;
+  const place = range24hPct?.toFixed(0);
+  const position = place === undefined ? 'Price has not moved in 24 hours'
+    : place === '100' ? 'Price is at the top of its 24-hour range'
+      : `Price is at ${place}% of its 24-hour range (0% is the low, 100% is the high)`;
+  const change = Math.abs(change4hPct).toFixed(1);
+  const move = change === '0.0' ? 'flat' : `${change4hPct < 0 ? 'down' : 'up'} ${change}%`;
 
   return {
-    check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${change4hPct.toFixed(1).replace('-', '−')}% in 4h`),
+    check: entryCheck(peak ? 'warn' : 'ok', `${position}, ${move} in 4 hours`),
     range24hPct,
     range7dPct: rangePct(past.filter((c) => c.time > now - WEEK_HOURS * HOUR_MS), price),
     change4hPct,
@@ -94,9 +99,8 @@ export function volumeQuality(trades: Trade[]): Check {
   return volumeCheck(
     share >= VOLUME_MIRROR_WARN_PCT ? 'warn' : 'ok',
     // Вниз, чтобы 49.6% не читалось как порог 50%.
-    `${Math.floor(share)}% of volume from wallets with matching buys and sells; ` +
-      `net flow of the top ${sellers.length} sellers: ${net < 0 ? '−' : '+'}$${Math.abs(net).toLocaleString('en-US')}; ` +
-      `last ${trades.length} trades`,
+    `${Math.floor(share)}% of volume in the last ${trades.length} trades is from wallets with matching buys and sells. ` +
+      `The top ${sellers.length} sellers sold $${Math.abs(net).toLocaleString('en-US')} ${net > 0 ? 'less' : 'more'} than they bought`,
   );
 }
 

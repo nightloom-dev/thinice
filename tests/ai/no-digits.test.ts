@@ -50,6 +50,12 @@ describe('без AI те же числа (AC-7)', () => {
     expect(input).toEqual(before);
   });
 
+  test('причина без точки в конце её получает, с точкой — не вторую', () => {
+    const say = (text: string) => explanation({ ...input, verdict: { ...verdict, reason: { ...verdict.reason, text } } }, null).text;
+    expect(say('A contract controls minting')).toContain('A contract controls minting.\n');
+    expect(say('You lose $5.')).toContain('You lose $5.\n');
+  });
+
   test.each([
     ['exit', 'Danger: you could lose a large part of this money.'],
     ['sellable', 'No way out: you could lose all of this money.'],

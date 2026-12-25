@@ -45,7 +45,7 @@ export function template(input: ExplainInput): Explanation {
   const { verdict, facts } = input;
   const text = [
     headline(verdict).join(": "),
-    verdict.reason.text,
+    verdict.reason.text.replace(/[^.]$/, "$&."),
     ...facts.map((fact) => `${fact.about}: ${fact.value}.`),
     ...(verdict.preliminary ? ["Preliminary: still checking linked wallets."] : []),
   ].join("\n");
