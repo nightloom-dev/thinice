@@ -153,7 +153,7 @@ export interface LogRow {
   unit?: string;
   /** `old` зачёркнута, `now` крупная и в кольце, `next` ещё не случилось. */
   state?: 'old' | 'now' | 'next';
-  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка: она стоит и без слов. */
+  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — чистая сделка, галочка: она стоит и без слов, вслух — «Clean trade». */
   print?: string;
   /** Мелко перед `print`: «was» у зачёркнутой прошлой суммы. Черта его не задевает. */
   before?: string;
@@ -166,6 +166,8 @@ export interface LogRow {
   stood?: boolean;
 }
 
+/** Слова — перед галочкой: за ней, у правого края, они расширили бы страницу. */
+const clean = <><span className="ti-sr">Clean trade</span><Tick /></>;
 function LogValue({ pen, unit, state, print, before, small, mark = 'cracks', ok, stood }: LogRow) {
   const caption = unit && <small>{unit}</small>;
   if (print !== undefined) {
@@ -174,14 +176,14 @@ function LogValue({ pen, unit, state, print, before, small, mark = 'cracks', ok,
       <td className="ti-log-print">
         <span className="ti-pair">
           {pen === undefined
-            ? <>{said}{ok && <Tick />}</>
+            ? <>{said}{ok && clean}</>
             : <><span className="ti-nowrap">{before && <span className="print-base">{before} </span>}<Struck state={mark} small>{said}</Struck></span><span className="ti-pen" data-ink="word">{inPen(pen)}</span></>}
         </span>
         {caption}
       </td>
     );
   }
-  if (pen === undefined) return ok ? <td className="ti-log-print"><Tick /></td> : <td />;
+  if (pen === undefined) return ok ? <td className="ti-log-print">{clean}</td> : <td />;
   return (
     <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={false}>
       {/* Перо пишет только сумму: подпись — печать, и её длина не растягивает время штриха. */}

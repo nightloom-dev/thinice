@@ -62,9 +62,11 @@ function traded(
 function Journal({ rows, about, noPrices, again }: { rows: LogRow[]; about: string; noPrices: boolean; again: ReactNode }) {
   const [all, setAll] = useState(false);
   const first = 10;
+  // Суммы нет ни в одной строке — колец не бывает (`blind` у `traded`), и слов о них тоже.
+  const marks = rows.some(({ print }) => print !== undefined) ? 'tick or ring' : 'tick';
   const signs = [
     rows.some(({ ok }) => ok) && 'A tick is a clean trade, even if it lost.',
-    rows.some(({ ok, mark }) => ok || mark) && rows.some(({ ok, pen }) => !ok && pen === undefined) && 'A trade with no tick or ring may not be fully checked.',
+    rows.some(({ ok, mark }) => ok || mark) && rows.some(({ ok, pen }) => !ok && pen === undefined) && `A trade with no ${marks} may not be fully checked.`,
     noPrices && 'Dollar amounts are missing: no price data came.',
   ].filter(Boolean).join(' ');
   return (

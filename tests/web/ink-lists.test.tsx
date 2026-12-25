@@ -152,6 +152,9 @@ test('журнал: таблица с заголовками, старая су�
   // Перо не знает минуса «−».
   expect(text(wrong!)).toBe('Bought Good price -$12');
   expect(right).toContain('ti-tick');
+  // Галочка скрыта от чтения с экрана — рядом есть слова. У остальных строк их нет.
+  expect(text(right!)).toBe('Sold On time Clean trade');
+  expect(shown.match(/Clean trade/g)).toHaveLength(1);
 });
 
 test('журнал: сумма говорит, что она такое, только в узком списке, где шапки нет', () => {
