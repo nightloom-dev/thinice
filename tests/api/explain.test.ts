@@ -72,7 +72,7 @@ test("без ключа — шаблон с теми же числами", async
   const { status, body } = await handle({ ai: noKey })();
   expect(status).toBe(200);
   expect(body.by).toBe("template");
-  expect(body.text).toContain(`You keep if price returns to where it was before you bought: ${EXIT}.`);
+  expect(body.text).toContain(`If price returns to where it was before you bought, you keep: ${EXIT}.`);
   expect(body.text).toContain("Your amount: $1,000.00.");
 });
 
@@ -86,17 +86,20 @@ const seedClusters = (store: Store, supplyPct = 0, status = "ok") => store.set(`
   at: new Date().toISOString(),
 }), 600);
 
-test("чистая монета: ice_holds_usd округляется вниз до доллара", async () => {
+test.each([
+  [149.6, "Ice holds up to: $149.00."],
+  [20_000, "Ice holds at every amount we check, up to: $20,000.00."],
+])("чистая монета: ice_holds_usd %s — вниз до доллара, край сетки назван краем", async (ice, line) => {
   const store = memoryStore();
   await seedClusters(store);
   const post = handle({ ai: noKey }, store);
   await post();
-  // 149.6 из пула не получить: правим число в кривой, которую первый запрос положил в кэш.
+  // Такое число из пула не получить: правим число в кривой, которую первый запрос положил в кэш.
   const key = `cache:curve:${lofi.coinType}:0`;
   const entry = JSON.parse((await store.get(key))!) as { value: { iceHoldsUsd: number } };
-  entry.value.iceHoldsUsd = 149.6;
+  entry.value.iceHoldsUsd = ice;
   await store.set(key, JSON.stringify(entry), 600);
-  expect((await post()).body.text).toContain("Ice holds up to: $149.00.");
+  expect((await post()).body.text).toContain(line);
 });
 
 test.each([
@@ -121,6 +124,8 @@ test.each([["ok", true], ["unknown", false]])("проверка кластеро
 
 test.each([
   ["заметные доли", 10, 54.44, "ok", ["linked wallets: 10%", "the creator: 54.44%"]],
+  ["создатель ниже порога", 10, 4.99, "ok", ["linked wallets: 10%"]],
+  ["создатель на пороге", 10, 5, "ok", ["linked wallets: 10%", "the creator: 5%"]],
   ["доли округляются до нуля", 0.004, 0.001, "ok", []],
   ["проверка не закончена", 10, 54.44, "unknown", []],
 ])("доли в фактах (%s)", async (_name, linkedPct, creatorPct, status, shown) => {
@@ -156,7 +161,7 @@ test("кластеры из кэша: очередь в фактах, обеща
   await store.set(`cache:clusters:${lofi.coinType}`, JSON.stringify({ value: report, at: new Date().toISOString() }), 600);
   const claims = [{ quote: "no whales", type: "holders" }, { quote: "100x", type: "price_target" }];
   const { body } = await handle({ ai: noKey }, store)({ claims });
-  expect(body.text).toContain("You keep if linked wallets sell first: $");
+  expect(body.text).toContain("If linked wallets sell first, you keep: $");
   expect(body.text).toContain("Supply held by linked wallets: 12.35%.");
   expect(body.claims).toEqual([
     { quote: "no whales", status: "contradicted" },
@@ -168,7 +173,7 @@ test("нет рынка — объяснение всё равно есть, б�
   const { status, body } = await handle({ ai: noKey, quoter: { quote: async () => null } })();
   expect(status).toBe(200);
   expect(body.text).toContain("No way out: ");
-  expect(body.text).not.toContain("You keep if price returns");
+  expect(body.text).not.toContain("If price returns");
   expect(body.pricesAt).toBeNull();
 });
 
@@ -180,7 +185,7 @@ test("продать нельзя — сумм выхода нет ни в ша�
   expect(body.by).toBe("template");
   expect(body.text).toContain("No way out: ");
   expect(body.text).toContain("Your amount: $1,000.00.");
-  expect(body.text).not.toMatch(/You keep|Ice holds/);
+  expect(body.text).not.toMatch(/you keep|Ice holds/i);
   expect(body.pricesAt).not.toBeNull(); // кривая посчитана, суммы убраны намеренно
 });
 

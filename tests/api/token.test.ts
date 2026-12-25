@@ -284,7 +284,7 @@ test.each(["пулы", "сделки и LP"])("отказали %s после х
   const good = (await get()).body;
   expect(good).not.toHaveProperty("lpAt");
   down = true;
-  const kept = (check: TokenResponse["lp"]) => ({ ...check, detail: `${check!.detail}; as of 2026-12-22T10:00:00.000Z` });
+  const kept = (check: TokenResponse["lp"]) => ({ ...check, detail: `${check!.detail}; as of 2026-12-22 10:00 UTC` });
   // Дважды: перенесённое переносится дальше с тем же временем чтения.
   for (let i = 0; i < 2; i++) {
     vi.advanceTimersByTime(61_000);
