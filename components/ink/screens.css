@@ -176,6 +176,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 /* Inside a row: a line keeps its height before the number comes, long addresses break. */
 .deep li { min-height: 81px; } .deep li > :not(u) { white-space: nowrap; }
 .sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
+/* Who checked the rights and who checked the sale: on a phone both take two lines, held before the answer. */
+@media (max-width: 600px) { .rights-from { min-height: 2lh; } }
 .detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
 .detail.pools-at p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail code { font: inherit; } .detail a { color: inherit; }
