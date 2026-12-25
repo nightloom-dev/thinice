@@ -23,7 +23,7 @@ describe('пример на старте', () => {
 
   test('записанный снимок: суммы из расчёта экрана токена, вложенное зачёркнуто, условие названо', () => {
     const { token, curve, clusters } = snapshot;
-    const { outcomes, answer } = model({ token: { data: token }, curve: { data: curve }, clusters: { data: clusters }, amountUsd });
+    const { outcomes, answer } = model({ token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd });
     const markup = html(<Demo />);
     expect(outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)).toHaveLength(2);
     for (const { name, usd: back } of outcomes.filter((o) => o.id === 'you' || o.id === answer.shown)) {

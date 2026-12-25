@@ -10,7 +10,7 @@ import type { Status } from '../../src/contracts';
 
 // Снимок перезаписывают: ожидания считаем из него же, чисел не пишем.
 const coins = recorded as unknown as Snapshot[];
-const [lofi, , , deep] = coins as [Snapshot, Snapshot, Snapshot, Snapshot];
+const [lofi, , , safe] = coins as [Snapshot, Snapshot, Snapshot, Snapshot];
 const amountUsd = 2000;
 const screen = ({ token, curve, clusters }: Snapshot, amount = amountUsd) =>
   model({ token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd: amount });
@@ -35,7 +35,7 @@ function withMint(coin: Snapshot, status: Status): Snapshot {
 
 describe('снимок', () => {
   test('четыре монеты, меньше 40 КБ, без свечей и списков кошельков', () => {
-    expect(coins.map((c) => c.token.rights.token.symbol)).toEqual(['LOFI', 'NAVX', 'US', 'DEEP']);
+    expect(coins.map((c) => c.token.rights.token.symbol)).toEqual(['LOFI', 'FUD', 'TURBOS', 'TRUTH']);
     expect(statSync('components/demo/snapshot.json').size).toBeLessThan(40_000);
     for (const { token, clusters } of coins) {
       expect(token.liquidity.candles).toBeUndefined();
@@ -121,25 +121,25 @@ describe('rows', () => {
   });
 
   test('кошельки не проверены — так и сказано, без галочки', () => {
-    expect(row(withGroup(deep, [], 'unknown'), 100)).toMatchObject({ reason: 'Linked wallets not checked', ice: 'cracks', solid: false });
+    expect(row(withGroup(safe, [], 'unknown'), 100)).toMatchObject({ reason: 'Linked wallets not checked', ice: 'cracks', solid: false });
   });
 
   test('ничего не нашли — «No linked wallets» с галочкой; группа, которая почти не мешает, названа', () => {
-    expect(row(withGroup(deep, []), 100)).toMatchObject({ reason: 'No linked wallets', ice: 'holds', solid: true });
-    expect(row(withGroup(deep, [1, 1, 1]), 100)).toMatchObject({ reason: '3 linked wallets', ice: 'holds', solid: true });
+    expect(row(withGroup(safe, []), 100)).toMatchObject({ reason: 'No linked wallets', ice: 'holds', solid: true });
+    expect(row(withGroup(safe, [1, 1, 1]), 100)).toMatchObject({ reason: '3 linked wallets', ice: 'holds', solid: true });
   });
 
   test('крупная доля у создателя названа раньше кошельков: «No linked wallets» рядом с ней — неправда', () => {
     for (const holds of [[], [1, 1, 1]]) {
-      expect(row(withCreator(withGroup(deep, holds), CRACKING_CLUSTER_SUPPLY_PCT), 100).reason).toBe(`Creator holds ${CRACKING_CLUSTER_SUPPLY_PCT}%`);
+      expect(row(withCreator(withGroup(safe, holds), CRACKING_CLUSTER_SUPPLY_PCT), 100).reason).toBe(`Creator holds ${CRACKING_CLUSTER_SUPPLY_PCT}%`);
     }
-    expect(row(withCreator(withGroup(deep, []), 39.85), 100)).toMatchObject({ reason: 'Creator holds 40%', ice: 'holds', solid: true });
-    expect(row(withCreator(withGroup(deep, []), CRACKING_CLUSTER_SUPPLY_PCT - 1), 100).reason).toBe('No linked wallets');
-    expect(row(withCreator(withGroup(deep, [], 'unknown'), 54), 100).reason).toBe('Linked wallets not checked');
+    expect(row(withCreator(withGroup(safe, []), 39.85), 100)).toMatchObject({ reason: 'Creator holds 40%', ice: 'holds', solid: true });
+    expect(row(withCreator(withGroup(safe, []), CRACKING_CLUSTER_SUPPLY_PCT - 1), 100).reason).toBe('No linked wallets');
+    expect(row(withCreator(withGroup(safe, [], 'unknown'), 54), 100).reason).toBe('Linked wallets not checked');
   });
 
   test('группы нашли, но остатки у всех нулевые — так и сказано', () => {
-    const empty = { ...withGroup(deep, [0]), sells: [] };
+    const empty = { ...withGroup(safe, [0]), sells: [] };
     expect(row(empty, 100)).toMatchObject({ reason: 'Linked wallets hold 0%', ice: 'holds', solid: true });
   });
 

@@ -5,12 +5,13 @@ import { writeFileSync } from 'node:fs';
 
 const base = process.argv[2];
 if (!base) throw new Error('usage: node components/demo/record.mjs <base url>');
-// Первая — LOFI: её показывают пример и падение на лендинге.
+// Первая — LOFI: её показывают пример и падение на лендинге. Остальные — чтобы на $2,000 суммы заметно расходились,
+// причины были разные, а последняя монета держала.
 const coinTypes = [
   '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
-  '0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5::navx::NAVX',
-  '0xee962a61432231c2ede6946515beb02290cb516ad087bb06a731e922b2a5f57a::us::US',
-  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP',
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::FUD',
+  '0x5d1f47ea69bb0de31c313d7acf89b890dbb8991ea8e03c6c355171f84bb1ba4a::turbos::TURBOS',
+  '0x0a48f85a3905cfa49a652bdb074d9e9fabad27892d54afaa5c9e0adeb7ac3cdf::swarm_network_token::SWARM_NETWORK_TOKEN',
 ];
 
 const coins = [];
@@ -35,6 +36,7 @@ for (const [i, coinType] of coinTypes.entries()) {
   // Свечи, переводы и адреса страницы не показывают, а это почти весь ответ: в бандл /check их не берём.
   // Держателя из группы оставляем: model() ищет его в wallets.
   delete token.liquidity.candles;
+  if (i) token.rights.token.iconUrl = null;   // лендинг значков не рисует, а у FUD это картинка на 12 КБ прямо в адресе
   for (const cluster of clusters.clusters) {
     cluster.links = [];
     cluster.wallets = cluster.wallets.filter((address) => address === clusters.largestHolder?.address);
