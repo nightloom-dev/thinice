@@ -1,8 +1,8 @@
 'use client';
 // Монеты этого браузера: за чем следим и что здесь купили (ADR-0031). Сервера за списком нет, хранит localStorage.
-// Он бывает закрыт, полон и испорчен: чужое и сломанное при чтении отбрасываем, о неудачной записи говорим словами.
-import { useSyncExternalStore } from 'react';
+// Записать удаётся не всегда: о неудачной записи говорим словами.
 import type { Stamp, Status } from '../../src/contracts';
+import { stored } from '../stored';
 
 export const RIGHTS = ['sellable', 'mint', 'freeze', 'upgrade'] as const;
 /** Что было у монеты в момент проверки. null — посчитать или проверить не удалось, `why` — почему. */
@@ -42,50 +42,8 @@ const isCoin = (v: unknown): v is Coin => isObject(v)
   && [v.tokens, v.lookedUsd].every((sum) => orNone(sum, isNumber)) && orNone(v.boughtAt, isTime)
   && (v.was === null || isSnapshot(v.was)) && orNone(v.now, isSnapshot) && orNone(v.seen, isSnapshot);
 
-const KEY = 'watch';
-let last: { raw: string | null; coins: Coin[] } | undefined;   // тот же текст — тот же массив: этого ждёт useSyncExternalStore
-
-export function readCoins(): Coin[] {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    // хранилище закрыто: списка нет
-  }
-  if (last?.raw === raw) return last.coins;
-  let coins: Coin[] = [];
-  try {
-    const list: unknown = JSON.parse(raw ?? '[]');
-    if (Array.isArray(list)) coins = list.filter(isCoin);
-  } catch {
-    // не JSON: списка нет
-  }
-  last = { raw, coins };
-  return coins;
-}
-
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener('storage', listener);                // список поменяли в другой вкладке
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-/** undefined — ещё не прочитали: на сервере и в первом кадре. */
-export const useCoins = () => useSyncExternalStore(subscribe, readCoins, () => undefined);
-
-/** false — браузер не дал записать. */
-function keep(change: (coins: Coin[]) => Coin[]): boolean {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(change(readCoins())));
-  } catch {
-    return false;
-  }
-  listeners.forEach((listener) => listener());
-  return true;
-}
+const { read: readCoins, use: useCoins, keep } = stored('watch', isCoin);
+export { readCoins, useCoins };
 const edit = (coinType: string, change: (coin: Coin) => Coin[]) =>
   keep((coins) => coins.flatMap((coin) => (coin.coinType === coinType ? change(coin) : [coin])));
 

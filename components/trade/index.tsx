@@ -12,6 +12,7 @@ import { Verdict } from '../ink/text.tsx';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
+import { useOpened } from '../top-bar/opened';
 import { StampLabel, utc } from '../ui';
 import { DIAGNOSES, LOST_TO, NEEDS, NEXT_TIME, WHY } from '../wallet/diagnoses';
 import { WalletTabs } from '../wallet/tabs';
@@ -118,6 +119,8 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
 export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
   const wallet = report?.sender;
+  const traded = report?.swap;
+  useOpened(traded ? { what: 'Past trade', text: traded.usd === null ? traded.symbol : `${traded.symbol} for ${usd(traded.usd)}` } : undefined);
   // Кнопка исчезнет на время загрузки: фокус переходит на экран сделки.
   const again = onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>;
   const screen = (content: ReactNode) => (

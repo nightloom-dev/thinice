@@ -19,6 +19,7 @@ import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
 import { DEFAULT_LIMITS } from '../swap/view';
+import { useOpened } from '../top-bar/opened';
 import { BADGES, DOT, mapHref, NO_QUEUE_QUOTE, outcomeText, sellsFirst } from '../ui';
 import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
@@ -180,6 +181,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const othersFirst = events.some((e) => e.kind === 'sell');
   const gesture = sum === null || amountUsd === null || !verdict ? undefined
     : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid');
+  useOpened({
+    what: buying ? 'Buying' : 'Holding', text: amountUsd === null ? symbol : `${symbol} for ${usd(amountUsd)}`, back: gesture && sum!,
+    coin: buying && amountUsd !== null ? { coinType, symbol, amountUsd } : undefined, own: custom,
+  });
 
   // Монеты на руках без цены: ждём её или рынка нет — суммы в фразе нет, спросили и не узнали — «Not checked».
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)

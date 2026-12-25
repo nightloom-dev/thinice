@@ -8,6 +8,7 @@ import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
 import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
+import { Purse } from '../../components/top-bar/purse';
 import { CoinType, DOT, Footer, StampLabel, typeParts } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
 import { gluedText as text } from './text';
@@ -72,22 +73,23 @@ test('политика приватности называет сроки хра
 describe('верхняя панель', () => {
   afterEach(() => { at.path = '/'; });
 
-  test('логотип ведёт домой, поиск, разделы и кошелёк', () => {
+  test('логотип ведёт домой, поиск, а страницы и кошелёк — в меню', () => {
     const bar = html(<TopBar />);
     expect(bar).toMatch(/<a [^>]*aria-label="THINICE"[^>]*href="\/"/);
     expect(bar).toContain('role="search"');
     expect(bar.match(/<input/g)).toHaveLength(1);
     expect(bar).toMatch(/^<header class="ti-topbar .*<input/s);   // сюда ставит фокус «Check another token»
-    for (const href of ['/check', '/w', '/post', '/agents']) expect(bar).toContain(`href="${href}"`);
+    expect([...bar.matchAll(/<a [^>]*href="([^"]*)"/g)].map(([, href]) => href)).toEqual(['/', '/post', '/agents']);   // свой кошелёк — после подключения
     expect(text(bar)).toContain('Connect wallet');
   });
 
   test.each([
-    ['/check', 'Trade'], ['/t/0xabc%3A%3Alofi%3A%3ALOFI', 'Trade'], ['/v/k3', 'Trade'], ['/w', 'Wallet'], ['/w/0xa1', 'Wallet'],
-    ['/w/tx/9xYz', 'Wallet'], ['/post', 'X post'], ['/agents', 'For agents'], ['/privacy', undefined],
-  ])('%s — текущий раздел %s', (path, section) => {
+    ['/check', undefined], ['/t/0xabc%3A%3Alofi%3A%3ALOFI', undefined], ['/v/k3', undefined], ['/w', 'In hand now'], ['/w/0xa1', undefined],
+    ['/w/tx/9xYz', undefined], ['/post', 'X post'], ['/agents', 'For agents'], ['/privacy', undefined],
+  ])('%s — в меню отмечено: %s', (path, row) => {
     at.path = path;
-    expect([...html(<TopBar />).matchAll(/aria-current="page"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(section ? [section] : []);
+    const menu = html(<Purse address={`0x${'a1'.repeat(32)}`} />);
+    expect([...menu.matchAll(/aria-current="page"[^>]*><span>([^<]*)</g)].map((m) => m[1])).toEqual(row ? [row] : []);
   });
 
   test.each([
