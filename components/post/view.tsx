@@ -109,7 +109,7 @@ export function splitPost(text: string, quotes: string[], amountUsd?: number) {
   return { lines, rest, lost: quotes.map((_, claim) => claim).filter((claim) => !spans.some((span) => span.claim === claim)) };
 }
 
-// «Not checkable» — без жеста и печатью: этого мы не проверяли.
+// «Not checkable» — ответ пером, но без жеста: слова поста мы не подтвердили и не опровергли.
 const GESTURE = { supported: 'holds', contradicted: 'cracks', 'not checkable': undefined } as const satisfies Record<Status, Ice | undefined>;
 
 /** Штрих на каждом слове: на две строки один штрих прошёл бы между ними. Пишутся они одним жестом. Точка за последним словом от него не отрывается. */
@@ -127,13 +127,13 @@ function Marked({ quote, after, state }: { quote: string; after: string; state?:
   );
 }
 
-/** Ответ на строку и что за ним стоит: с жестом — пером, без него — печатью. `waiting` — место под ответ. */
+/** Ответ на строку и что за ним стоит. Ответ — пером, печатью — только «Not checked»: ответа нет. `waiting` — место под ответ. */
 function Found({ said, state, why, waiting }: { said?: ReactNode; state?: Ice; why?: string; waiting: boolean }) {
   return (
     <>
-      {waiting || state
+      {waiting || said !== undefined
         ? <Pen as="p" className="tw-pen">{said ?? BLANK}{state === 'holds' && <Tick />}</Pen>
-        : <p className="print-lead">{said ?? NOT_CHECKED}</p>}
+        : <p className="print-lead">{NOT_CHECKED}</p>}
       <p className="tw-why fine">{why ?? BLANK}</p>
     </>
   );

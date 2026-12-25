@@ -210,18 +210,12 @@ describe('график «что если»', () => {
     expect(hatches({ 'linked-1': 9 })).toBe(0);                // продали после тебя
   });
 
-  test('под графиком сказано, что это не прогноз; падение SUI названо, если оно в сценарии', () => {
-    expect(text(draw(chart()))).toContain('After “now” only the trades in this scenario move the price. This is not a forecast.');
-    expect(text(draw(chart({ sui: 2 })))).toContain('only the trades and the fall of SUI in this scenario move the price');
-  });
-
-  test('сумма из точной котировки подписана своим временем, без неё — нет', () => {
+  test('сумма из точной котировки стоит у продажи; источников и пояснений под графиком нет', () => {
     const stamp = { source: 'Exact quote', at: '2026-01-02T03:04:00.000Z' };
     const quoted = runScenario({ curves: curve, amountUsd, events: list, at: {}, sellAt: 8, quoted: () => ({ usd: 777, stamp }) });
     const page = text(draw(chart({}, 8, { scenario: quoted })));
     expect(page).toContain('you sell, $777');
-    expect(page).toContain('your sale Exact quote · 2026-01-02 03:04 UTC');
-    expect(text(draw(chart()))).not.toContain('your sale');
+    expect(page).not.toMatch(/Exact quote|UTC|forecast/);
   });
 
   test('одинаковые группы на метках различает номер', () => {

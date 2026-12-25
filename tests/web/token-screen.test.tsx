@@ -360,7 +360,7 @@ describe('четыре исхода (ADR-0027)', () => {
     expect(m.outcomes.map((o) => o.id)).toEqual(['you', 'linked', 'holder', 'all']);
     expect(m.outcomes.find((o) => o.id === 'all')!.tokens).toBe(1_500_000);
     expect(m.answer).toMatchObject({ estimate: true, worst: { outcome: 'all' } });
-    expect(main(render({ clusters: { data: both }, outcome: 'all' }))).toMatch(/and all big sellers sell first\..*Estimate · This is the worst case · /);
+    expect(main(render({ clusters: { data: both }, outcome: 'all' }))).toMatch(/and all big sellers sell first\..*Estimate · This is the worst case/);
   });
 
   test('группы нет — её исхода нет; держатель внутри группы — его исхода нет; продавец один — «All» нет', () => {
@@ -443,9 +443,9 @@ describe('четыре исхода (ADR-0027)', () => {
     const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
     const x = { source: 'cluster', clusterId: 'g1' } as const;
     const base = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp } };
-    const seen = (outcome: OutcomeId) => main(render({ clusters: { data: both }, base, outcome }));
-    for (const outcome of ['you', 'linked'] as const) expect(seen(outcome)).toContain('Cetus Aggregator · 2026-12-22 19:00 UTC');
-    for (const outcome of ['holder', 'all'] as const) expect(seen(outcome)).not.toContain('Cetus Aggregator');
+    const seen = (outcome: OutcomeId) => model(state({ clusters: { data: both }, base, outcome })).answer.stamp;
+    for (const outcome of ['you', 'linked'] as const) expect(seen(outcome)).toEqual(stamp);
+    for (const outcome of ['holder', 'all'] as const) expect(seen(outcome)).toEqual(curve.stamp);
   });
 
   test('держатель без полного обхода — «among analysed wallets» во фразе, на графике и в списке продавцов', () => {
@@ -545,9 +545,7 @@ describe('число и время — одного источника', () => {
     expect(answer).toContain('$960 back');
     expect(text(render({ ...answered(960, null), outcome: 'you' })).split('The exact quote could not price this sale.')).toHaveLength(2);
     expect(m.verdict!.reason.lossUsd).toBe(40);
-    expect(answer).toMatch(/Thin ice\. Your sale lowers [^$]*\. Cetus/);   // потеря — та же сумма, что во фразе: второй раз её нет
-    expect(answer).toContain('Cetus Aggregator');
-    expect(answer).not.toContain('Curve source');
+    expect(answer).toMatch(/Thin ice\. Your sale lowers [^$]*\.(?! Your)/);   // потеря — та же сумма, что во фразе: второй раз её нет
   });
 
   test('ошибка /api/stress — числа и время кривой', () => {
@@ -587,26 +585,12 @@ describe('пока кластеры грузятся, очередь по кла
   });
 });
 
-test('источник и время названы один раз, под фразой; под графиком — только то, у чего другое время или другой источник', () => {
-  const stamp = { source: 'Curve source', at: '2026-12-22T11:00:00Z' };
-  const under = (candlesAt: string, part: Partial<ScreenState> = {}, source = 'GeckoTerminal') => {
-    const data = token();
-    const candles = [0, 1, 2].map((h) => ({ at: `2026-12-22T0${h}:00:00Z`, open: 1, high: 1, low: 1, close: 1, volumeUsd: 1 }));
-    data.liquidity = { ...data.liquidity, candles, stamp: { source, at: candlesAt } };
-    const markup = render({ token: { data }, curve: { data: { ...curve, stamp } }, ...part });
-    return { main: main(markup), chart: text(markup.match(/<p class="fine">After “now”.*?<\/p>/)![0]) };
-  };
-  const same = under('2026-12-22T11:00:40Z', {}, stamp.source);
-  expect(same.main.match(/Curve source · 2026-12-22 11:00 UTC/g)).toHaveLength(1);
-  expect(same.chart).toMatch(/This is not a forecast\.$/);
-  expect(under('2026-12-22T10:58:00Z', {}, stamp.source).chart).toMatch(/This is not a forecast\. Curve source · 2026-12-22 10:58 UTC$/);
-  for (const minute of ['10:58', '11:00']) {
-    expect(under(`2026-12-22T${minute}:00Z`).chart).toMatch(new RegExp(`This is not a forecast\\. GeckoTerminal · 2026-12-22 ${minute} UTC$`));
+test('источник и время — в строках фактов, у главной фразы и под графиком их нет', () => {
+  for (const amountUsd of [1_000, 1e9]) {
+    const [above, facts] = render({ curve: { data: { ...curve, stamp: { source: 'Curve source', at: '2026-12-22T11:00:00Z' } } }, amountUsd }).split('ti-fact');
+    expect(text(above!)).not.toMatch(/Curve source|UTC/);
+    expect(facts).toBeDefined();
   }
-  // Суммы во фразе нет — и подписи под ней: источники называет график.
-  const noSum = under('2026-12-22T11:00:40Z', { amountUsd: 1e9 });
-  expect(noSum.main).not.toContain('Curve source');
-  expect(noSum.chart).toMatch(/GeckoTerminal · 2026-12-22 11:00 UTC ?, Curve source · 2026-12-22 11:00 UTC$/);
 });
 
 describe('причина вердикта и фраза', () => {
@@ -712,7 +696,7 @@ test('связанная группа всё продала, как у US: ст�
 
 test('«Worst case» называет условие: кто продаёт раньше', () => {
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
-  const worst = (data: ClusterReport) => main(render({ clusters: { data }, outcome: 'you' })).match(/Worst case \$[\d,]+ (.*?) ·/)![1];
+  const worst = (data: ClusterReport) => main(render({ clusters: { data }, outcome: 'you' })).match(/Worst case \$[\d,]+ (if .*? sells? first)/)![1];
   expect(worst({ ...report(coins(1_000_000)), largestHolder: holder })).toBe('if all big sellers sell first');
   expect(worst(report(coins(1_000_000)))).toBe('if 3 linked wallets sell first');
   expect(worst({ ...NONE, largestHolder: holder })).toBe('if 1 wallet sells first');
@@ -753,7 +737,6 @@ test('место под фразой — ровно под самый длинн
   // «Safe.» с долей создателя: DEEP со всеми проверками, на любую сумму и при любом исходе.
   const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
   for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply, and we could not check their sale.');
-  // Суммы нет — нет и источника под вердиктом.
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
@@ -762,7 +745,7 @@ test('место под фразой — ровно под самый длинн
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
   for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
-    // Вердикт — 18 px не меньше двух строк, источник — 16 px и 12 px над ним, у обоих line-height 1.35.
+    // Вердикт — 18 px не меньше двух строк, худший случай — 16 px и 12 px над ним, у обоих line-height 1.35.
     const height = (s: typeof seen[number]) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0);
     const tallest = Math.max(...seen.map(height));
     expect([screen, tallest <= held, held - tallest < 24.3]).toEqual([screen, true, true]);
@@ -1029,7 +1012,7 @@ describe('ответ и причины', () => {
     const known = { amountUsd: 100, clusters: { data: { ...rest, clusters: [{ ...creator!, supplyPct: 40 }] } } };
     expect(rows(known)).toContain(`The creator sells first: ${usd(sumOf(model(state(known)), 'all')!)}`);
     expect(answer({ ...known, outcome: 'all' })).toContain(' and the creator sells first.');
-    expect(answer({ ...known, outcome: 'you' })).toMatch(/Worst case \$\d+ if the creator sells first · /);
+    expect(answer({ ...known, outcome: 'you' })).toMatch(/Worst case \$\d+ if the creator sells first/);
     expect(level(render(known))).toBe('Safe if you sell first. The creator holds 40% of supply.');
     // Рядом есть другой продавец.
     const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
@@ -1072,7 +1055,7 @@ describe('ответ и причины', () => {
     expect(answer()).toContain('This is the worst case');
     const you = answer({ outcome: 'you' });
     expect(model(state({ outcome: 'you' })).answer.sumUsd).toBe(sumOf(m, 'you'));
-    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if 3 linked wallets sell first · `);
+    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if 3 linked wallets sell first`);
     // Выбор исхода уровень не меняет; без группы исход один.
     expect(model(state({ outcome: 'you' })).verdict).toEqual(m.verdict);
     expect(model(state({ clusters: { data: NONE }, outcome: 'linked' })).answer.shown).toBe('you');

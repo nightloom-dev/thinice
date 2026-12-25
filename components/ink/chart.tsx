@@ -2,12 +2,12 @@
 // График «что если» (ADR-0031): слева от «сейчас» настоящие свечи печатью, справа пером цена по 12 шагам сценария.
 // Только рисует: цены по шагам и сумма — готовые из runScenario(). Перо — только посчитанное, нет данных — «Not checked».
 // Здесь же `TradeChart` — свечи вокруг прошлой сделки (ADR-0032).
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { priceBands, priceDropPct } from '../../lib/curve.ts';
 import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT, WEEK_HOURS } from '../../lib/thresholds.ts';
-import type { Candle, Curves, LiquidityReport, Stamp } from '../../src/contracts';
+import type { Candle, Curves, LiquidityReport } from '../../src/contracts';
 import type { runScenario, ScenarioEvent } from '../token-screen/scenario.ts';
-import { StampLabel, utc } from '../ui';
+import { utc } from '../ui';
 import { merge, recent, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
@@ -32,8 +32,6 @@ export interface WhatIfChartProps {
   notSent?: { pen: string; price: number | null };
   /** Только свечи и линия: без вкладок и столбца пула. */
   bare?: boolean;
-  /** Источник и время уже названы рядом с графиком: под ним — только то, у чего другое время или другой источник. */
-  told?: Stamp;
   /** Свой сценарий: линейка и чёрные метки. `id` — событие или «sell». */
   onMove?: (id: string, at: number) => void;
   onDrop?: (id: string) => void;
@@ -74,7 +72,7 @@ function Candles({ list, pitch, y }: { list: { x: number; from: number; to: numb
 }
 
 /** График в известной ширине: всё считается в настоящих пикселях. */
-export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, told, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
+export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
   useFonts();
   const [span, setSpan] = useState('short');
   const small = W < 620;
@@ -203,11 +201,6 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
       `After ${hours(sellAt)}: ${sold}, price ${say(sale)}`,
     ]),
   ].join('. ');
-  const stamps = [
-    { stamp: past.length ? liquidity!.stamp : undefined }, { stamp: curves?.stamp },
-    // Сумма из точной котировки: у неё своё время.
-    { whose: 'your sale ', stamp: run?.stamp },
-  ].flatMap(({ whose, stamp }) => (stamp && !(told && told.source === stamp.source && utc(told.at) === utc(stamp.at)) ? [{ whose, stamp }] : []));
   const stroke = (d: string, kind = 'pen', on?: number, key?: string) => d
     && <path key={key} className={`ti-stroke ti-stroke-${kind}`} d={d} pathLength={1} data-ink={on === undefined ? 'line' : 'strike'} data-ink-on={on} />;
 
@@ -250,10 +243,6 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
         <TimeTags {...{ tags, axis, step, onDrop }} onMove={onMove ?? (() => {})} x={X} max={lastStep} width={W}
           marks={[[nowX, 'now'], ...(small ? [5, 11] : [2, 5, 8, 11]).map((i) => [X(i), hours(i)] as const)]} />
       </div>
-      <p className="fine">
-        {!notSent && `After “now” only the trades${drawn.some((e) => e.kind === 'sui') ? ' and the fall of SUI' : ''} in this scenario move the price. This is not a forecast. `}
-        {stamps.map(({ whose, stamp }, i) => <Fragment key={i}>{i > 0 && ', '}{whose}<StampLabel stamp={stamp} /></Fragment>)}
-      </p>
       {run && (
         // Прячем обёртку: сама таблица не сжимается до 1px и растягивает страницу на телефоне.
         <div className="ti-sr">
