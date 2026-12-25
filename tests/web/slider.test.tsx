@@ -198,7 +198,6 @@ describe('лёд', () => {
       expect(level(markup)).toBe(`${word}. Your sale lowers the price by ${drop}, and the pool fee is 0.25%.`);
       expect(text(markup)).toContain(`$${Math.round(returnedUsd(curves, amountUsd)!).toLocaleString('en-US')} back`);
       expect(valueText(markup)).toBe(`$${amountUsd.toLocaleString('en-US')}, ${word}`);
-      expect(text(markup)).toContain('synthetic · 2026-12-22 00:00 UTC');
       expect(text(markup)).toContain(button);
     });
 

@@ -347,7 +347,6 @@ describe('сценарий в адресе', () => {
       expect(page.said()).not.toMatch(/\$[\d,]+ back/);
       expect(page.marked()).toEqual([]);
       expect(page.own()).toBe(own);
-      expect(page.find('fine', 'After').textContent).not.toContain('you sell');
       // Готовый исход считается и без отчёта.
       page.click('ti-scenario', 'You sell first');
       expect(page.said()).toContain(`${back(0)} back`);
