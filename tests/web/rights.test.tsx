@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Contract } from '../../components/facts/contract.tsx';
 import type { ScreenState } from '../../components/token-screen/model';
 import { token } from '../../e2e/mocks';
 import type { Check, TokenResponse } from '../../src/contracts';
+import { fontWidth } from './font';
 import { text } from './text';
 
 const NOTE = 'The creator can still change the code, but not the supply or balances.';
@@ -41,7 +43,7 @@ describe('права и продаваемость', () => {
     // Источник у всех проверок один и написан один раз, со временем; место под него занято до ответа.
     expect(text(markup).match(/Sui GraphQL/g)).toHaveLength(1);
     expect(text(markup)).toContain('Sui GraphQL · 2026-12-22 12:00 UTC');
-    expect(render()).toContain('<p class="fine">\u00a0</p><p class="fine">Coin address');
+    expect(render()).toContain('<p class="fine rights-from">\u00a0</p><p class="fine">Coin address');
     expect(text(markup)).not.toMatch(/Warning|Danger/);
   });
 
@@ -53,11 +55,24 @@ describe('права и продаваемость', () => {
     expect(items(markup)[0]).toBe(`Minting ${word} ${reason}.`);
   });
 
-  test('рынка нет: об этом сказал другой источник — он назван у каждой проверки', () => {
+  test('рынка нет: об этом сказал другой источник — он назван под списком, и место под него занято до ответа', () => {
     const data = { ...sample(), sellable: { ...check('sellable', 'Sellability', 'No market to sell this coin', 'danger'), source: 'Cetus Aggregator' } };
-    const rows = items(render(data));
-    expect(rows[0]).toBe('Minting OK No one can mint more. Source: Sui GraphQL');
-    expect(rows[3]).toBe('Sellability Danger No market to sell this coin. Source: Cetus Aggregator');
+    const markup = render(data);
+    // В строках проверок источника нет: после ответа они не выше, чем до него.
+    expect(items(markup)[0]).toBe('Minting OK No one can mint more.');
+    expect(items(markup)[3]).toBe('Sellability Danger No market to sell this coin.');
+    expect(markup + render()).not.toContain('<small>');
+    const from = markup.match(/<p class="fine rights-from">(.*?)<\/p>/)![1]!.replace(/<[^>]*>/g, '');
+    expect(from.replaceAll('\u00a0', ' ')).toBe('Sui GraphQL · 2026-12-22 12:00 UTC, Sellability: Cetus Aggregator');
+
+    const size = fontWidth('public/fonts/besley-400.ttf'), width = (words: string) => size(words) * 16;
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    const phone = Number(css.match(/^@media \(max-width: (\d+)px\) \{ \.rights-from \{ min-height: 2lh; \} \}$/m)![1]);
+    // Шире — одна строка при любых цифрах (ноль самый широкий): по бокам по 20 px, полоса прокрутки 17, `.detail p` — 60ch.
+    expect(width(from.replace(/\d/g, '0'))).toBeLessThanOrEqual(Math.min(phone + 1 - 2 * 20 - 17, 60 * width('0')));
+    // Уже, до 320 px, — две.
+    const [, first, second] = from.match(/^(.*) (UTC, .*)$/)!;
+    expect(Math.max(width(first!), width(second!))).toBeLessThanOrEqual(320 - 2 * 20);
   });
 
   test('загрузка', () => {
