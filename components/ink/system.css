@@ -252,7 +252,7 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-log tbody .ti-log-print { width: 380px; font-size: 26px; }
 .ti-pair { display: inline-flex; align-items: center; gap: 22px; }
 .ti-pair > .ti-pen { font-size: 46px; line-height: .8; }
-.ti-pair .ti-tick { width: 24px; height: 28px; margin: -4px 0 0 10px; }
+.ti-pair .ti-tick { width: 24px; height: 28px; margin: -4px 0 0 10px; } .ti-log-print > .ti-tick { display: block; width: 24px; height: 28px; margin: 0; }
 @container (max-width: 820px) {
   .ti-log thead { display: none; }
   .ti-log, .ti-log tbody { display: block; }

@@ -176,8 +176,10 @@ you, press a crossed-out one to undo.» — прямо над кругами; п
 
 - In hand now: «Your wallet shows $X», пером «$Y back»; таблица Coin, On paper, In hand, Why; непроверенная — «Not checked»,
   от двух — одна раскрывающаяся строка «8 coins not checked. No price or no exit quote right now».
-  В Why — ещё срок продажи по `EXIT_VOLUME_PCT` оборота в день («Selling 5% of the daily volume a day, it takes 45 days»), если он
-  больше дня, а позиция — от `GRID_MIN_USD`, и доля выпуска от 1 %. Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
+  В Why — ещё срок продажи («Takes 45 days to sell»), если он больше дня, а позиция — от `GRID_MIN_USD`, и доля выпуска от 1 %.
+  Правило срока — один раз под таблицей: «Days to sell: at 5% of the coin’s daily volume a day.» (`EXIT_VOLUME_PCT`).
+  Имя монеты и её тип — вместе, один под другим, суммы — на уровне имени; на узком экране причина стоит между ними.
+  Монета почти ничего не теряет — «Sells close to its paper price», не пусто;
   на руки больше чем на 3 % выше бумаги — «Sells for 5% more than on paper».
   У «is the market» сразу сказано, что своя же продажа уронит цену.
 - How it trades: 30 дней, можно 7; число сделок и пером — сумма ошибок. Найденная ошибка — рисунок (`Mistake`), цена «$420 lost» и
@@ -186,10 +188,13 @@ you, press a crossed-out one to undo.» — прямо над кругами; п
   (`checked`): не всё — «We could not fully check for:», а не «None found:». Название найденной — `print-event`, непроверенные и
   ненайденные — `print-base`. Под списком сделок — «Check a trade» на `/check`, ниже сноска: сначала о сделках периода, потом про 90
   дней («In the last 30 days: 3 of 7 trades were not fully checked. Across all 90 days: 21 trades were only partly checked…»),
-  сразу под ней «Try again».
-  Ниже — все сделки периода, десять и «Show all»: с ошибкой — кольцо и её цена, без ошибок и с `checked: true` — галочка
-  (ADR-0034). Проверено не всё или поля нет (старый кэш) — без знака.
-  Сумм нет у трёх сделок и больше — одна фраза над списком, в строках мелко «No amount» (вслух — «Amount not checked»).
+  сразу под ней «Try again», если о ценах не сказано уже над списком.
+  Ниже — все сделки периода, десять и «Show all»: с ошибкой — кольцо и её цена, без ошибок и с `checked: true` — галочка,
+  вслух «Clean trade» (ADR-0034). Проверено не всё или поля нет (старый кэш) — без знака.
+  Сумм нет у трёх сделок и больше — над списком одна фраза «Dollar amounts are missing: no price data came.» и сразу за ней
+  «Try again», в строках мелко «No amount» (вслух — «Amount not checked»). Суммы нет ни у одной — в строках о ней ни слова, а сноска
+  причину не повторяет. «A trade with no tick or ring…» — только когда на экране есть хотя бы одна отметка;
+  сумм нет ни у одной — колец не бывает, и фраза без «or ring».
   Ошибка `thin_ice` на экране — «Too big»: «Thin ice» — слова вердикта (ADR-0027).
 - Watching: монеты из `localStorage` этого браузера, снимок против новой проверки; кошелёк не нужен. Сравнить не с чем —
   «Could not compare», а не «all quiet». Изменилось — ещё и строка новости под шапкой любой страницы, кроме самой
