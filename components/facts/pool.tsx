@@ -113,10 +113,12 @@ export function Pool({ state, m }: FactProps) {
           <Source stamp={token.data?.liquidity.stamp} />
         </div>
       </div>
-      <Checks checks={checks} error={token.error?.message} held={!!held} />
+      <Checks checks={checks} error={token.error?.message} held={!!held} apart />
       {/* Сутки и 4 часа уже названы в «Entry timing». */}
       {entry && entry.check.status !== 'unknown' && (
-        <p className={cx('fine', held)}>7d range: {entry.range7dPct === null ? 'not available' : `price at ${entry.range7dPct.toFixed(0)}%`}</p>
+        <p className={cx('fine', held)}>
+          {entry.range7dPct === null ? '7-day range: not available.' : `Price is at ${entry.range7dPct.toFixed(0)}% of its 7-day range (0% is the low, 100% is the high).`}
+        </p>
       )}
     </div>
   );

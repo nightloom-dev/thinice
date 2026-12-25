@@ -262,7 +262,7 @@ describe('внутри строки фактов', () => {
     await ask();
     expect(rows()).toBe(19);
     // Старых чисел не видно: ни таблицы с кнопкой, ни проверок, ни момента входа.
-    for (const old of [/dex19\./, /Show fewer/, /Source: /, /7d range: /]) expect(unseen()).toMatch(old);
+    for (const old of [/dex19\./, /Show fewer/, /Source: /, /7-day range/]) expect(unseen()).toMatch(old);
     expect(unseen()).not.toContain('Pool fee');
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.ti-fact .is-empty { visibility: hidden; }');
     expect(screen.row('Pool')).toMatch(/Shown by trackers\s*Price falls 10%/);
@@ -289,7 +289,7 @@ describe('внутри строки фактов', () => {
     await screen.unfold('Contract');
     await pass(SCREEN_STALE_MS);
     const row = screen.row('Contract');
-    const old = [/One address can mint more/, /The package can be upgraded, but an upgrade cannot change the supply/, /A test sale went through/, /Source: /, /The creator can still change the code, but not the supply or balances\./, /Creator: /];
+    const old = [/One address can mint more/, /The package can be upgraded, but an upgrade cannot change the supply/, /A test sale went through/, /The creator can still change the code, but not the supply or balances\./, /Creator: /];
     for (const words of old) expect(row).toMatch(words);
     expect(screen.empty()).toEqual([]);
 

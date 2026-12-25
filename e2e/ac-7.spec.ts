@@ -12,5 +12,5 @@ test("AC-7: без Claude API цифры и вердикт те же, текст
       await page.getByRole("group", { name: "Outcomes" }).getByRole("button", { name: /You sell first/ }).innerText(),
     ];
   };
-  expect(await read("template", "template")).toEqual(await read("ai", "written by AI"));
+  expect(await read("template", "written by rules")).toEqual(await read("ai", "written by AI"));
 });

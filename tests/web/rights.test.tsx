@@ -32,13 +32,16 @@ describe('права и продаваемость', () => {
     const markup = render(sample());
     expect(markup).toContain('aria-label="Token rights"');
     expect(items(markup)).toEqual([
-      'Minting OK No one can mint more. Source: Sui GraphQL',
-      'Freezing OK No deny list. Source: Sui GraphQL',
-      'Upgrades OK The package can be upgraded, but an upgrade cannot change the supply. Source: Sui GraphQL',
-      'Sellable OK A test sale went through. Source: Sui GraphQL',
+      'Minting OK No one can mint more.',
+      'Freezing OK No deny list.',
+      'Upgrades OK The package can be upgraded, but an upgrade cannot change the supply.',
+      'Sellable OK A test sale went through.',
     ]);
     expect(markup).toContain(`<p>${NOTE}</p>`);
+    // Источник у всех проверок один и написан один раз, со временем; место под него занято до ответа.
+    expect(text(markup).match(/Sui GraphQL/g)).toHaveLength(1);
     expect(text(markup)).toContain('Sui GraphQL · 2026-12-22 12:00 UTC');
+    expect(render()).toContain('<p class="fine">\u00a0</p><p class="fine">Coin address');
     expect(text(markup)).not.toMatch(/Warning|Danger/);
   });
 
@@ -47,7 +50,14 @@ describe('права и продаваемость', () => {
     ['unknown', 'Not checked', 'The TreasuryCap was not found: it may be wrapped'],
   ] as const)('AC-2: %s — слово и причина', (status, word, reason) => {
     const markup = render(sample(check('mint', 'Minting', reason, status)));
-    expect(items(markup)[0]).toBe(`Minting ${word} ${reason}. Source: Sui GraphQL`);
+    expect(items(markup)[0]).toBe(`Minting ${word} ${reason}.`);
+  });
+
+  test('рынка нет: об этом сказал другой источник — он назван у каждой проверки', () => {
+    const data = { ...sample(), sellable: { ...check('sellable', 'Sellability', 'No market to sell this coin', 'danger'), source: 'Cetus Aggregator' } };
+    const rows = items(render(data));
+    expect(rows[0]).toBe('Minting OK No one can mint more. Source: Sui GraphQL');
+    expect(rows[3]).toBe('Sellability Danger No market to sell this coin. Source: Cetus Aggregator');
   });
 
   test('загрузка', () => {

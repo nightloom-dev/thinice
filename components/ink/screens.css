@@ -15,6 +15,9 @@ main { padding-top: var(--space-4); }
 .text::after { content: ""; position: absolute; inset: 50% -6px auto; height: 44px; transform: translateY(-50%); }
 .text:hover { color: var(--ink-soft); }
 .text[aria-pressed="true"] { font-weight: 700; text-decoration: none; color: var(--ink); }
+/* A link inside the text: 40px to press, the line stays. No more than 40: the coin and its creator stand on neighbouring lines. */
+:is(.foot, .detail, .holders .fine) a:not(.ti-btn) { position: relative; }
+:is(.foot, .detail, .holders .fine) a:not(.ti-btn)::after { content: ""; position: absolute; inset: 50% -6px auto; height: max(100%, 40px); transform: translateY(-50%); }
 :is(.text, .fact > button, .step button, .sum, .tabs a, .tabs button, .hint button, .hint a, .tries button, .connect .examples button, .frame a):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .btns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); font-weight: 600; }
@@ -175,7 +178,6 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
 .detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
 .detail.pools-at p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
-.detail summary { padding: 11px 0; cursor: pointer; } .detail details li { line-height: 32px; }
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail code { font: inherit; } .detail a { color: inherit; }
 .pools-box { container-type: inline-size; overflow-x: auto; }
 /* Five columns need about 430px. Narrower, a pool takes two lines: the pair and the fee go under the DEX. The 6px keep the focus line whole. */
@@ -550,8 +552,9 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 @media (max-width: 660px) { .map-far > :is(.map-note, .map-missing) { text-align: center; } }
 /* The tallest answer has its place at once: pressing a wallet moves neither the circles nor the list. */
 .holders .main { min-height: min(29vw + 15px, 400px); overflow-wrap: anywhere; } .holders .outs { min-height: 180px; } .map-wait { min-height: 420px; }
-.holders summary { padding: 11px 0; cursor: pointer; } .holders details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); } .holders details li { line-height: 44px; }
-.holders details a { display: block; } .map-coin { overflow-wrap: anywhere; }
+:is(.holders, .detail) summary { padding: 11px 0; cursor: pointer; } :is(.holders, .detail) details ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+:is(.holders, .detail) details li { line-height: 44px; } :is(.holders, .detail) details a { display: block; } .proof .fine + details { margin-top: var(--space-2); }
+.map-coin { overflow-wrap: anywhere; } .map-coin code { font: inherit; }
 @media (max-width: 860px) { .holders .main { min-height: max(336px, 29vw + 113px); } }
 
 /* after the purchase */

@@ -65,11 +65,11 @@ describe('список кластеров', () => {
   test('пустые группы свёрнуты в одну строку, creator с монетами остаётся', () => {
     const none = (id: string): Cluster => ({ ...LINKED, id, tokens: '0', supplyPct: 0, valueUsd: 0 });
     const shown = text(render({ ...REPORT, clusters: [LINKED, none('b'), none('d'), CREATOR] }));
-    expect(shown).toContain('2 more groups hold nothing now');
+    expect(shown).toContain('2 more groups hold nothing now.');
     expect(shown.match(/3 linked wallets \d/g)).toHaveLength(1);
     expect(shown).toContain('The creator');
     const allEmpty = text(render({ ...REPORT, clusters: [none('b')] }));
-    expect(allEmpty).toContain('1 group holds nothing now');
+    expect(allEmpty).toContain('1 group holds nothing now.');
     expect(allEmpty).not.toContain('No linked');
   });
 

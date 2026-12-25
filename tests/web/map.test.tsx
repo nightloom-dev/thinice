@@ -113,7 +113,7 @@ describe('карта открылась', () => {
     expect(map.seen()).not.toMatch(/Not checked|At least/);
     // Найденные уже всё продали — те же слова, один раз; связанных не нашли — «Not checked».
     const start = 'The check is not complete: ';
-    expect(partial(start, [{ ...LINKED, tokens: '0', supplyPct: 0 }, CREATOR]).seen()).toContain(`nothing now The check is not complete. ${why} How we link wallets ${scope}`);
+    expect(partial(start, [{ ...LINKED, tokens: '0', supplyPct: 0 }, CREATOR]).seen()).toContain(`nothing now. The check is not complete. ${why} How we link wallets ${scope}`);
     expect(partial(start, [CREATOR]).seen()).toContain(`Not checked. ${start}${why} How we link wallets ${scope}`);
   });
 });
@@ -362,7 +362,7 @@ describe('данных нет или мало', () => {
 
   test('группа всё продала — не продавец, но названа', () => {
     const map = screen(report({ clusters: [LINKED, { ...LINKED, id: 'linked-3', wallets: range(30, 3), tokens: '0', supplyPct: 0 }] }));
-    expect(map.seen()).toContain('1 group holds nothing now');
+    expect(map.seen()).toContain('1 group holds nothing now.');
     expect(map.seen()).not.toContain('All big sellers');
   });
 

@@ -444,7 +444,7 @@ describe('Holders внутри', () => {
     expect(inside).toMatch(new RegExp(`3 linked wallets 6\\.7% of supply Hold 1\\.5K fewer tokens than a day ago \\(under 0\\.01% of supply\\) Worth \\$[\\d,]+ if sold at once \\${money(queueUsd(curve, 1_000, 4_000_000)!)} Put on the chart`));
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
-    expect(inside).toContain('1 more group holds nothing now');
+    expect(inside).toContain('1 more group holds nothing now.');
     expect(inside).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
     expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
     expect(inside.match(/100 wallets checked|Wallets analysed/g)).toEqual(['100 wallets checked']);   // только в самой строке
@@ -556,7 +556,7 @@ describe('Pool внутри', () => {
     expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity. Source: Sui GraphQL');
     expect(inside).toContain('Volume quality Not checked No trade data for the last 24 hours');
     expect(inside).toContain('Entry timing OK Mid-range');
-    expect(inside).toContain('7d range: price at 50%');
+    expect(inside).toContain('Price is at 50% of its 7-day range (0% is the low, 100% is the high).');
     expect(links(markup(part, 'pool'))).toEqual([`https://suiscan.xyz/mainnet/object/${token().liquidity.mainPool}`]);
     // Пулов несколько — объём за сутки назван и вместе: в закрытую строку он не помещается.
     const { liquidity } = token();
@@ -583,11 +583,46 @@ describe('Pool внутри', () => {
   });
 });
 
+test('Pool: место под источник занято в каждой строке до ответа', () => {
+  const lines = (part: Partial<ScreenState>) => markup(part, 'pool').match(/<small>[^<]*<\/small><\/div><\/li>/g);
+  expect(lines({ token: {} })).toEqual(Array(4).fill('<small>\u00a0</small></div></li>'));
+  // Даже если все источники совпали, строки остаются на местах.
+  const data = { ...token(), lp: check('lp', 'ok', 'Liquidity concentration', 'Many owners'), volume: check('volume', 'ok', 'Volume quality', 'Many traders') };
+  expect(lines({ token: { data } })).toEqual(Array(4).fill('<small>Source: Sui GraphQL</small></div></li>'));
+});
+
+describe('ссылки внутри текста', () => {
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  const short = (whole: string) => [...whole.matchAll(/<a ([^>]*)>0x\w{4}…\w{4}<\/a>/g)].map(([, attrs]) => attrs!.includes('class="ti-nowrap"'));
+
+  test('короткий адрес не переносится нигде, а имя DEX и полный тип монеты — могут', () => {
+    const holders = markup({ clusters: { data: report({ largestHolder: HOLDER }) }, wider: { data: curve } }, 'holders');
+    expect(short(holders)).toEqual([true, true, true, true]);
+    expect(short(markup({}, 'contract'))).toEqual([true]);
+    expect(short(markup(proof(), 'simulation'))).toEqual([true]);
+    expect(markup({}, 'pool')).not.toContain('ti-nowrap');
+    expect(markup({}, 'contract').match(/ti-nowrap/g)).toHaveLength(1);
+    expect(readFileSync('components/ink/system.css', 'utf8')).toContain('.ti-nowrap { white-space: nowrap; }');
+  });
+
+  test('нажать можно на 40 px, и соседние не перекрываются', () => {
+    const zone = Number(css.match(/^:is\(\.foot, \.detail, \.holders \.fine\) a:not\(\.ti-btn\)::after \{[^}]*height: max\(100%, (\d+)px\); transform: translateY\(-50%\); \}$/m)![1]);
+    expect(zone).toBeGreaterThanOrEqual(40);
+    // Список адресов: строка не ниже зоны.
+    expect(Number(css.match(/:is\(\.holders, \.detail\) details li \{ line-height: (\d+)px; \}/)![1])).toBeGreaterThanOrEqual(zone);
+    // Создатель — следующей строкой под типом монеты (.fine: отступ 12 px). Тип длиннее одной строки: его зона — сами строки, 26.8 px у Besley.
+    expect(12 + 16 * 1.35).toBeGreaterThanOrEqual(zone / 2 + 26.8 / 2);
+    // Пулы: поля строки по 12 px и черта; уже 480 px под DEX стоит ещё и пара.
+    expect(css).toMatch(/^\.pools th, \.pools td \{ padding: 12px 12px 12px 0; border-top: 1px/m);
+    expect(12 + 16 * 1.35 + 12 + 1).toBeGreaterThanOrEqual(zone);
+  });
+});
+
 describe('Token rights', () => {
   test('AC-1: всё «OK», UpgradeCap — пояснение, ссылки на монету и создателя', () => {
     const whole = markup({}, 'contract');
     const inside = region(whole, 'Token rights');
-    expect(inside).toContain('Minting OK No one can mint more. Source: Sui GraphQL');
+    expect(inside).toContain('Minting OK No one can mint more. Freezing');
     expect(inside).toContain('Freezing OK No deny list');
     expect(inside).toContain('Upgrades OK The package can be upgraded, but an upgrade cannot change the supply');
     expect(inside).toContain('Sellable OK A test sale went through');
@@ -670,7 +705,7 @@ describe('Explanation', () => {
 
   test('текст по строкам, кто написал, время цен', () => {
     const inside = region(markup(explain()), 'Explanation');
-    expect(inside).toContain('Explanation template');
+    expect(inside).toContain('Explanation written by rules');
     expect(inside).toContain('Selling moves this pool a lot. Start small.');
     expect(inside).toContain('Prices in this text · 2026-12-22 12:00 UTC');
     expect(region(markup(explain({ by: 'ai', pricesAt: null })), 'Explanation')).toMatch(/^Explanation written by AI .*(?<!UTC)$/);

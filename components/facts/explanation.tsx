@@ -6,7 +6,7 @@ import { UNKNOWN } from '../smart-input';
 import { BADGES, DOT, usdSmall, utc } from '../ui';
 import { BLANK, type FactProps } from './parts.tsx';
 
-const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'template' };
+const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'written by rules' };
 /** Суммы в ответе сервера — с центами, на экране они без центов. Цифр от модели в тексте нет (INV-15): все суммы вставил код. */
 const noCents = (text: string) => text.replace(/\$[\d,]+\.\d{2}\b/g, (sum) => usdSmall(Number(sum.replace(/[$,]/g, ''))));
 

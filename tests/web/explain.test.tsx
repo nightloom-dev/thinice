@@ -30,7 +30,7 @@ const render = (explain: Omit<NonNullable<ScreenState['explain']>, 'amountUsd'> 
 describe('объяснение', () => {
   test.each([
     ['ai', 'written by AI'],
-    ['template', 'template'],
+    ['template', 'written by rules'],
   ] as const)('AC-7: автор %s помечен, строки, источник и время', (by, label) => {
     const markup = render({ data: sample(by) }, 'cracking');
     expect(markup).toContain('aria-label="Explanation"');

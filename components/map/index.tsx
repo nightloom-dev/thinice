@@ -143,7 +143,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
           {i === lastGroup && incomplete && <p className="fine">{incomplete}</p>}
         </Fragment>
       ))}
-      {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now</p>}
+      {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now.</p>}
       {gap.length > 0 && <p className="fine">{sentence(gap.join('. '))}</p>}
       {method.length > 0 && (
         <details>
