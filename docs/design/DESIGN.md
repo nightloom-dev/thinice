@@ -136,7 +136,7 @@
 fee», когда комиссию главного пула источник не сообщает. Из-за них кнопки нет, причина остаётся; у комиссии
 вместо «Not checked» — «Not reported», как в таблице пулов.
 
-Под фактами — абзац Explanation с пометкой «template» или «written by AI». Не пришёл — «No explanation.», причина и «Try again»,
+Под фактами — абзац Explanation с пометкой «written by rules» или «written by AI». Не пришёл — «No explanation.», причина и «Try again»,
 если повтор может помочь: спрашивает только этот абзац.
 
 **Состояния.** Ждём: печать сразу, пером «reading the pool», суммы исходов пусты. Пул не ответил: «the pool didn’t
@@ -253,7 +253,7 @@ contradicted, not checkable остаются словами. Названо од
 Меняешь имя — правь `e2e/` в той же задаче и пиши об этом в причине закрытия. Новое имя должно проверять то же самое.
 
 - `region`: Token rights (Minting, Freezing, Upgrades; «OK», «Danger»; «The creator can still change the code,
-  but not the supply or balances»), Live simulation, Explanation («template», «written by AI»),
+  but not the supply or balances»), Live simulation, Explanation («written by rules», «written by AI»),
   Claims in the post (supported, contradicted, not checkable), Mistakes
 - `status` «Verdict» со словом solid, cracking или broken; `group` «You keep if price returns»; один `slider` с `aria-valuetext`
 - Кнопки: «Check against live network state», «Share», «Fix this trade», «Connect wallet»; без кошелька нет «Sign…»
