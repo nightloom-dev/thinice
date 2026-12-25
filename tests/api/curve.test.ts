@@ -70,6 +70,24 @@ test.each([
   expect(xMax((await handle({}, store)()).body)).toBeCloseTo(expected * 1_000_000, 0);
 });
 
+test("на сумму всех продавцов маршрута нет — кривая доходит до крупнейшего из них", async () => {
+  // Числа LOFI 25.12: группа 66.6M, держатель вне её 47.4M, выше 80M агрегатор маршрута не даёт.
+  const report = { clusters: [group("linked", 66n, "0xa")], largestHolder: { address: "0xc", tokens: millions(47n) } };
+  const upTo = (limit: bigint): Quoter => ({
+    quote: async (from, to, amount) => (from === TYPE && amount > BigInt(millions(limit)) ? null : pool.quote(from, to, amount)),
+  });
+  const curve = async (limit: bigint) => {
+    const store = memoryStore();
+    await store.set(`cache:clusters:${TYPE}`, JSON.stringify({ value: report, at: "2026-12-22T00:00:00Z" }), 600);
+    return (await handle({ quoter: upTo(limit) }, store)()).body;
+  };
+  expect(xMax(await curve(80n))).toBeCloseTo(66_000_000, 0);
+  // И до него маршрута нет — остаётся та из двух кривых, что достаёт дальше.
+  const short = (await curve(60n)).sell.at(-1)!.tokens;
+  expect(short).toBeGreaterThan(30_000_000);
+  expect(short).toBeLessThan(60_000_000);
+});
+
 test.each([
   ["нет маршрута", { quoter: { quote: async () => null } }, 422, "NO_MARKET"],
   ["нет монеты", { sui: sui(false) }, 404, "TOKEN_NOT_FOUND"],
