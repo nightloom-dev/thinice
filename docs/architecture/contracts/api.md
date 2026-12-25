@@ -68,8 +68,8 @@ interface CardSnapshot {              // SPEC §11.3
 
 ## Общие правила
 
-- Вход — `zod`, иначе `INVALID_INPUT`. Лимит на IP — `RATE_LIMITED`. Числа в запросах, кроме `amountUsd` и
-  параметров свопа, не принимаем.
+- Вход — `zod`, иначе `INVALID_INPUT`. Лимит на IP — `RATE_LIMITED`; запросы внутри экрана считаются
+  отдельно от проверок (ADR-0036). Числа в запросах, кроме `amountUsd` и параметров свопа, не принимаем.
 - Отказ одного источника не роняет ответ: его часть — `unknown`.
 - В каждом ответе с цифрами есть `stamp`, кроме `CheckResult`, `ExplainResponse` и `CardSnapshot`: у них `pricesAt` — время
   кривой (ADR-0023, ADR-0029), и `SimulateResponse`: он не кэшируется, момент задаёт `checkpoint` (ADR-0024). Откуда пришёл пост, в
@@ -88,6 +88,6 @@ interface CardSnapshot {              // SPEC §11.3
 | Ключ | Что | Срок |
 | --- | --- | --- |
 | `cache:<маршрут>:<вход>` | ответ маршрута | SPEC §9 |
-| `rate:<вид>:<ip>` | счётчик, вид — `check` или `ai` | 60 с |
+| `rate:<вид>:<ip>` | счётчик, вид — `check`, `ai` или `screen` (ADR-0036) | 60 с |
 | `card:<id>` | `CardSnapshot` | 90 дней |
 | `holders:<coinType>` | `HolderScan` из `npm run scan -- --holders <coinType>` (ADR-0024) | до следующего прогона |
