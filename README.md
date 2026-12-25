@@ -82,6 +82,10 @@ The answer holds the verdict (`solid`, `cracking` or `broken`), what comes back 
 the exit queue, every check with its source, and the checkpoint number. `pricesAt` is the time of the prices: it can be older
 than `generatedAt`, the time of the answer.
 
+`iceHoldsUsd` is the largest amount that still brings back at least 97% if you sell first; who could sell before you is in
+`queue`. `0` means that no amount is safe, or that a rights, sell or linked-wallet check is not finished: look for `unknown`
+in `checks`.
+
 `queue` is who could sell before you. `null` means that no such seller was found, unless the `clusters` check is `unknown`:
 then linked wallets were not checked, and `null` is not a sign of safety. The reason is in the `detail` of that check. Ask
 again a little later only if it says "still checking".
