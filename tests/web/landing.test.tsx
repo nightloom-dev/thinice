@@ -27,7 +27,7 @@ test('ссылки: проверка, пример с LOFI, код и четыр
   const demo = tokenHref(coinType, putUsd);
   expect(demo).toMatch(/::LOFI|%3A%3ALOFI/);
   expect(links).toEqual([
-    ['Demo', demo], ['Code', 'https://github.com/nightloom-dev/thinice'], ['Check a trade', '/check'],
+    ['Code', 'https://github.com/nightloom-dev/thinice'], ['Check a trade', '/check'],
     ...coins.map((coin) => [coin.token.rights.token.symbol, tokenHref(coin.coinType, putUsd)]),
     [`Real sums from ${day(curve.stamp.at)}: LOFI, ${usd(putUsd)}`, demo], ['Check a trade', '/check'],
   ]);

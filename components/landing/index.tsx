@@ -26,10 +26,7 @@ function Hero({ lost }: { lost: string }) {
           <Pen><Raised>{lost}</Raised><i className="tip-dollar" /></Pen>
         </span>
       </h1>
-      <div className="what">
-        <p className="print-says">Bad-trade detector for{'\u00a0'}Sui</p>
-        <Button variant="primary" href="/check">Check a trade</Button>
-      </div>
+      <p className="what print-says">Bad-trade detector for{'\u00a0'}Sui</p>
     </Writing>
   );
 }
@@ -63,10 +60,10 @@ export function Landing() {
   return (
     <div className="land ti-page">
       <Writing as="header" className="top" answer="landing top" cssMs={400}>
-        <Wordmark size={34} />
-        <nav className="print-row" aria-label="For judges">
-          <Link href={check} prefetch={false}>Demo</Link>
+        <Wordmark />
+        <nav className="print-row" aria-label="Site">
           <a href="https://github.com/nightloom-dev/thinice">Code</a>
+          <Button variant="primary" size="sm" href="/check">Check a trade</Button>
         </nav>
       </Writing>
       <main>

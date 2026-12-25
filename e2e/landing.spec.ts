@@ -6,9 +6,8 @@ test("лендинг: заголовок одной фразой, «Check a trad
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /^Buy now, bye \$[\d,]+$/ })).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "For judges" });
-  await expect(nav.getByRole("link", { name: "Demo" })).toHaveAttribute("href", `/t/${encodeURIComponent(LOFI)}?amount=2000`);
-  await page.getByRole("link", { name: "Check a trade" }).first().click();
+  await expect(page.getByRole("link", { name: /^Real sums from/ })).toHaveAttribute("href", `/t/${encodeURIComponent(LOFI)}?amount=2000`);
+  await page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Check a trade" }).click();
   await expect(page).toHaveURL(/\/check$/);
 });
 
