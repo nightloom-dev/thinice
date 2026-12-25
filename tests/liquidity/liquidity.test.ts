@@ -50,8 +50,12 @@ test('цифры входа: диапазоны 24ч и 7д, изменение 
   expect(entryTiming(candles, NOW).check).toMatchObject({ id: 'entry', status: 'ok' });
 });
 
-test('падение за 4ч пишется знаком минуса, а не дефисом', () => {
-  expect(entryTiming(day(95, 90, 110), NOW).check.detail).toBe('Price at 25% of the 24h range, −5.0% in 4h');
+test.each([
+  [95, 90, 110, 'Price is at 25% of its 24-hour range (0% is the low, 100% is the high), down 5.0% in 4 hours'],
+  [110, 90, 110, 'Price is at the top of its 24-hour range, up 10.0% in 4 hours'],
+  [100, 100, 100, 'Price has not moved in 24 hours, flat in 4 hours'],
+])('момент входа словами: close %d, low %d, high %d', (close, low, high, detail) => {
+  expect(entryTiming(day(close, low, high), NOW).check.detail).toBe(detail);
 });
 
 test('изменение за 4ч: пустой час не сдвигает опорную цену', () => {

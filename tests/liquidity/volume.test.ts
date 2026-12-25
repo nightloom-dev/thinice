@@ -31,7 +31,11 @@ test('меньше 500 сделок: считаем по тому, что ест
 test('чистый поток — только по 10 крупнейшим продавцам, с учётом их покупок', () => {
   const sellers = Array.from({ length: 10 }, (_, i) => trade(`s${i}`, 'sell', 200));
   const check = volumeQuality([...sellers, trade('s0', 'buy', 500), trade('small', 'sell', 100)]);
-  expect(check.detail).toContain('top 10 sellers: −$1,500;');
+  expect(check.detail).toContain('The top 10 sellers sold $1,500 more than they bought');
+});
+
+test('крупнейшие продавцы купили больше, чем продали', () => {
+  expect(volumeQuality([trade('a', 'buy', 300), trade('a', 'sell', 100)]).detail).toContain('sold $200 less than they bought');
 });
 
 test('пустая история (и отказ источника) — unknown', () => {

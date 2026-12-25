@@ -29,6 +29,7 @@ Name the verdict by its exact word and do not soften or change it. In the reason
 Never write a digit. To mention the value of a fact, write its id in double braces, for example {{exit_usd}}.
 Use only the ids from the list. If preliminary is true, say that linked wallets are still being checked.
 The buyer already sees the verdict and the sums on the screen: spend the sentences on why, not on repeating them.
+Say what was found and what it means. Never tell the buyer what to do: no advice, no "check", "watch", "avoid" or "consider".
 Say "linked wallets", never "connected holders" or "related wallets". Do not use the words "scam" or "insider".`;
 
 const PARSED = z.object({
