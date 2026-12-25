@@ -67,23 +67,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-input::placeholder { color: var(--ink-soft); opacity: 1; }
 .ti-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* top bar: always in reach, with a line under it */
-.ti-topbar { container-type: inline-size; position: relative; z-index: 6; border-bottom: var(--stroke-line) solid var(--line); }
-.ti-topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * max(var(--space-3), min(3.33vw, var(--space-5)))); background: var(--paper); }
-.ti-topbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); padding: 14px 0 0; }
-.ti-topbar-in > :not(.ti-tabs) { margin-bottom: 14px; }
-.ti-topbar .ti-wordmark { font-size: 30px; }
-.ti-topbar .ti-field { flex: 1 1 260px; max-width: 620px; margin-inline: auto; }
-.ti-topbar .ti-tabs { align-self: stretch; font-size: 18px; }
-.ti-topbar .ti-tabs a, .ti-topbar .ti-tabs button { padding-bottom: 14px; }
-@container (max-width: 1000px) { .ti-topbar .ti-tabs { order: 4; flex-basis: 100%; } .ti-topbar .ti-tabs :is(a, button) { padding-bottom: 4px; } }
-@container (max-width: 560px) {
-  .ti-topbar-in { column-gap: var(--space-2); }
-  .ti-topbar .ti-field { order: 3; flex-basis: 100%; }
-  .ti-topbar .ti-btn { margin-left: auto; }
-  .ti-topbar .ti-tabs { justify-content: space-between; gap: 0 10px; font-size: 17px; }
-}
-
 /* verdict */
 .ti-verdict { container-type: inline-size; }
 .ti-verdict .print-headline { margin: 0; min-height: 2.34em; font-size: clamp(40px, 9.6cqw, 92px); }

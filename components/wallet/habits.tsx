@@ -1,7 +1,7 @@
 // Вкладка «How it trades»: во что обошлись ошибки за период, в каких сделках они были, и все его сделки. Без запросов.
 import { type ReactNode, useRef, useState } from 'react';
 import { isValidTransactionDigest } from '@mysten/sui/utils';
-import { HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS, HOUR_MS } from '../../lib/thresholds';
+import { HISTORY_DAYS, HISTORY_MAX_TRANSACTIONS } from '../../lib/thresholds';
 import type { Diagnosis, WalletReport } from '../../src/contracts';
 import { Button } from '../ink/forms';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
@@ -11,6 +11,7 @@ import { Verdict } from '../ink/text';
 import { Writing } from '../ink/writing';
 import { StampLabel, usdSmall } from '../ui';
 import { DIAGNOSES, MEANS, NEXT_TIME, WHY } from './diagnoses';
+import { within } from './report';
 
 const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
 
@@ -86,8 +87,7 @@ function Journal({ rows, about, noPrices, again }: { rows: LogRow[]; about: stri
 export function Habits({ report, days, own, onRetry }: { report?: WalletReport; days: number; own: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
   const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
-  const since = stamp ? Date.parse(stamp.at) - days * 24 * HOUR_MS : 0;
-  const inPeriod = ({ at }: { at: string }) => Date.parse(at) >= since;
+  const inPeriod = within(stamp, days);
   const recent = diagnoses.filter(inPeriod).reverse();
   const lost = cost(recent);
   const wrong = new Set(recent.map(({ digest }) => digest)).size;

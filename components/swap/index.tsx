@@ -6,8 +6,9 @@ import { fromBase64 } from '@mysten/sui/utils';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
-import { shortAddress } from '../ink/pen.ts';
+import { Purse } from '../top-bar/purse';
 import { useMove } from '../use-move';
+import { useServed } from '../use-served';
 import { build, frozenInput, heldLimit, signAndSend, type Signer, type SwapState } from './send';
 import {
   chosenPlan, dontBuy, quotable, SwapPlan, SwapStep, WalletList, type Limits, type PlanId, type PlanProps, type Token,
@@ -32,39 +33,39 @@ const signer: Signer = {
 /** Подключённый кошелёк. `waiting` — браузер ещё возвращает прошлое подключение: «кошелька нет» говорить рано. */
 export function useAccount(): { account?: string; waiting: boolean } {
   const { account, isReconnecting } = useWalletConnection({ dAppKit });
-  return { account: account?.address, waiting: isReconnecting };
+  return useServed() ? { waiting: false } : { account: account?.address, waiting: isReconnecting };
 }
 
-/** `top` — в верхней панели страницы; без него — главная кнопка: «Order», страница кошелька. */
-export function Connect({ top }: { top?: boolean }) {
+/** Кнопка подключения и список кошельков браузера под ней. */
+export function Connect() {
   const wallets = useWallets({ dAppKit });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
-  const button = { 'aria-expanded': open, onClick: () => setOpen(!open), children: 'Connect wallet' };
-  const list = open && (
-    <WalletList
-      names={wallets.map((wallet) => wallet.name)}
-      error={error}
-      onPick={(index) => {
-        setError(undefined);
-        dAppKit.connectWallet({ wallet: wallets[index]! }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-      }}
-    />
+  return (
+    <>
+      <Button variant="primary" aria-expanded={open} onClick={() => setOpen(!open)}>Connect wallet</Button>
+      {open && (
+        <WalletList
+          names={wallets.map((wallet) => wallet.name)}
+          error={error}
+          onPick={(index) => {
+            setError(undefined);
+            dAppKit.connectWallet({ wallet: wallets[index]! }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+          }}
+        />
+      )}
+    </>
   );
-  return top
-    ? <div className="connect"><Button size="sm" {...button} />{list}</div>
-    : <><Button variant="primary" {...button} />{list}</>;
 }
 
 /** Адрес подключённого кошелька: по нему экран говорит «Your wallet» или «This wallet». */
-export const useAddress = () => useCurrentAccount({ dAppKit })?.address;
-
-/** Кошелёк в верхней панели: тот же dAppKit, что у свопа. */
-export function WalletButton() {
-  const address = useAddress();
-  if (!address) return <Connect top />;
-  return <code title={address}>{shortAddress(address)}</code>;
+export function useAddress(): string | undefined {
+  const account = useCurrentAccount({ dAppKit });
+  return useServed() ? undefined : account?.address;
 }
+
+/** Меню в верхней панели: тот же dAppKit, что у свопа. */
+export const WalletMenu = () => <Purse address={useAddress()} connect={<Connect />} onDisconnect={() => void dAppKit.disconnectWallet()} />;
 
 interface SwapBlockProps {
   input: SwapInput; token: Token; pending: boolean;

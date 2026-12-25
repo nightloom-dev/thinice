@@ -96,7 +96,7 @@ describe('страница /agents', () => {
 
   test('на время запроса поля readonly и кнопка aria-disabled, а не disabled: фокус остаётся', () => {
     busy.on = true;
-    const page = html(<AgentsPage />);
+    const page = html(<Agents />);
     busy.on = false;
     const form = page.match(/<form class="try-it".*?<\/form>/s)![0];
     const inputs = form.match(/<input[^>]*>/g)!;
@@ -327,7 +327,7 @@ describe('страница /agents', () => {
 
     test('заголовок не уходит под панель; код под строкой учтён только в одной колонке', () => {
       const [wide, oneColumn] = [...css.matchAll(/\.reply > p \{[^}]*scroll-margin[^}]*\}/g)].map(([rule]) => rule);
-      expect(wide).toContain('scroll-margin-top: calc(var(--bar, 76px) +');
+      expect(wide).toContain('scroll-margin-top: calc(var(--bar) +');
       expect(wide).not.toContain('scroll-margin-bottom');
       expect(oneColumn).toContain('scroll-margin-bottom: calc(var(--code) +');
       expect(css).toMatch(/@media \(max-width: 1300px\) \{ \.agents \.two \{ grid-template-columns: minmax\(0, 1fr\); \} \.reply > p \{ scroll-margin-bottom/);

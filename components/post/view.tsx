@@ -15,6 +15,7 @@ import { POST_CUT } from '../post-memo';
 import { TokenCard } from '../snapshot/dialog';
 import { largestLinked, model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
+import { useOpened } from '../top-bar/opened';
 import { CoinType, DOT, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
@@ -298,6 +299,8 @@ export function PostTitle({ checked }: { checked: Checked | null }) {
 
 export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () => void }) {
   const { lines, rest, lost, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, note } = read(checked);
+  const symbol = m?.info?.symbol || coin?.coinType.split('::').at(-1);
+  useOpened(coin && symbol ? { what: 'X post', text: `${symbol} for ${usd(coin.amountUsd)}`, back: exit?.back, coin: { ...coin, symbol }, own: true } : undefined);
   const found = (claim: number) => {
     const { quote } = claims[claim]!;
     const status = statuses[claim];

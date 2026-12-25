@@ -4,22 +4,16 @@ import { normalizeSuiAddress } from '@mysten/sui/utils';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
-import type { ApiError, WalletReport } from '../../src/contracts';
 import { Button, Field, Tabs } from '../ink/forms';
+import { shortAddress } from '../ink/pen';
 import { Verdict } from '../ink/text';
-import { load } from '../load';
 import { Connect, useAccount } from '../swap';
+import { useOpened } from '../top-bar/opened';
 import { Watching } from '../watch';
 import { Habits } from './habits';
 import { Hand } from './hand';
+import { type Answer, loadWallet } from './report';
 import { type Tab, TABS, WalletTabs, whose } from './tabs';
-
-type Answer = { report?: WalletReport; error?: ApiError['error'] };
-
-export async function loadWallet(address: string, request: typeof fetch = fetch): Promise<Answer> {
-  const { data, error } = await load<WalletReport>(`/api/wallet?address=${encodeURIComponent(address)}`, undefined, request);
-  return data ? { report: data } : { error };
-}
 
 /** Поле адреса: чужой кошелёк смотрят без подключения. */
 function AddressForm() {
@@ -93,6 +87,7 @@ export function WalletScreen({ address, tab, home = false }: { address: string; 
   }, [address]);
   useEffect(read, [read]);
   const own = home || (account !== undefined && normalizeSuiAddress(account) === normalizeSuiAddress(address));
+  useOpened({ what: own ? 'Your wallet' : 'Wallet', text: shortAddress(address), back: answer.report?.positions.length ? answer.report.handUsd : undefined, always: !own });
   return <Wallet address={address} own={own} home={home} tab={tab} {...answer} onRetry={read} />;
 }
 

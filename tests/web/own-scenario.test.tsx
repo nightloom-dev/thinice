@@ -5,8 +5,8 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { lastStep } from '../../components/ink/chart.tsx';
-import { SmartInput } from '../../components/smart-input';
 import { TokenScreen } from '../../components/token-screen';
+import { Find } from '../../components/top-bar/find';
 import { type Plan, planText, readPlan, toggled } from '../../components/token-screen/scenario.ts';
 import { inPen, usd } from '../../components/ink/pen.ts';
 import { savePost } from '../../components/post-memo';
@@ -65,6 +65,7 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   const history = { replaceState: (_: unknown, __: string, to: URL) => { location.href = to.href; } };
   Object.assign(window, { location, history });
   vi.stubGlobal('sessionStorage', { getItem: () => null });
+  vi.stubGlobal('requestAnimationFrame', () => 0);
   const answers: Record<string, unknown> = { '/api/token': token(mint), '/api/curve': curve, '/api/clusters': report };
   vi.stubGlobal('fetch', async (to: string, init?: RequestInit) => {
     const path = to.split('?')[0]!;
@@ -76,7 +77,7 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   });
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  const render = () => flushSync(() => root.render(<><SmartInput bar /><TokenScreen coinType={LOFI} initialAmountUsd={served} /></>));
+  const render = () => flushSync(() => root.render(<><Find /><TokenScreen coinType={LOFI} initialAmountUsd={served} /></>));
   render();
   opened.push(() => flushSync(() => root.unmount()));
   const settle = async (ms = 0) => {
@@ -111,7 +112,9 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
     /** Поиск в панели: ввели, нажали Enter, ответ пришёл. */
     seek: async (result: ResolveResult) => {
       found = result;
-      on(all('ti-input')[0]!, 'onChange', { target: { value: 'x' } });
+      const field = all('q')[0]!.childNodes.find((el) => el.nodeName === 'INPUT')!;
+      on(field, 'onFocus', {});
+      on(field, 'onChange', { target: { value: 'x' } });
       on(all('find')[0]!, 'onSubmit', { preventDefault() {} });
       await settle();
     },

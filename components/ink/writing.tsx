@@ -9,7 +9,8 @@
 // `dot` — кружки карты, единственная печать, которая появляется по очереди. Все вместе — тоже один жест, и первый.
 // `cssMs` — исключение: время штрихов стоит в CSS экрана, очередь не считаем. Так первый экран пишет сам HTML сервера.
 // `slide` — блок с одним ребёнком, который выезжает сверху вниз: новость под шапкой. Штрихи внутри него ждут.
-import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { useServed } from '../use-served';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot' | 'slide';
 
@@ -131,7 +132,6 @@ function redraw(root: HTMLElement, el: HTMLElement | SVGElement, cssMs?: number)
 
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const shown = new Set<string>();
-const never = () => () => {};
 
 /** Подсказка «это двигают»: первый раз за сеанс элемент сдвигается влево и вправо (motion.css). */
 export function useNudge<T extends HTMLElement>(on: boolean) {
@@ -171,8 +171,8 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   // готовой раскладке: он идёт в том же кадре.
   const [measured, setMeasured] = useState(false);
   // Слова из HTML сервера уже на экране: спрятать и писать их заново — мигание. Кроме тех, до которых не долистали, и тех, что
-  // сервер прислал пишущимися. Своё хранилище отвечает `true` только на сервере и при гидрации.
-  const [served] = useState(useSyncExternalStore(never, () => false, () => true));
+  // сервер прислал пишущимися.
+  const [served] = useState(useServed());
   const writes = served && cssMs !== undefined && !whenSeen;
   useLayoutEffect(() => {
     const seen = () => !whenSeen || root.current!.getBoundingClientRect().top < window.innerHeight;

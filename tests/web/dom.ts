@@ -46,6 +46,7 @@ export class El extends EventTarget {
     const [, attr, name] = selector.match(/^(?:\[([\w-]+)\]|\.([\w-]+))$/)!;
     return attr ? attr in this.attrs : (this.attrs.class ?? '').split(' ').includes(name!);
   }
+  contains(el: El | null): boolean { return !!el && (el === this || this.contains(el.parentNode)); }
   closest(selector: string): El | null { return this.matches(selector) ? this : this.parentNode?.closest(selector) ?? null; }
   querySelectorAll(selector: string): El[] {
     return this.childNodes.flatMap((c) => [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]);

@@ -13,6 +13,7 @@ import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
+import { useOpened } from '../top-bar/opened';
 import { CoinType, StampLabel, tokenHref } from '../ui';
 import { isWhole, type MapSeller, mapSellers, soldRaw, walletGroups, whoSells } from './model.ts';
 
@@ -70,6 +71,11 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   };
 
   const back = backAfter(told);
+  const symbol = m.info?.symbol || coinType.split('::').at(-1)!;
+  useOpened({
+    what: 'Buying', text: `${symbol} for ${usd(amountUsd)}`, back: m.unsellable ? 0 : dead || waiting ? undefined : back ?? undefined,
+    coin: { coinType, symbol, amountUsd }, own: true,
+  });
   const { words, wallets } = whoSells(sellers, told);
   const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)}{m.info?.symbol && ` in ${m.info.symbol}`} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
   const missing = curve.error?.message ?? (wallets > 0 && decimals === null ? NO_DECIMALS : OUT_OF_RANGE);

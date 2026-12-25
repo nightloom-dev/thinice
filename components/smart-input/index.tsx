@@ -1,11 +1,11 @@
 'use client';
-// Поиск в панели и большое поле старта (SPEC §4): спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
+// Большое поле старта (SPEC §4) и всё, что нужно полю верхней панели: спрашивает /api/resolve и ведёт на экран или объясняет, что ввести.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { AI_MAX_CHARS, DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
+import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
-import { Button, Field } from '../ink/forms';
+import { Button } from '../ink/forms';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
 import { DOT, StampLabel, tokenHref, typeParts } from '../ui';
@@ -16,10 +16,10 @@ export type Answer =
   | { status: 'failed'; error: ApiError['error'] }
   | { status: 'done'; result: ResolveResult; text?: string };
 
-const LABEL = 'Token, wallet, trade or X post';
+export const LABEL = 'Token, wallet, trade or X post';
 export const POST_EXAMPLE = '$LOFI going to 10x this week, no one can mint more. Aping $500';
 // Кошелёк и сделка — настоящие, из docs/state/MILESTONES.md (M4 и M7).
-const EXAMPLES = [
+export const EXAMPLES = [
   ['A token and an amount', '$LOFI 500'],
   ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
@@ -37,7 +37,7 @@ const PASTE_TEXT = 'We cannot read X links. Paste the text of the post instead.'
 const UNCLEAR = 'We could not tell what this is. Enter a ticker with an amount, a coin type, a wallet address, a transaction digest or the text of a post.';
 
 /** На что похож текст, пока Enter не нажали: только подпись строки. Что это на самом деле, решает /api/resolve. */
-function looksLike(text: string) {
+export function looksLike(text: string) {
   if (/^https?:/i.test(text)) return 'Link';
   if (/^0x\w+$/i.test(text)) return 'Address';
   if (/^\w{43,44}$/.test(text)) return 'Trade';
@@ -141,117 +141,73 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
   return <p role="status">{UNCLEAR}</p>;
 }
 
-/** Примеры: в панели — под пустым полем, на старте — под большим. */
-const Examples = ({ onPick }: { onPick: (text: string) => void }) => EXAMPLES.map(([what, text]) => (
-  <button type="button" key={what} onClick={() => onPick(text)}><b>{what}</b><span>{text}</span></button>
-));
-
-/** Поле старта; `bar` — поле верхней панели: примеры и распознанная строка — в списке под ним. Ответ выпадает под полем в обоих. */
-export function SmartInput({ bar = false }: { bar?: boolean }) {
+/** Текст в поле, ответ /api/resolve на него и отмена. Поле старта и поле верхней панели (../top-bar/find.tsx) спрашивают одинаково. */
+export function useQuestion() {
   const push = usePush();
   const pathname = usePathname();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [open, setOpen] = useState(false);
   const loading = answer?.status === 'loading';
   const pending = useRef<AbortController>(null);
-  const field = useRef<HTMLInputElement>(null);
 
   // Убрать ответ — значит и отменить запрос: поздний ответ не уводит с экрана и не стирает новый ввод.
   function dismiss() {
     pending.current?.abort();
     setAnswer(null);
-    setOpen(false);
+  }
+  /** Ответ был про прежний текст. */
+  function type(value: string) {
+    dismiss();
+    setText(value);
   }
 
   // Ушли с экрана (размонтирование) или сменился путь под той же панелью — то же самое.
   useEffect(() => dismiss, [pathname]);
 
-  async function submit(value: string) {
-    if (loading || !value.trim()) return;
+  /** `asked` — что спросить вместо показанного текста. true — ушли на экран ответа. */
+  async function submit(value: string, asked = value): Promise<boolean> {
+    if (loading || !value.trim()) return false;
     setText(value);
     setAnswer({ status: 'loading' });
-    setOpen(true);
     const { signal } = (pending.current = new AbortController());
-    const next = await ask(value.trim(), (url, init) => fetch(url, { ...init, signal }));
-    if (signal.aborted) return;
+    const next = await ask(asked.trim(), (url, init) => fetch(url, { ...init, signal }));
+    if (signal.aborted) return false;
     setAnswer(next.status === 'done' ? { ...next, text: value.trim() } : next);
     if (next.status === 'done') remember(next.result, value.trim());
     const href = next.status === 'done' ? hrefFor(next.result) ?? lostHref(next.result, value.trim()) : null;
-    if (!href) return;
-    push(href);
-    // Панель переживает переход между экранами одного вида: прошлый ответ убираем, клавиатуру телефона тоже.
-    if (bar) {
-      setText('');
-      dismiss();
-      field.current?.blur();
-    }
+    if (href) push(href);
+    return href !== null;
   }
+  return { text, answer, loading, type, dismiss, submit };
+}
 
-  const input = {
-    placeholder: LABEL,
-    autoComplete: 'off',
-    spellCheck: false,
-    value: text,
-    onChange: (event: { target: { value: string } }) => {
-      dismiss();   // ответ был про прежний текст
-      setText(event.target.value);
-      setOpen(true);
-    },
-  };
+/** Большое поле старта: ответ выпадает под ним, примеры стоят ниже. */
+export function SmartInput() {
+  const { text, answer, loading, type, dismiss, submit } = useQuestion();
   const send = (event: FormEvent) => {
     event.preventDefault();
     void submit(text);
   };
-  // Поле старта — textarea: пост вставляют с переносами строк. Enter всё равно отправляет.
+  // Поле — textarea: пост вставляют с переносами строк. Enter всё равно отправляет.
   const enter = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     send(event);
   };
-  const typed = text.trim();
-
-  const form = (
-    <form
-      className={bar ? 'find' : 'find big'}
-      role="search"
-      onSubmit={send}
-      onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}
-      onBlur={(event) => { if (bar && !loading && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-    >
-      {bar
-        ? <Field label={LABEL} hideLabel size="sm" ref={field} onFocus={() => setOpen(true)} {...input} />
-        : <textarea className="ti-input print-field" aria-label={LABEL} rows={1} {...input} onKeyDown={enter} />}
-      {!bar && <Button type="submit" variant="primary" disabled={loading}>Check</Button>}
-      {(bar ? open : answer) && (
-        <div
-          className="hint"
-          // Нажатие в списке панели не уводит фокус из поля: иначе Safari закроет список раньше, чем сработает кнопка.
-          onMouseDown={(event) => { if (bar) event.preventDefault(); }}
-          onClick={(event) => { if ((event.target as Element).closest('a')) dismiss(); }}
-        >
-          {answer ? <ResolveAnswer answer={answer} onRetry={() => void submit(text)} />
-            : typed ? <button type="submit"><b>{looksLike(typed)}</b><span>{typed}</span></button>
-            : (
-              <>
-                <Examples onPick={(example) => void submit(example)} />
-                <div className="toks">
-                  <b>Sample tokens</b>
-                  {Object.entries(TOKENS).map(([symbol, coinType]) => (
-                    <Link key={symbol} href={tokenHref(coinType, DEFAULT_AMOUNT_USD)} prefetch={false}>{symbol}</Link>
-                  ))}
-                </div>
-              </>
-            )}
-        </div>
-      )}
-    </form>
-  );
-  if (bar) return form;
-
   return (
     <>
-      {form}
-      <div className="tries" role="group" aria-label="Examples"><Examples onPick={(example) => void submit(example)} /></div>
+      <form className="find big" role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}>
+        <textarea className="ti-input print-field" aria-label={LABEL} placeholder={LABEL} rows={1} autoComplete="off" spellCheck={false}
+          value={text} onChange={(event) => type(event.target.value)} onKeyDown={enter} />
+        <Button type="submit" variant="primary" disabled={loading}>Check</Button>
+        {answer && (
+          <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) dismiss(); }}>
+            <ResolveAnswer answer={answer} onRetry={() => void submit(text)} />
+          </div>
+        )}
+      </form>
+      <div className="tries" role="group" aria-label="Examples">
+        {EXAMPLES.map(([what, sample]) => <button type="button" key={what} onClick={() => void submit(sample)}><b>{what}</b><span>{sample}</span></button>)}
+      </div>
     </>
   );
 }
