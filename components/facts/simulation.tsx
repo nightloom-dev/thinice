@@ -16,7 +16,11 @@ const proofOf = ({ proof, amountUsd }: ScreenState, { x }: FactProps['m']) =>
 /** Кто в этой сумме продаёт раньше вас — словами исходов. Главная сумма экрана бывает про другой исход, поэтому продавца называем всегда. */
 function sellerFirst({ state, m: { x, partial } }: FactProps) {
   if (x.source === 'preset') return sellsFirst(x.supplyPct);
-  if (x.source === 'holder') return sellsFirst('holder', !state.clusters.data?.largestHolder?.scannedAt);
+  if (x.source === 'holder') {
+    const { largestHolder: holder, clusters } = state.clusters.data!;
+    if (clusters.some((c) => c.kind === 'creator' && c.wallets.includes(holder!.address))) return sellsFirst('creatorWallet');
+    return sellsFirst('holder', !holder!.scannedAt);
+  }
   return partial ? 'linked wallets we found sell first' : sellsFirst('linked');
 }
 
@@ -30,6 +34,8 @@ export function simulationFact({ state, m }: FactProps, open: boolean): Pick<Fac
   const formula = (sum: string) => ({ who: `If ${seller},`, says: `our formula says ${sum}` });
   const said = m.formulaUsd === null ? none : formula(usd(m.formulaUsd));
   const { data } = proof ?? {};
+  // Не запускали, и суммы нет: это не «не смогли проверить». Одна фраза на обе строки, место под ответ то же.
+  if (!proof && !open && !counting && m.formulaUsd === null) return { who: 'Not run yet,', says: 'open to run it', none: BLANK };
   if (!data?.ok || data.curveUsd === null) return { ...said, waiting: !!proof && !data && !proof.error, none: proof ? undefined : open ? BLANK : 'open to run it' };
   // Формула наша, но здесь проверяют её саму: черта и значит «посчитали неверно».
   // Жест — по размеру расхождения: сеть дала больше формулы — формула ошиблась так же.

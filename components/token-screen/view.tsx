@@ -2,7 +2,7 @@
 // Данные приходят аргументом, считает model(). Своё — только то, что открыто, и выбранное событие мира.
 import { useEffect, useRef, useState } from 'react';
 import { buy, priceDropPct } from '../../lib/curve';
-import { CRACKING_CLUSTER_SUPPLY_PCT, SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
+import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import { Claims, Tweet } from '../claims';
 import { Facts } from '../facts';
 import { short } from '../facts/parts.tsx';
@@ -166,9 +166,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
 
   const gap = answer.queueGap && (answer.queueGap === 'refused' ? NO_QUEUE_QUOTE
     : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.');
+  /** Чьими словами назвать исход во фразе и в «Worst case»: «all» из одного создателя — это он. */
+  const seller = (id: OutcomeId) => (id === 'all' && m.creatorAlone ? 'creator' : id);
   const story = unsellable ? 'because sales are blocked'
     : custom && events.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...inWords(events)])}`
-      : outcomeText(custom ? 'you' : answer.shown!, answer.analysedOnly, !buying).replace(/^If/, 'if');
+      : outcomeText(custom ? 'you' : seller(answer.shown!), answer.analysedOnly, !buying).replace(/^If/, 'if');
   // «Order» считает по тому же сценарию. Сумма фразы — про state.amountUsd: план на другую сумму берёт свою из кривой.
   // Продавцов из ссылки не проверить — «Not checked» и там; null — ещё считаем.
   const order = scenario || lost ? {
@@ -243,7 +245,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
   const named = linked.some(holds) ? linked.filter(holds) : linked;
   const wallets = named.reduce((sum, c) => sum + c.wallets.length, 0);
-  const creatorPct = m.counted?.clusters.find((c) => c.kind === 'creator')?.supplyPct ?? 0;
+  // Группа всё продала — исхода о ней нет, и ссылка говорит почему. Проверка неполная — строка «Linked wallets sell first» стоит, причина под ней.
+  const sold = !m.partial && !named.some(holds);
+  /** Лёд держит, но у создателя крупная доля: «Safe» — только если продать раньше него. */
+  const ifFirst = verdict?.level === 'solid' ? m.creator : undefined;
   /** Почему такой вердикт. Причина — тот же исход, что во фразе: вместо его суммы, второй раз, — факт за ней. */
   const because = ({ reason: { checkId, text, lossUsd }, preliminary }: NonNullable<typeof verdict>) => {
     // «Sales are blocked» уже во фразе, а чего ждём — сразу после слова.
@@ -268,7 +273,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   };
   // Условие худшего случая — коротко, как на карте: на телефоне оно с источником занимает не больше трёх строк (screens.css, `.under`).
   const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
-    : sellsFirst(worst.outcome, false, group?.wallets.length));
+    : sellsFirst(seller(worst.outcome), false, group?.wallets.length));
   const post = explain?.post;
 
   return (
@@ -286,7 +291,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
           <div className="under">
             {!noAnswer && (
               <p className="level print-text" role="status" aria-label="Verdict">
-                {verdict ? <><b>{word}.</b>{because(verdict)}{verdict.level === 'solid' && creatorPct >= CRACKING_CLUSTER_SUPPLY_PCT && ` The creator holds ${sharePct(creatorPct)} of supply.`}{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : '\u00a0'}
+                {!verdict ? '\u00a0' : <>
+                  {ifFirst ? <><b>{word} if you sell first.</b>{` The creator holds ${sharePct(ifFirst.supplyPct)} of supply${m.sellers?.groups[ifFirst.id]?.usd == null ? ', and we could not check their sale' : ''}.`}</>
+                    : <><b>{word}.</b>{because(verdict)}</>}
+                  {verdict.preliminary && ' Preliminary: still checking linked wallets.'}
+                </>}
               </p>
             )}
             {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
@@ -331,7 +340,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               )}
               {/* Свой сценарий собирают на графике: нет его — нечего и собирать. */}
               {!noAnswer && <Button variant="text" className="own-open" style={unseen} disabled={dead} onClick={() => choose(true)}>Make your own</Button>}
-              {group ? <Button variant="text" className="map-open" style={unseen} href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} linked wallets{m.partial && ' we found'}</Button>
+              {group ? <Button variant="text" className="map-open" style={unseen} href={mapHref(coinType, state.amountUsd)} prefetch={false}>Show the {wallets} linked wallets{m.partial && ' we found'}{sold && ', they hold nothing now'}</Button>
                 : <span className="map-open print-base">{'\u00a0'}</span>}
             </>}
           </div>
@@ -369,7 +378,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                     : !dead && (
                       <Button variant="primary" aria-expanded={planOpen} disabled={busy}
                         // Safari кнопку по клику не фокусирует, а панели нужно знать, куда вернуть фокус.
-                        onClick={(event) => { event.currentTarget.focus(); onFix(); }}>{gesture === 'holds' ? 'Buy safely' : 'Fix this trade'}</Button>
+                        onClick={(event) => { event.currentTarget.focus(); onFix(); }}>{gesture !== 'holds' ? 'Fix this trade' : ifFirst ? 'Buy with limits' : 'Buy safely'}</Button>
                     )}
                   {watch(state.amountUsd)}
                 </TokenCard>

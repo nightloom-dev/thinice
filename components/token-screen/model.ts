@@ -5,7 +5,7 @@ import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
 import { lossLevel, queueLevel } from '../ink/pen.ts';
-import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, usd } from '../ui';
+import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, Stamp, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
@@ -204,12 +204,16 @@ export function model(s: ScreenState) {
   // выбрать их нельзя.
   const partial = counted?.check.status === 'unknown';
   const uncounted = (id: OutcomeId) => partial && (id === 'linked' || id === 'all');
+  // Крупная доля создателя: рядом с ней «Safe» верно, только если продать раньше него.
+  const creator = counted?.clusters.find((c) => c.kind === 'creator' && c.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT);
+  // Кроме создателя продавать некому: «all» — о нём одном, и назван он, а не «all big sellers».
+  const creatorAlone = !!creator && !partial && sellers(counted!).every((seller) => seller === creator);
   // Исходы, у которых есть продавцы: группы нет — её исхода нет; держатель внутри группы — его исхода нет.
   const found: OutcomeId[] = [
     'you',
     ...(linked || partial ? ['linked' as const] : []),
     ...(counted && outsideHolder(counted) ? ['holder' as const] : []),
-    ...(counted && (partial || sellers(counted).length > 1) ? ['all' as const] : []),
+    ...(counted && (partial || creatorAlone || sellers(counted).length > 1) ? ['all' as const] : []),
   ];
   const initial: OutcomeId = linked && !partial ? 'linked' : 'you';
   const shown = s.outcome !== undefined && (typeof s.outcome === 'number' || (found.includes(s.outcome) && !uncounted(s.outcome))) ? s.outcome : initial;
@@ -278,7 +282,8 @@ export function model(s: ScreenState) {
     const tokens = ahead(id);
     const quote = id === 'all' || uncounted(id) ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
     const sum = quote ? quote.usd : id === 'you' ? fromCurve : afterOthers(tokens);
-    return { id, name: outcomeName(id), tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
+    const name = id === 'all' && creatorAlone ? sellsFirst('creator').replace(/^the/, 'The') : outcomeName(id);
+    return { id, name, tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
   const chosen = outcomes.find((o) => o.id === shown)!;
@@ -345,6 +350,7 @@ export function model(s: ScreenState) {
     amountUsd: worthUsd,
     info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, outcome, verdict, counted, partial, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
+    creator, creatorAlone,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.
     valueLoading: !tokenSettled || (!curve.data && !curve.error) || (recurve && !s.wider),
     ownUsd,

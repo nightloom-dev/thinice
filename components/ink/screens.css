@@ -539,7 +539,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 .outs-head { font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .proof { margin-top: var(--space-4); } .proof h3 { font-weight: 700; } .proof .why { margin-top: 8px; }
 .facts-2 li { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--space-2); }
-.own-open + .map-open { display: block; width: max-content; margin-top: 24px; }
+.own-open + .map-open { display: block; width: fit-content; margin-top: 24px; }
 .map-more { margin-top: var(--space-2); }
 .map-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .map-group { max-width: 100%; }

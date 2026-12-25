@@ -752,7 +752,7 @@ test('место под фразой — ровно под самый длинн
   expect(two.level).toBe('Danger. At least 1510 linked wallets hold 27.93% of supply, and not every wallet was checked.');
   // «Safe.» с долей создателя: DEEP со всеми проверками, на любую сумму и при любом исходе.
   const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
-  for (const s of safe) expect(s.level).toMatch(/^Safe\. .*The creator holds 54\.44% of supply\.$/);
+  for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply, and we could not check their sale.');
   // Суммы нет — нет и источника под вердиктом.
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
@@ -844,6 +844,10 @@ describe('ссылка на карту и другая монета', () => {
     expect(link({ amountUsd: 500, clusters: { data: { ...rest, clusters: [{ ...group!, id: 'c', kind: 'creator' }, group!, second] } }, wider: { data: curve } }))
       .toEqual([`/t/${encodeURIComponent(LOFI)}/map?amount=500`, 'Show the 3 linked wallets']);
     for (const clusters of [{ data: NONE }, { data: report(coins(1), 'creator') }, {}, down]) expect(link({ clusters })).toBeUndefined();
+    // Группа всё продала: исхода о ней нет, и ссылка говорит почему. На телефоне это две строки — ссылка переносится, а не шире экрана.
+    expect(link({ clusters: { data: report('0') } })![1]).toBe('Show the 3 linked wallets, they hold nothing now');
+    expect(ways(render({ clusters: { data: report('0') } })).map((o) => o.name).join()).not.toContain('inked wallets');
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/\.own-open \+ \.map-open \{[^}]*width: fit-content/);
   });
 
   test('треугольник у монеты ставит фокус в поле поиска шапки', () => {
@@ -995,15 +999,42 @@ describe('ответ и причины', () => {
 
   test('у «Safe.» есть причина, а с крупной долей создателя — и она; уровень от неё не меняется', () => {
     expect(level(render({ clusters: { data: NONE }, amountUsd: 100 }))).toMatch(/^Safe\. Your sale lowers the price by [\d.]+%, and the pool fee is 0\.25%\.$/);
-    for (const [supplyPct, said] of [[54.435, ' The creator holds 54.44% of supply.'], [CRACKING_CLUSTER_SUPPLY_PCT, ' The creator holds 5% of supply.'], [4.99, '']] as const) {
+    for (const [supplyPct, said] of [[54.435, '54.44%'], [CRACKING_CLUSTER_SUPPLY_PCT, '5%']] as const) {
       const part = safeDeep(supplyPct);
       expect(model(state(part)).verdict!.level).toBe('solid');
-      expect(level(render({ ...part, outcome: 'you' })).replace(/[\d.]+%, and the pool fee is [\d.]+%/, '#')).toBe(`Safe. Your sale lowers the price by #.${said}`);
-      // Во фразе другой исход — причина всё равно есть.
-      expect(level(render({ ...part, outcome: 1 })).slice('Safe. '.length, -said.length || undefined)).toMatch(/^If price returns .*\.$/);
+      // Условие — от доли создателя, а не от того, чей исход во фразе.
+      for (const outcome of ['you', 'all', 1] as const) {
+        expect(level(render({ ...part, outcome }))).toBe(`Safe if you sell first. The creator holds ${said} of supply, and we could not check their sale.`);
+      }
+      expect(text(render(part))).toContain('Buy with limits');
+      expect(text(render(part))).not.toContain('Buy safely');
     }
+    const small = safeDeep(4.99);
+    expect(model(state(small)).verdict!.level).toBe('solid');
+    expect(level(render({ ...small, outcome: 'you' }))).toMatch(/^Safe\. Your sale lowers the price by [\d.]+%, and the pool fee is [\d.]+%\.$/);
+    // Во фразе другой исход — причина всё равно есть.
+    expect(level(render({ ...small, outcome: 1 }))).toMatch(/^Safe\. If price returns .*\.$/);
+    expect(text(render(small))).toContain('Buy safely');
     // Вердикт не solid — причина прежняя, без доли создателя.
     expect(level(render({ clusters: { data: { ...report(coins(1_000_000), 'creator'), clusters: [{ ...report(coins(1_000_000), 'creator').clusters[0]!, supplyPct: 40 }] } } }))).not.toContain('The creator holds');
+  });
+
+  test('продажа создателя видна в исходах: он один — назван он, продавцов несколько или проверка неполная — «All big sellers»', () => {
+    const rows = (part: Partial<ScreenState>) => ways(render(part)).map(({ name, sum }) => `${name}: ${sum}`);
+    expect(rows(safeDeep())).toContain('The creator sells first: Not checked');
+    expect(rows(safeDeep()).join()).not.toContain('All big sellers');
+    expect(rows(safeDeep(4.99)).join()).not.toMatch(/creator sells|All big sellers/);
+    // Сумма есть: то же имя во фразе и в «Worst case», а о непроверенной продаже вердикт молчит.
+    const { clusters: [creator], ...rest } = report(coins(100_000), 'creator');
+    const known = { amountUsd: 100, clusters: { data: { ...rest, clusters: [{ ...creator!, supplyPct: 40 }] } } };
+    expect(rows(known)).toContain(`The creator sells first: ${usd(sumOf(model(state(known)), 'all')!)}`);
+    expect(answer({ ...known, outcome: 'all' })).toContain(' and the creator sells first.');
+    expect(answer({ ...known, outcome: 'you' })).toMatch(/Worst case \$\d+ if the creator sells first · /);
+    expect(level(render(known))).toBe('Safe if you sell first. The creator holds 40% of supply.');
+    // Рядом есть другой продавец.
+    const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
+    expect(rows({ ...known, clusters: { data: { ...known.clusters.data, largestHolder: holder } } }).join()).toMatch(/All big sellers sell first/);
+    expect(rows(deep)).toContain('All big sellers sell first: Not checked');
   });
 
   test('продать нельзя или нет рынка — No way out и что делать; купить не предлагаем', () => {
