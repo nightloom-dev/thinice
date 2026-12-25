@@ -298,6 +298,12 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .wallet .ti-holdings tbody th { display: contents; }
 .wallet .ti-holdings th > a { display: flex; align-items: center; min-height: var(--control); }
 .wallet .ti-holdings code { font: 400 16px/1.35 var(--font-print); color: var(--ink-soft); } .wallet .ti-holdings th > code { grid-area: 2 / 1 / 3 / -1; }
+/* The name and its type stand together, the sums level with the name. The reason starts on that line too and may go on beside the type: a long one makes only the second line taller. */
+@container not (max-width: 620px) {
+  .wallet .ti-holdings tbody tr { grid-template-rows: auto 1fr; }
+  .wallet .ti-holdings-why th > code { grid-column-end: 4; align-self: start; }
+  .wallet .ti-holdings-why tbody td:nth-child(4) { grid-area: 1 / 4 / 3 / 5; align-self: start; padding-top: calc((var(--control) - 1lh) / 2); }
+}
 @container (max-width: 620px) {
   .wallet .ti-holdings tr { grid-template-columns: 1.2fr 1fr 1fr; gap: 0 10px; }
   .wallet .ti-holdings-why :is(th, td):nth-child(4) { display: block; grid-column: 1 / -1; }
@@ -321,6 +327,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 :is(.mistakes, .journal) .ti-log th { overflow-wrap: anywhere; }
 /* every trade of the period, under the mistakes */
 .journal { margin-top: var(--space-5); } .journal .ti-log-box { margin-top: var(--space-3); }
+/* «Try again» belongs to the words about prices right above it */
+.journal > .fine + .btns { margin-top: var(--space-2); }
 /* why a coin comes back smaller, how long it takes to sell, its share of supply: a line each */
 .wallet .ti-holdings td:last-child { white-space: pre-line; }
 /* coins without a price: one row that opens, a line for each inside */

@@ -24,7 +24,7 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
 function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
   if (!volume24hUsd || note === 'no exit market' || paperUsd < GRID_MIN_USD) return undefined;
   const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
-  return days > 1 ? `Selling ${EXIT_VOLUME_PCT}% of the daily volume a day, it takes ${days.toLocaleString('en-US')} days` : undefined;
+  return days > 1 ? `Takes ${days.toLocaleString('en-US')} days to sell` : undefined;
 }
 
 /** Называем долю не меньше той, чью продажу экран монеты считает отдельным исходом: «1% of supply sells». */
@@ -74,6 +74,7 @@ export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
         {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
       </p>
       {(!report || rows.length > 0) && <HoldingsTable rows={report ? rows : BLANK} waiting={!report} />}
+      {positions.some(exitDays) && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume a day.</p>}
       {report && positions.length > 0 && <WalletCard address={report.address} />}
     </>
   );

@@ -131,12 +131,12 @@ describe('кошелёк', () => {
     const why = (part: Partial<WalletReport['positions'][number]>, position = ok!) =>
       view({ ...REPORT, positions: [{ ...position, ...part }], unpriced: [] }).match(/<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/)?.[1];
     // 5 % от $1,000 — $50 в день: $200 продаются 4 дня, $201 — уже 5.
-    expect(why({ volume24hUsd: 1_000 })).toBe(`${CLOSE}\nSelling 5% of the daily volume a day, it takes 4 days`);
-    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe(`${CLOSE}\nSelling 5% of the daily volume a day, it takes 5 days`);
-    expect(why({ volume24hUsd: 3_999 })).toBe(`${CLOSE}\nSelling 5% of the daily volume a day, it takes 2 days`);
+    expect(why({ volume24hUsd: 1_000 })).toBe(`${CLOSE}\nTakes 4 days to sell`);
+    expect(why({ volume24hUsd: 1_000, paperUsd: 201, handUsd: 200 })).toBe(`${CLOSE}\nTakes 5 days to sell`);
+    expect(why({ volume24hUsd: 3_999 })).toBe(`${CLOSE}\nTakes 2 days to sell`);
     for (const volume24hUsd of [4_000, 1_000_000, 0, null, undefined]) expect(why({ volume24hUsd })).toBe(CLOSE);
     // Меньше $50 — срок не пишем: сама потеря остаётся.
-    expect(why({ volume24hUsd: 100, paperUsd: 50, handUsd: 50 })).toBe(`${CLOSE}\nSelling 5% of the daily volume a day, it takes 10 days`);
+    expect(why({ volume24hUsd: 100, paperUsd: 50, handUsd: 50 })).toBe(`${CLOSE}\nTakes 10 days to sell`);
     for (const paperUsd of [49.9, 1.2]) expect(why({ volume24hUsd: 2, paperUsd, handUsd: paperUsd })).toBe(CLOSE);
     // Без пути выхода срока нет: продавать некуда и за год.
     expect(why({ volume24hUsd: 1 }, dead)).toBe('no exit market');
@@ -145,16 +145,18 @@ describe('кошелёк', () => {
     expect(why({ supplyPct: 1 })).toBe(`${CLOSE}\nHolds 1% of supply`);
     for (const supplyPct of [0.99, 0, null]) expect(why({ supplyPct })).toBe(CLOSE);
     expect(why({ supplyPct: 3.2, volume24hUsd: 1_000 }, market))
-      .toBe(`${MARKET}\nSelling 5% of the daily volume a day, it takes 80 days\nHolds 3.2% of supply`);
+      .toBe(`${MARKET}\nTakes 80 days to sell\nHolds 3.2% of supply`);
   });
 
-  test('условие срока продажи — в самой строке, сноски под таблицей нет', () => {
+  test('правило срока продажи — один раз под таблицей, и только когда хоть у одной монеты есть срок', () => {
+    const rule = 'Days to sell: at 5% of the coin’s daily volume a day.';
     const slow = { ...REPORT, positions: REPORT.positions.map((position) => ({ ...position, volume24hUsd: 1_000 })) };
     for (const own of [true, false]) {
       const [table, below] = view(slow, { own }).split('</table>');
-      expect(table!.match(/Selling 5% of the daily volume a day, it takes \d+ days/g)).toHaveLength(3);
-      expect(table!.match(/daily volume/g)).toHaveLength(3);
-      expect(text(below!)).not.toMatch(/daily volume/i);
+      expect(table!.match(/Takes \d+ days to sell/g)).toHaveLength(3);
+      expect(table).not.toMatch(/daily volume/i);
+      expect(below).toMatch(new RegExp(`^</div><p class="fine">${rule}</p>`));
+      expect(below!.match(/daily volume/g)).toHaveLength(1);
     }
     expect(text(view(REPORT))).not.toMatch(/daily volume/i);
     expect(text(html(<Wallet address={ADDRESS} own={false} />))).not.toMatch(/daily volume/i);
@@ -278,8 +280,13 @@ describe('кошелёк', () => {
     for (const checked of [false, undefined]) {
       const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked })) }, 30);
       expect(journal(out).ticks).toEqual([false, false, false, false]);
+      // Кольца у двух ошибок есть — о сделках без отметки сказано.
       expect(text(out)).toContain('A trade with no tick or ring may not be fully checked.');
       expect(text(out)).not.toContain('A tick is');
+      // Ни галочки, ни кольца — и слов о них нет.
+      const plain = habits({ ...TRADED, diagnoses: [], trades: TRADED.trades!.map((one) => ({ ...one, checked })) }, 30);
+      expect(journal(plain).rows).toHaveLength(4);
+      expect(text(plain)).not.toMatch(/\btick\b|\bring\b/);
     }
   });
 
@@ -484,6 +491,44 @@ describe('кошелёк', () => {
     expect(blind(2).match(/Amount not checked/g)).toHaveLength(2);
   });
 
+  test('сумм нет ни у одной сделки — о ценах один раз над списком, сразу за этим «Try again»; в строках и в сноске о них ни слова', () => {
+    const onRetry = vi.fn();
+    const blind = (part: Partial<WalletReport> = {}, count = 5) => view(
+      { ...TRADED, pricesMissing: 21, ...part, trades: (part.trades ?? TRADED.trades!).slice(0, count).map((one) => ({ ...one, usd: null })) },
+      { tab: 'trades', onRetry },
+    );
+    // Одна сделка или четыре — всё равно: сумм нет совсем.
+    for (const count of [1, 5]) {
+      const out = blind({}, count);
+      expect(out).toMatch(/Dollar amounts are missing: no price data came\.<\/p><div class="btns after"><button[^>]*>Try again<\/button><\/div><div class="ti-log-box">/);
+      expect(text(out)).not.toMatch(/No amount|Amount not checked/);
+      expect(text(out).match(/price data/g)).toHaveLength(1);
+      expect(text(out).match(/Try again/g)).toHaveLength(1);
+      expect(footnote(out)).toContain('Across all 90 days: 21 trades were only partly checked. We read up to');
+    }
+    // Галочка и цена ошибки остаются, а обводить нечего.
+    expect(journal(blind())).toEqual({
+      rows: ['2026-12-20 Sold LOFI ', '2026-12-16 Bought LOFI ', '2026-12-02 Bought DEAD Overpaid pool, estimate $12 lost', '2026-12-01 Bought LOFI FOMO $420 lost'],
+      ticks: [true, true, false, false],
+    });
+    expect(blind().split('aria-label="All trades"')[1]).not.toContain('ti-struck');
+    // Проверено не всё, ошибок не нашли — отметок нет, и слов о них тоже.
+    const bare = blind({ diagnoses: [], trades: TRADED.trades!.map((one) => ({ ...one, checked: false })) });
+    expect(bare).toContain('<p class="fine">Dollar amounts are missing: no price data came.</p>');
+    // Повтор не поможет — кнопки нет. Сделок за период нет — о суммах не говорим.
+    expect(text(blind({ pricesMissing: 0 }))).not.toContain('Try again');
+    expect(text(blind({}, 0))).not.toContain('Dollar amounts');
+    expect(footnote(blind({}, 0))).toContain('because price data was missing');
+  });
+
+  test('цены есть частично: «Try again» — за фразой над списком, под сноской второй нет', () => {
+    const trades = TRADED.trades!.map((one, i) => ({ ...one, usd: i < 3 ? null : 100 }));
+    const out = view({ ...TRADED, trades, pricesMissing: 3 }, { tab: 'trades', onRetry: () => {} });
+    expect(out).toMatch(/no price data came\.<\/p><div class="btns after"><button[^>]*>Try again</);
+    expect(text(out).match(/Try again/g)).toHaveLength(1);
+    expect(footnote(out)).toContain('3 trades were only partly checked because price data was missing.');
+  });
+
   test('найденная ошибка названа крупнее непроверенных: имя — print-event, те — print-base, обычный текст', () => {
     const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked: false })) }, 30);
     expect(out).toContain('<b class="print-event">FOMO</b>');
@@ -501,7 +546,7 @@ describe('кошелёк', () => {
     expect(html(<Habits days={30} own />)).not.toContain('Check a trade');
   });
 
-  test('проверено не всё — «Try again» сразу под сноской о ценах; «nothing found» не говорим. Проверено всё — кнопки нет', () => {
+  test('о ценах сказано только в сноске — «Try again» сразу под ней; «nothing found» не говорим. Проверено всё — кнопки нет', () => {
     const tried = vi.fn();
     const retry = (part: Partial<WalletReport>) => elements(() => Habits({ report: { ...TRADED, ...part }, days: 30, own: false, onRetry: tried }))
       .filter(({ props }) => props.children === 'Try again');
@@ -510,7 +555,7 @@ describe('кошелёк', () => {
       expect(text(out)).not.toMatch(/nothing found/i);
       expect(text(out).match(/Try again/g)).toHaveLength(1);
       expect(out.indexOf('Try again')).toBeGreaterThan(out.indexOf('All trades'));
-      expect(out).toMatch(/<p class="fine">In the last 30 days: every trade was fully checked\. Across all 90 days: 2 trades [^<]* price data was missing\.<\/p><div class="btns"><button[^>]*>Try again</);
+      expect(out).toMatch(/<p class="fine">In the last 30 days: every trade was fully checked\. Across all 90 days: 2 trades [^<]* price data was missing\.<\/p><div class="btns after"><button[^>]*>Try again</);
       const [button, ...more] = retry({ diagnoses, pricesMissing: 2 });
       expect(more).toEqual([]);
       tried.mockClear();

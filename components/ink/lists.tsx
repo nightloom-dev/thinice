@@ -153,7 +153,7 @@ export interface LogRow {
   unit?: string;
   /** `old` зачёркнута, `now` крупная и в кольце, `next` ещё не случилось. */
   state?: 'old' | 'now' | 'next';
-  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка. */
+  /** Как прошло, печатью. Есть `pen` — зачёркнуто жестом `mark` или обведено (`ring`), `ok` — верно, галочка: она стоит и без слов. */
   print?: string;
   /** Мелко перед `print`: «was» у зачёркнутой прошлой суммы. Черта его не задевает. */
   before?: string;
@@ -181,7 +181,7 @@ function LogValue({ pen, unit, state, print, before, small, mark = 'cracks', ok,
       </td>
     );
   }
-  if (pen === undefined) return <td />;
+  if (pen === undefined) return ok ? <td className="ti-log-print"><Tick /></td> : <td />;
   return (
     <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={false}>
       {/* Перо пишет только сумму: подпись — печать, и её длина не растягивает время штриха. */}
