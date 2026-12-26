@@ -1,4 +1,5 @@
-/* «You’re rich, on paper»: полоса кошелька и сумма под ней. Штриховку ведёт прокрутка (--hatched, rich.tsx), остальное перо — Both. */
+/* «You’re rich, on paper»: полоса кошелька и сумма под ней. Штриховку ведёт прокрутка (--hatched, rich.tsx): до 1 — «first», до 2 — «last».
+   Остальное перо — Both. */
 .land {
   .rich { padding-top: clamp(120px, 14vw, 210px); }
   .rich .big .ti-pen { --ink-at: .15s; --ink-for: .4s; display: block; width: max-content; margin-top: .1em; font-size: 1.32em; line-height: .5; }
@@ -17,6 +18,7 @@
   .rich-sum .ti-mark { --ink-for: .4s; }
   .rich-sum .ti-pen { --ink-at: .4s; --ink-for: .45s; display: flex; align-items: center; gap: .22em; font-size: clamp(92px, 13.5vw, 200px); line-height: .74; white-space: nowrap; }
   .rich-sum small { width: 3.6em; font-size: .36em; line-height: .8; white-space: normal; }
+  .rich-sum .under { font-size: .36em; }
   .rich > .print-text { margin-top: clamp(28px, 3vw, 44px); color: var(--ink-soft); }
 
   /* Уже — подписи в строке налезают друг на друга: полоса стоит столбиком, подписи справа от неё. */
@@ -29,12 +31,15 @@
     .hatch .is-row { display: none; }
     .hatch .is-column { display: inline; }
     .rich-sum { margin-top: 28px; }
-    .rich-sum .ti-pen { font-size: min(21.5vw, 130px); }
+    .rich-sum .ti-pen { font-size: min(19vw, 130px); }
   }
   @media (max-width: 700px) {
     .rich .big .ti-pen { margin-top: .27em; font-size: 2em; line-height: .6; }
   }
   @media screen and (prefers-reduced-motion: no-preference) {
-    .hatch { clip-path: inset(-4px 0 -4px calc(100% - var(--hatched, 1) * (100% + 4px))); }
+    .hatch {
+      --shown: calc(min(1, var(--hatched, 2)) * var(--first) + max(0, var(--hatched, 2) - 1) * (1 - var(--first)));
+      clip-path: inset(-4px 0 -4px calc(100% - var(--shown) * (100% + 4px)));
+    }
   }
 }
