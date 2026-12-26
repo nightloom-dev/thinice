@@ -18,6 +18,7 @@ export interface ScenarioEvent {
   tokens: number;                   // сколько монет продают; NaN — продавец есть, а количество неизвестно
   x?: QueueSource;                  // продавец в запросе точной котировки; есть у каждого 'sell'
   share?: Share;                    // доля выпуска у группы или держателя; нет — неизвестна
+  dust?: boolean;                   // проверка закончена, и у группы 0% выпуска — меньше точности отчёта
 }
 
 /** События, для которых у этой монеты есть основания. Нет отчёта или прав — нет и их событий. */
@@ -25,8 +26,8 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
   const info = token?.rights.token;
   const coins = (raw: string | null | undefined) => (raw == null || info?.decimals == null ? NaN : toTokens(raw, info.decimals));
   const list: ScenarioEvent[] = [];
-  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0, x?: QueueSource, share?: Share) =>
-    list.push({ id, kind, title, pen, tokens, x, share });
+  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0, x?: QueueSource, share?: Share, dust?: boolean) =>
+    list.push({ id, kind, title, pen, tokens, x, share, dust });
 
   // Номер группы — как в списке и на графе: пустые группы его тоже занимают.
   const linked = report?.clusters.filter((c) => c.kind === 'linked') ?? [];
@@ -40,17 +41,18 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
       continue;
     }
     const x: QueueSource = { source: 'cluster', clusterId: seller.id };
+    const dust = seller.supplyPct === 0 && report!.check.status !== 'unknown';
     if (seller.kind === 'creator') {
       // Чья группа и сколько в ней: рядом с «390 linked wallets» имя без числа читалось как «все вместе».
       const many = seller.wallets.length > 1 && `creator’s ${seller.wallets.length} wallets`;
-      add(seller.id, 'sell', many ? `The ${many} sell` : 'The creator sells', `the ${many || 'creator'}`, tokens, x, share);
+      add(seller.id, 'sell', many ? `The ${many} sell` : 'The creator sells', `the ${many || 'creator'}`, tokens, x, share, dust);
     } else {
       const name = `${seller.wallets.length} linked wallets`;
       // Кошельков поровну — по числу группы в списке не различить.
       const twin = linked.some((c) => c !== seller && BigInt(c.tokens) > 0n && c.wallets.length === seller.wallets.length);
       const group = `group ${linked.indexOf(seller) + 1}`;
       add(seller.id, 'sell', twin ? `${name} sell (${group})` : `${name} sell`, twin ? `${name}, ${group}` : name, tokens, x,
-        shareOf(seller.supplyPct, report!.check.status === 'unknown'));
+        shareOf(seller.supplyPct, report!.check.status === 'unknown'), dust);
     }
   }
 
@@ -78,11 +80,14 @@ export const screenEvents = (token: TokenResponse | undefined, m: ReturnType<typ
   { id: 'blocked', kind: 'block', title: 'Sales are blocked', pen: 'sales blocked', tokens: 0 },
 ];
 
-/** Готовый исход как набор событий. `base` — базовый источник из model(): крупнейшая группа. */
+/**
+ * Готовый исход как набор событий. `base` — базовый источник из model(): крупнейшая группа. Группу с 0% выпуска сюда не
+ * берём: «group 1 sells» спорило бы с «no insider wallets». Поставил её человек — рисуем.
+ */
 export function eventsOf(outcome: OutcomeId, all: ScenarioEvent[], base: QueueSource): string[] {
   if (outcome === 'you') return [];
   if (typeof outcome === 'number') return [supplyId(outcome)];
-  const found = all.filter((e) => e.x && e.x.source !== 'preset');
+  const found = all.filter((e) => e.x && e.x.source !== 'preset' && !e.dust);
   return found.filter(({ x }) => outcome === 'all' || (outcome === 'holder' ? x!.source === 'holder'
     : x!.source === 'cluster' && base.source === 'cluster' && x!.clusterId === base.clusterId)).map((e) => e.id);
 }

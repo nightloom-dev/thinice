@@ -733,6 +733,15 @@ describe('график под суммой', () => {
     expect(text(alone)).not.toContain('3 linked wallets sell');
   });
 
+  test('группы держат 0% выпуска — на графике их продаж нет, сумма та же, что без них', () => {
+    const [group] = linked.clusters;
+    const dust = text(under({ clusters: { data: { ...linked, clusters: ['1', '2', '3'].map((id) => ({ ...group!, id, tokens: '228853261', supplyPct: 0 })) } } }));
+    const back = (words: string) => /(\$\d+) back/.exec(words)![1]!;
+    expect(dust).not.toMatch(/group \d|linked wallets/);
+    expect(dust).toContain(`you sell, ${back(dust)}`);
+    expect(back(dust)).toBe(back(text(under())));
+  });
+
   test('сумма назад на экране — не больше трёх раз: в ответе, у фразы поста и на графике; под разбором её нет', () => {
     const data = { ...token(), liquidity: { ...liquidity, candles } };
     for (const { explain, clusters } of [{ explain: explained, clusters: linked }, { explain: { ...explained, claims: explained.claims.map(({ quote }) => ({ quote, status: 'supported' as const })) }, clusters: state!.clusters.data! }]) {

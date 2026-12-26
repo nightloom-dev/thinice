@@ -756,6 +756,37 @@ describe('главное — доля выпуска, а не число кош�
     expect(main(render({ ...group(0), holding: 1_000 }))).toContain('if you sell now.');
   });
 
+  /** Как у HIPPO: три группы по три кошелька и создатель; у каждого по 0.2 монеты. */
+  const dusty = (supplyPct: number, status: 'ok' | 'unknown' = 'ok', creatorPct = 0) => {
+    const data = report('228853261'), [group] = data.clusters;
+    return { clusters: { data: { ...data, check: { ...data.check, status }, clusters: [
+      ...['g1', 'g2', 'g3'].map((id) => ({ ...group!, id, supplyPct })), { ...group!, id: 'c', kind: 'creator' as const, wallets: ['0xc'], supplyPct: creatorPct },
+    ] } } };
+  };
+  const sold = (markup: string) => notes(markup).filter((words) => /\bsells?\b/.test(words) && !words.startsWith('you sell'));
+
+  test('группа держит 0% — готовый исход её продажу не рисует, а сумма и источник прежние', () => {
+    for (const outcome of [undefined, 'linked', 'all'] as const) {
+      const part = { ...dusty(0), outcome }, m = model(state(part)), markup = render(part);
+      expect(sold(markup)).toEqual([]);
+      expect(m.answer.shown).toBe(outcome ?? 'linked');
+      expect(m.base).toEqual({ source: 'cluster', clusterId: 'g1' });
+      expect(m.outcomes.map((o) => o.id)).toEqual(['you', 'linked', 'all']);
+      expect(main(markup)).toContain(`${usd(m.answer.sumUsd!)} back`);
+      expect(notes(markup).join()).toContain(`you sell, ${usd(m.answer.sumUsd!)}`);
+      expect(ways(markup).filter((o) => o.on).map((o) => o.name)).toEqual([outcome === 'all' ? 'All big sellers sell first' : 'Linked wallets sell first']);
+    }
+    // Доля есть, хоть и меньше сотой процента, — продажа на месте, пылью остаются только группы.
+    expect(sold(render({ ...dusty(0, 'ok', 0.01), outcome: 'all' }))).toEqual([expect.stringMatching(/^0\.01% of supply sells/)]);
+    expect(sold(render(dusty(6.66)))).toEqual([expect.stringMatching(/^6\.66% of supply sells/)]);
+  });
+
+  test('группу с 0% поставил человек или проверка не закончена — её продажа на графике есть', () => {
+    expect(sold(render(dusty(0), { own: { at: { g1: 5 }, sellAt: lastStep } }))).toEqual([expect.stringMatching(/^group 1 sells/)]);
+    expect(sold(render({ ...dusty(0, 'unknown'), outcome: 'linked' }))).toEqual([expect.stringMatching(/^group 1 sells/)]);
+    expect(sold(render({ ...dusty(6.66, 'unknown'), outcome: 'linked' }))).toEqual([expect.stringMatching(/^found group 1 sells 6\.66%/)]);
+  });
+
   test('продавцов на графике несколько — у каждого своё имя и своя доля', () => {
     const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
     const said = notes(render({ clusters: { data: { ...report(coins(1_000_000)), largestHolder: holder } }, outcome: 'all' })).join();
