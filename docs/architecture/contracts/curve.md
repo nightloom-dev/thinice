@@ -35,6 +35,10 @@ splitPlan(c, a): { steps: number; stepUsd: number; savingUsd: number } | null;  
 priceDropPct(c, tokens): number | null;   // на сколько упала цена, когда продали tokens; 0 токенов — 0
 priceRisePct(c, usd): number | null;      // на сколько выросла цена после покупки на usd
 priceBands(c, stepPct): { fromPct: number; toPct: number; usd: number }[];  // сколько $ примет пул, пока цена падает с fromPct до toPct
+// Предел за сеткой, ADR-0037: больше этого не дадут. null — предел посчитать нечем.
+soldAtMostUsd(c, tokens, tvlUsd): number | null;        // за всю продажу tokens
+exitAtMostUsd(c, q, x, tvlUsd): number | null;          // за твои q после того, как продали x
+priceDropAtLeastPct(c, tokens, tvlUsd): number | null;  // цена упадёт не меньше чем на столько
 ~~~
 
 `priceDropPct` — та же цена, что у `depthUsd`: наклон хорды `S` в её середине, между серединами — линейно, до первой
@@ -46,5 +50,7 @@ priceBands(c, stepPct): { fromPct: number; toPct: number; usd: number }[];  // �
 `null`. `NaN` и `Infinity` не бывает. `depthUsd` считается через `priceDropPct`, а не вторым обходом сетки; `priceBands`
 кончается на последней точке.
 
-Формулы — SPEC §6.2 и §7.1, здесь не повторяем. За пределами сетки не экстраполируем: функция
-возвращает `null`, экран показывает «нужна точная котировка».
+Формулы — SPEC §6.2 и §7.1, здесь не повторяем. За пределами сетки точное число не
+экстраполируем: `sell`, `queueUsd`, `priceDropPct` возвращают `null`, а экран показывает предел из `soldAtMostUsd`,
+`exitAtMostUsd` и `priceDropAtLeastPct` («under $X», «−98% or worse»). Предел доказывает только плохое: «Safe» по нему не
+ставим (ADR-0037). Нет и предела — «Not checked».
