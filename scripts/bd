@@ -9,7 +9,10 @@
 - `create` and `comment` are not blindly retried (that would duplicate): after a failure the wrapper
   checks whether the write landed; after a success it reads the record back. A write that did not land
   exits non-zero with a clear message instead of being lost silently.
+- While a dispatcher works, the lead does not take a module's task itself without a reason (`by_lead`).
 """
+import argparse
+import os
 import re
 import subprocess
 import sys
@@ -18,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lhlib import TRANSIENT, bd_env, bd_json, load_profile  # noqa: E402
+from lhlib import TRANSIENT, bd_env, bd_json, dispatcher_running, load_profile, meta_of  # noqa: E402
 
 
 def call(env, args, tries=1):
@@ -64,8 +67,42 @@ def landed_comment(p, issue, text, actor):
     return any(c.get("text", "").strip() == text.strip() and c.get("author") in (actor, None) for c in (data or [])[-5:])
 
 
+def lead_alone(p, args):
+    """Why this `update` is refused: the lead takes a module's task away from a working dispatcher and gives no reason;
+    "" — it is fine. One lead writing code in turn leaves every slot idle, and a rule in a prompt did not stop it."""
+    if args[:1] != ["update"]:
+        return ""
+    ap = argparse.ArgumentParser(prog="bd update", add_help=False, allow_abbrev=False)
+    ap.add_argument("--set-metadata", action="append", default=[])
+    ap.add_argument("-s", "--status", default="")
+    ap.add_argument("--claim", action="store_true")
+    a, rest = ap.parse_known_args(args[1:])
+    new = dict(x.partition("=")[::2] for x in a.set_metadata)
+    if not (a.claim or a.status in ("in_progress", "review", "approved") or new.get("dispatch") == "0"):
+        return ""
+    if (os.environ.get("LONGHAUL_ROLE") or "lead") != "lead" or not dispatcher_running():
+        return ""
+    for tid in [x for x in rest if re.fullmatch(r"\w[\w.]*-[\w.-]+", x)]:
+        t = (bd_json(p, "show", tid)[0] or [{}])[0]
+        meta = {**meta_of(t), **new}
+        if any(l.startswith("module:") for l in t.get("labels") or []) and str(meta.get("dispatch")) != "1" \
+                and t.get("issue_type") not in ("epic", "gate", "message", "decision") and not meta.get("by_lead"):
+            return f"""bd: {tid} — задача модуля, её ведёт диспетчер: открытую возьмёт сам за минуту. Себе не бери — пока ты пишешь
+код один, слоты простаивают.
+- Чего-то не хватает — допиши карточку; правит те же строки, что другая, — `scripts/bd dep add {tid} <id>`.
+- Код уже начат — коммит, push, освободи ветку (`git checkout --detach`) и отдай вместе с ней:
+  `scripts/bd update {tid} -s in_progress --set-metadata dispatch=1 --set-metadata branch=<ветка>` (готов — `-s review`).
+- Всё же сам: правка до 20 строк — добавь `--set-metadata by_lead=small` (больше `land` не посадит); человек велел
+  вести тебе, скелет M0, решение по ADR — `--set-metadata by_lead="<его слова или номер ADR>"`, причина уйдёт в PR."""
+    return ""
+
+
 def main(args):
     p = load_profile()
+    no = lead_alone(p, args)
+    if no:
+        print(no, file=sys.stderr)
+        return 1
     env = bd_env(p)
     actor = env.get("BEADS_ACTOR", "")
     cmd = args[0] if args else ""
