@@ -1,0 +1,18 @@
+/* Лендинг, «Who’s building it?»: вопрос в кольце, справа ответ пером, под ним логотип. Пишет и стирает scroll.css, здесь — время штрихов. */
+.land {
+  .who { padding-top: clamp(120px, 15vw, 220px); }
+  .who .big { font-size: 7.7vw; }
+  .who figcaption { margin-bottom: .5em; font-size: clamp(18px, 2.2vw, 32px); }
+  .who .ti-struck { padding: .1em .16em .24em; margin: .1em 0 0 -.16em; }
+  .who .ti-mark { --ink-for: .35s; left: 0; width: 100%; }
+  .who .ti-stroke { stroke-width: clamp(5px, .7vw, 10px); }
+  .who .did { margin-top: .06em; font-size: 14vw; line-height: .46; text-align: right; }
+  .who .did .ti-pen { --ink-at: .08s; --ink-for: .3s; font-size: 1em; line-height: inherit; }
+  .who .ti-wordmark { --ink-at: .1s; --ink-for: .6s; display: flex; margin-top: .3em; font-size: 20.1vw; }
+
+  @media (max-width: 700px) {
+    .who .big { font-size: 7.3vw; }
+    .who .did { margin-top: .15em; font-size: 18vw; }
+    .who .ti-wordmark { font-size: calc((100vw - 40px) / 4.67); }
+  }
+}

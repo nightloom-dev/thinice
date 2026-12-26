@@ -3,7 +3,7 @@
 import './landing.css';
 import Link from 'next/link';
 import { Button } from '../ink/forms';
-import { Pen, Struck, Wordmark } from '../ink/marks';
+import { Pen, Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
 import { day, tokenHref, usd } from '../ui';
 import { Anyway } from './anyway';
@@ -35,29 +35,9 @@ function Hero({ lost }: { lost: string }) {
   );
 }
 
-/** Имя и есть ответ. Вопрос — из docs/spec/sources/HACKATHON.md, 6 декабря. */
-function Asked({ source, href }: { source: string; href: string }) {
-  return (
-    <section className="asked">
-      <Writing answer="landing asked" cssMs={1500} whenSeen>
-        <figure>
-          <figcaption className="print-lead">@lofitheyeti asked</figcaption>
-          <blockquote className="big">A bad trade detector…<br /><Struck state="around">Who’s building it?</Struck></blockquote>
-        </figure>
-        <Wordmark />
-      </Writing>
-      <div className="last">
-        <p className="print-text"><Link href={href} prefetch={false}>{source}</Link></p>
-        <Button variant="primary" href="/check">Check a trade</Button>
-      </div>
-    </section>
-  );
-}
-
 export function Landing() {
   const coin = coins[0]!;
   const { symbol, sumUsd } = rows([coin], putUsd)[0]!;
-  const check = tokenHref(coin.coinType, putUsd);
   const { steps } = fall(coin, putUsd);
   // Снимок записан с суммой: без неё не проходит tests/web/landing.test.tsx.
   const hero = <Hero lost={usd(putUsd - sumUsd!)} />;
@@ -78,7 +58,10 @@ export function Landing() {
         <Rich />
         <Shill />
         <Who />
-        <Asked source={`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`} href={check} />
+        <div className="last">
+          <p className="print-text"><Link href={tokenHref(coin.coinType, putUsd)} prefetch={false}>{`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`}</Link></p>
+          <Button variant="primary" href="/check">Check a trade</Button>
+        </div>
       </main>
     </div>
   );
