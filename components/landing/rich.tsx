@@ -102,7 +102,7 @@ export function Rich() {
       </div>
       <p className="print-text">
         A real wallet on {day(stamp.at)}. Not counted: LP positions, staking, lending
-        {unpriced > 0 && ` and ${unpriced} coin${unpriced === 1 ? '' : 's'} with no price or no exit quote`}. “Last” is after the creators’ wallets.
+        {unpriced > 0 && ` and ${unpriced} coin${unpriced === 1 ? '' : 's'} with no price or no exit quote`}. “Last” is after each coin’s biggest linked group.
       </p>
     </section>
   );

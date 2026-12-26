@@ -113,7 +113,7 @@ test('без скрипта видно всё: сумма «last», ни сос�
 });
 
 test('дата записи — на странице, рядом с тем, чего в суммах нет', () => {
-  expect(text(html(<HomePage />))).toContain(`A real wallet on ${day(wallet.stamp.at)}. Not counted: LP positions, staking, lending and ${wallet.unpriced} coins with no price or no exit quote. “Last” is after the creators’ wallets.`);
+  expect(text(html(<HomePage />))).toContain(`A real wallet on ${day(wallet.stamp.at)}. Not counted: LP positions, staking, lending and ${wallet.unpriced} coins with no price or no exit quote. “Last” is after each coin’s biggest linked group.`);
 });
 
 test('запись: кошелёк из примера «A wallet», итог — сумма монет, до 10 КБ', () => {

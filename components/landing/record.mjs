@@ -29,7 +29,9 @@ async function sellLast({ coinType: type, amount, handUsd }) {
   if (!(tvlUsd > 0)) throw refuse(`no money in the pools: ${feeCheck.detail}`);   // предел от нулевого TVL занижен
   const curves = await ask('curve', { type });
   const coins = (raw) => Number(raw) / 10 ** decimals;
-  const { usd, atMost } = exitOf(curves, 0, coins(group.tokens), tvlUsd, { holding: coins(amount) });
+  // Связанные кошельки проверены не до конца: их не меньше найденных, и сумма — предел, как `uncounted` на экране монеты.
+  const more = group.kind === 'linked' && check.status === 'unknown';
+  const { usd, atMost } = exitOf(curves, 0, coins(group.tokens), tvlUsd, { holding: coins(amount), more });
   // `handUsd` — котировка, вторая сумма — кривая: разойтись они могут и вверх.
   return usd !== null && usd < handUsd ? { lastUsd: usd, atMost } : { lastUsd: handUsd };
 }

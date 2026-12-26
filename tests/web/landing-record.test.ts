@@ -7,7 +7,7 @@ vi.mock('node:fs', async (original) => ({ ...(await original<typeof import('node
 /** Кривая: 100 монет — $100, 200 — $150, 300 — $175, дальше сетки нет. Знаков у монет два. */
 const sell = [{ tokens: 100, usd: 100 }, { tokens: 200, usd: 150 }, { tokens: 300, usd: 175 }];
 const coins = (n: number) => String(n * 100);
-interface Coin { hand: number; paper?: number; groups?: number[]; tvlUsd?: number; decimals?: number | null; sell?: typeof sell; unknown?: string }
+interface Coin { hand: number; paper?: number; groups?: number[]; kind?: 'linked' | 'creator'; tvlUsd?: number; decimals?: number | null; sell?: typeof sell; unknown?: string }
 let asked: { route: string; coin: string; at: number }[] = [];
 
 /** Запускает скрипт на кошельке из этих монет, в каждой позиции по 100 монет. Возвращает записанное. */
@@ -18,9 +18,9 @@ async function record(wallet: Record<string, Coin>) {
     const route = url.pathname.replace('/api/', ''), coin = url.searchParams.get('type')?.split('::')[2] ?? '';
     asked.push({ route, coin, at: Date.now() });
     if (route === 'wallet') return Response.json({ address: url.searchParams.get('address'), paperUsd: sum('paperUsd'), handUsd: sum('handUsd'), positions: list, unpriced: [{}, {}], trades: [{}], stamp: { source: 's', at: 'now' } });
-    const { groups = [], tvlUsd = 100, decimals = 2, unknown, ...own } = wallet[coin]!;
+    const { groups = [], kind = 'creator', tvlUsd = 100, decimals = 2, unknown, ...own } = wallet[coin]!;
     return Response.json({
-      clusters: { check: { status: unknown ? 'unknown' : 'ok', detail: unknown ?? '' }, clusters: groups.map((n) => ({ kind: 'creator', tokens: coins(n) })) },
+      clusters: { check: { status: unknown ? 'unknown' : 'ok', detail: unknown ?? '' }, clusters: groups.map((n) => ({ kind, tokens: coins(n) })) },
       token: { rights: { token: { decimals } }, liquidity: { tvlUsd, feeCheck: { status: 'unknown', detail: 'GeckoTerminal is unavailable' } } },
       curve: { buy: [], sell: own.sell ?? sell },
     }[route]);
@@ -64,6 +64,15 @@ test('вторая сумма — после самой тяжёлой груп�
 
 test('предела нет ни у одной монеты — итог точный', async () => {
   expect(await record({ IN: { hand: 90, groups: [100] } })).toMatchObject({ lastUsd: 50, atMost: false });
+});
+
+test('связанные кошельки проверены не до конца — сумма за найденными становится пределом; у создателя и при полной проверке — точная', async () => {
+  const unknown = 'Only a part of the early buyers was checked';
+  const written = await record({
+    PART: { hand: 90, groups: [100], kind: 'linked', unknown }, FULL: { hand: 90, groups: [100], kind: 'linked' }, TEAM: { hand: 90, groups: [100], unknown },
+  });
+  expect(last(written)).toEqual({ PART: [51, true], FULL: [50, undefined], TEAM: [50, undefined] });
+  expect(written).toMatchObject({ lastUsd: 151, atMost: true });
 });
 
 test('групп нет, в них 0 монет или это лаунчпад — сумма прежняя, кривую и пулы не спрашиваем', async () => {
