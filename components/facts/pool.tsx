@@ -7,7 +7,7 @@ import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { cx, usd } from '../ink/pen.ts';
 import type { ScreenState } from '../token-screen/model';
-import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, Source, useHeld } from './parts.tsx';
+import { type Answer, BLANK, Checks, Explorer, type FactProps, GESTURE, NOT_CHECKED, short, useHeld } from './parts.tsx';
 
 /** Сколько долларов продаж опускают цену на dropPct. null — глубже сетки, 0 — раньше первой её точки (ADR-0012). */
 export function sinksUsd(c: Curves, dropPct: number): number | null {
@@ -72,7 +72,7 @@ export function Pool({ state, m }: FactProps) {
               </li>
             ))}
           </ul>
-          {curve.error && !curves ? <p className="fine" role="status">{curve.error.message}</p> : <Source stamp={curves?.stamp} />}
+          {curve.error && !curves && <p className="fine" role="status">{curve.error.message}</p>}
         </div>
         <div>
           <h3>Pools</h3>
@@ -110,7 +110,6 @@ export function Pool({ state, m }: FactProps) {
           {pools.length > largest.length && (
             <Button variant="text" className={held || undefined} aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${pools.length} pools`}</Button>
           )}
-          <Source stamp={token.data?.liquidity.stamp} />
         </div>
       </div>
       <Checks checks={checks} error={token.error?.message} held={!!held} apart />

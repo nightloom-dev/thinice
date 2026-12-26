@@ -179,8 +179,6 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 /* Inside a row: a line keeps its height before the number comes, long addresses break. */
 .deep li { min-height: 81px; } .deep li > :not(u) { white-space: nowrap; }
 .sums { max-width: 580px; } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: 48px; border-top: 1px solid var(--line); }
-/* Who checked the rights and who checked the sale: on a phone both take two lines, held before the answer. */
-@media (max-width: 600px) { .rights-from { min-height: 2lh; } }
 .detail > .rights { margin-top: var(--space-4); } .detail > .rights:first-child { margin-top: 0; }
 .detail.pools-at p + .two { margin-top: var(--space-3); } .why-group { margin-bottom: var(--space-3); }
 .detail :is(p, code) { overflow-wrap: anywhere; } .detail code { font: inherit; } .detail a { color: inherit; }
@@ -219,6 +217,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .slip > p { margin: var(--space-3) 0; }
 .slip p.stamp { margin: var(--space-3) 0; font-size: 74px; }
 .slip > .ti-btn { width: 100%; justify-content: center; }
+/* «Loading swap quote…» stands in the gap above the button: the answer takes the words away, and the button stays. */
+.slip > dl + .ti-btn { margin-top: var(--space-4); } .slip > dl + .fine { margin: 0; line-height: var(--space-4); }
 .slip > .text { margin-top: var(--space-3); }
 .slip .alts { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
 .step { display: inline-flex; align-items: center; }
@@ -344,7 +344,6 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 
 /* a past trade */
 .trade .outs .print-text { margin-top: var(--space-3); }
-.trade-end { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-4); margin-top: var(--space-5); }
 .receipt { width: min(100%, 780px); border-collapse: collapse; text-align: left; }
 .receipt caption { text-align: left; padding-bottom: 8px; }
 .receipt th, .receipt td { padding: 0; height: 58px; border-top: 1px solid var(--line); font-weight: 400; font-size: 19px; }
@@ -354,7 +353,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .receipt thead :is(th, td) { border-top: 0; font-weight: 700; } .receipt thead th.ti-pen { font-size: 36px; font-weight: 400; }
 .receipt td .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .4em; }
 .trade:focus { outline: 0; }
-.trade > :is(.two, .btns) { margin-top: var(--space-4); }
+.trade > :is(.two, .btns) { margin-top: var(--space-4); } .trade > .trade-end { margin-top: var(--space-5); }
 .receipt caption { font-weight: 700; } .trade .receipt td { padding-right: 0; white-space: normal; }
 .seen { display: grid; gap: var(--space-3); }
 /* What was not checked: the name, and beside it what the check needs. No room for both — one under the other. */
@@ -511,6 +510,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .toks b { flex-basis: 100%; }
 .hint { max-height: 70dvh; overflow-y: auto; }
 .hint li { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
+:is(.hint, .ti-topbar .drop) li:last-child { padding-bottom: 0; border: 0; }
 .hint li a { display: block; min-height: 44px; text-decoration: none; }
 .hint li a:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .hint code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -645,6 +645,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 
 .strip-go { display: flex; flex-wrap: wrap; gap: 12px var(--space-3); align-items: center; margin: var(--space-3) 0 var(--space-5); }
 .detail .strip-go { max-width: none; } .strip-go span { flex: 1 1 280px; }
+/* The last thing in a column: the gap below belongs to the column. */
+.two .strip-go:last-child, .pools-at:last-child .pools { margin-bottom: 0; }
 .why.is-first { margin-top: 0; }
 
 /* watching */

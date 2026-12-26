@@ -5,7 +5,7 @@ import { STROKE } from '../../components/ink/pen.ts';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { LOFI, token } from '../../e2e/mocks';
 import type { Check, Curves, LiquidityReport, Pool, Status, TokenResponse } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 const POOL: Pool = {
   address: '0x1', dex: 'Cetus', pair: 'LOFI / SUI', feePct: 0.25,
@@ -40,10 +40,10 @@ const render = (report?: LiquidityReport, part: Partial<ScreenState> = {}, check
 const item = (markup: string, title: string) => [...markup.matchAll(/<li.*?<\/li>/g)].map(([li]) => li).find((li) => li.includes(`<b>${title}</b>`));
 
 describe('пулы', () => {
-  test('один пул: все колонки, главный помечен, источник и время', () => {
+  test('один пул: все колонки, главный помечен; источника и времени нет', () => {
     const out = text(render(REPORT));
     expect(out).toContain('Cetus (main) LOFI / SUI 0.25% $120,000 $4,500');
-    expect(out).toContain('GeckoTerminal · 2026-12-22 14:32 UTC');
+    expect(out).not.toMatch(SOURCE_LABEL);
     expect(out).toContain('Pool fee OK Main pool (Cetus) fee is 0.25%');
   });
 
@@ -116,10 +116,10 @@ const curves = (reserve: number): Curves => ({
 describe('рабочая глубина', () => {
   const depth = (c: Curves) => text(render(REPORT, { curve: { data: { ...c, iceHoldsUsd: null } } }));
 
-  test('10%, 20% и 50% рядом с заявленным TVL, источник кривой', () => {
+  test('10%, 20% и 50% рядом с заявленным TVL, без источника кривой', () => {
     const out = depth(curves(100_000));
     expect(out).toMatch(/Shown by trackers \$120,000 Price falls 10% about \$5\.2K Price falls 20% about \$11K Price falls 50% about \$31K /);
-    expect(out).toContain('Cetus · 2026-12-22 14:30 UTC');
+    expect(out).not.toMatch(SOURCE_LABEL);
   });
 
   test('мельче и глубже сетки', () => {
@@ -141,13 +141,12 @@ describe('рабочая глубина', () => {
 });
 
 describe('момент входа', () => {
-  test('место в диапазоне 24ч и 7д, изменение за 4ч, источник', () => {
+  test('место в диапазоне 24ч и 7д, изменение за 4ч', () => {
     const out = render(REPORT);
     expect(text(out)).toContain('Entry timing OK Price at 50% of the 24h range, 3.0% in 4h');
     expect(text(out)).toContain('Price is at 80% of its 7-day range (0% is the low, 100% is the high).');
     // Сутки и 4 часа сказаны в самой проверке: второй раз строка под ней их не пишет.
     expect(text(out)).not.toMatch(/24h range:|4h change/);
-    expect(text(out)).toContain('GeckoTerminal · 2026-12-22 14:32 UTC');
   });
 
   test('мало свечей: «Not checked» с причиной, без цифр', () => {

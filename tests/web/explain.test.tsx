@@ -31,13 +31,12 @@ describe('объяснение', () => {
   test.each([
     ['ai', 'written by AI'],
     ['template', 'written by rules'],
-  ] as const)('AC-7: автор %s помечен, строки, источник и время', (by, label) => {
+  ] as const)('AC-7: автор %s помечен, строки', (by, label) => {
     const markup = render({ data: sample(by) }, 'cracking');
     expect(markup).toContain('aria-label="Explanation"');
     expect(text(markup)).toBe(
-      `Explanation ${label} Cracking: read the risks. You keep: $955. Prices in this text · 2026-12-22 11:58 UTC`,
+      `Explanation ${label} Cracking: read the risks. You keep: $955.`,
     );
-    expect(markup).toContain('<time dateTime="2026-12-22T11:58:00Z">2026-12-22 11:58 UTC</time>');
   });
 
   test('суммы — как на экране: без центов, меньше доллара — не ноль; проценты и слова не тронуты', () => {
@@ -53,8 +52,9 @@ describe('объяснение', () => {
     expect(render({ data: sample('ai') })).not.toContain('role="note"');
   });
 
-  test('кривой не было — времени цен нет', () => {
-    expect(text(render({ data: { ...sample('ai'), pricesAt: null } }))).not.toContain('Prices in this text');
+  test('времени цен на экране нет: с ним в ответе и без него абзац один', () => {
+    expect(sample('ai').pricesAt).not.toBeNull();
+    expect(render({ data: sample('ai') })).toBe(render({ data: { ...sample('ai'), pricesAt: null } }));
   });
 
   test('загрузка и ошибка источника', () => {

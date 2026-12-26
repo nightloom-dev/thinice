@@ -13,7 +13,7 @@ import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport } from '../../src/contracts';
 import { elements } from './elements';
-import { text } from './text.ts';
+import { SOURCE_LABEL, text } from './text.ts';
 
 const network = vi.fn();
 beforeEach(() => {
@@ -163,7 +163,8 @@ describe('нажатие на кошелёк', () => {
     const scanned = screen(report({ largestHolder: { ...OUTSIDE, scannedAt: '2026-12-22T11:00:00Z' } }));
     scanned.row('holder');
     expect(scanned.phrase()).toBe(`The largest holder sells first, ${after(2_000_000)}`);
-    expect(scanned.seen()).toContain('Largest holder: 0x0000…0009 holds 2% of supply. Full holder scan · 2026-12-22 11:00 UTC');
+    expect(scanned.seen()).toContain('Largest holder: 0x0000…0009 holds 2% of supply. Addresses (1)');
+    expect(scanned.seen()).not.toMatch(SOURCE_LABEL);
     map.button('Nobody');
     expect(map.phrase()).toBe(`You sell first, ${after(0)}`);
     expect(map.markup()).not.toContain('aria-pressed="true"');

@@ -8,7 +8,7 @@ import { Over, Pen } from '../ink/marks';
 import { cx, STROKE } from '../ink/pen';
 import type { Remote } from '../load';
 import { safetyOf } from '../safe';
-import { BADGES, typeParts, usdCents, utc } from '../ui';
+import { BADGES, typeParts, usdCents } from '../ui';
 import recorded from './example.json';
 
 /**
@@ -156,7 +156,7 @@ export function Answer({ loading, answer }: { loading?: boolean; answer?: Remote
   }, [loading]);
   const error = loading ? undefined : answer?.error;
   const shown = answer?.data ?? example;
-  const about = <>answer for {usdCents(shown.amountUsd)} of {shown.symbol}, <time dateTime={shown.generatedAt}>{utc(shown.generatedAt)}</time>.</>;
+  const about = <>answer for {usdCents(shown.amountUsd)} of {shown.symbol}.</>;
   return (
     <div className={cx('reply', loading && 'is-busy')}>
       <Code title="Answer" folds lines={error ? json({ error }).split('\n').map((text) => ({ text })) : noted(shown)}>

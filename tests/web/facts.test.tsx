@@ -16,7 +16,7 @@ import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
 import { CHECKPOINT, curve, LOFI, simulation, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport, ErrorCode, ExplainResponse, Status, TokenResponse } from '../../src/contracts';
 import { fontWidth } from './font.ts';
-import { text } from './text.ts';
+import { SOURCE_LABEL, text } from './text.ts';
 
 // React пишет о ключах и неверной разметке в console.error: в этих частях такого быть не должно.
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
@@ -458,9 +458,10 @@ describe('Holders внутри', () => {
     const noted = (status: Check['status']) => markup({ clusters: { data: { ...data, check: check('clusters', status, 'Linked wallets', 'We read the first buyers') } }, wider: { data: curve } }, 'holders');
     expect(noted('ok')).toMatch(/Open the map.*<p class="fine">We read the first buyers\.<\/p>/s);
     expect(noted('unknown')).toMatch(/<p>The check is not complete\. We read the first buyers\.<\/p>.*What comes back.*Open the map/s);
-    // Полный обход: держатель действительно крупнейший, время обхода названо.
+    // Полный обход: держатель действительно крупнейший.
     const scanned = shown({ clusters: { data: { ...data, largestHolder: { ...HOLDER, scannedAt: at } } }, wider: { data: curve } }, 'holders');
-    expect(scanned).toContain('Largest holder: 0x0909…0909 holds 2% of supply. Full holder scan · 2026-12-22 12:00 UTC');
+    expect(scanned).toContain('Largest holder: 0x0909…0909 holds 2% of supply. Open the map');
+    expect(scanned).not.toMatch(SOURCE_LABEL);
   });
 
   test('«Put on the chart» отдаёт id того же события, что на графике', () => {
@@ -508,13 +509,12 @@ describe('Holders внутри', () => {
     const none = shown({ clusters: { data: NONE } }, 'holders');
     expect(none).toContain('No linked wallet groups found');
     expect(none.match(/100 wallets checked|Wallets analysed/g)).toEqual(['100 wallets checked']);
-    // Продавать некому: заголовка, сумм и времени кривой над пустым списком нет.
+    // Продавать некому: заголовка и сумм над пустым списком нет.
     const launchpad = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Started on a launchpad'), clusters: [], analysedWallets: 0 });
     for (const data of [launchpad, NONE]) {
-      const priced = { data: { ...curve, stamp: { source: 'Curve source', at } } };
-      const inside = markup({ clusters: { data }, curve: priced }, 'holders');
-      expect(inside).not.toMatch(/comes back|sell before you|class="who"|Curve source/);
-      expect(markup({ curve: priced }, 'holders')).toContain('Curve source');
+      const inside = markup({ clusters: { data } }, 'holders');
+      expect(inside).not.toMatch(/comes back|sell before you|class="who"/);
+      expect(markup({}, 'holders')).toContain('class="who"');
       expect(text(inside)).toContain('Open the map');
     }
     expect(shown({ clusters: { data: launchpad } }, 'holders')).toContain('Not checked. Started on a launchpad');
@@ -660,7 +660,7 @@ describe('Live simulation', () => {
     expect(inside).toContain('For $1,000, if linked wallets sell first');
     expect(inside).toContain('Our formula, same pool $967.74 The network $967.70 Difference $0.04');
     expect(inside).toContain(`Checkpoint ${CHECKPOINT.toLocaleString('en-US')}`);
-    expect(inside).toContain('Sui GraphQL simulation · 2026-12-22 12:00 UTC');
+    expect(inside).not.toMatch(SOURCE_LABEL);
     expect(inside).toContain('Check against live network state');
   });
 
@@ -708,12 +708,12 @@ describe('Live simulation', () => {
 describe('Explanation', () => {
   const explain = (part: object = {}, amountUsd = 1_000) => ({ explain: { amountUsd, data: { ...explained, ...part } } });
 
-  test('текст по строкам, кто написал, время цен', () => {
+  test('текст по строкам, кто написал; времени цен нет', () => {
     const inside = region(markup(explain()), 'Explanation');
     expect(inside).toContain('Explanation written by rules');
     expect(inside).toContain('Selling moves this pool a lot. Start small.');
-    expect(inside).toContain('Prices in this text · 2026-12-22 12:00 UTC');
-    expect(region(markup(explain({ by: 'ai', pricesAt: null })), 'Explanation')).toMatch(/^Explanation written by AI .*(?<!UTC)$/);
+    expect(inside).not.toContain('UTC');
+    expect(region(markup(explain({ by: 'ai' })), 'Explanation')).toMatch(/^Explanation written by AI /);
   });
 
   test('вердикт текста разошёлся с экраном — сказано об этом', () => {

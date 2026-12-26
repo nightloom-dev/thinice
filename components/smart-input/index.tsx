@@ -8,7 +8,7 @@ import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
 import { Button } from '../ink/forms';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
-import { DOT, StampLabel, tokenHref, typeParts } from '../ui';
+import { DOT, tokenHref, typeParts } from '../ui';
 import { usePush } from '../use-push';
 
 export type Answer =
@@ -117,7 +117,6 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
             </li>
           ))}
         </ul>
-        <p><StampLabel stamp={result.stamp} /></p>
       </>
     );
   }

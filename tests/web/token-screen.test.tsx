@@ -453,13 +453,15 @@ describe('четыре исхода (ADR-0027)', () => {
     }
   });
 
-  test('у котированного исхода своё время, у посчитанного — время кривой', () => {
-    const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
+  test('у котированного исхода сумма из котировки, у остальных — из кривой', () => {
     const x = { source: 'cluster', clusterId: 'g1' } as const;
-    const base = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp } };
-    const seen = (outcome: OutcomeId) => model(state({ clusters: { data: both }, base, outcome })).answer.stamp;
-    for (const outcome of ['you', 'linked'] as const) expect(seen(outcome)).toEqual(stamp);
-    for (const outcome of ['holder', 'all'] as const) expect(seen(outcome)).toEqual(curve.stamp);
+    const base = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: curve.stamp } };
+    const seen = (outcome: OutcomeId, part: Partial<ScreenState> = { base }) => {
+      const m = model(state({ clusters: { data: both }, outcome, ...part }));
+      return [m.answer.sumUsd, m.outcomes.find((o) => o.id === outcome)!.quoted];
+    };
+    expect([seen('you'), seen('linked')]).toEqual([[960, true], [400, true]]);
+    for (const outcome of ['holder', 'all'] as const) expect(seen(outcome)).toEqual([seen(outcome, {})[0], false]);
   });
 
   test('держатель без полного обхода — «among analysed wallets» во фразе, на графике и в списке продавцов', () => {
@@ -496,7 +498,7 @@ test('точная очередь из /api/stress идёт в сумму тол
   const x = { source: 'cluster', clusterId: 'g1' } as const;
   const stress = { amountUsd: 1_000, x, data: { returnedUsd: 960, queueUsd: 400, stamp: { source: 'Cetus Aggregator', at } } };
   const m = model(state({ stress }));
-  expect(m).toMatchObject({ answer: { stamp: stress.data.stamp, sumUsd: 400 }, ownUsd: 960 });
+  expect(m).toMatchObject({ answer: { sumUsd: 400 }, ownUsd: 960 });
   expect(main(render({ stress }))).toContain('$400 back');
   // Вердикт берёт ту же точную сумму, что и цифра (A-38).
   const calm = { ...stress, data: { ...stress.data, queueUsd: 955 } };
@@ -504,8 +506,7 @@ test('точная очередь из /api/stress идёт в сумму тол
   expect(level(render({ stress: calm }))).toContain('you lose $40 of');
   expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: 960 }, { usd: 400 }]);
   expect(m.verdict!.level).toBe('broken');
-  expect(model(state({ stress, amountUsd: 2_000 })).answer.stamp).toEqual(curve.stamp);
-  expect(model(state({ stress, outcome: 1 })).answer.stamp).toEqual(curve.stamp);
+  for (const other of [{ amountUsd: 2_000 }, { outcome: 1 }] as const) expect(model(state({ stress, ...other })).answer.sumUsd).toBe(model(state(other)).answer.sumUsd);
 });
 
 test('слово у ползунка совпадает с вердиктом при любом выборе очереди', () => {
@@ -528,16 +529,14 @@ test('слово у ползунка совпадает с вердиктом п
   }
 });
 
-describe('число и время — одного источника', () => {
+describe('точный ответ не смешиваем с кривой', () => {
   const x = { source: 'cluster', clusterId: 'g1' } as const;
-  const stamp = { source: 'Cetus Aggregator', at: '2026-12-22T19:00:00Z' };
-  const curveData = { ...curve, stamp: { source: 'Curve source', at: '2026-12-21T10:00:00Z' } };
   const answered = (returnedUsd: number | null, queueUsd: number | null) =>
-    ({ curve: { data: curveData }, stress: { amountUsd: 1_000, x, data: { returnedUsd, queueUsd, stamp } } });
+    ({ stress: { amountUsd: 1_000, x, data: { returnedUsd, queueUsd, stamp: curve.stamp } } });
 
   test('точный ответ без маршрута продажи — unknown, а не число кривой', () => {
     const m = model(state(answered(null, null)));
-    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: null, stamp }, { usd: null, stamp }]);
+    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: null, quoted: true }, { usd: null, quoted: true }]);
     expect(m.verdict!.level).not.toBe('solid');
     expect(m.verdict!.reason.lossUsd).toBeNull();
     const markup = render(answered(null, null));
@@ -548,9 +547,9 @@ describe('число и время — одного источника', () => {
     expect(text(markup)).not.toContain('outside the measured range');
   });
 
-  test('returnedUsd точный, queueUsd null — очередь unknown, время от котировки', () => {
+  test('returnedUsd точный, queueUsd null — очередь unknown', () => {
     const m = model(state(answered(960, null)));
-    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: 960, stamp }, { usd: null, stamp }]);
+    expect(m.outcomes.slice(0, 2)).toMatchObject([{ usd: 960, quoted: true }, { usd: null, quoted: true }]);
     expect(m.verdict!.level).not.toBe('solid');
     const markup = render(answered(960, null));
     expect(main(markup)).toContain('The exact quote could not price this sale.');
@@ -562,12 +561,12 @@ describe('число и время — одного источника', () => {
     expect(answer).toMatch(/Thin ice\. Your sale lowers [^$]*\.(?! Your)/);   // потеря — та же сумма, что во фразе: второй раз её нет
   });
 
-  test('ошибка /api/stress — числа и время кривой', () => {
-    const plain = model(state({ curve: { data: curveData } }));
-    const m = model(state({ curve: { data: curveData }, stress: { amountUsd: 1_000, x, ...down } }));
+  test('ошибка /api/stress — числа кривой', () => {
+    const plain = model(state());
+    const m = model(state({ stress: { amountUsd: 1_000, x, ...down } }));
     expect(m.outcomes).toEqual(plain.outcomes);
     expect(sumOf(m, 'you')).not.toBeNull();
-    expect(m.answer.stamp).toEqual(curveData.stamp);
+    expect(m.answer.sumUsd).toBe(plain.answer.sumUsd);
   });
 });
 

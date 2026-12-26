@@ -1,7 +1,7 @@
 // Разбор поста (DESIGN.md «X post»): печатью — текст поста, пером — что показали наши проверки. Без сети и состояния.
 import type { ReactNode } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
-import type { ExplainResponse, Explanation, ParsedInput, Stamp } from '../../src/contracts';
+import type { ExplainResponse, Explanation, ParsedInput } from '../../src/contracts';
 import { headline, whyOf } from '../claims';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
@@ -16,7 +16,7 @@ import { TokenCard } from '../snapshot/dialog';
 import { largestLinked, model, outcomeLevel, type ScreenState } from '../token-screen/model';
 import { eventsOf, inTurn, runScenario, screenEvents } from '../token-screen/scenario';
 import { useOpened } from '../top-bar/opened';
-import { CoinType, DOT, outcomeText, StampLabel, tokenHref, usd, usdCents } from '../ui';
+import { CoinType, outcomeText, tokenHref, usd, usdCents } from '../ui';
 
 type Status = Explanation['claims'][number]['status'];
 
@@ -178,13 +178,13 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   return { back: answer.sumUsd, atMost: answer.atMost, state: iceOf(level, verdict.level !== 'solid' || answer.atMost), why };
 }
 
-/** Доля, безубыток и источник. Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */
-function BreakEven({ amountUsd, back, atMost, unchecked, stamp, coinType }: { amountUsd: number; back: number; atMost?: boolean; unchecked: boolean; stamp?: Stamp; coinType: string }) {
+/** Доля, безубыток и адрес монеты. Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */
+function BreakEven({ amountUsd, back, atMost, unchecked, coinType }: { amountUsd: number; back: number; atMost?: boolean; unchecked: boolean; coinType: string }) {
   return (
     <>
       <p><b>{lossText(back / amountUsd - 1, atMost)}</b> of your {usd(amountUsd)} {evenLine((amountUsd / back - 1) * 100, atMost)}</p>
       {unchecked && <p>Linked wallets were not checked.</p>}
-      {stamp && <p className="fine"><StampLabel stamp={stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
+      <p className="fine"><CoinType>{coinType}</CoinType></p>
     </>
   );
 }
@@ -194,7 +194,7 @@ function LongestMoney({ coinType, amountUsd, above }: { coinType: string; amount
   return (
     <>
       {!above && <Amount label={`Buying ${coinType.split('::').at(-1)}. ${LONGEST}`} amount={amountUsd} back={amountUsd} state="through" />}
-      <BreakEven amountUsd={amountUsd} back={amountUsd / 10_000} unchecked stamp={{ source: 'Cetus Aggregator', at: '0000-00-00T00:00:00Z' }} coinType={coinType} />
+      <BreakEven amountUsd={amountUsd} back={amountUsd / 10_000} unchecked coinType={coinType} />
     </>
   );
 }
@@ -205,7 +205,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
 }) {
   if (!state || !m) return <Pen as="p">reading the pool</Pen>;
   const { amountUsd } = state;
-  const { answer, info, noMarket, unsellable } = m;
+  const { info, noMarket, unsellable } = m;
   const { back, atMost, state: ice, why } = exitOf(state, m);
   const buying = `Buying ${info?.symbol ?? 'this token'}.`;
   if (unsellable) {
@@ -225,7 +225,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   return (
     <>
       {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} atMost={atMost} state={ice} />}
-      <BreakEven amountUsd={amountUsd} back={back} atMost={atMost} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} stamp={answer.stamp} coinType={coinType} />
+      <BreakEven amountUsd={amountUsd} back={back} atMost={atMost} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} coinType={coinType} />
     </>
   );
 }

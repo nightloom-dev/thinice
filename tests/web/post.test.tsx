@@ -11,7 +11,7 @@ import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
 import type { ApiError, Check, ClusterReport, ExplainResponse, ResolveResult } from '../../src/contracts';
 import { fontWidth } from './font.ts';
-import { gluedText, rightsAnswers, text } from './text';
+import { SOURCE_LABEL, gluedText, rightsAnswers, text } from './text';
 
 // DOM в тестах нет: хуки React держим в массиве, экран «перерисовываем» вызовом компонента.
 const hooks = vi.hoisted(() => ({ on: false, cells: [] as { current: unknown }[], next: 0, push: vi.fn(), leave: undefined as (() => void) | undefined }));
@@ -619,14 +619,14 @@ describe('пояснение к статусу', () => {
 describe('сумма под разбором', () => {
   const money = (part: Partial<NonNullable<Checked['state']>>) => text(render({ state: { ...state, ...part } }).split('What comes back')[1]!);
 
-  test('сумма назад, безубыток, время и ссылка на экран токена', () => {
+  test('сумма назад, безубыток, адрес монеты и ссылка на экран токена; источника и времени нет', () => {
     const markup = render();
     // S(B(500)) на кривой из моков.
     expect(money({})).toMatch(/Buying LOFI\. If price returns to where it was before you bought and you sell first: \$500 \$49\d back/);
     expect(money({})).toMatch(/ back −[\d.]+% of your \$500 To break even, the price has to rise [\d.]+%/);
-    // Сумма есть в посте — она с условием стоит наверху, здесь остаются доля, безубыток и источник.
-    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/^"> −[\d.]+% of your \$500 To break even, the price has to rise [\d.]+% Sui GraphQL · 2026-12-22 12:00 UTC · 0xf22d…7503::LOFI::LOFI Check this trade/);
-    expect(money({})).toContain('2026-12-22 12:00 UTC');
+    // Сумма есть в посте — она с условием стоит наверху, здесь остаются доля, безубыток и адрес монеты.
+    expect(text(render({ text: `${post}. Aped $500` }).split('What comes back')[1]!)).toMatch(/^"> −[\d.]+% of your \$500 To break even, the price has to rise [\d.]+% 0xf22d…7503::LOFI::LOFI Check this trade/);
+    expect(money({})).not.toMatch(SOURCE_LABEL);
     // Адрес монеты коротко, полностью — в подсказке.
     expect(money({})).toContain('0xf22d…7503::LOFI::LOFI');
     expect(markup).toContain(`<code title="${LOFI}">`);
@@ -651,7 +651,7 @@ describe('сумма под разбором', () => {
     const pen = fontWidth('public/fonts/nanum-pen.ttf'), row = 19 * 1.35;
     // «rise 18%» не рвётся: печатное слово и число пером в 1.75 раза крупнее.
     const even = (word: string) => { const [said, ...rise] = word.split('\u00a0'); return print(said!) + (rise.length ? print(' ') + pen(rise.join(' ')) * 1.75 : 0); };
-    /** Высота ответа на экране шириной `screen`; отступы: 8 px у безубытка, 12 px у источника, 22 px у раскрытия. */
+    /** Высота ответа на экране шириной `screen`; отступы: 8 px у безубытка, 12 px у адреса монеты, 22 px у раскрытия. */
     const tall = (block: string, screen: number) => {
       const box = column(screen);
       const [amount = ''] = /<div class="ti-amount">.*?<\/div>/.exec(block) ?? [];
@@ -668,9 +668,8 @@ describe('сумма под разбором', () => {
       }
       return height;
     };
-    const stamp = { ...curve.stamp, source: 'Cetus Aggregator' };
     /** Вернётся в `less` раз меньше: у безубытка бывает и «18%», и «about 1,000×». */
-    const poorer = (less: number) => ({ ...state!, clusters: { error }, curve: { data: { ...curve, stamp, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / less })) } } });
+    const poorer = (less: number) => ({ ...state!, clusters: { error }, curve: { data: { ...curve, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / less })) } } });
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: `The network rejects a buy and an immediate sale: ${'MoveAbort '.repeat(99)}` } };
     const answers: Partial<Checked>[] = [
       { state: undefined }, { explain: undefined }, ...[1, 3, 1_000].map((less) => ({ state: poorer(less) })),
@@ -687,13 +686,13 @@ describe('сумма под разбором', () => {
           expect(spare.exec(markup)![1]).toBe(place);
           return /<div class="post-sum print-row" role="status"><div>(.*?)<\/div><div class="held"/.exec(markup)![1]!;
         });
-        expect(seen[2]).toMatch(/To break even.*Linked wallets were not checked\..*Cetus Aggregator/);
+        expect(seen[2]).toMatch(/To break even.*Linked wallets were not checked\..*<code /);
         for (const screen of screens) {
           for (const answer of seen) expect(tall(answer, screen), `${screen} px, ${coinType}: ${text(answer)}`).toBeLessThanOrEqual(tall(place, screen));
         }
       }
-      // Источник с длинным именем занимает вторую строку и на широком экране.
-      expect(tall(kept(long, words), 1_200) - tall(kept(short, words), 1_200)).toBeCloseTo(row);
+      // Адрес коротко: и с длинным именем монеты на широком экране он в одну строку.
+      expect(tall(kept(long, words), 1_200)).toBeCloseTo(tall(kept(short, words), 1_200));
     }
   });
 

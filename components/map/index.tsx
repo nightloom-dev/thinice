@@ -3,7 +3,7 @@
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { reasons, unfinished } from '../facts/holders.tsx';
 import { LINK_NOTE, LINK_WORDS, sinceYesterday } from '../facts/links.ts';
-import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
+import { capital, Explorer, NOT_CHECKED, sentence, short } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
 import { backText, inPen, lossText, sharePct, shortAddress, usd } from '../ink/pen.ts';
@@ -14,7 +14,7 @@ import { type Exit, exitOf, soldOf } from '../safe.ts';
 import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
 import { useOpened } from '../top-bar/opened';
-import { CoinType, StampLabel, tokenHref } from '../ui';
+import { CoinType, tokenHref } from '../ui';
 import { isWhole, type MapSeller, mapSellers, soldRaw, walletGroups, whoSells } from './model.ts';
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -160,8 +160,6 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
         </details>
       )}
       <p className="fine map-coin">{m.info?.symbol ?? 'Token'}: <Explorer kind="coin" id={coinType}><CoinType>{coinType}</CoinType></Explorer></p>
-      {!dead && <Source stamp={curves?.stamp} />}
-      <Source stamp={clusters.data?.stamp} />
     </div>
   );
 }
@@ -189,8 +187,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
         {known && (
           <p className="fine">
             {known.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}
-            <Explorer kind="account" id={known.address}>{shortAddress(known.address)}</Explorer> holds {sharePct(known.supplyPct)} of supply.{' '}
-            {known.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: known.scannedAt }} />}
+            <Explorer kind="account" id={known.address}>{shortAddress(known.address)}</Explorer> holds {sharePct(known.supplyPct)} of supply.
           </p>
         )}
         <details>

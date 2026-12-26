@@ -4,7 +4,7 @@ import { MapView } from '../../components/map';
 import type { ScreenState } from '../../components/token-screen/model';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Cluster, ClusterReport } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 // Граф связей теперь карта кругов (ADR-0031): группа — обведённые круги, чем связаны — словами рядом.
 // Образец по контракту: три группы по 10 кошельков.
@@ -48,7 +48,7 @@ describe('граф кластеров', () => {
     expect(text(markup)).toContain('60 more linked wallets are not drawn.');
   });
 
-  test('текстовая замена: подпись рисунка и группы словами, источник и время', () => {
+  test('текстовая замена: подпись рисунка и группы словами; источника и времени нет', () => {
     const markup = render();
     const shown = text(markup);
     expect(markup).toContain('role="toolbar" aria-label="10 linked wallets circled as one group, 3% of supply"');
@@ -56,7 +56,7 @@ describe('граф кластеров', () => {
     expect(shown).toContain('What links 10 wallets Bought almost equal amounts');
     expect(shown).toContain('What links the creator’s 10 wallets They sent this coin to each other');
     expect(shown).toContain('How we link wallets Checked 30 early buyers.');
-    expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
+    expect(shown).not.toMatch(SOURCE_LABEL);
   });
 
   // prefers-reduced-motion: двигаться нечему — позиции готовы в разметке (CSS-правило гасит остальное).

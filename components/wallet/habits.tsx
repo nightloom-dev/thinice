@@ -9,7 +9,7 @@ import { lossInPen, Mistake } from '../ink/mistake';
 import { count } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { Writing } from '../ink/writing';
-import { StampLabel, usdSmall } from '../ui';
+import { usdSmall } from '../ui';
 import { DIAGNOSES, MEANS, NEXT_TIME, WHY } from './diagnoses';
 import { within } from './report';
 
@@ -145,12 +145,7 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
   const shown = journal?.length && (gaps || unsure > 0)
     ? `${term}${unsure > 0 ? `${were(unsure, `${unsure} of ${count(journal.length, 'trade')}`)} not` : 'every trade was'} fully checked. ` : '';
   const note = (shown || gaps) && <p className="fine">{shown}{gaps && `Across all ${HISTORY_DAYS} days: ${gaps}`}</p>;
-  const source = (
-    <p className="fine">
-      {journal && <>We read up to {HISTORY_MAX_TRANSACTIONS} transactions of the last {HISTORY_DAYS} days.<br /></>}
-      {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
-    </p>
-  );
+  const reach = journal && <p className="fine">We read up to {HISTORY_MAX_TRANSACTIONS} transactions of the last {HISTORY_DAYS} days.</p>;
   // Кнопка исчезнет на время загрузки: фокус переходит на ошибки.
   const again = pricesMissing > 0 && onRetry && (
     <div className="btns after"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>
@@ -162,7 +157,7 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
         <Verdict title={period} say="no trades found" reason={`Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}`} />
         {next}
         {note}
-        {source}
+        {reach}
       </>
     );
   }
@@ -201,7 +196,7 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
       {note}
       {/* Стоит рядом со словами о ценах: над списком их нет — значит, под сноской. */}
       {!noPrices && again}
-      {source}
+      {reach}
     </>
   );
 }

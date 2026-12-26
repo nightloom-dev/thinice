@@ -5,6 +5,9 @@ import type { Status, TokenResponse } from '../../src/contracts';
 /** Видимый текст разметки: теги заменены пробелом, пробелы схлопнуты. `<wbr>` пробела не даёт и в браузере. */
 export const text = (markup: string) => markup.replaceAll('<wbr/>', '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Подпись «источник · 2026-12-22 14:32 UTC». На экранах её нет: время пишем только у событий, без источника. */
+export const SOURCE_LABEL = /·\s*\d{4}-\d\d-\d\d \d\d:\d\d UTC/;
+
 /** То же без пробелов на месте тегов: соседние узлы склеены. */
 export const gluedText = (markup: string) => markup.replace(/<[^>]+>/g, '');
 

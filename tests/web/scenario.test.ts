@@ -114,11 +114,11 @@ describe('точная котировка: у одного набора прод
   ];
   const steps = (who: string[]) => Object.fromEntries(who.map((id) => [id, 2]));
 
-  test.each(ready)('%s: сумма и время — как у готового исхода', (id, who, x, usd) => {
+  test.each(ready)('%s: сумма — как у готового исхода', (id, who, x, usd) => {
     const m = screen({ outcome: id, stress: quote(x) });
     const outcome = m.outcomes.find((o) => o.id === id)!;
     expect(outcome).toMatchObject({ usd, quoted: true });
-    expect(run(steps(who), 6, { quoted: m.quoted })).toMatchObject({ exitUsd: outcome.usd, stamp: outcome.stamp });
+    expect(run(steps(who), 6, { quoted: m.quoted })).toMatchObject({ exitUsd: outcome.usd, stamp: { at } });
   });
 
   test('без decimals число монет неизвестно, а котировка годится — и там, и там', () => {

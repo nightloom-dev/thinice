@@ -10,8 +10,8 @@ import PrivacyPage from '../../app/privacy/page';
 import { cardColors, CardImage, tokenDrawing } from '../../components/snapshot/image';
 import { TopBar } from '../../components/top-bar';
 import { Purse } from '../../components/top-bar/purse';
-import { CoinType, DOT, Footer, StampLabel, typeParts } from '../../components/ui';
-import type { CardSnapshot, Stamp } from '../../src/contracts';
+import { CoinType, DOT, Footer, typeParts } from '../../components/ui';
+import type { CardSnapshot } from '../../src/contracts';
 import { fontWidth } from './font';
 import { gluedText as text } from './text';
 
@@ -19,21 +19,12 @@ import { gluedText as text } from './text';
 const at = vi.hoisted(() => ({ path: '/' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => at.path }));
 
-const STAMP: Stamp = { source: 'Sui GraphQL', at: '2026-12-22T14:32:05Z', checkpoint: 1 };
-
-test('метка источника: время в UTC, чужое имя источника — текстом', () => {
-  const label = html(<StampLabel stamp={{ ...STAMP, source: '<img src=x onerror=alert(1)>' }} />);
-  expect(text(label)).toContain('· 2026-12-22 14:32 UTC');
-  expect(label).toContain('dateTime="2026-12-22T14:32:05Z"');
-  expect(label).not.toContain('<img');
-  // Дата и время не рвутся: они в одном <time>, а перенос в нём запрещён.
-  expect(label).toMatch(/class="[^"]*\bstamp\b[^"]*"[^]*<time [^>]*>2026-12-22 14:32 UTC<\/time>/);
+test('дата и время не рвутся: они в одном <time>, а перенос в нём запрещён', () => {
   expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^time \{ white-space: nowrap; \}/m);
 });
 
 test('строка не начинается с «·»: перед точкой неразрывный пробел, и на экранах разделитель один — DOT', () => {
   expect(DOT).toBe('\u00a0· ');
-  expect(html(<StampLabel stamp={STAMP} />)).toContain('Sui GraphQL\u00a0· <time');
   // Картинка для X не переносится по ширине экрана: у неё свои строки.
   const screens = readdirSync('components', { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx') && !file.endsWith('snapshot/image.tsx'));
   expect(screens.length).toBeGreaterThan(20);
@@ -193,7 +184,7 @@ describe('цвета', () => {
     expect(colors['--paper']).toBe('#ffffff');
     expect(colors['--pen']).toMatch(/^#[\da-f]{6}$/);
     const card: CardSnapshot = {
-      id: 'x', coinType: '0x1::a::A', symbol: 'A', amountUsd: 1, checkpoint: 1, createdAt: STAMP.at, pricesAt: STAMP.at,
+      id: 'x', coinType: '0x1::a::A', symbol: 'A', amountUsd: 1, checkpoint: 1, createdAt: '2026-12-22T14:32:05Z', pricesAt: '2026-12-22T14:32:05Z',
       verdict: { level: 'broken', preliminary: false, reason: { checkId: 'queue', text: 't', lossUsd: 1 } },
       iceHoldsUsd: null, returnedUsd: 1, queueUsd: null,
     };
