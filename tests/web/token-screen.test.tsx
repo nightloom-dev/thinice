@@ -743,6 +743,19 @@ describe('главное — доля выпуска, а не число кош�
     }
   });
 
+  test('связанная группа держит 0% — фраза кончается на «before you bought»; 6.66% — кошельки в ней есть', () => {
+    const group = (supplyPct: number) => {
+      const data = report(coins(1));
+      return { clusters: { data: { ...data, clusters: [{ ...data.clusters[0]!, supplyPct }] } } };
+    };
+    for (const part of [{}, { own: { at: { g1: 5 }, sellAt: 11 } }]) {
+      expect(main(render(group(0), part))).toContain('if price returns to where it was before you bought.');
+      expect(main(render(group(0), part))).not.toMatch(/linked wallets sell/);
+      expect(main(render(group(6.66), part))).toMatch(/before you bought and (3 )?linked wallets sell (their 6\.66% of supply )?first\./);
+    }
+    expect(main(render({ ...group(0), holding: 1_000 }))).toContain('if you sell now.');
+  });
+
   test('продавцов на графике несколько — у каждого своё имя и своя доля', () => {
     const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
     const said = notes(render({ clusters: { data: { ...report(coins(1_000_000)), largestHolder: holder } }, outcome: 'all' })).join();
