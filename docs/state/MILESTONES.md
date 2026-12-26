@@ -67,6 +67,10 @@ ready. Баги P0 идут с приоритетом 0 и обгоняют P1. 
 - Опирается на: M1. Экран делается на моках контрактов ещё в M1. Guard — только от M0 и кошелька (Q-4).
 - AC: AC-2, AC-3, AC-4, AC-5, AC-12, AC-13, AC-16
 - Критерий демо: тикер → вердикт за 5 секунд → ползунок без запросов → очередь подтверждена номером чекпоинта. Полный прогон guard в testnet.
+- guard в testnet, 26.12 (AC-16): package `0xacbfc07a5a5bd8639af613348dfef346029319a6291dad40d713102c428aca3e`;
+  публикация `9THQZFGXuUaHKjr7J9KUhKrB7raQdjLmmBa3AapybDKE`; успех `67mf5vLwHM4Gk9YJb6jpQhnTdUCjKtwuHHmaExvgdp7t`;
+  отмена `2qXWL7ndyBntSa12xYJGf7KUCLbX16hfFWb9vFSL7Qff` (`close`, код 3 `ETooLittleOut`). Прогон без DEX: своя монета SUI,
+  комиссия — число 2500. Комиссию настоящего пула проверяет своп в mainnet (M3).
 - Арх-аудит — общий с M4 и M5, отчёт в разделе M5.
 - Закрывает риск: A-2, A-15
 
