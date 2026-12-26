@@ -679,9 +679,9 @@ describe('кошельки проверены не до конца', () => {
       for (const part of [{}, { base: quote }, { outcome: 'linked' as const }, { outcome: 'all' as const }]) {
         const markup = render({ clusters: { data }, ...part });
         const [you, linked, holder, all] = ways(markup);
-        // Доля — только найденных, поэтому «+»; никого не нашли — доли нет.
-        expect([you, linked, holder, all].map((o) => o!.name)).toEqual(['You sell first', found ? 'Linked sell 0.8%+' : 'Linked wallets sell first',
-          'Largest holder sells 0.4%', `All sell ${found ? 1.2 : 0.4}%+`]);
+        // Доля — только найденных: её говорит фраза, в ряду её нет.
+        expect([you, linked, holder, all].map((o) => o!.name)).toEqual(['You sell first', found ? 'Linked wallets sell' : 'Linked wallets sell first',
+          'Largest holder sells 0.4%', 'Big sellers sell']);
         // Никого не нашли — и предела назвать не из чего.
         expect(linked!.sum).toMatch(found ? /^under \$\d+$/ : /^Not checked$/);
         expect(holder!.sum).toMatch(/^\$\d+$/);
@@ -716,9 +716,8 @@ describe('кошельки проверены не до конца', () => {
         expect([name, sum, wide <= 335]).toEqual([name, sum, true]);   // список на экране 375 px
       }
     }
-    // Доля меньше точности отчёта: «under 0.01%+» значило бы и «меньше», и «больше».
-    expect([...seen]).toEqual(expect.arrayContaining(['Linked sell first', 'Linked sell 6.66%+', 'All sell 7.06%+']));
-    expect([...seen].join()).not.toContain('under');
+    // Имена от доли не зависят: ни «0.8%+», ни «under 0.01%» в них нет.
+    expect([...seen]).toEqual(['You sell first', 'Linked wallets sell', 'Largest holder sells 0.4%', 'Big sellers sell', '1% of supply sells', 'SUI falls 10%']);
   });
 
   test('предел не смягчает вердикт и галочки не ставит', () => {
@@ -844,10 +843,10 @@ describe('«Worst case» — наименьшая сумма списка спр
       return render({ clusters: { data: { ...data, check: { ...data.check, status: 'unknown' } } }, wider: { data: curve }, outcome: 'you' });
     };
     const small = partial(1_000_000), equal = partial(10_000_000);
-    expect(sumIn(small, 'Linked sell 0.8%+')).toMatch(/^under \$9/);
+    expect(sumIn(small, 'Linked wallets sell')).toMatch(/^under \$9/);
     expect(worst(small)).toMatch(/^Worst case \$7\d\d if 1% of supply sells first$/);
     // Группа и доля выпуска поровну: предел — та же сумма, округлённая вверх, а продано за ним больше.
-    expect(worst(equal)).toBe(`Worst case ${sumIn(equal, 'Linked sell 0.8%+')} if linked wallets we found sell their 0.8% of supply first`);
+    expect(worst(equal)).toBe(`Worst case ${sumIn(equal, 'Linked wallets sell')} if linked wallets we found sell their 0.8% of supply first`);
   });
 
   test('записанные монеты: меньше названной суммы в списке нет; предел округлён вверх, поэтому больше точной не дальше доллара', () => {
@@ -1167,7 +1166,7 @@ describe('ответ и причины', () => {
     expect(level(render({ clusters: { data: { ...report(coins(1_000_000), 'creator'), clusters: [{ ...report(coins(1_000_000), 'creator').clusters[0]!, supplyPct: 40 }] } } }))).not.toContain('The creator holds');
   });
 
-  test('продажа создателя видна в исходах: он один — назван он, продавцов несколько — «All big sellers», проверка неполная — «All»', () => {
+  test('продажа создателя видна в исходах: он один — назван он, продавцов несколько — «All big sellers», проверка неполная — «Big sellers»', () => {
     const rows = (part: Partial<ScreenState>) => ways(render(part)).map(({ name, sum }) => `${name}: ${sum}`);
     expect(rows(safeDeep())).toContain('The creator sells 54.44%: under $33');
     expect(rows(safeDeep()).join()).not.toContain('All big sellers');
@@ -1182,7 +1181,7 @@ describe('ответ и причины', () => {
     // Рядом есть другой продавец.
     const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
     expect(rows({ ...known, clusters: { data: { ...known.clusters.data, largestHolder: holder } } }).join()).toMatch(/All big sellers sell 40\.4%/);
-    expect(rows(deep)).toContain('All sell 54.44%+: under $33');
+    expect(rows(deep)).toContain('Big sellers sell: under $33');
   });
 
   test('продать нельзя или нет рынка — No way out и что делать; купить не предлагаем', () => {

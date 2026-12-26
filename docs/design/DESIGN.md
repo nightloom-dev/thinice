@@ -228,7 +228,7 @@ fee», когда комиссию главного пула источник н
 answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again; лимит запросов — «too
 many checks», «Try again in a minute». В обоих случаях нет ни вердикта, ни графика, ни линейки с кнопками. Рынка нет: «no
 exit market», причина и «No way out», графика и линейки с кнопками тоже нет, факты на месте. Кошельки проверены не до
-конца: исход — «You sell first», у «Linked sell 6.66%+» и «All sell 7.1%+» — «under $X» за найденными (коротко, чтобы ряд не переносился на телефоне; фраза говорит полностью: «linked wallets we found»); не нашли никого — «Not checked». Старше
+конца: исход — «You sell first», у «Linked wallets sell» и «Big sellers sell» — «under $X» за найденными (без доли, чтобы ряд не переносился на телефоне; её говорит фраза: «linked wallets we found sell their 6.66% of supply»); не нашли никого — «Not checked». Старше
 `SCREEN_STALE_MS`: полоса «Checked 14 minutes ago» и «Check again» вместо покупки. Часть проверок упала — «Not checked» в строке.
 
 ### Order — правая колонка `.slip` на экране токена

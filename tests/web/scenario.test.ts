@@ -115,7 +115,7 @@ describe('доля выпуска в словах', () => {
     const clusters = [cluster('a', 3, 6.66), cluster('b', 2, 1), { ...creator!, supplyPct: 0.01 }, { ...cluster('c', 4, 9), tokens: '0' }];
     expect(names({ clusters })).toEqual(['You sell first', 'Linked wallets sell 6.66%', 'Largest holder sells 0.12%', 'All big sellers sell 7.79%']);
     expect(names({ clusters, largestHolder: { ...report.largestHolder!, address: '0xa0' } })).toEqual(['You sell first', 'Linked wallets sell 6.66%', 'All big sellers sell 7.67%']);
-    expect(names({ clusters, check: unknown })).toEqual(['You sell first', 'Linked sell 6.66%+', 'Largest holder sells 0.12%', 'All sell 7.79%+']);
+    expect(names({ clusters, check: unknown })).toEqual(['You sell first', 'Linked wallets sell', 'Largest holder sells 0.12%', 'Big sellers sell']);
     expect(names({ clusters: [cluster('a', 3, 0)], largestHolder: null })).toEqual(['You sell first', 'Linked wallets sell first']);
     expect(screen({ clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } } }).outcomes.map((o) => o.name)).toEqual(['You sell first']);
   });
