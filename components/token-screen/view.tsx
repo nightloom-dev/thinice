@@ -25,7 +25,8 @@ import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
-import { answerFor, type Exit, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
+import type { Exit } from '../safe';
+import { answerFor, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {

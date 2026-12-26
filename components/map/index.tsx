@@ -10,7 +10,8 @@ import { backText, inPen, lossText, sharePct, shortAddress, usd } from '../ink/p
 import { Verdict } from '../ink/text.tsx';
 import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';
-import { type Exit, exitOf, model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, soldOf, toTokens } from '../token-screen/model.ts';
+import { type Exit, exitOf, soldOf } from '../safe.ts';
+import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
 import { useOpened } from '../top-bar/opened';
 import { CoinType, StampLabel, tokenHref } from '../ui';

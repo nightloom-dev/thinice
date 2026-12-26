@@ -9,8 +9,8 @@ import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
 import { backText, cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
-import type { noSafeAmount } from '../safe';
-import { type Exit, exitOf, outcomeLevel } from '../token-screen/model';
+import { type Exit, exitOf, type noSafeAmount } from '../safe';
+import { outcomeLevel } from '../token-screen/model';
 import { StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Held, SwapState } from './send';
 

@@ -1,7 +1,6 @@
 // Полный расчёт для маршрутов: token, clusters и curve с их кэшем, потом decide(). От клиента — монета и сумма.
 import { within, type Store } from "../../lib/cache.ts";
-import { noSafeAmount, safetyOf } from "../../components/safe.ts";
-import { type Exit, exitOf, proven } from "../../components/token-screen/model.ts";
+import { type Exit, exitOf, noSafeAmount, proven, safetyOf } from "../../components/safe.ts";
 import { queueUsd, returnedUsd } from "../../lib/curve.ts";
 import { CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT } from "../../lib/thresholds.ts";
 import { decide } from "../../lib/verdict.ts";

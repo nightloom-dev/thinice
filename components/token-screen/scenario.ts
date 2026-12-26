@@ -3,7 +3,8 @@
 import { buy, priceDropAtLeastPct, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import type { ClusterReport, Curves, QueueSource, TokenResponse } from '../../src/contracts';
-import { exitOf, type OutcomeId, sellers, toTokens, type model } from './model.ts';
+import { exitOf } from '../safe.ts';
+import { type OutcomeId, sellers, toTokens, type model } from './model.ts';
 
 /** Доля выпуска в готовом исходе и в событии «создатель выпустил ещё». */
 export const SUPPLY = QUEUE_PRESETS_PCT[2];
