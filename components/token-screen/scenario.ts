@@ -153,6 +153,7 @@ export interface ScenarioInput {
   tvlUsd?: number;                  // денег в пулах: предел за краем кривой
   more?: boolean;                   // продавцов может быть больше названных: кошельки проверены не до конца
   quoted: ReturnType<typeof model>['quoted']; // из model(): тот же набор продавцов — та же сумма, что у готового исхода
+  capped?: ReturnType<typeof model>['capped']; // оттуда же: предел не выше суммы за меньшей продажей
 }
 
 /**
@@ -163,7 +164,7 @@ export interface ScenarioInput {
  * больше (`more`). Цена шага внутри сетки — оценка за названными продавцами, она не предел: «under» о ней не пишем.
  * stamp — время точной котировки, если сумма из неё; нет — сумма и время из кривой. Цена по шагам — всегда из кривой.
  */
-export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, tvlUsd = 0, more, quoted }: ScenarioInput) {
+export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, tvlUsd = 0, more, quoted, capped = (sum) => sum }: ScenarioInput) {
   const by = (step: number) => {
     // Складываем в порядке списка, а не часов: одинаковый набор — до последнего знака одна сумма.
     const happened = all.filter((e) => (at[e.id] ?? Infinity) <= step);
@@ -176,7 +177,7 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
   };
   const { sold: soldBefore, who, sui, blocked } = by(sellAt);
   const quote = blocked ? undefined : quoted(who);
-  const { usd: back, atMost } = exitOf(curves, amountUsd, soldBefore, tvlUsd, { holding, quote, more });
+  const { usd: back, atMost } = capped(exitOf(curves, amountUsd, soldBefore, tvlUsd, { holding, quote, more }), soldBefore);
   const own = holding ?? buy(curves, amountUsd) ?? NaN;
 
   const frames = Array.from({ length: 12 }, (_, step) => {
@@ -191,7 +192,7 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
   });
   return {
     // SUI упал — предел остаётся круглым и не ниже настоящего.
-    frames, exitUsd: blocked ? 0 : back === null ? null : atMost ? Math.ceil(back * sui) : back * sui, atMost: !blocked && !!atMost,
+    frames, exitUsd: blocked ? 0 : back === null ? null : atMost && sui < 1 ? Math.ceil(back * sui) : back * sui, atMost: !blocked && !!atMost,
     blocked, soldBefore, kept: blocked ? 0 : sui, stamp: atMost && quote?.usd == null ? undefined : quote?.stamp,
   };
 }
