@@ -336,7 +336,9 @@ describe('экран токена', () => {
     const print = fontWidth('public/fonts/besley-400.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
     const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
     const wide = (sum: string) => Math.max(...names.map((name) => (print(name) - name.length * Number(tight)) * Number(size))) + space + pen(sum) * pens;
-    for (const sum of ['$1,234', '$12,345']) expect(wide(sum)).toBeLessThanOrEqual(320);
+    for (const sum of ['$1,234', '$12,345', '$0.40', '$0.97']) expect(wide(sum), sum).toBeLessThanOrEqual(320);
+    // «under $0.01» с длинным именем переносится, как пределы: оно уже «under $1,234».
+    expect(pen('under $0.01')).toBeLessThan(pen('under $1,234'));
     // «Not checked» печатью шире суммы: ему нужен список от 327 px (комментарий у `.ti-scenario`).
     expect(wide('') + print('Not checked') * Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1])).toBeLessThanOrEqual(327);
   });

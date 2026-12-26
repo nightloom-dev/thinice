@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { backText, growth, iceOf, iceState, lossLevel, lossText, pct, penText, percent, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
+import { backText, growth, iceOf, iceState, lossLevel, lossText, pct, penText, percent, queueLevel, roundUsd, sharePct, STROKE, usdSmall } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -12,6 +12,16 @@ test('жест меняется на тех же границах, что и в�
   }
   // Ровно 3%: формула (1 - back / amount) * 100 давала здесь 3.0000000000000027.
   for (const usd of [100, 2000, 5000]) expect(iceState(usd, usd - (usd * 3) / 100)).toBe('holds');
+});
+
+test('сумма меньше доллара — с центами: «under» у известной суммы читался бы как предел', () => {
+  expect([0.4, 0.97, 0.005, 0.994].map(usdSmall)).toEqual(['$0.40', '$0.97', '$0.01', '$0.99']);
+  expect([0.9999, 0.996].map(usdSmall)).toEqual(['$1', '$1']);
+  expect([0.001, 0.0049].map(usdSmall)).toEqual(['under $0.01', 'under $0.01']);
+  expect([0, 1, 1.4, 12.1, 1_851.89].map(usdSmall)).toEqual(['$0', '$1', '$1', '$12', '$1,852']);
+  expect([backText(0.4), backText(0.4, true), backText(1, true)]).toEqual(['$0.40', 'under $1', 'under $1']);
+  // Округлённое число — то же, что на экране; меньше половины цента в ноль не превращается.
+  expect([0.404, 0.9999, 0.001, 0, 12.6].map(roundUsd)).toEqual([0.4, 1, 0.001, 0, 13]);
 });
 
 test('предел в словах округлён в свою сторону: сумма вверх, потеря и рост вниз', () => {

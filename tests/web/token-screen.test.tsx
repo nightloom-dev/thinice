@@ -912,6 +912,15 @@ describe('«Worst case» — наименьшая сумма списка спр
     expect(worst(markup)).toMatch(/ if 1% of supply sells first$/);
   });
 
+  test('меньше доллара худшая — наименьшая по центам, а не верхняя строка', () => {
+    const cheap: CurveResponse = { ...curve, sell: curve.sell.map((point) => ({ ...point, usd: point.usd / 2_000 })) };
+    const markup = render({ curve: { data: cheap }, outcome: 'you' }), rows = ways(markup);
+    for (const { sum } of rows) expect(sum).toMatch(/^\$0\.\d\d$/);
+    const least = rows.reduce((min, row) => (row.sum < min.sum ? row : min));
+    expect(least.sum).not.toBe(rows[0]!.sum);
+    expect(worst(markup)).toContain(`Worst case ${least.sum} if `);
+  });
+
   test('хоть одна строка считается или «Not checked» — худший случай не назван, даже когда рядом $0', () => {
     const { rights, ...rest } = freezable().token.data;
     const noSupply = { data: { ...rest, rights: { ...rights, token: { ...rights.token, supply: null } } } };

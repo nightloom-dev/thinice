@@ -57,6 +57,14 @@ describe('страница', () => {
     expect(drawn(card)).not.toContain('$150');
   });
 
+  test('меньше доллара — с центами на странице, картинке и в посте: «$0 back» было бы неправдой', () => {
+    const card: CardSnapshot = { ...CARD, amountUsd: 1, returnedUsd: 0.97, queueUsd: 0.4 };
+    expect(text(page(card))).toMatch(/for \$1 \$0\.40 back .* \$0\.97 To where .* sell first \$0\.40 Snapshot from/);
+    expect(drawn(card)).toMatch(/for \$1 \$0\.40 back .*If price returns \$0\.97 back If linked wallets sell first \$0\.40 back/);
+    expect(summary(card)).toContain('$0.40 comes back if');
+    expect(drawn({ ...card, queueUsd: 0.001 })).toContain('If linked wallets sell first under $0.01 22 Dec 2026');
+  });
+
   const MOST = 'The most you can put in and lose 3% or less if you sell first';
   // Продать нельзя — «Can’t be sold»: тест «продать нельзя» ниже.
   test.each([
@@ -311,6 +319,7 @@ describe('картинка', () => {
   test('весь текст читается в ленте телефона, строки цифр и штампов не шире своего места', () => {
     readable(tokenDrawing(CARD));
     readable(tokenDrawing(NO_FIGURES));
+    for (const queueUsd of [0.4, 0.001]) readable(tokenDrawing({ ...CARD, amountUsd: 1, returnedUsd: queueUsd, queueUsd }));
     readable(tokenDrawing(because('mint', 'The supply can be increased', NO_FIGURES, true)));
     readable(tokenDrawing({ ...CARD, symbol: 'W'.repeat(300), safe: undefined, amountUsd: GRID_MAX_USD, iceHoldsUsd: GRID_MAX_USD, returnedUsd: GRID_MAX_USD, queueUsd: GRID_MAX_USD }));
     readable(tokenDrawing({ ...CARD, verdict: { level: 'broken', preliminary: false, reason: { checkId: 'sellable', text: 'Selling this token failed', lossUsd: 1000 } } }));

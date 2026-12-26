@@ -39,10 +39,10 @@ describe('объяснение', () => {
     );
   });
 
-  test('суммы — как на экране: без центов, меньше доллара — не ноль; проценты и слова не тронуты', () => {
+  test('суммы — как на экране: без центов, меньше доллара — с центами; проценты и слова не тронуты', () => {
     const said = 'You pay $2,000.00 and keep $1,851.89, or $0.40 if linked wallets (0.45% of supply) sell first. Ice holds up to $149.00.';
     expect(text(render({ data: { ...sample('ai'), text: said } }))).toContain(
-      'You pay $2,000 and keep $1,852, or under $1 if linked wallets (0.45% of supply) sell first. Ice holds up to $149.',
+      'You pay $2,000 and keep $1,852, or $0.40 if linked wallets (0.45% of supply) sell first. Ice holds up to $149.',
     );
   });
 
