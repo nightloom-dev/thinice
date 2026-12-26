@@ -28,9 +28,12 @@ const creator = seller('creator', 'The creator’s 10 wallets sell', 'the creato
 /** Готовые исходы: кто продаёт до тебя. */
 const outcomes = { you: [], group: [linked], holder: [holder], all: [linked, holder, creator] };
 
-interface Over { curves?: Curves; candles?: Candle[] | undefined; amountUsd?: number; before?: ScenarioEvent[] }
-const run = ({ before = [linked], amountUsd = 2_000, ...over }: Over = {}) =>
-  runScenario({ curves: over.curves ?? curves, amountUsd, events: before, at: inTurn(before.map((e) => e.id), lastStep), sellAt: lastStep, quoted: () => undefined });
+interface Over { curves?: Curves; candles?: Candle[] | undefined; amountUsd?: number; before?: ScenarioEvent[]; limit?: number }
+/** `limit` — предел цены за сеткой вместо посчитанного: сам предел проверяют тесты кривой. */
+const run = ({ before = [linked], amountUsd = 2_000, limit, ...over }: Over = {}) => {
+  const scenario = runScenario({ curves: over.curves ?? curves, amountUsd, events: before, at: inTurn(before.map((e) => e.id), lastStep), sellAt: lastStep, quoted: () => undefined });
+  return limit === undefined ? scenario : { ...scenario, frames: scenario.frames.map((f) => (f.atMost ? { ...f, price: limit } : f)) };
+};
 const chart = (over: Over = {}, width = 1200) => {
   const { before = [linked] } = over;
   const liquidity = { entry: {}, stamp: curves.stamp, candles: 'candles' in over ? over.candles : candles } as Parameters<typeof Chart>[0]['liquidity'];
@@ -118,6 +121,33 @@ test('за сеткой priceDropPct = null — линия идёт до про�
   const words = notes(chart({ candles: undefined, before: [{ ...linked, pen: 'the group', tokens: 310_000 }, { ...holder, pen: 'a whale' }] })).map((n) => n.words.replaceAll('\n', ' '));
   expect(words).toContainEqual(expect.stringMatching(/^the group .*% or worse$/));
   expect(words).toContain('a whale');
+});
+
+test('предел за сеткой округлён вверх: «under» и «or worse» не обещают больше, чем посчитано', () => {
+  const dollars = start(candles).price;
+  expect([dollars(0.0123412), dollars(0.0123412, true), dollars(0.01234, true)]).toEqual(['$0.01234', '$0.01235', '$0.01234']);
+  const percents = start(undefined).price;
+  expect([percents(15.44), percents(15.44, true), percents(15.5, true)]).toEqual(['−84.6%', '−84.5%', '−84.5%']);
+
+  // До ближайшего вышло бы «$0.07054» и «−29.5%». Цена «сейчас» — $0.1.
+  const far = { before: [{ ...linked, tokens: 310_000 }], limit: 0.70543 };
+  expect(rows(chart(far)).at(-1)!.price).toBe('under $0.07055');
+  expect(rows(chart({ ...far, candles: undefined })).at(-1)!.price).toBe('−29.4% or worse');
+});
+
+test('предел выше цены шагом раньше: линия от продажи не растёт, «+%» у продавца нет, в таблице — сам предел', () => {
+  // Первый доводит цену до конца сетки, второй уходит за неё.
+  const over = { before: [{ ...linked, tokens: 289_000 }, { ...holder, tokens: 20_000 }], limit: 0.70543, candles: undefined };
+  const { frames } = run(over);
+  const past = frames.findIndex((f) => f.atMost);
+  expect(frames[past - 1]!.price).toBeLessThan(over.limit);
+  const markup = chart(over);
+  // Концы отрезков линии по шагам: первая точка — «сейчас». Рука дрожит: соседние шаги расходятся до 8 px.
+  const ends = markup.match(/<path class="ti-stroke ti-stroke-pen" d="([^"]*)"/)![1]!.split('C').slice(1).map((part) => Number(part.trim().split(' ').at(-1)));
+  expect(ends).toHaveLength(12);
+  expect(ends[past - 1]! - ends[past]!).toBeLessThanOrEqual(8);
+  expect(wordsOf(markup)).not.toContain('+');
+  expect(rows(markup)[past]!.price).toBe('−29.4% or worse');
 });
 
 test('плоский хвост B: нет только подъёма от покупки, линия идёт дальше от прежней цены', () => {
