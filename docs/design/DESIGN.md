@@ -27,7 +27,7 @@
 
 ## Слова
 
-- Английский, коротко, доллары: «$707 back», а не «65% price impact». Называй, кто что делает: «6 linked wallets sell first».
+- Английский, коротко, доллары: «$707 back», а не «65% price impact». Называй, кто сколько продаёт: «linked wallets sell their 6.66% of supply first». Главное — доля выпуска, а не число кошельков; доли нет — «linked wallets sell first».
 - Печать — с заглавной и с точкой в предложениях. Перо — со строчной, без точки, до 5 слов.
 - Перо не знает `−`, `–`, `—`, `…`: текст пером проходит через `penText`. Кириллицы нет в обоих шрифтах.
 - «Linked wallets» — только если есть доказательство связи. Владельца оно не доказывает: пишем, что связывает кошельки, и мелко, один
@@ -193,9 +193,9 @@ For agents его нет. `app/layout.tsx` рисует `<Footer />` всегд�
 | --- | --- | --- |
 | Фраза | «Buying ▾ LOFI ▾ for $2,000», пером «$707 back»; ниже причина и безубыток. Сумма правится на месте, «2k» понимает | `model()` в `components/token-screen/model.ts`: `answer`, `verdict` |
 | «Holding» | «Holding LOFI worth $…», потеря от середины цен (A-46). «You paid» — только если покупка сделана в этом браузере | то же |
-| Исходы | `ScenarioList`: You sell first, linked wallets, largest holder, everyone (продаёт один создатель с долей от 5 % — «The creator sells first»), 1 % выпуска; ещё «SUI falls 10%», «The creator mints 1%», «The creator blocks sales» | `outcomes` из `model()`, `rights.checks` |
+| Исходы | `ScenarioList`: You sell first, «Linked wallets sell 6.66%», «Largest holder sells 2.1%», «All big sellers sell 8.76%» (продаёт один создатель с долей от 5 % — «The creator sells 54.44%»; доли нет — «… sell first»), «1% of supply sells»; ещё «SUI falls 10%», «The creator mints 1%», «The creator blocks sales» | `outcomes` из `model()`, `rights.checks` |
 | Свой сценарий | «Before you sell»: галочка на продавца и час; Done возвращает к исходам | `sellers()`; порядок → одна сумма |
-| График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, выноски у событий, глубина пула | `liquidity.candles`, `lib/curve` |
+| График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, глубина пула; выноски у событий: продавец один — «6.66% of supply sells», несколько — «linked wallets sell 6.66%», «creator sells 0.01%», ниже «price −99%» | `liquidity.candles`, `lib/curve` |
 | Линейка суммы | $100–$20,000, логарифм, штриховка выше `iceHoldsUsd`. Один `input type=range` | `/api/curve`; без сети при движении (AC-4) |
 | Кнопки | «Fix this trade» (держит — «Buy safely», с долей создателя от 5 % — «Buy with limits», а вердикт начинается с «Safe if you sell first.»), «Share» | `components/swap`, карточка |
 | Факты | «Facts / we checked», строки раскрываются | ниже |
@@ -228,7 +228,7 @@ fee», когда комиссию главного пула источник н
 answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again; лимит запросов — «too
 many checks», «Try again in a minute». В обоих случаях нет ни вердикта, ни графика, ни линейки с кнопками. Рынка нет: «no
 exit market», причина и «No way out», графика и линейки с кнопками тоже нет, факты на месте. Кошельки проверены не до
-конца: исход — «You sell first», у «Linked wallets» и «All big sellers» — «under $X» за найденными; не нашли никого — «Not checked». Старше
+конца: исход — «You sell first», у «Linked wallets we found sell 6.66%» и «All big sellers we found sell 7.1%» — «under $X» за найденными; не нашли никого — «Not checked». Старше
 `SCREEN_STALE_MS`: полоса «Checked 14 minutes ago» и «Check again» вместо покупки. Часть проверок упала — «Not checked» в строке.
 
 ### Order — правая колонка `.slip` на экране токена

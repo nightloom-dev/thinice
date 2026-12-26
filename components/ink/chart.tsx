@@ -12,7 +12,7 @@ import { merge, recent, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
 import { leader, type Note, placeNotes } from './notes.ts';
-import { backText, crossAt, curveDots, curvePath, cx, lossText, pct, penText, type Point, ringAt } from './pen.ts';
+import { backText, crossAt, curveDots, curvePath, cx, lossText, pct, penText, type Point, ringAt, sharePct, withShare } from './pen.ts';
 import { hours, rulerPath, tagsHeight, TimeTags, type TimeTag } from './time.tsx';
 
 export interface WhatIfChartProps {
@@ -47,11 +47,23 @@ export const lastStep = WOBBLE.length - 1;
 const tagWords: Record<string, string> = { sui: 'SUI', mint: 'mint', freeze: 'block', holder: 'holder' };
 const tagOf = (e: ScenarioEvent) => tagWords[e.id] ?? (e.pen.startsWith('the creator') ? 'creator' : e.pen.split(', ').at(-1)!.replace(' wallets', ''));
 
-/** Что делает продавец, из названия события: без глагола «390 linked wallets, price −99%» читалось как факт о кошельках. */
-const verbOf = (e: ScenarioEvent) => e.title.match(/\bsells?\b/)?.[0];
+/**
+ * Подпись события: сколько выпуска продают. Продавцов несколько — каждый назван; число кошельков — только рядом с другой
+ * группой. Доли нет — кто и что делает: без глагола «390 linked wallets, price −99%» читалось как факт о кошельках.
+ */
+const caption = (e: ScenarioEvent, drawn: ScenarioEvent[]) => {
+  const words = [e.pen, e.title.match(/\bsells?\b/)?.[0]].filter(Boolean).join(' ');
+  if (!e.share) return words;
+  if (!e.share.found && drawn.filter((o) => o.kind === 'sell').length < 2) return `${sharePct(e.share.pct)} of supply sells`;
+  const linked = (o: ScenarioEvent) => /^\d+ linked/.test(o.title);
+  if (!linked(e)) return withShare(words.replace(/^the /, ''), e.share);
+  return withShare(drawn.filter(linked).length > 1 ? e.title : e.title.replace(/^\d+ /, ''), e.share);
+};
+/** Событие вслух и в таблице: и кто, и сколько выпуска. */
+const spoken = (e: ScenarioEvent) => withShare(e.title, e.share, (pct) => `${pct} of supply`);
 
-/** Подпись пером, разбитая на строки не шире `width`. */
-const wrap = (text: string, width: number, size: number) => penText(text).split(' ').reduce((done, word) => {
+/** Подпись пером, разбитая на строки не шире `width`. Процент остаётся в строке со своим словом: «sells 6.66%». */
+const wrap = (text: string, width: number, size: number) => penText(text).split(/ (?![\d.]+%)/).reduce((done, word) => {
   const line = `${done.slice(done.lastIndexOf('\n') + 1)} ${word}`;
   return `${done}${penWidth(line, size) > width ? '\n' : ' '}${word}`;
 });
@@ -179,14 +191,15 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     // Цена упала незадолго до продажи: между линией и краем целой строке тесно, а в две она у своей точки.
     { ...note('sell', unknown ? 'you sell' : sold, end[0], end[1] - 14, 'over', unknown && ' '), narrow: unknown ? undefined : sized(sold.replace(', ', ',\n')) },
     ...[...marks].sort((a, b) => cause(b) - cause(a)).map(({ e, x, y, fell }) => {
-      if (falls && fell) return note(e.id, e.pen, x, y, 'right', [verbOf(e), `price ${fell}`].filter(Boolean).join(', '));
-      const words = [e.pen, verbOf(e)].filter(Boolean).join(' ');
-      // С глаголом строка длиннее: рядом с другими продавцами ей хватает места только в две.
-      return { ...note(e.id, words, x, y, 'right'), narrow: sized(wrap(words, penWidth(words, size) * 0.6, size)) };
+      const words = caption(e, drawn), more = falls && fell ? `price ${fell}` : '';
+      const whole = note(e.id, words, x, y, 'right', more);
+      // Длинной строке рядом с другими подписями хватает места только в две; короткая с ценой — уже две.
+      return more && words.length < 24 ? whole
+        : { ...whole, narrow: sized(wrap(words, Math.min(penWidth(words, size) * 0.6, box.x1 - box.x0), size) + (more && `\n${penText(more)}`)) };
     }),
     ...(holding || priceAt(0) === null ? [] : [note('buy', 'you buy', X(0), spot(0, priceAt(0)!)[1] - 6, 'over')]),
   ]);
-  // Тесно — сначала уходят вторые строки «sell, price −17%», глагол остаётся: цена есть в таблице, а событие без подписи не узнать.
+  // Тесно — сначала уходят вторые строки «price −17%»: цена есть в таблице, а событие без подписи не узнать.
   const falls = marks.some((m) => m.fell);
   const full = wanted(falls);
   let notes = placeNotes(full, box, ink, stems);
@@ -216,7 +229,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const label = [
     'What if', ...(today ? [today] : []),
     ...(notSent ? [`The trade was not sent: ${notSent.pen.replaceAll('\n', ' ')}`] : !run ? (run === null ? [`The next 24 hours: ${NOT_CHECKED}`] : []) : [
-      ...drawn.map((e) => `After ${hours(at[e.id]!)}: ${e.title}, price ${told(at[e.id]!)}`),
+      ...drawn.map((e) => `After ${hours(at[e.id]!)}: ${spoken(e)}, price ${told(at[e.id]!)}`),
       `After ${hours(sellAt)}: ${sold}, price ${told(sellAt)}`,
     ]),
   ].join('. ');
@@ -274,7 +287,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
                   <th scope="row">{hours(f.step)}</th>
                   <td>{[
                     ...(f.step === 0 && !holding ? ['you buy'] : []),
-                    ...drawn.filter((e) => at[e.id] === f.step).map((e) => e.title),
+                    ...drawn.filter((e) => at[e.id] === f.step).map(spoken),
                     ...(f.step === sellAt ? [sold] : []),
                   ].join(', ')}</td>
                   <td>{told(f.step)}</td>

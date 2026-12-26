@@ -9,7 +9,7 @@ import { start } from '../../components/ink/candles.ts';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { penWidth } from '../../components/ink/marks.tsx';
 import { placeNotes, type Note } from '../../components/ink/notes.ts';
-import { usd } from '../../components/ink/pen.ts';
+import { sharePct, usd } from '../../components/ink/pen.ts';
 import { TimeTags } from '../../components/ink/time.tsx';
 import { events, runScenario } from '../../components/token-screen/scenario.ts';
 import type { Candle, ClusterReport, TokenResponse } from '../../src/contracts';
@@ -36,6 +36,7 @@ const report: ClusterReport = {
 const [mint, freeze, upgrade] = token.rights.checks;
 const risky: TokenResponse = { ...token, rights: { ...token.rights, checks: [{ ...mint, status: 'danger' }, { ...freeze, status: 'warn' }, upgrade] } };
 const list = events({ token: risky, report });
+const share = sharePct(linked.supplyPct);
 
 const chart = (at: Record<string, number> = {}, sellAt = 8, more: Partial<WhatIfChartProps> = {}) => ({
   liquidity: token.liquidity, curves: curve, events: list, at, sellAt,
@@ -72,11 +73,11 @@ describe('график «что если»', () => {
     const markup = draw(props);
     const [before, after] = [price(p0 * frames[4]!.price!), price(p0 * frames[8]!.price!)];
     expect(label(markup)).toContain(`${price(p0)} now`);
-    expect(label(markup)).toContain(`After 10 h: ${list[0]!.title}, price ${before}`);
+    expect(label(markup)).toContain(`After 10 h: ${list[0]!.title} ${share} of supply, price ${before}`);
     expect(label(markup)).toContain(`After 18 h: you sell, ${usd(exitUsd!)}, price ${after}`);
     expect(notesOf(markup).map((n) => n.words)).toContain(`you sell, ${usd(exitUsd!)}`);
     expect(cells(markup)).toHaveLength(12);
-    expect(cells(markup)[4]).toEqual({ time: '10 h', what: list[0]!.title, price: before });
+    expect(cells(markup)[4]).toEqual({ time: '10 h', what: `${list[0]!.title} ${share} of supply`, price: before });
     expect(cells(markup)[8]).toEqual({ time: '18 h', what: `you sell, ${usd(exitUsd!)}`, price: after });
     expect(rings(markup)).toHaveLength(1);
     expect(crosses(markup)).toHaveLength(0);
@@ -107,7 +108,7 @@ describe('график «что если»', () => {
 
   test('тесно — уходят вторые строки, а не события; почему продать нельзя, видно сразу после своей продажи', () => {
     const roomy = notesOf(draw(chart({ 'linked-1': 4 }))).map((n) => n.words);
-    expect(roomy.find((w) => w.startsWith(list[0]!.pen))).toMatch(/\nsell, price -\d+%$/);
+    expect(roomy).toContainEqual(expect.stringMatching(new RegExp(`^${share} of supply sells\nprice -\\d+%$`)));
     for (const sellAt of [4, 8, 11]) {
       const crowded = notesOf(draw(chart(EVERYTHING, sellAt, own))).map((n) => n.words);
       // Своя продажа, шесть событий, покупка: пропала хоть одна подпись — вторых строк уже нет ни у кого.
@@ -115,25 +116,25 @@ describe('график «что если»', () => {
       if (sellAt === 11) expect(crowded.slice(0, 2)).toEqual(['you can’t sell', 'sales blocked']);
     }
     // Запрет после своей продажи ей не мешает: он на своём месте по часам.
-    expect(notesOf(draw(chart({ 'linked-1': 2, freeze: 10 }, 8)))[1]!.words).toContain(list[0]!.pen);
+    expect(notesOf(draw(chart({ 'linked-1': 2, freeze: 10 }, 8)))[1]!.words).toContain(`${share} of supply sells`);
   });
 
   test('на телефоне у обрыва сказано и на сколько упала цена, рядом со свечами', () => {
     const markup = draw(chart({ 'linked-1': 4 }), 335);
     expect(paths(markup, 'ti-candle').join('')).not.toBe('');
-    expect(notesOf(markup).map((n) => n.words)).toContainEqual(expect.stringMatching(/^390 linked wallets\nsell, price -\d+%$/));
+    expect(notesOf(markup).map((n) => n.words)).toContainEqual(expect.stringMatching(new RegExp(`^${share} of supply sells\nprice -\\d+%$`)));
   });
 
-  test.each([335, 1100])('у каждого продавца есть глагол в своём числе, со второй строкой и без неё: %i px', (width) => {
-    const sale = (id: string, title: string, pen: string) => ({ ...list[0]!, id, title, pen });
+  test.each([335, 1100])('доли нет — у каждого продавца имя и глагол в своём числе, со второй строкой и без неё: %i px', (width) => {
+    const sale = (id: string, title: string, pen: string) => ({ ...list[0]!, id, title, pen, share: undefined });
     const sellers = [
-      [list[0]!, 'sell'], [sale('creator-2', 'The creator’s 10 wallets sell', 'the creator’s 10 wallets'), 'sell'],
+      [sale('linked-1', '390 linked wallets sell', '390 linked wallets'), 'sell'], [sale('creator-2', 'The creator’s 10 wallets sell', 'the creator’s 10 wallets'), 'sell'],
       [sale('creator-2', 'The creator sells', 'the creator'), 'sells'], [sale('holder', 'The largest holder sells', 'the largest holder'), 'sells'],
       [sale('holder', 'The largest among analysed wallets sells', 'largest among analysed'), 'sells'], [sale('supply-1', '1% of supply sells', '1% of supply'), 'sells'],
     ] as const;
     for (const [event, verb] of sellers) {
       // Вместе с продавцом продаёшь и ты — своей цены у него нет, второй строки тоже.
-      for (const [step, words] of [[4, new RegExp(`^${event.pen} ${verb}, price -\\d+%$`)], [8, new RegExp(`^${event.pen} ${verb}$`)]] as const) {
+      for (const [step, words] of [[4, new RegExp(`^${event.pen} ${verb} price -\\d+%$`)], [8, new RegExp(`^${event.pen} ${verb}$`)]] as const) {
         const at = { [event.id]: step };
         const scenario = runScenario({ curves: curve, amountUsd, events: [event], at, sellAt: 8, quoted: () => undefined });
         const said = notesOf(draw(chart(at, 8, { events: [event], scenario }), width)).map((n) => n.words.replaceAll('\n', ' '));
@@ -142,7 +143,7 @@ describe('график «что если»', () => {
     }
     // Продавцов несколько — глагол никого не вытесняет: в тесноте подпись переносится.
     const crowd = notesOf(draw(chart({ 'linked-1': 4, 'creator-2': 7 }, 11), width)).map((n) => n.words.replaceAll('\n', ' '));
-    for (const { pen } of list.slice(0, 2)) expect(crowd).toContainEqual(expect.stringMatching(new RegExp(`^${pen} sell`)));
+    for (const who of ['linked wallets', 'creator’s 390 wallets']) expect(crowd).toContainEqual(expect.stringMatching(new RegExp(`^${who} sell ${share}`)));
     // Выпуск — не продажа: глагол у него свой.
     expect(notesOf(draw(chart({ mint: 4 }), width)).map((n) => n.words).join()).not.toMatch(/mints 1%\s+sell/);
   });
@@ -217,7 +218,7 @@ describe('график «что если»', () => {
       const markup = draw({ ...props, scenario: { ...scenario, frames } });
       expect(markup).not.toMatch(/NaN|undefined/);
       expect(rings(markup)).toHaveLength(0);
-      expect(notesOf(markup).map((n) => n.words.replaceAll('\n', ' ')).slice(0, 2)).toEqual(['you sell Not checked', `${list[0]!.pen} sell`]);   // видно и кто оборвал линию
+      expect(notesOf(markup).map((n) => n.words.replaceAll('\n', ' ')).slice(0, 2)).toEqual(['you sell Not checked', `${share} of supply sells`]);   // видно и кто оборвал линию
       expect(label(markup)).toContain('you sell, Not checked, price Not checked');
       expect(cells(markup)[8]!.price).toBe('Not checked');
       expect(markup).not.toMatch(/you sell, \$/);

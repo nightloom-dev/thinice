@@ -129,7 +129,7 @@ describe('нажатие на кошелёк', () => {
     for (const address of [wallet(1), wallet(3)]) map.tap(address);
     expect(map.phrase()).toBe(`3 of 4 linked wallets sell first, ${after(3_000_000)}`);
     map.tap(wallet(4));
-    const ready = model(map.state).outcomes.find((o) => o.name === 'Linked wallets sell first')!;
+    const ready = model(map.state).outcomes.find((o) => o.id === 'linked')!;
     expect(map.phrase()).toBe(`4 linked wallets sell first, ${usd(ready.usd!)} back`);
     expect(ready.usd).toBe(queueUsd(curve, 1_000, toTokens(LINKED.tokens, 9)));
     map.tap(wallet(4));

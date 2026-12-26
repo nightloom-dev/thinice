@@ -103,7 +103,7 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-scenario { position: relative; display: flex; align-items: baseline; gap: 10px; min-height: var(--row); padding: 0; border: 0; border-bottom: var(--stroke-line) solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .ti-scenario:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 /* A phone and the column beside the headline: the longest name stays on one line with a five-figure sum or «Not checked» in a list of 327 px and wider. */
-@container (max-width: 370px) { .ti-scenario { gap: var(--space-1); font-size: 17px; letter-spacing: -.01em; } }
+@container (max-width: 370px) { .ti-scenario { gap: var(--space-1); font-size: 17px; letter-spacing: -.015em; } }
 /* A longer name wraps: the same room above and below it, the sum and the ring stay with its first line, and the second line starts below the ring. */
 .ti-scenario > span:first-child { --name: 40px; padding-bottom: calc((var(--row) - var(--stroke-line) - var(--name)) / 2); line-height: var(--name); }
 .ti-scenario .pen-value { margin-left: auto; line-height: 39px; transform: translateY(5px); }
