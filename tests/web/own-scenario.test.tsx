@@ -137,6 +137,16 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
 }
 const BUYING = 'if price returns to where it was before you bought';
 
+test('«Worst case» стоит у любой строки списка, и у события мира тоже; у своего сценария его нет', async () => {
+  const page = await open();
+  page.click('ti-scenario', 'SUI falls');
+  expect(page.said()).toContain(`Worst case ${back(10_000_000)} if 1% of supply sells first`);
+  page.click('ti-scenario', '1% of supply');
+  expect(page.said()).toContain('This is the worst case');
+  page.click('own-open', 'Make your own');
+  expect(page.said()).not.toMatch(/worst case/i);
+});
+
 describe('список «Before you sell»', () => {
   test('галочка меняет сумму, текст, метки и адрес без единого запроса', async () => {
     const page = await open();

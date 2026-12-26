@@ -127,7 +127,7 @@ main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 /* Below it: the verdict in words and the worst case, as tall as the longest of them (token-screen.test.tsx counts the lines). */
 .under { min-height: 3.9lh; }
 @media (max-width: 532px), (min-width: 861px) and (max-width: 887px) { .under { min-height: 5lh; } }
-@media (max-width: 445px) { .under { min-height: 6.1lh; } }
+@media (max-width: 460px) { .under { min-height: 6.1lh; } }
 @media (max-width: 359px) { .under { min-height: 7.1lh; } }
 /* The outcomes: six rows while the sellers are on their way, then up to two reasons with “Try again” and two links with their
    margins, 12 + 18 + 24. Fewer rows or no reasons leave the spare room in one place, below the links (token-screen.test.tsx counts the lines). */

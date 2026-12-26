@@ -304,12 +304,6 @@ export function model(s: ScreenState) {
     holder: holder ? first(holder.tokens, { source: 'holder' }) : undefined,
   };
 
-  // За пределом сверху продано больше, чем за любой точной суммой: он и хуже, даже когда из-за округления чуть больше её.
-  const known = outcomes.filter((o) => o.usd !== null).sort((a, b) => Number(!!b.atMost) - Number(!!a.atMost) || a.usd! - b.usd!);
-  const worst = known[0];
-  // Пока очередь не посчитана или исход один (сравнивать не с чем), «худший случай» не называем.
-  const complete = !!counted && outcomes.length > 1 && known.length === outcomes.length;
-
   /** Почему выбранную сумму посчитать нельзя. */
   const reason = chosen.usd !== null ? undefined
     : shown !== 'you' && tokenSettled && decimals === null ? NO_DECIMALS
@@ -337,7 +331,6 @@ export function model(s: ScreenState) {
     atMost: !unsellable && chosen.atMost,
     reason: unsellable ? undefined : reason,
     estimate: !unsellable && shown === 'all',
-    worst: unsellable || worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd!, atMost: worst.atMost },
     stamp: chosen.stamp,
     queueGap: unsellable ? undefined : queueGap,
     analysedOnly: !holder?.scannedAt, // без полного обхода держатель — только среди разобранных (ADR-0024)

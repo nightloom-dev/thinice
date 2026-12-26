@@ -53,6 +53,11 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((id)
 const list = new Intl.ListFormat('en');
 /** События, о которых знает /api/token; остальные — продавцы из /api/clusters. */
 const FROM_TOKEN = /^(sui|mint|freeze|blocked|supply-.+)$/;
+/**
+ * Место суммы в списке исходов: меньше — хуже. Предел «under $33» хуже точных $33 и $32: он округлён вверх, а продано за ним
+ * больше. Хуже $0 не бывает.
+ */
+const rank = ({ usd, atMost }: Exit) => (usd === 0 ? -1 : atMost || usd! < 1 ? Math.ceil(usd!) - 1.5 : Math.round(usd!));
 /** Готовый исход как сценарий: ты продаёшь последним. */
 const ready = (ids: string[]): Plan => ({ at: inTurn(ids, lastStep), sellAt: lastStep });
 
@@ -127,15 +132,16 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Кривая в пути — строка пустая; отказала или посчитать нечем — «Not checked».
   const back = (sum?: Exit) => (sum?.usd == null ? (m.curves || curve.error ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
   const inWorld = (id: string) => { const then = run(ready([id])); return then && { usd: then.exitUsd, atMost: then.atMost }; };
-  const outcomes: (Scenario<string | number> & { ids: string[] })[] = [
-    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, back: back(o),
+  const share = token.data || token.error ? m.outcome(SUPPLY) : undefined;
+  const outcomes: (Scenario<string | number> & { ids: string[]; sum?: Exit })[] = [
+    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, sum: o, back: back(o),
       // Найденная часть группы — свой сценарий, а не строка «Not checked».
       ids: m.partial && (o.id === 'linked' || o.id === 'all') ? [o.id] : preset(o.id) })),
     // Продавцы в пути — их строки уже стоят; отчёта не будет — «Not checked».
     ...(m.counted ? [] : (['linked', 'holder', 'all'] as const).map((id) => ({ id, label: outcomeName(id), back: clusters.error ? null : undefined, ids: [id] }))),
-    { id: SUPPLY, label: outcomeName(SUPPLY), back: token.data || token.error ? back(m.outcome(SUPPLY)) : undefined, ids: preset(SUPPLY) },
+    { id: SUPPLY, label: outcomeName(SUPPLY), sum: share, back: share && back(share), ids: preset(SUPPLY) },
     // SUI — вторая монета почти любого пула: до ответа о монете строка тоже стоит.
-    ...(token.data ? world.map((e) => ({ id: e.id, label: e.title, back: back(inWorld(e.id)), ids: [e.id] }))
+    ...(token.data ? world.map((e) => { const then = inWorld(e.id); return { id: e.id, label: e.title, sum: then, back: back(then), ids: [e.id] }; })
       : [{ id: 'sui', label: `SUI falls ${SUI_DROP_PCT}%`, back: token.error ? null : undefined, ids: ['sui'] }]),
   ];
   // Свой сценарий совпал с готовым исходом — отмечен этот исход. Сравниваем то, что до твоей продажи: сумму решает оно.
@@ -249,8 +255,6 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // «Кластеры ещё не проанализированы» (INVALID_INPUT) — не отказ: цифры пока из кривой.
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
-  const { worst } = answer;
-  const worstText = worst && (worst.atMost ? backText(worst.usd, true) : usd(worst.usd));
   const group = largestLinked(m.counted);
   // Проверка неполная — в ссылке кошельки всех найденных групп, то же число, что в строке Holders: проданные группы — только если других нет.
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
@@ -282,9 +286,13 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
     return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
-  // Условие худшего случая — коротко, как на карте: на телефоне оно занимает не больше трёх строк (screens.css, `.under`).
-  const first = worst && (worst.outcome === 'holder' ? '1 wallet sells first'
-    : sellsFirst(seller(worst.outcome), false, group?.wallets.length));
+  // Худший случай — наименьшая сумма списка, из равных — верхняя. Пока сумма есть не у всех строк, его не называем.
+  const worst = !unsellable && outcomes.every((o) => o.sum?.usd != null)
+    ? outcomes.reduce((min, o) => (rank(o.sum!) < rank(min.sum!) ? o : min)) : undefined;
+  const worstText = worst && backText(worst.sum!.usd!, worst.sum!.atMost);
+  // Условие — словами строки списка; на телефоне всё вместе — не больше трёх строк (screens.css, `.under`).
+  const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? sellsFirst(seller(worst.id as OutcomeId)));
+  const estimate = !custom && answer.estimate;
   const post = explain?.post;
 
   return (
@@ -315,9 +323,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
               <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
             </>}
             {/* Источник и время — только в строках фактов ниже: так решил человек 25.12. */}
-            {gesture && !custom && (answer.estimate || worst) && (
+            {gesture && !mine && (estimate || worst) && (
               <p className="fine">
-                {[answer.estimate && 'Estimate', worst && (worstText === (atMost ? backText(sum!, true) : usd(sum!)) ? 'This is the worst case' : `Worst case ${worstText} if ${first}`)].filter(Boolean).join(DOT)}
+                {[estimate && 'Estimate', worst && (worstText === backText(sum!, atMost) ? 'This is the worst case' : `Worst case ${worstText} if ${worstIf}`)].filter(Boolean).join(DOT)}
               </p>
             )}
             {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
