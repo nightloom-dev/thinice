@@ -984,6 +984,16 @@ describe('предел не выше суммы за меньшей продаж
     expect(worst(all)).toBe('This is the worst case');
   });
 
+  test('создатель держит больше связанных: предел за всеми не выше суммы за ним из строки Holders', () => {
+    const { clusters: [group], ...rest } = wide();
+    const creator = { ...group!, id: 'creator-1', kind: 'creator' as const, wallets: ['0xc'], tokens: coins(80_000_000), supplyPct: 8 };
+    const both = quoted(25, { clusters: { data: { ...rest, clusters: [creator, group!] } } });
+    const stress = { amountUsd: 2_000, x: { source: 'cluster', clusterId: 'creator-1' } as const, data: { returnedUsd: 1_850, queueUsd: 15, stamp: curve.stamp } };
+    expect(outcomeOf(both, 'all')).toMatchObject({ usd: 25, atMost: true });
+    expect(outcomeOf({ ...both, stress }, 'all')).toMatchObject({ usd: 15, atMost: true });
+    expect(outcomeOf({ ...both, stress }, 'linked').usd).toBe(25);
+  });
+
   test('продажа меньше котированной: её предел не опускаем', () => {
     // Сетка обрезана: и держатель с 4.75%, и группа с 6.69% — за ней.
     const cut = { data: { ...lofi.curve!.data!, sell: lofi.curve!.data!.sell.filter((p) => p.tokens < 40_000_000) } };

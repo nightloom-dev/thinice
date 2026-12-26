@@ -36,6 +36,9 @@ export interface ScreenState {
 /** Сколько вернётся, если продавец выйдет первым. */
 interface Sellers { groups: Record<string, Exit>; holder?: Exit }
 
+/** Сумма за продажей `tokens` монет. */
+export type Sale = Exit & { tokens: number };
+
 /** Четыре исхода (ADR-0027) и доля выпуска (SPEC §6.3). */
 export type OutcomeId = 'you' | 'linked' | 'holder' | 'all' | (typeof QUEUE_PRESETS_PCT)[number];
 
@@ -312,15 +315,18 @@ export function model(s: ScreenState) {
     return { id, name, share, tokens, ...sum, quoted: !!quote && !sum.atMost };
   };
   const sales = (typeof shown === 'number' ? [...found, shown] : found).map(sale);
-  // «1% of supply sells» стоит в списке, даже когда не выбрана.
-  const known = [...sales, sale(QUEUE_PRESETS_PCT[2])];
+  // «1% of supply sells» стоит в списке, даже когда не выбрана; каждая группа — в строке Holders и на карте кошельков.
+  const known: Sale[] = [
+    ...sales, sale(QUEUE_PRESETS_PCT[2]),
+    ...(counted?.clusters ?? []).map((c) => ({ tokens: coins(c.tokens), ...back(coins(c.tokens), quoted([{ source: 'cluster', clusterId: c.id }])) })),
+  ];
   /**
-   * Предел за `tokens` не выше суммы за меньшей продажей на том же экране (ADR-0037). Точную сумму не меняем.
-   * Меньшая продажа уже даёт $0 — и за большей ровно $0, а не «under $0».
+   * Предел за `tokens` не выше суммы за меньшей продажей на том же экране (ADR-0037): `beside` — ещё одна, которой нет в
+   * отчёте. Точную сумму не меняем. Меньшая продажа уже даёт $0 — и за большей ровно $0, а не «under $0».
    */
-  const capped = <T extends Exit>(sum: T, tokens: number): T => {
+  const capped = <T extends Exit>(sum: T, tokens: number, beside: Sale[] = []): T => {
     if (!sum.atMost) return sum;
-    const usd = Math.min(sum.usd!, ...known.flatMap((o) => (o.usd !== null && o.tokens <= tokens ? [o.usd] : [])));
+    const usd = Math.min(sum.usd!, ...[...known, ...beside].flatMap((o) => (o.usd !== null && o.tokens <= tokens ? [o.usd] : [])));
     return { ...sum, usd, atMost: usd > 0 };
   };
   const outcome = (id: OutcomeId) => { const o = sale(id); return capped(o, o.tokens); };
