@@ -87,11 +87,11 @@ describe('концентрация LP и объём', () => {
     ({ id, status, title: `title ${id}`, detail: `detail ${id}`, source: `source ${id}` });
 
   test.each([['ok', 'OK', 'tick'], ['warn', 'Warning', 'ring'], ['unknown', 'Not checked', null]] as const)(
-    '%s: обе строки со словом, жестом и источником', (status, word, gesture) => {
+    '%s: обе строки со словом и жестом, без источника', (status, word, gesture) => {
       const out = render(REPORT, {}, { lp: check('lp', status), volume: check('volume', status) });
       for (const id of ['lp', 'volume']) {
-        expect(text(out)).toContain(`title ${id} ${word} detail ${id}. Source: source ${id}`);
         const row = item(out, `title ${id}`)!;
+        expect(text(row)).toBe(`title ${id} ${word} detail ${id}.`);
         expect(row.includes('ti-tick') ? 'tick' : row.includes(`d="${STROKE.ring}"`) ? 'ring' : null).toBe(gesture);
       }
     });

@@ -262,7 +262,7 @@ describe('внутри строки фактов', () => {
     await ask();
     expect(rows()).toBe(19);
     // Старых чисел не видно: ни таблицы с кнопкой, ни проверок, ни момента входа.
-    for (const old of [/dex19\./, /Show fewer/, /Source: /, /7-day range/]) expect(unseen()).toMatch(old);
+    for (const old of [/dex19\./, /Show fewer/, /No data\./, /7-day range/]) expect(unseen()).toMatch(old);
     expect(unseen()).not.toContain('Pool fee');
     expect(readFileSync('components/ink/screens.css', 'utf8')).toContain('.ti-fact .is-empty { visibility: hidden; }');
     expect(screen.row('Pool')).toMatch(/Shown by trackers\s*Price falls 10%/);

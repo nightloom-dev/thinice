@@ -558,7 +558,7 @@ describe('Pool внутри', () => {
     const inside = shown(part, 'pool');
     expect(inside).toContain('Shown by trackers $120,000');
     expect(inside).toContain('DEX Pair Fee TVL 24h volume cetus (main) LOFI / SUI 0.25% $120,000 $80,000');
-    expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity. Source: Sui GraphQL');
+    expect(inside).toContain('Liquidity concentration Warning Largest known owner holds 71.0% of active liquidity. Volume quality');
     expect(inside).toContain('Volume quality Not checked No trade data for the last 24 hours');
     expect(inside).toContain('Entry timing OK Mid-range');
     expect(inside).toContain('Price is at 50% of its 7-day range (0% is the low, 100% is the high).');
@@ -588,12 +588,12 @@ describe('Pool внутри', () => {
   });
 });
 
-test('Pool: место под источник занято в каждой строке до ответа', () => {
-  const lines = (part: Partial<ScreenState>) => markup(part, 'pool').match(/<small>[^<]*<\/small><\/div><\/li>/g);
-  expect(lines({ token: {} })).toEqual(Array(4).fill('<small>\u00a0</small></div></li>'));
-  // Даже если все источники совпали, строки остаются на местах.
+test('Pool: источника в проверках нет, и места под него тоже — ни до ответа, ни после', () => {
+  const lines = (part: Partial<ScreenState>) => [...markup(part, 'pool').matchAll(/<div><p>([^<]*)<\/p><\/div><\/li>/g)].map(([, words]) => words);
+  expect(lines({ token: {} })).toEqual(Array(4).fill('\u00a0'));
   const data = { ...token(), lp: check('lp', 'ok', 'Liquidity concentration', 'Many owners'), volume: check('volume', 'ok', 'Volume quality', 'Many traders') };
-  expect(lines({ token: { data } })).toEqual(Array(4).fill('<small>Source: Sui GraphQL</small></div></li>'));
+  expect(lines({ token: { data } })).toEqual([data.liquidity.feeCheck, data.lp, data.volume, data.liquidity.entry.check].map(({ detail }) => `${detail}.`));
+  expect(shown({ token: { data } }, 'pool')).not.toMatch(/Source|Sui GraphQL|GeckoTerminal/);
 });
 
 describe('ссылки внутри текста', () => {
