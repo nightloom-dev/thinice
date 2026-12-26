@@ -11,7 +11,7 @@ import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
-import { backText, cx, iceOf, inPen, percent, sharePct, usd } from '../ink/pen.ts';
+import { backText, cx, iceOf, inPen, percent, type Share, sharePct, usd, withTheirs } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
@@ -133,8 +133,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const back = (sum?: Exit) => (sum?.usd == null ? (m.curves || curve.error ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
   const inWorld = (id: string) => { const then = run(ready([id])); return then && { usd: then.exitUsd, atMost: then.atMost }; };
   const share = token.data || token.error ? m.outcome(SUPPLY) : undefined;
-  const outcomes: (Scenario<string | number> & { ids: string[]; sum?: Exit })[] = [
-    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, sum: o, back: back(o),
+  const outcomes: (Scenario<string | number> & { ids: string[]; sum?: Exit; share?: Share })[] = [
+    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, sum: o, share: o.share, back: back(o),
       // Найденная часть группы — свой сценарий, а не строка «Not checked».
       ids: m.partial && (o.id === 'linked' || o.id === 'all') ? [o.id] : preset(o.id) })),
     // Продавцы в пути — их строки уже стоят; отчёта не будет — «Not checked».
@@ -182,7 +182,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const seller = (id: OutcomeId) => (id === 'all' && m.creatorAlone ? 'creator' : id);
   const story = unsellable ? 'because sales are blocked'
     : custom && events.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...inWords(events)])}`
-      : outcomeText(custom ? 'you' : seller(answer.shown!), answer.analysedOnly, !buying).replace(/^If/, 'if');
+      : withTheirs(outcomeText(custom ? 'you' : seller(answer.shown!), answer.analysedOnly, !buying), custom ? undefined : answer.share).replace(/^If/, 'if');
   // «Order» считает по тому же сценарию. Сумма фразы — про state.amountUsd: план на другую сумму берёт свою из кривой.
   // Продавцов из ссылки не проверить — «Not checked» и там; null — ещё считаем.
   const order = scenario || lost ? {
@@ -291,7 +291,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     ? outcomes.reduce((min, o) => (rank(o.sum!) < rank(min.sum!) ? o : min)) : undefined;
   const worstText = worst && backText(worst.sum!.usd!, worst.sum!.atMost);
   // Условие — словами строки списка; на телефоне всё вместе — не больше трёх строк (screens.css, `.under`).
-  const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? sellsFirst(seller(worst.id as OutcomeId)));
+  const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? withTheirs(sellsFirst(seller(worst.id as OutcomeId)), worst.share));
   const estimate = !custom && answer.estimate;
   const post = explain?.post;
 

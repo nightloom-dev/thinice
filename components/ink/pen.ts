@@ -23,6 +23,15 @@ export const growth = (percent: number, atLeast?: boolean) => (percent < 1_000 ?
   : `${atLeast ? '' : 'about '}${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2, roundingMode: atLeast ? 'floor' : 'halfExpand' })}×`);
 /** Доля выпуска, уже в процентах. Правило то же, что у текста проверки (`percent` в lib/clusters.ts): они стоят рядом. 0.002% — не ноль. */
 export const sharePct = (n: number) => (n > 0 && n.toFixed(2) === '0.00' ? 'under 0.01%' : `${Number(n.toFixed(2))}%`);
+/** Сколько выпуска продаёт продавец. `found` — кошельки проверены не все: доля только найденных. */
+export interface Share { pct: number; found?: boolean }
+/** Нет доли или она меньше точности отчёта — undefined: «0%» рядом с продажей был бы неправдой. */
+export const shareOf = (pct: number, found?: boolean): Share | undefined => (pct > 0 ? { pct, found } : undefined);
+/** Доля после глагола: «Linked wallets sell» → «Linked wallets we found sell 6.66%». Доли нет — слова прежние. */
+export const withShare = (words: string, share: Share | undefined, say = (pct: string) => pct) => (share
+  ? words.replace(/ sells?\b/, (sells) => `${share.found ? ' we found' : ''}${sells} ${say(sharePct(share.pct))}`) : words);
+/** То же во фразе: «linked wallets sell first» → «linked wallets sell their 6.66% of supply first». */
+export const withTheirs = (words: string, share?: Share) => withShare(words, share, (pct) => `${pct.startsWith('under') ? '' : 'their '}${pct} of supply`);
 /** Сдвиг цены и комиссия, уже в процентах. Не доли выпуска (`sharePct`): важны три значащие цифры, а не сотые. */
 export const percent = (n: number) => `${n.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%`;
 /** Число со словом: «1 trade», «3 trades». */

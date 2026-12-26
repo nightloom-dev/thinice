@@ -161,11 +161,11 @@ describe('список «Before you sell»', () => {
 
     page.click('ti-event', 'SUI falls');
     expect(page.said()).toContain(`${inPen(queueUsd(curve, 1_000, GROUP)! * (1 - SUI_DROP_PCT / 100))} back`);
-    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell first, and SUI falls 10%.`);
+    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell their 0.8% of supply first, and SUI falls 10%.`);
     page.click('ti-event', 'The largest among');
     page.click('ti-event', 'SUI falls');
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
-    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell first, and the largest among analysed wallets sells first.`);
+    expect(page.said()).toContain(`${BUYING}, 3 linked wallets sell their 0.8% of supply first, and the largest among analysed wallets sells their 0.4% of supply first.`);
     expect(page.tags().map((tag) => tag.replace(/ \d+ h$/, ''))).toEqual(['When: 3 linked wallets sell', 'When: The largest among analysed wallets sells', 'When you sell']);
 
     // Час в списке — тот же, что у метки.
@@ -208,7 +208,7 @@ describe('список «Before you sell»', () => {
     }
     // 1% есть среди готовых исходов — отмечен он.
     page.click('ti-text', 'Done');
-    expect(page.marked()).toEqual(['1% of supply sells first']);
+    expect(page.marked()).toEqual(['1% of supply sells']);
   });
 });
 
@@ -225,7 +225,7 @@ describe('чёрные метки', () => {
     expect(page.said()).toContain(sum);
     page.key('When you sell', 'ArrowLeft', 2);           // группа продаёт уже после тебя
     expect(page.said()).toContain(`${back(HOLDER)} back`);
-    expect(page.marked()).toEqual(['Largest holder sells first']);
+    expect(page.marked()).toEqual(['Largest holder sells 0.4%']);
     expect(page.tags()).toContain('When: 3 linked wallets sell 20 h');
   });
 
@@ -233,7 +233,7 @@ describe('чёрные метки', () => {
     const page = await open('linked-1.3_sui.6_sell.11');
     expect(page.marked()).toEqual([]);
     page.key('When: SUI', 'Delete');
-    expect(page.marked()).toEqual(['Linked wallets sell first']);
+    expect(page.marked()).toEqual(['Linked wallets sell 0.8%']);
     expect(page.said()).toContain(`${back(GROUP)} back`);
     expect(page.find('ti-scenario', 'Linked wallets').textContent).toContain(back(GROUP));
     expect(tab.doc.activeElement?.attrs['aria-label']).toBe('When: 3 linked wallets sell');   // фокус не потерян
@@ -243,7 +243,7 @@ describe('чёрные метки', () => {
     expect(page.tags()).toEqual(['When you sell 24 h']);
     // Готовый исход — уже не свой сценарий: меток и строки в адресе нет.
     page.click('ti-scenario', 'All big sellers');
-    expect(page.marked()).toEqual(['All big sellers sell first']);
+    expect(page.marked()).toEqual(['All big sellers sell 1.2%']);
     expect(page.tags()).toEqual([]);
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(page.own()).toBeNull();
@@ -254,10 +254,10 @@ describe('чёрные метки', () => {
     const before = asked.length;
     page.click('ti-fact-row', 'Holders');
     page.click('ti-btn', 'Put on the chart');            // группа уже на графике: кнопка — у держателя
-    expect(page.marked()).toEqual(['All big sellers sell first']);
+    expect(page.marked()).toEqual(['All big sellers sell 1.2%']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     page.click('ti-btn', 'Take off the chart');          // первая — у группы
-    expect(page.marked()).toEqual(['Largest holder sells first']);
+    expect(page.marked()).toEqual(['Largest holder sells 0.4%']);
     page.click('own-open', 'Make your own');
     expect(page.ticked()).toEqual(['The largest among analysed wallets sells']);
     expect(asked).toHaveLength(before);
@@ -278,7 +278,7 @@ describe('панель «Order» считает по сценарию фразы
     const page = await order('danger');
     expect(page.said()).toContain(`${back(GROUP, PAID)} back`);
     expect(page.slip()).toContain(`Comes back${back(GROUP, PAID)}don’t buy it`);
-    expect(page.slip()).toContain(`${BUYING} and linked wallets sell first.`);
+    expect(page.slip()).toContain(`${BUYING} and linked wallets sell their 0.8% of supply first.`);
     page.click('ti-btn', 'Put on the chart');            // ещё и держатель
     expect(page.said()).toContain(`${back(GROUP + HOLDER, PAID)} back`);
     expect(page.slip()).toContain(`Comes back${back(GROUP + HOLDER, PAID)}don’t buy it`);
@@ -290,7 +290,7 @@ describe('панель «Order» считает по сценарию фразы
     const risk = (own: number, split: number) => [`Your size $3,000 ${usd(PAID - own)} at risk`, `Four buys of $750 ${usd(PAID - split)} at risk`];
     const all = 4 * buy(curve, 750)!;
     for (const words of risk(queueUsd(curve, PAID, GROUP)!, sell(curve, GROUP + all)! - sell(curve, GROUP)!)) expect(page.slip()).toContain(words);
-    expect(page.slip()).toContain(`${BUYING} and linked wallets sell first.`);
+    expect(page.slip()).toContain(`${BUYING} and linked wallets sell their 0.8% of supply first.`);
 
     page.click('ti-btn', 'Take off the chart');
     expect(page.said()).toContain(`${back(0, PAID)} back`);
@@ -402,7 +402,7 @@ describe('переходы внутри приложения', () => {
     asked = [];
     await page.go('?amount=1000');
     expect(page.said()).toContain(`${back(GROUP)} back`);
-    expect(page.marked()).toEqual(['Linked wallets sell first']);
+    expect(page.marked()).toEqual(['Linked wallets sell 0.8%']);
     expect(page.tags()).toEqual([]);
 
     await page.go(before);
@@ -463,7 +463,7 @@ describe('переходы внутри приложения', () => {
     page.click('ti-scenario', 'All big sellers');
     await page.settle(EXACT_QUOTE_DELAY_MS);
     expect(refuse).toHaveBeenCalledOnce();
-    expect(page.marked()).toEqual(['All big sellers sell first']);
+    expect(page.marked()).toEqual(['All big sellers sell 1.2%']);
     expect(page.said()).toContain(`${back(GROUP + HOLDER)} back`);
     expect(page.tags()).toEqual([]);
   });

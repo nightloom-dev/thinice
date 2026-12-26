@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import recorded from '../../components/demo/snapshot.json';
 import type { Snapshot } from '../../components/demo';
 import { model, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
-import { events, runScenario, type ScenarioInput } from '../../components/token-screen/scenario';
+import { events, inWords, runScenario, type ScenarioInput } from '../../components/token-screen/scenario';
 import { buy, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
 import type { ClusterReport, QueueSource, Status, TokenResponse } from '../../src/contracts';
 
@@ -87,6 +87,37 @@ describe('список событий', () => {
     for (const e of shown) expect(e.pen.split(' ').length).toBeLessThanOrEqual(5);
     // Двойник уже всё продал, в списке его нет — номер не нужен.
     expect(named(group('a', 3, '9'), empty).map((e) => e.title)).toEqual(['3 linked wallets sell']);
+  });
+});
+
+describe('доля выпуска в словах', () => {
+  const [group, creator] = report.clusters;
+  const cluster = (id: string, wallets: number, supplyPct: number) => ({ ...group!, id, wallets: Array.from({ length: wallets }, (_, i) => `0x${id}${i}`), supplyPct });
+  const unknown = { ...report.check, status: 'unknown' as const };
+  const names = (part: Partial<ClusterReport>) => screen({ clusters: { data: { ...report, ...part } } }).outcomes.map((o) => o.name);
+
+  test('фраза: доля у каждого продавца, «first» — одно и на своём месте, номер группы — в конце', () => {
+    const said = (part: Partial<ClusterReport>) => inWords(events({ token: risky, report: { ...report, ...part } }));
+    expect(said({
+      clusters: [cluster('a', 3, 1.5), cluster('b', 3, 0.7), cluster('c', 5, 0.001), cluster('d', 7, 0), { ...creator!, wallets: ['0xc'], supplyPct: 54.435 }],
+      largestHolder: { ...report.largestHolder!, scannedAt: '2026-12-21T09:15:40Z' },
+    })).toEqual([
+      '3 linked wallets sell their 1.5% of supply first (group 1)', '3 linked wallets sell their 0.7% of supply first (group 2)',
+      '5 linked wallets sell under 0.01% of supply first', '7 linked wallets sell first', 'the creator sells their 54.44% of supply first',
+      'the largest holder sells their 0.12% of supply first', 'SUI falls 10%', 'the creator mints 1%', 'the creator blocks sales',
+    ]);
+    expect(said({ clusters: [cluster('a', 3, 1.5)], check: unknown }).slice(0, 2)).toEqual([
+      '3 linked wallets we found sell their 1.5% of supply first', 'the largest among analysed wallets sells their 0.12% of supply first',
+    ]);
+  });
+
+  test('список: «All big sellers» — сумма тех, кто в очереди, без повтора держателя из группы; доли нет — слова прежние', () => {
+    const clusters = [cluster('a', 3, 6.66), cluster('b', 2, 1), { ...creator!, supplyPct: 0.01 }, { ...cluster('c', 4, 9), tokens: '0' }];
+    expect(names({ clusters })).toEqual(['You sell first', 'Linked wallets sell 6.66%', 'Largest holder sells 0.12%', 'All big sellers sell 7.79%']);
+    expect(names({ clusters, largestHolder: { ...report.largestHolder!, address: '0xa0' } })).toEqual(['You sell first', 'Linked wallets sell 6.66%', 'All big sellers sell 7.67%']);
+    expect(names({ clusters, check: unknown })).toEqual(['You sell first', 'Linked wallets we found sell 6.66%', 'Largest holder sells 0.12%', 'All big sellers we found sell 7.79%']);
+    expect(names({ clusters: [cluster('a', 3, 0)], largestHolder: null })).toEqual(['You sell first', 'Linked wallets sell first']);
+    expect(screen({ clusters: { error: { code: 'UPSTREAM_UNAVAILABLE', message: '' } } }).outcomes.map((o) => o.name)).toEqual(['You sell first']);
   });
 });
 

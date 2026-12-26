@@ -3,6 +3,7 @@
 import { buy, priceDropAtLeastPct, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import { QUEUE_PRESETS_PCT, SUI_DROP_PCT } from '../../lib/thresholds.ts';
 import type { ClusterReport, Curves, QueueSource, TokenResponse } from '../../src/contracts';
+import { type Share, shareOf, withTheirs } from '../ink/pen.ts';
 import { exitOf } from '../safe.ts';
 import { type OutcomeId, sellers, toTokens, type model } from './model.ts';
 
@@ -16,6 +17,7 @@ export interface ScenarioEvent {
   pen: string;                      // пером, до 5 слов
   tokens: number;                   // сколько монет продают; NaN — продавец есть, а количество неизвестно
   x?: QueueSource;                  // продавец в запросе точной котировки; есть у каждого 'sell'
+  share?: Share;                    // доля выпуска у группы или держателя; нет — неизвестна
 }
 
 /** События, для которых у этой монеты есть основания. Нет отчёта или прав — нет и их событий. */
@@ -23,31 +25,32 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
   const info = token?.rights.token;
   const coins = (raw: string | null | undefined) => (raw == null || info?.decimals == null ? NaN : toTokens(raw, info.decimals));
   const list: ScenarioEvent[] = [];
-  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0, x?: QueueSource) =>
-    list.push({ id, kind, title, pen, tokens, x });
+  const add = (id: string, kind: ScenarioEvent['kind'], title: string, pen: string, tokens = 0, x?: QueueSource, share?: Share) =>
+    list.push({ id, kind, title, pen, tokens, x, share });
 
   // Номер группы — как в списке и на графе: пустые группы его тоже занимают.
   const linked = report?.clusters.filter((c) => c.kind === 'linked') ?? [];
   for (const seller of report ? sellers(report) : []) {
     if (BigInt(seller.tokens) === 0n) continue; // группа уже всё продала
-    const tokens = coins(seller.tokens);
+    const tokens = coins(seller.tokens), share = shareOf(seller.supplyPct);
     if ('address' in seller) {
       // Без полного обхода держатель крупнейший только среди разобранных (ADR-0024).
-      if (seller.scannedAt) add('holder', 'sell', 'The largest holder sells', 'the largest holder', tokens, { source: 'holder' });
-      else add('holder', 'sell', 'The largest among analysed wallets sells', 'largest among analysed', tokens, { source: 'holder' });
+      if (seller.scannedAt) add('holder', 'sell', 'The largest holder sells', 'the largest holder', tokens, { source: 'holder' }, share);
+      else add('holder', 'sell', 'The largest among analysed wallets sells', 'largest among analysed', tokens, { source: 'holder' }, share);
       continue;
     }
     const x: QueueSource = { source: 'cluster', clusterId: seller.id };
     if (seller.kind === 'creator') {
       // Чья группа и сколько в ней: рядом с «390 linked wallets» имя без числа читалось как «все вместе».
       const many = seller.wallets.length > 1 && `creator’s ${seller.wallets.length} wallets`;
-      add(seller.id, 'sell', many ? `The ${many} sell` : 'The creator sells', `the ${many || 'creator'}`, tokens, x);
+      add(seller.id, 'sell', many ? `The ${many} sell` : 'The creator sells', `the ${many || 'creator'}`, tokens, x, share);
     } else {
       const name = `${seller.wallets.length} linked wallets`;
       // Кошельков поровну — по числу группы в списке не различить.
       const twin = linked.some((c) => c !== seller && BigInt(c.tokens) > 0n && c.wallets.length === seller.wallets.length);
       const group = `group ${linked.indexOf(seller) + 1}`;
-      add(seller.id, 'sell', twin ? `${name} sell (${group})` : `${name} sell`, twin ? `${name}, ${group}` : name, tokens, x);
+      add(seller.id, 'sell', twin ? `${name} sell (${group})` : `${name} sell`, twin ? `${name}, ${group}` : name, tokens, x,
+        shareOf(seller.supplyPct, report!.check.status === 'unknown'));
     }
   }
 
@@ -120,9 +123,9 @@ export function readPlan(text: string | null, last: number): Plan | undefined {
   return sellAt === undefined ? undefined : { at, sellAt };
 }
 
-/** «390 linked wallets sell first and SUI falls 10%» — для фразы после «if». */
+/** «390 linked wallets sell their 6.66% of supply first», «SUI falls 10%» — для фразы после «if». */
 export const inWords = (events: ScenarioEvent[]) => events.map((e) =>
-  e.title.replace(/^The /, 'the ').replace(/sells?(?= \(|$)/, '$& first'));
+  withTheirs(e.title.replace(/^The /, 'the ').replace(/sells?(?= \(|$)/, '$& first'), e.share));
 
 /**
  * Цена после каждого из четырёх шагов от p0; за сеткой — предел: выше она не будет (ADR-0037). null — продавцы неизвестны,

@@ -4,7 +4,7 @@ import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
-import { lossLevel, queueLevel } from '../ink/pen.ts';
+import { lossLevel, queueLevel, shareOf, withShare } from '../ink/pen.ts';
 import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
@@ -43,7 +43,7 @@ export const NO_DECIMALS = 'Token decimals are unknown, so coin amounts cannot b
 export const OUT_OF_RANGE = 'This amount is outside the measured range.';
 
 export const outcomeName = (id: OutcomeId) =>
-  typeof id === 'number' ? `${id}% of supply sells first`
+  typeof id === 'number' ? `${id}% of supply sells`
     : { you: 'You sell first', linked: 'Linked wallets sell first', holder: 'Largest holder sells first', all: 'All big sellers sell first' }[id];
 
 export type Tone = 'bad' | 'warn' | 'unknown' | 'ok';
@@ -274,12 +274,20 @@ export function model(s: ScreenState) {
     if (id === 'linked') return clusterTokens!;
     return coins(id === 'holder' ? counted!.largestHolder!.tokens : rawSum(sellers(counted!)));
   };
+  /** Доля выпуска у продавцов исхода — у тех же, чьи монеты в `ahead`. */
+  const sold = (id: OutcomeId) => {
+    if (typeof id === 'number' || id === 'you' || missing(id)) return undefined;
+    const who = id === 'linked' ? [linked!] : id === 'holder' ? [counted!.largestHolder!] : sellers(counted!);
+    return shareOf(who.reduce((sum, { supplyPct }) => sum + supplyPct, 0), uncounted(id));
+  };
   const outcome = (id: OutcomeId) => {
     const tokens = ahead(id);
     const quote = id === 'all' || missing(id) ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
     const sum = back(tokens, quote, uncounted(id));
-    const name = id === 'all' && creatorAlone ? sellsFirst('creator').replace(/^the/, 'The') : outcomeName(id);
-    return { id, name, tokens, ...sum, quoted: !!quote && !sum.atMost };
+    const first = id === 'all' && creatorAlone ? sellsFirst('creator').replace(/^the/, 'The') : outcomeName(id);
+    const share = sold(id);
+    const name = share ? withShare(first.replace(/ first$/, ''), share) : first;
+    return { id, name, share, tokens, ...sum, quoted: !!quote && !sum.atMost };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
   const chosen = outcomes.find((o) => o.id === shown)!;
@@ -324,6 +332,7 @@ export function model(s: ScreenState) {
 
   const answer = {
     shown: unsellable ? undefined : shown,
+    share: chosen.share,
     sumUsd: unsellable ? 0 : chosen.usd,
     atMost: !unsellable && chosen.atMost,
     reason: unsellable ? undefined : reason,

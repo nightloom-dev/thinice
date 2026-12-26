@@ -150,13 +150,13 @@ describe('экран токена', () => {
     const [from, till] = [ms(line, '--ink-at'), ends([line])];
     const at = (words: string) => ms(screen.chart().querySelectorAll('.ti-chart-note').find((el) => el.textContent.includes(words))!, '--ink-at');
     expect(at('you buy')).toBeGreaterThanOrEqual(from);
-    expect(at('linked')).toBeGreaterThan(at('you buy'));
-    expect(at('linked')).toBeLessThan(till);
-    expect(at('you sell')).toBeGreaterThan(at('linked'));
+    expect(at('of supply')).toBeGreaterThan(at('you buy'));
+    expect(at('of supply')).toBeLessThan(till);
+    expect(at('you sell')).toBeGreaterThan(at('of supply'));
     expect(Math.abs(at('you sell') - till)).toBeLessThanOrEqual(1);
     // Глубину пула съедает продажа: штриховка — вместе с её подписью. Рисуется она раньше всех остальных штрихов.
     const [pool] = screen.inks(screen.chart);
-    expect([pool!.attrs.class, ms(pool!, '--ink-at')]).toEqual(['ti-stroke ti-stroke-hatch', at('linked')]);
+    expect([pool!.attrs.class, ms(pool!, '--ink-at')]).toEqual(['ti-stroke ti-stroke-hatch', at('of supply')]);
   });
 
   test('новый исход за 0,4 с: кольцо, линия и сумма; остальные суммы и свечи не пишутся', async () => {
@@ -283,7 +283,7 @@ describe('экран токена', () => {
   test('место занято заранее: высота строк под суммой не зависит ни от ожидания, ни от исхода', async () => {
     const css = readFileSync('components/ink/screens.css', 'utf8');
     // На каждой ширине — одно правило на все состояния: ни `[role]` ожидания, ни `:has(.ti-busy)`.
-    expect(css.match(/^.*\.main \.print-lead \{ min-height.*$/gm)).toHaveLength(5);
+    expect(css.match(/^.*\.main \.print-lead \{ min-height.*$/gm)).toHaveLength(4);
     expect(css.match(/^.*\.under \{ min-height.*$/gm)).toHaveLength(4);
     expect(css).not.toMatch(/print-lead\[role\]|:has\(\.ti-busy\) \{/);
     const screen = await open('under', { late: ['curve'] });
@@ -324,7 +324,7 @@ describe('экран токена', () => {
   });
 
   test('выбор исхода не меняет высоту ряда: слова те же и той же ширины, на телефоне имя остаётся в одной строке', () => {
-    const names = (['you', 'linked', 'holder', 'all', 1] as const).map(outcomeName);
+    const names = [...(['you', 'linked', 'holder', 'all', 1] as const).map(outcomeName), 'Linked wallets sell 16.69%', 'Largest holder sells 44.61%', 'All big sellers sell 26.67%', 'The creator sells 54.44%'];
     const list = (value?: string) => html(<ScenarioList items={names.map((label) => ({ id: label, label, back: 12_345 }))} value={value} onChange={vi.fn()} />);
     // Выбранный ряд — та же разметка и кольцо поверх, вне потока. Своих правил у него нет: жирное имя шире и переносится.
     const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
