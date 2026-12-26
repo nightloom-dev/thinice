@@ -11,7 +11,7 @@ import { penWidth } from '../../components/ink/marks.tsx';
 import { placeNotes, type Note } from '../../components/ink/notes.ts';
 import { sharePct, usd } from '../../components/ink/pen.ts';
 import { TimeTags } from '../../components/ink/time.tsx';
-import { events, runScenario } from '../../components/token-screen/scenario.ts';
+import { events, inTurn, runScenario } from '../../components/token-screen/scenario.ts';
 import type { Candle, ClusterReport, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { text } from './text';
@@ -146,6 +146,25 @@ describe('график «что если»', () => {
     for (const who of ['linked wallets', 'creator’s 390 wallets']) expect(crowd).toContainEqual(expect.stringMatching(new RegExp(`^${who} sell ${share}`)));
     // Выпуск — не продажа: глагол у него свой.
     expect(notesOf(draw(chart({ mint: 4 }), width)).map((n) => n.words).join()).not.toMatch(/mints 1%\s+sell/);
+  });
+
+  test.each([335, 1120])('две группы с равным числом кошельков подписаны обе, и при неполной проверке: %i px', (width) => {
+    const wallets = linked.wallets.slice(0, 30);
+    for (const [status, found] of [['ok', ''], ['unknown', 'found ']] as const) {
+      const twins = events({ report: {
+        ...clusters, check: { ...clusters.check, status }, clusters: ['a', 'b'].map((id) => ({ ...linked, id, wallets })), largestHolder: null,
+      }, token });
+      for (const sellAt of [8, 11]) {
+        const at = inTurn(['a', 'b'], sellAt);
+        const scenario = runScenario({ curves: curve, amountUsd, events: twins, at, sellAt, quoted: () => undefined });
+        const markup = draw(chart(at, sellAt, { events: twins, scenario }), width);
+        const said = notesOf(markup).map((n) => n.words.replaceAll('\n', ' '));
+        for (const n of [1, 2]) {
+          expect(said).toContainEqual(expect.stringMatching(new RegExp(`^${found}group ${n} sells ${share}( price |$)`)));
+          expect(label(markup)).toMatch(new RegExp(`30 linked wallets${found && ' we found'} sell ${share} of supply \\(group ${n}\\)`));   // вслух — целиком
+        }
+      }
+    }
   });
 
   test('подписи без свободного места нет: поверх чужой она не встанет', () => {
