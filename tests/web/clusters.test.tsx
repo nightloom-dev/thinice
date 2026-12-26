@@ -78,6 +78,16 @@ describe('список кластеров', () => {
     expect(shown).toMatch(/What comes back if they sell first .*Largest among analysed 7\.5% of supply \$\d+ Put on the chart Out of your \$1,000, if only this one sells first\./);
   });
 
+  test('монеты остались не у всех — сколько кошельков ещё держат; держат все или состава нет — строки нет', () => {
+    const shown = (...tokens: string[]) => text(render({ ...REPORT, clusters: [{ ...LINKED, members: tokens.map((own, i) => ({ address: wallet(i + 1), tokens: own, boughtAt: null })) }] }));
+    expect(shown('3000000000000000', '0', '1000000000000000')).toContain('3 linked wallets 12.35% of supply 2 of 3 still hold coins Hold 1.5K fewer');
+    expect(shown('0', '4000000000000000', '0')).toContain('of supply 1 of 3 still holds coins Hold 1.5K fewer');
+    for (const none of [shown('2000000000000000', '1000000000000000', '1000000000000000'), text(render(REPORT))]) {
+      expect(none).toContain('3 linked wallets 12.35% of supply Hold 1.5K fewer');
+      expect(none).not.toContain('still hold');
+    }
+  });
+
   test('изменение за сутки — с долей выпуска, как на карте; без decimals и выпуска сумма не выдумывается', () => {
     const t = token();
     const shown = (netChange24h: string, rights: object = {}) => text(render({ ...REPORT, clusters: [{ ...LINKED, netChange24h }] },
