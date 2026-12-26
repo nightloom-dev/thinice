@@ -33,7 +33,7 @@ test('ссылки: проверка, пример с LOFI, код и четыр
   ]);
 });
 
-test('шапку и первый экран пишет сам HTML, «Who’s building it?» ждёт показа', () => {
+test('шапку и первый экран пишет сам HTML; в конце — «Who’s building it?» и строка с суммой', () => {
   expect(page.match(/<\w+ [^>]*data-writing="on"/g)).toEqual(['<header class="top" data-writing="on"', '<section class="hero" data-writing="on"']);
-  expect(page).toMatch(/<section class="asked"><div><figure>.*Who’s building it\?.*<\/figure><span role="img" class="ti-wordmark"/s);
+  expect(page).toMatch(/<section class="who">.*Who’s building it\?.*we did.*<\/section><div class="last">.*Real sums from .*<\/div><\/main>/s);
 });

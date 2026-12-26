@@ -25,15 +25,7 @@
   .tip-dollar { position: absolute; left: .2305em; top: calc(50% + .067em); --lean: .158; --reach: .12; --ink: .061; }
   .what { margin-top: auto; padding-top: 24px; font-size: min(clamp(26px, 2.7vw, 46px), var(--f) * .195); }
 
-  /* Кто это делает: вопрос в кольце, ответ — логотип. */
-  .asked { padding: clamp(120px, 15vw, 220px) 0 40px; }
-  .asked .big { font-size: 7.7vw; }
-  .asked figcaption { margin-bottom: .5em; font-size: clamp(18px, 2.2vw, 32px); }
-  .asked .ti-struck { --ink-for: .7s; padding: .1em .16em .24em; margin: .1em 0 0 -.16em; }
-  .asked .ti-mark { left: 0; width: 100%; }
-  .asked .ti-stroke { stroke-width: clamp(5px, .7vw, 10px); }
-  .asked .ti-wordmark { --ink-at: .8s; --ink-for: .7s; display: flex; margin-top: .3em; font-size: 20.1vw; }
-  .last { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-top: 5vw; }
+  .last { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-top: 5vw; padding-bottom: 40px; }
   .last p a { color: var(--ink-soft); text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .last p a:hover { color: var(--ink); }
 
@@ -50,8 +42,6 @@
     .top nav { gap: 16px; }
     .what { max-width: calc(10.6em + var(--f) * 1.07); font-size: min(25px, 6.4vw); }
     .big { font-size: 11.2vw; }
-    .asked .big { font-size: 7.3vw; }
-    .asked .ti-wordmark { font-size: calc((100vw - 40px) / 4.67); }
   }
   @media (max-width: 450px) {
     .top .ti-wordmark { font-size: 28px; }
