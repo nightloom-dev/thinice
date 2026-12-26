@@ -140,6 +140,22 @@ describe('суммы из ссылки нет на кривой', () => {
     expect(quotes()).toBe(2);
   });
 
+  test('отказ: «Try again» спрашивает снова, кнопка уходит на время ответа, приходит сумма', async () => {
+    const screen = await open({ stress: down }, 50_000);
+    let answer!: (response: Response) => void;
+    routes.stress = () => new Promise((done) => { answer = done; });
+    await screen.press('Try again');
+    expect(quotes()).toBe(2);
+    expect(screen.part('ti-busy')).toBe('selling it on paper');
+    expect(screen.buttons('Try again')).toEqual([]);
+    expect(tab.doc.activeElement!.attrs.class).toBe('outs');
+
+    answer(Response.json({ returnedUsd: 9_000, queueUsd: 7_000, stamp: curve.stamp }));
+    await settle();
+    expect(screen.part('main')).toContain('$7,000 back');
+    expect(screen.buttons('Try again')).toEqual([]);
+  });
+
   test('на кривой открытие котировок не просит', async () => {
     await open();
     await pass(60_000);

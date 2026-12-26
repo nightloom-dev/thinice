@@ -26,7 +26,7 @@ import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
 import type { Exit } from '../safe';
-import { answerFor, awaitsQuote, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
+import { answerFor, awaitsQuote, holds, largestLinked, model, NO_DECIMALS, offCurve, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
@@ -248,7 +248,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const reasons = noAnswer || busy ? [] : [...new Set(outcomes.filter((o) => o.back === null).map((o) => whyNot(o.id)))];
   // Три разные причины на это место не помещаются.
   const causes = !gesture ? undefined : reasons.length > 2 ? 'Not enough data for these.' : reasons.join(' ');
-  const again = reasons.length > 0 && (token.error || clusters.error || m.partial);   // остальное повтор не изменит
+  // Суммы на кривой нет, и без котировки считать не из чего. «Рынка нет» — ответ: повтор его не изменит.
+  const off = offCurve(state);
+  const unquoted = off && [m.x, m.base].some((x) => { const error = answerFor(state, state.amountUsd, x)?.error; return error && error.code !== 'NO_MARKET'; });
+  const again = reasons.length > 0 && (token.error || clusters.error || m.partial || unquoted);   // остальное повтор не изменит
   // Строки и причины ещё придут — ссылки под ними сдвинулись бы: до ответа их не видно, а место занято.
   const unseen = busy || !sellersIn ? { visibility: 'hidden' } as const : undefined;
 
@@ -321,7 +324,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 </>}
               </p>
             )}
-            {quoteError !== undefined && <p className="fine" role="status">No exact quote, the numbers come from the price curve. {quoteError}</p>}
+            {quoteError !== undefined && <p className="fine" role="status">No exact quote{!off && ', the numbers come from the price curve'}. {quoteError}</p>}
             {noAnswer && <>
               {!limited && <p className="fine">{curve.error!.message}</p>}
               <div className="btns after"><Button variant="primary" onClick={onRetry}>Try again</Button></div>

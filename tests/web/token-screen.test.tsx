@@ -655,6 +655,25 @@ describe('суммы на кривой нет', () => {
     expect(main(refused)).toContain(down.error.message);
   });
 
+  test('отказ: чисел кривой не обещаем, один «Try again» под исходами — только если повтор может помочь', () => {
+    const invalid = { error: { code: 'INVALID_INPUT', message: 'Clusters are not analysed yet' } } as const;
+    const refused = (error: typeof down | typeof noMarket | typeof invalid, part: Partial<ScreenState> = {}) => render({ amountUsd, base: { amountUsd, x: group, ...error }, ...part });
+    const why = (markup: string) => text(markup.match(/<p class="fine outs-why">.*?<\/p>/)?.[0] ?? '');
+    expect(main(refused(down))).toContain('No exact quote. Data source is unavailable');
+    expect(text(refused(down))).not.toContain('price curve');
+    // Кластеров нет в кэше сервера: повтор спросит и их.
+    for (const error of [down, invalid]) expect([why(refused(error)), refused(error).match(/>Try again</g)]).toEqual(['Try again', ['>Try again<']]);
+    expect(refused(noMarket)).not.toContain('Try again');
+    // Отказал один источник из двух: выбранный или тот, по которому вердикт.
+    const chosen = { outcome: 0.5 as const, stress: { amountUsd, x: preset, ...down } };
+    expect(why(refused(down, { ...chosen, base: quote(group) }))).toBe('Try again');
+    expect(why(refused(down, { ...chosen, stress: quote(preset) }))).toBe('We have no quote for a sale this big. Try again');
+    // На кривой числа из неё и есть: слова прежние, повторять нечего.
+    const on = refused(down, { amountUsd: 1_000, base: { amountUsd: 1_000, x: group, ...down } });
+    expect(main(on)).toContain('No exact quote, the numbers come from the price curve. Data source is unavailable');
+    expect(on).not.toContain('Try again');
+  });
+
   test('выбрали другой исход: ждёт только его сумма, вердикт стоит', () => {
     const markup = render({ amountUsd, outcome: 0.5, base: quote(group) });
     expect(main(markup)).toContain('selling it on paper');
