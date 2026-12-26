@@ -5,7 +5,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Image from '../../app/v/[id]/opengraph-image';
 import Loading from '../../app/v/[id]/loading';
-import { Snapshot, summary } from '../../components/snapshot';
+import { Snapshot, summary, condition } from '../../components/snapshot';
 import { CardImage, cardPicture, type Drawing, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
 import { memoryStore, type Store } from '../../lib/cache';
 import { GRID_MAX_USD } from '../../lib/thresholds';
@@ -63,6 +63,15 @@ describe('страница', () => {
     expect(drawn(card)).toMatch(/for \$1 \$0\.40 back .*If price returns \$0\.97 back If linked wallets sell first \$0\.40 back/);
     expect(summary(card)).toContain('$0.40 comes back if');
     expect(drawn({ ...card, queueUsd: 0.001 })).toContain('If linked wallets sell first under $0.01 22 Dec 2026');
+  });
+
+  test('очередь напечатана той же суммой, что и выход первым, — «you sell first»; на доллар меньше — linked wallets', () => {
+    const same: CardSnapshot = { ...CARD, queueUsd: CARD.returnedUsd };
+    expect(condition(same)).toContain('you sell first');
+    expect(summary(same)).toContain('you sell first');
+    expect(summary(same)).not.toContain('linked wallets');
+    expect(text(page(same))).toContain('You keep if linked wallets sell first $968');
+    expect(condition({ ...CARD, queueUsd: CARD.returnedUsd - 1 })).toContain('linked wallets sell first');
   });
 
   const MOST = 'The most you can put in and lose 3% or less if you sell first';
