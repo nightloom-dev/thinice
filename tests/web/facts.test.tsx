@@ -307,6 +307,10 @@ describe('закрытые строки: хорошо, плохо, не пров
     // Проверка не дошла до конца: сумма за найденную часть — и сказано, что за найденную.
     expect(fact('Simulation', { clusters: { data: partial } }).says).toBe(`${sum(4_000_000, 1_000, 'linked wallets we found sell')} open to run it`);
     expect(fact('Simulation', { ...proof(), clusters: { data: partial } }).says).toContain('If linked wallets we found sell first, our formula says $967.74');
+    // Связанная группа держит 0% выпуска (пыль): кошельки не называем.
+    const dust = report({ clusters: [{ ...LINKED, supplyPct: 0 }] });
+    expect(fact('Simulation', { clusters: { data: dust } }).says).toBe(`${sum(4_000_000, 1_000, 'you sell')} open to run it`);
+    expect(text(markup({ clusters: { data: dust } }, 'simulation'))).toContain('For $1,000, if you sell first');
     // Крупнейший держатель — внутри группы создателя: назван создатель, а не «largest holder».
     const own = report({ clusters: [{ ...LINKED, id: 'c', kind: 'creator' }] });
     const creator = (address: string) => fact('Simulation', { clusters: { data: { ...own, largestHolder: { ...HOLDER, address } } }, wider: { data: curve } }).says;

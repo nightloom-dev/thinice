@@ -21,6 +21,8 @@ function sellerFirst({ state, m: { x, partial } }: FactProps) {
     if (clusters.some((c) => c.kind === 'creator' && c.wallets.includes(holder!.address))) return sellsFirst('creatorWallet');
     return sellsFirst('holder', !holder!.scannedAt);
   }
+  // Связанная группа с долей 0% выпуска во фразу не идёт, как и в ответе экрана.
+  if (!state.clusters.data!.clusters.some((c) => c.kind === 'linked' && c.supplyPct)) return sellsFirst('you');
   return partial ? 'linked wallets we found sell first' : sellsFirst('linked');
 }
 

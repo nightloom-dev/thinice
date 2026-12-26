@@ -15,13 +15,15 @@ export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${s
 const unsellable = ({ verdict }: CardSnapshot) => verdict.level === 'broken' && verdict.reason.checkId === 'sellable';
 export const wordOf = (card: CardSnapshot) => (unsellable(card) ? 'No way out' : BADGES[card.verdict.level].word);
 
-/** Главная сумма картинки, страницы и поста: очередь за связанными кошельками, нет её — «продаёшь первым», продать нельзя — $0. */
+/** Главная сумма картинки, страницы и поста: очередь за связанными кошельками, нет её или она ничего не меняет — «продаёшь первым», продать нельзя — $0. */
 export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: 'you' | 'linked'; state: Ice } {
   if (unsellable(card)) return { sumUsd: 0, state: 'through' };
-  const outcome = card.queueUsd === null ? 'you' : 'linked';
-  const sumUsd = card.queueUsd ?? card.returnedUsd;
+  // Очередь напечатана той же суммой, что и выход первым, — она ничего не меняет (группа с 0% выпуска, thinice-3ud).
+  const linked = card.queueUsd !== null && usdSmall(card.queueUsd) !== usdSmall(card.returnedUsd);
+  const outcome = linked ? 'linked' : 'you';
+  const sumUsd = linked ? card.queueUsd! : card.returnedUsd;
   // Жест — как на экране токена.
-  return { sumUsd, outcome, state: iceOf(outcomeLevel(card.amountUsd, sumUsd, card.returnedUsd, outcome === 'linked'), card.verdict.level !== 'solid') };
+  return { sumUsd, outcome, state: iceOf(outcomeLevel(card.amountUsd, sumUsd, card.returnedUsd, linked), card.verdict.level !== 'solid') };
 }
 
 /** Одна фраза для поста и описания страницы. Условие цены — полное (SPEC §2); вместе со ссылкой помещается в пост X. */
