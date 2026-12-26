@@ -2,13 +2,14 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 /* What gets the focus never ends up under the pinned bar. */
-:is(main, .foot) :is(a, button, input, select) { scroll-margin-top: calc(var(--bar) + 12px); }
+main :is(a, button, input, select) { scroll-margin-top: calc(var(--bar) + 12px); }
 h1, h2, h3, p, dl, dd, ul, ol, pre, figure, blockquote { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input, select { font: inherit; color: inherit; border-radius: 0; }
 small { font-size: 16px; color: var(--ink-soft); font-weight: 400; }
 .frame { max-width: 1440px; margin: 0 auto; }
-main { padding-top: var(--space-4); }
+/* The gap below the last block: the footer comes after it, and where there is no footer the page ends. */
+main { padding-block: var(--space-4) calc(var(--space-5) * 1.6); }
 
 /* small printed controls */
 .text { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; position: relative; }
@@ -16,8 +17,8 @@ main { padding-top: var(--space-4); }
 .text:hover { color: var(--ink-soft); }
 .text[aria-pressed="true"] { font-weight: 700; text-decoration: none; color: var(--ink); }
 /* A link inside the text: 40px to press, the line stays. No more than 40: the coin and its creator stand on neighbouring lines. */
-:is(.foot, .detail, .holders .fine) a:not(.ti-btn) { position: relative; }
-:is(.foot, .detail, .holders .fine) a:not(.ti-btn)::after { content: ""; position: absolute; inset: 50% -6px auto; height: max(100%, 40px); transform: translateY(-50%); }
+:is(.detail, .holders .fine) a:not(.ti-btn) { position: relative; }
+:is(.detail, .holders .fine) a:not(.ti-btn)::after { content: ""; position: absolute; inset: 50% -6px auto; height: max(100%, 40px); transform: translateY(-50%); }
 :is(.text, .fact > button, .step button, .sum, .tabs a, .tabs button, .hint button, .hint a, .tries button, .connect .examples button, .frame a, .p-btn, .p-list a, .drop-in a, .drop-in button, .hit):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .btns { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); font-weight: 600; }
@@ -350,8 +351,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .receipt td.ti-pen, .receipt tr:last-child td.ti-pen { font-size: 38px; font-weight: 400; padding-top: 5px; }
 .receipt thead :is(th, td) { border-top: 0; font-weight: 700; } .receipt thead th.ti-pen { font-size: 36px; font-weight: 400; }
 .receipt td .ti-tick { width: .8em; height: .92em; margin: -.3em 0 0 .4em; }
-/* The footer waits below the fold while the trade is read. */
-.trade { min-height: 80dvh; } .trade:focus { outline: 0; }
+.trade:focus { outline: 0; }
 .trade > :is(.two, .btns) { margin-top: var(--space-4); }
 .receipt caption { font-weight: 700; } .trade .receipt td { padding-right: 0; white-space: normal; }
 .seen { display: grid; gap: var(--space-3); }
@@ -526,15 +526,6 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
   .big .ti-input { font-size: 18px; line-height: 38px; }
 }
 
-/* foot */
-.foot { display: grid; grid-template-columns: minmax(max-content, 5fr) minmax(0, 7fr); gap: var(--space-4); margin-top: calc(var(--space-5) * 1.6); padding: var(--space-3) 0 var(--space-5); border-top: 1px solid var(--line); color: var(--ink-soft); }
-.foot nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-content: start; }
-.foot nav a { line-height: 40px; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.foot nav [aria-current] { font-weight: 700; text-decoration: none; }
-/* The layout puts the footer after the page, not inside it: the same width and the same edges as the page. */
-body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33vw, var(--space-5)))); margin-inline: auto; }
-.foot a { color: inherit; text-underline-offset: 4px; }
-
 /* card for X */
 .card { width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
 .card::backdrop { background: var(--paper); opacity: .88; }
@@ -572,7 +563,7 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
 @media (max-width: 860px) {
   .own { margin-top: var(--space-4); }
 
-  .check, .two, .foot { grid-template-columns: minmax(0, 1fr); }
+  .check, .two { grid-template-columns: minmax(0, 1fr); }
   .outs, .slip { margin-top: var(--space-4); }
   .fact > button, .is-ask .fact > button { grid-template-columns: minmax(0, 1fr) 22px; row-gap: 8px; padding: 14px 0; }
   .fact > button > .down { grid-column: 2; grid-row: 1; }
@@ -589,7 +580,6 @@ body > .foot { width: calc(min(100%, 1440px) - 2 * max(var(--space-3), min(3.33v
   .print-title { font-size: 40px; }
   .btns .ti-btn { flex: 1 1 auto; }
   .slip p.stamp { font-size: 64px; }
-  .foot nav a { line-height: 44px; }
   .fact > button .pen-total { font-size: 40px; }
   .c-day { margin-top: var(--space-3); }
 }

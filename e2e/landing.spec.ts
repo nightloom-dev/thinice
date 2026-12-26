@@ -36,3 +36,14 @@ test("лендинг: прокрутка доводит падение до по
   // Не ровно 1: на дробных координатах браузер отдаёт 1 − 2⁻²⁴ и для целиком видимой суммы. 1 % её высоты — меньше пикселя на телефоне.
   await expect(sum).toBeInViewport({ ratio: 0.99 });
 });
+
+test("лендинг: «Back to top» с клавиатуры возвращает в начало страницы", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const scrolled = () => page.evaluate(() => scrollY);
+  const up = page.getByRole("link", { name: "Back to top" });
+  await up.focus();
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  await up.press("Enter");
+  await expect.poll(scrolled).toBe(0);
+});

@@ -6,7 +6,9 @@ test("AC-10: на 375 px без кошелька доступно всё, кро
   await mockApi(page);
   for (const url of ["/", "/check", tokenUrl(), `/w/${WALLET}`, "/agents"]) {
     await page.goto(url);
-    await expect(page.getByText("Not an official Lofi product. Not financial advice.")).toBeVisible();
+    await expect(page.getByRole("main")).toBeVisible();
+    // Подвал — на лендинге, на экранах проверки его нет.
+    await expect(page.getByText("Not an official Lofi product. Not financial advice.")).toHaveCount(url === "/" ? 1 : 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(375);
   }
   await page.goto(tokenUrl(20_000));

@@ -4,7 +4,7 @@
   --head: 72px;
   overflow-x: clip;
 
-  main { padding-top: 0; }
+  main { padding-block: 0; }
   .big { font: 800 10.2vw/1 var(--font-print); letter-spacing: -.035em; }
 
   /* Крупные буквы выше, чем выглядят: без z-index они легли бы на ссылки шапки. */

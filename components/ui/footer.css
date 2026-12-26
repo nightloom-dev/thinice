@@ -1,0 +1,24 @@
+/* Подвал. Поля, цвет ссылок и фокус — от .ti-page, ширина — от .frame, отступ до него — от страницы над ним. */
+.foot {
+  /* Фокус не уходит под закреплённую панель. */
+  a { scroll-margin-top: calc(var(--bar) + 12px); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  .foot-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-5); padding: clamp(36px, 4.4vw, 72px) 0; border-top: var(--stroke-line) solid var(--line); }
+  .foot-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 26px; }
+  .foot-brand .ti-pen { display: block; }
+
+  nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-2); }
+  h2 { font: inherit; font-weight: 700; line-height: var(--control); }
+  li a { display: block; width: max-content; line-height: var(--control); }
+
+  .foot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; padding: var(--space-2) 0 var(--space-3); border-top: var(--stroke-line) solid var(--line); }
+  .foot-bar a { display: inline-block; line-height: var(--control); }
+  .foot-up { margin-left: auto; }
+
+  /* Уже — строка пером не помещается в левую колонку. */
+  @media (max-width: 760px) {
+    .foot-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+    .foot-brand .ti-btn { width: 100%; }
+    .foot-up { margin-left: 0; }
+  }
+}

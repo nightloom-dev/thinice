@@ -34,7 +34,7 @@
 - Чужой кошелёк: «This wallet», «it bought». Свой: «Your wallet», «you bought».
 - Нет данных — «Not checked» и кнопка «Try again». Не ноль, не прочерк, не пустое место.
 - Рядом с суммой назад — безубыток: «To break even, the price has to rise 18%». От 1000% — во сколько раз: «rise about 100×».
-- Подвал: «Not an official Lofi product. Not financial advice.» и Privacy.
+- Подвал, дословно: «Not an official Lofi product. Not financial advice.» Рядом — Privacy и источник цен.
 
 ## Файлы
 
@@ -74,6 +74,17 @@
 
 На `/check` поля в панели нет: на странице ровно один `textbox`. Логотип ведёт на `/`.
 У лендинга `/` панели нет, у него своя шапка.
+
+### Подвал
+
+`components/ui/footer.tsx`, стили рядом. Стоит на `/`, `/privacy` и карточке `/v/…`; на экранах проверки, в Wallet, X post и
+For agents его нет. `app/layout.tsx` рисует `<Footer />` всегда, решает адрес страницы — уже в HTML сервера.
+
+- Слева «Print is what they tell you.», пером «pen is what is true», кнопка «Check a trade». Справа Product (Trade, Wallet,
+  X posts) и Developers (API and MCP, Source code).
+- Нижняя строка: «© 2026 THINICE», Privacy, «Made for CLAY Hackathon III», «Not an official Lofi product. Not financial advice.»,
+  «Market data by GeckoTerminal», «Back to top» (ссылка `#top`: элемента с таким `id` на страницах быть не должно).
+- Ссылку без адреса не ставим: ждут в `LATER.md`, L-19. Источник цен на экранах без подвала стоит в строках фактов.
 
 ## Экраны и откуда данные
 
@@ -279,6 +290,6 @@ contradicted, not checkable остаются словами, все три — �
   Claims in the post (supported, contradicted, not checkable), Mistakes
 - `status` «Verdict» со словом solid, cracking или broken; `group` «You keep if price returns»; один `slider` с `aria-valuetext`
 - Кнопки: «Check against live network state», «Share», «Fix this trade», «Connect wallet»; без кошелька нет «Sign…»
-- Тексты: «if price recovers between steps», «On paper», «In hand», «no exit market», подвал
+- Тексты: «if price recovers between steps», «On paper», «In hand», «no exit market»; на `/` — фраза подвала
 - Ползунок не ходит в сеть; через `EXACT_QUOTE_DELAY_MS` после остановки — один `/api/stress`
 - `/check` — один `textbox`; `/` — без поля, кнопка «Check a trade»; 375 px — нет горизонтальной прокрутки
