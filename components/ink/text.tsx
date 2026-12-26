@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { Pen, penWidth, Struck, Tick, useFonts } from './marks.tsx';
-import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, STROKE, usd } from './pen.ts';
+import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, STROKE, usdSmall } from './pen.ts';
 
 /** Мелкое «back» после суммы пером. Пробел внутри: без него скринридер и копирование видят «$707back». */
 export const Back = () => <span className="ti-back"> back</span>;
@@ -28,17 +28,18 @@ export function Sum({ value, onChange, children, label = 'Amount', readOnly }: {
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [refocus, setRefocus] = useState(false);   // закончили с клавиатуры — фокус обратно на сумму
+  const shown = usdSmall(value);
   const finish = (save: boolean, byKey: boolean) => {
     setTyped(null);
     setRefocus(byKey);
     // Текст не тронули — сумма прежняя: в поле она округлена, а в Holding бывает и больше ползунка.
-    const amount = save && typed !== null && typed !== usd(value) ? readUsd(typed) : null;
+    const amount = save && typed !== null && typed !== shown ? readUsd(typed) : null;
     if (amount !== null && amount !== value) onChange(amount);
   };
   if (typed === null) {
     return (
-      <button type="button" className="sum" autoFocus={refocus} aria-label={`${label}, ${usd(value)}. Change`}
-        aria-disabled={readOnly} onClick={() => { if (!readOnly) setTyped(usd(value)); }}>{children ?? usd(value)}</button>
+      <button type="button" className="sum" autoFocus={refocus} aria-label={`${label}, ${shown}. Change`}
+        aria-disabled={readOnly} onClick={() => { if (!readOnly) setTyped(shown); }}>{children ?? shown}</button>
     );
   }
   return (
