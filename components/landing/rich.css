@@ -1,0 +1,40 @@
+/* «You’re rich, on paper»: полоса кошелька и сумма под ней. Штриховку ведёт прокрутка (--hatched, rich.tsx), остальное перо — Both. */
+.land {
+  .rich { padding-top: clamp(120px, 14vw, 210px); }
+  .rich .big .ti-pen { --ink-at: .15s; --ink-for: .4s; display: block; width: max-content; margin-top: .1em; font-size: 1.32em; line-height: .5; }
+
+  .bar { display: flex; height: clamp(150px, 15vw, 230px); margin-top: clamp(76px, 7.6vw, 120px); }
+  .bar li { position: relative; flex: 0 1 0; min-width: 0; border: solid var(--line); border-width: 1.5px 0 1.5px 1.5px; }
+  .bar li:last-child { border-right-width: 1.5px; }
+  .bar .print-event { position: absolute; left: 0; bottom: 100%; margin-bottom: .35em; font-size: clamp(15px, 1.5vw, 24px); white-space: nowrap; }
+  .bar .is-thin .print-event { inset: 100% 0 auto auto; margin: .4em 0 0; }
+  .hatch { position: absolute; top: 0; height: 100%; overflow: visible; }
+  .hatch .ti-stroke { stroke-width: clamp(3.5px, .42vw, 7px); }
+  .hatch .is-column { display: none; }
+
+  .rich-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 40px; margin-top: clamp(52px, 4.6vw, 72px); }
+  .rich-sum .paper { font: 800 clamp(38px, 5.6vw, 84px)/1 var(--font-print); letter-spacing: -.03em; }
+  .rich-sum .ti-mark { --ink-for: .4s; }
+  .rich-sum .ti-pen { --ink-at: .4s; --ink-for: .45s; display: flex; align-items: center; gap: .22em; font-size: clamp(92px, 13.5vw, 200px); line-height: .74; white-space: nowrap; }
+  .rich-sum small { width: 3.6em; font-size: .36em; line-height: .8; white-space: normal; }
+  .rich > .print-text { margin-top: clamp(28px, 3vw, 44px); color: var(--ink-soft); }
+
+  /* Уже — подписи в строке налезают друг на друга: полоса стоит столбиком, подписи справа от неё. */
+  @media (max-width: 900px) {
+    .bar { flex-direction: column; width: calc(100% - 128px); height: clamp(340px, 62svh, 520px); margin-top: 40px; }
+    .bar li { border-width: 1.5px 1.5px 0; }
+    .bar li:last-child { border-bottom-width: 1.5px; }
+    .bar .print-event, .bar .is-thin .print-event { inset: 0 auto auto 100%; margin: 0 0 0 12px; font-size: 17px; line-height: 1; }
+    .bar .is-thin .print-event { top: 9px; }
+    .hatch .is-row { display: none; }
+    .hatch .is-column { display: inline; }
+    .rich-sum { margin-top: 28px; }
+    .rich-sum .ti-pen { font-size: min(21.5vw, 130px); }
+  }
+  @media (max-width: 700px) {
+    .rich .big .ti-pen { margin-top: .27em; font-size: 2em; line-height: .6; }
+  }
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .hatch { clip-path: inset(-4px 0 -4px calc(100% - var(--hatched, 1) * (100% + 4px))); }
+  }
+}
