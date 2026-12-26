@@ -184,9 +184,12 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     : 'What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.');
   /** Чьими словами назвать исход во фразе и в «Worst case»: «all» из одного создателя — это он. */
   const seller = (id: OutcomeId) => (id === 'all' && m.creatorAlone ? 'creator' : id);
+  // Связанная группа с долей 0% и в своём сценарии во фразу не идёт.
+  const empty = new Set(m.counted?.clusters.filter((c) => c.kind === 'linked' && !c.supplyPct).map((c) => c.id));
+  const told = inWords(events.filter((e) => !empty.has(e.id)));
   const story = unsellable ? 'because sales are blocked'
-    : custom && events.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...inWords(events)])}`
-      : withTheirs(outcomeText(custom ? 'you' : seller(answer.shown!), answer.analysedOnly, !buying), custom ? undefined : answer.share).replace(/^If/, 'if');
+    : custom && told.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...told])}`
+      : withTheirs(outcomeText(custom ? (events.length ? null : 'you') : answer.named && seller(answer.named), answer.analysedOnly, !buying), custom ? undefined : answer.share).replace(/^If/, 'if');
   // «Order» считает по тому же сценарию. Сумма фразы — про state.amountUsd: план на другую сумму берёт свою из кривой.
   // Продавцов из ссылки не проверить — «Not checked» и там; null — ещё считаем.
   const order = scenario || lost ? {
@@ -299,7 +302,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     ? outcomes.reduce((min, o) => (o.sum!.usd !== min.sum!.usd && rank(o.sum!) < rank(min.sum!) ? o : min)) : undefined;
   const worstText = worst && backText(worst.sum!.usd!, worst.sum!.atMost);
   // Условие — словами строки списка; на телефоне всё вместе — не больше трёх строк (screens.css, `.under`).
-  const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? withTheirs(sellsFirst(seller(worst.id as OutcomeId)), worst.share));
+  const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? withTheirs(sellsFirst(worst.id === 'linked' && !worst.share ? 'you' : seller(worst.id as OutcomeId)), worst.share));
   const estimate = !custom && answer.estimate;
   const post = explain?.post;
 

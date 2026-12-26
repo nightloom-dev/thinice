@@ -39,9 +39,12 @@ type Seller = keyof typeof SELLS_FIRST | number;
 export const sellsFirst = (id: Seller, analysedOnly = false, wallets?: number) => (typeof id === 'number' ? `${id}% of supply sells first`
   : id === 'holder' && analysedOnly ? 'the largest holder among analysed wallets sells first'
     : id === 'linked' && wallets ? `${wallets} ${SELLS_FIRST.linked}` : SELLS_FIRST[id]);
-/** Подпись главной суммы. */
-export const outcomeText = (id: Seller, analysedOnly = false, holding = false, wallets?: number) =>
-  holding && id === 'you' ? 'If you sell now' : `If ${holding ? '' : 'price returns to where it was before you bought and '}${sellsFirst(id, analysedOnly, wallets)}`;
+const BEFORE_BOUGHT = 'price returns to where it was before you bought';
+/** Подпись главной суммы. `null` — называть некого: связанная группа держит 0% выпуска. */
+export const outcomeText = (id: Seller | null, analysedOnly = false, holding = false, wallets?: number) => {
+  if (id === null) return holding ? 'If you sell now' : `If ${BEFORE_BOUGHT}`;
+  return holding && id === 'you' ? 'If you sell now' : `If ${holding ? '' : `${BEFORE_BOUGHT} and `}${sellsFirst(id, analysedOnly, wallets)}`;
+};
 
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 export const mapHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`;

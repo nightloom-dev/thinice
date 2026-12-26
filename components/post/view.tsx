@@ -174,7 +174,7 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   if (curve.error) return { why: curve.error.message };
   if (!verdict || answer.sumUsd === null || answer.shown === undefined) return { why: answer.reason };
   const level = outcomeLevel(amountUsd, answer.sumUsd, ownUsd, answer.shown !== 'you');
-  const why = outcomeText(answer.shown, answer.analysedOnly, false, largestLinked(counted)?.wallets.length);
+  const why = outcomeText(answer.named, answer.analysedOnly, false, largestLinked(counted)?.wallets.length);
   return { back: answer.sumUsd, atMost: answer.atMost, state: iceOf(level, verdict.level !== 'solid' || answer.atMost), why };
 }
 

@@ -374,6 +374,8 @@ export function model(s: ScreenState) {
   const answer = {
     shown: unsellable ? undefined : shown,
     share: chosen.share,
+    /** Кого называет фраза после «before you bought». null — связанная группа с долей 0%: о ней молчим. */
+    named: shown === 'linked' && !chosen.share ? null : shown,
     sumUsd: unsellable ? 0 : chosen.usd,
     atMost: !unsellable && chosen.atMost,
     reason: unsellable ? undefined : reason,

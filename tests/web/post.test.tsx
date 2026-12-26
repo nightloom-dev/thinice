@@ -347,6 +347,10 @@ describe('первая строка', () => {
   test('под заголовком с суммой — её условие: с группой — сколько в ней кошельков; $0 и нет суммы — условия нет', () => {
     expect(lead()).toBe(alone);
     expect(lead({ state: group(390) })).toBe('If price returns to where it was before you bought and 390 linked wallets sell first.');
+    // Группа держит 0% — о кошельках фраза молчит.
+    const dust = group(3);
+    const zero = dust.clusters.data!.clusters.map((c) => ({ ...c, supplyPct: 0 }));
+    expect(lead({ state: { ...dust, clusters: { data: { ...dust.clusters.data!, clusters: zero } } } })).toBe('If price returns to where it was before you bought.');
     // Кошельки проверены не до конца: сумма — за своей продажей, и условие о ней же.
     const some = group(390);
     expect(lead({ state: { ...some, clusters: { data: { ...some.clusters.data!, check: { ...clusters.check, status: 'unknown' } } } } })).toBe(alone);
