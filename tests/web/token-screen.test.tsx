@@ -1551,6 +1551,8 @@ describe('режим «Holding»', () => {
     const dust = { ...part, holding: 0.5 };
     expect(model(state(dust)).verdict!.reason.text).toBe('If you sell now, you lose $0.07 of your $0.50');
     expect(main(render(dust))).toContain('LOFI worth $0.50');
+    // Ответа ещё нет: сумму пишет не вердикт, а поле, где её правят.
+    expect(main(render({ ...dust, token: {} }))).toContain('LOFI worth $0.50 reading the pool');
   });
 
   test('на экране нет покупки: ни шага You buy, ни плана, ни ползунка', () => {

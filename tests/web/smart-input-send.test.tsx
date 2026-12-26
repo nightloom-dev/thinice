@@ -4,7 +4,9 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Find } from '../../components/top-bar/find';
-import { lately, type Opened, useOpened } from '../../components/top-bar/opened';
+import { TokenView } from '../../components/token-screen/view';
+import { lately, type Opened, useNowOpened, useOpened } from '../../components/top-bar/opened';
+import { curve, token } from '../../e2e/mocks';
 import { browser, type El } from './dom.ts';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), path: '/' }));
@@ -258,4 +260,17 @@ test('последние проверки: одна на монету; без с
   expect(lately.read()).toEqual(kept(6_000, 5));
   bar.focus();
   expect(bar.list()).toContain('Checked latelyLOFI for $6,000$5 back');
+});
+
+test('монеты на руках дешевле доллара: экран токена называет их панели с центами', () => {
+  const noop = () => {};
+  const handlers = { onAmount: noop, onSettled: noop, onOutcome: noop, onHolding: noop, onCheck: noop, onFix: noop, onClose: noop, onExplain: noop, onRetry: noop, onOwn: noop };
+  let says: string | undefined;
+  const Bar = () => { says = useNowOpened()?.text; return null; };
+  const root = createRoot(tab.doc.createElement('div') as unknown as Element);
+  unmount = () => flushSync(() => root.unmount());
+  // В пуле $60k и 60M монет: 500 монет стоят полдоллара.
+  flushSync(() => root.render(<><TokenView {...handlers} coinType={LOFI} state={{ token: { data: token() }, curve: { data: curve }, clusters: {}, amountUsd: 1_000, holding: 500 }} /><Bar /></>));
+  flushSync(() => {});
+  expect(says).toBe('LOFI for $0.50');
 });
