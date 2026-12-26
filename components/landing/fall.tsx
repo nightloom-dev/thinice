@@ -6,6 +6,7 @@ import { memo, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { heavyWidth, Pen, penWidth, Struck, useFonts } from '../ink/marks';
 import { cx, usd } from '../ink/pen.ts';
+import { useScroll } from '../ink/scroll';
 import { reducedMotion } from '../ink/writing';
 import { covered, digit, hang, layout, type Measure, type Measured, type Phrase } from './layout.ts';
 import type { Step } from './model.ts';
@@ -56,7 +57,7 @@ const Said = memo(function Said({ phrase: { name, plain, struck, truth, live, wa
 
 /** `children` — первый экран: линия начинается в нём. `steps` — не пустые. */
 export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[]; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null), sum = useRef<HTMLParagraphElement>(null), leftAt = useRef<number>(null);
+  const box = useRef<HTMLDivElement>(null), sum = useRef<HTMLParagraphElement>(null), leftAt = useRef<number>(null), hits = useRef<number>(undefined);
   const fonts = useFonts();
   const [page, setPage] = useState<ReturnType<typeof layout>>(null);
   const [scrolled, setScrolled] = useState(0);   // высота конца линии
@@ -71,40 +72,32 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
     return () => observer.disconnect();
   }, [putUsd, steps, fonts]);
 
-  useLayoutEffect(() => {
+  const ask = useScroll((now) => {
     if (!page || page.put) return;
-    const el = box.current!, hero = el.querySelector('.hero')!;
-    let frame = 0, hits: number | undefined;
-    const draw = (now: number) => {
-      frame = 0;
-      const y = levelOf(el) - el.getBoundingClientRect().top, tip = Math.max(page.hero, Math.min(y, page.end)), { length } = page.endAt(tip);
-      // С первого экрана линия выходит сама, как только он дописан: 1,5 с (cssMs в index.tsx) или нажатие.
-      if (!hero.hasAttribute('data-writing')) leftAt.current ??= now;
-      const out = leftAt.current === null ? 0 : Math.min(1, (now - leftAt.current) / 600);
-      // Сразу, а не следующей задачей React: иначе линия отстаёт от прокрутки ещё на кадр.
-      flushSync(() => {
-        setScrolled(tip);
-        // Падение кончилось — линия уходит вправо за край, втрое быстрее прокрутки.
-        setDrawn(y > page.hero ? length + Math.max(0, y - page.end) * 3 : length * out);
-      });
-      // Каждый продавец бьёт по сумме, и она качается; назад — в другую сторону и слабее. Первый кадр не в счёт: страницу могли открыть посередине.
-      const before = hits;
-      hits = passed(page.dots, tip);
-      if (before !== undefined && hits !== before) {
-        sum.current!.animate({ rotate: hits > before ? ['0deg', '8deg', '-4deg', '2deg', '0deg'] : ['0deg', '-4deg', '3deg', '-1deg', '0deg'] }, { duration: 620, easing: 'ease-out' });
-      }
-      if (out < 1) ask();
-    };
-    const ask = () => { frame ||= requestAnimationFrame(draw); };
+    const el = box.current!, y = levelOf(el) - el.getBoundingClientRect().top, tip = Math.max(page.hero, Math.min(y, page.end)), { length } = page.endAt(tip);
+    // С первого экрана линия выходит сама, как только он дописан: 1,5 с (cssMs в index.tsx) или нажатие.
+    if (!el.querySelector('.hero')!.hasAttribute('data-writing')) leftAt.current ??= now;
+    const out = leftAt.current === null ? 0 : Math.min(1, (now - leftAt.current) / 600);
+    // До flushSync: он может заодно поставить новую раскладку, а она начинает счёт заново.
+    const before = hits.current, after = hits.current = passed(page.dots, tip);
+    // Сразу, а не следующей задачей React: иначе линия отстаёт от прокрутки ещё на кадр.
+    flushSync(() => {
+      setScrolled(tip);
+      // Падение кончилось — линия уходит вправо за край, втрое быстрее прокрутки.
+      setDrawn(y > page.hero ? length + Math.max(0, y - page.end) * 3 : length * out);
+    });
+    // Каждый продавец бьёт по сумме, и она качается; назад — в другую сторону и слабее. Первый кадр не в счёт: страницу могли открыть посередине.
+    if (before !== undefined && after !== before) {
+      sum.current!.animate({ rotate: after > before ? ['0deg', '8deg', '-4deg', '2deg', '0deg'] : ['0deg', '-4deg', '3deg', '-1deg', '0deg'] }, { duration: 620, easing: 'ease-out' });
+    }
+    if (out < 1) ask();
+  });
+
+  // Новая раскладка — новый первый кадр.
+  useLayoutEffect(() => {
+    hits.current = undefined;
     ask();
-    window.addEventListener('scroll', ask, { passive: true });
-    window.addEventListener('resize', ask);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', ask);
-      window.removeEventListener('resize', ask);
-    };
-  }, [page]);
+  }, [page, ask]);
 
   const put = page?.put, still = !!put, tip = still ? page!.end : scrolled, length = still ? page!.length : drawn, end = page?.endAt(tip);
   // Счётчик у «HODL». Без движения вся картина видна сразу, и число — на том сливе, у которого стоит фраза.
