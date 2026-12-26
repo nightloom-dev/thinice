@@ -95,7 +95,9 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .from-post blockquote { max-width: 62ch; white-space: pre-line; }
 .from-post mark { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
 /* The claims of a post wait for their statuses: the longest answer has its lines and its column at once, so it does not push the facts below (token-screen.test.tsx counts the lines). */
-.from-post .ans { min-width: 126px; }
+.from-post .ans { min-width: 156px; }
+/* The pen is taller than the print the line is made of: the row keeps its height while it waits. Its letters stand high, so they go down to the middle of the ring. */
+.from-post .ans .ti-pen { line-height: 0; vertical-align: -.14em; }
 .from-post .rights p { min-height: 2lh; }
 @media (max-width: 370px), (min-width: 861px) and (max-width: 960px) { .from-post .rights p { min-height: 3lh; } }
 @media (max-width: 680px) { .from-post h2 { min-height: 2lh; } }

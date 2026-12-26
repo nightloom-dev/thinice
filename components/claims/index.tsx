@@ -2,18 +2,18 @@
 import type { ReactNode } from 'react';
 import type { Check, CheckId, Explanation, ParsedInput, Status, TokenResponse } from '../../src/contracts';
 import { NOT_CHECKED } from '../ink/lists.tsx';
-import { Over, Tick } from '../ink/marks.tsx';
+import { Over, Pen, Tick } from '../ink/marks.tsx';
 import { count, STROKE } from '../ink/pen.ts';
 import { type Post, POST_CUT } from '../post-memo';
 
 type Claim = ParsedInput['claims'][number];
 type ClaimStatus = Explanation['claims'][number]['status'];
 
-// Слово статуса — из ТЗ. Галочка — только у подтверждённого, кольцо — у того, что расходится с сетью.
+// Слово статуса — из ТЗ, ручкой: это наш ответ. Галочка — только у подтверждённого, кольцо — у того, что расходится с сетью.
 const MARK: Record<ClaimStatus, ReactNode> = {
-  supported: <>supported<Tick /></>,
-  contradicted: <span className="ringed">contradicted<Over d={STROKE.ring} ring /></span>,
-  'not checkable': 'not checkable',
+  supported: <><Pen size="small">supported</Pen><Tick /></>,
+  contradicted: <span className="ringed"><Pen size="small">contradicted</Pen><Over d={STROKE.ring} ring /></span>,
+  'not checkable': <Pen size="small">not checkable</Pen>,
 };
 
 // Что стоит за словом: какие проверки отвечают за тему обещания (ADR-0012).

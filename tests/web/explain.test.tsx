@@ -77,6 +77,8 @@ describe('обещания', () => {
     ]);
     // Галочка — подтверждено, кольцо — расходится с сетью, «not checkable» — без жеста.
     expect(items.map((item) => (item.includes('ti-tick') ? 'tick' : item.includes(`d="${STROKE.ring}"`) ? 'ring' : null))).toEqual([null, 'tick', 'ring']);
+    // Слово — ручкой: это наш ответ (ADR-0031).
+    expect(items.map((item) => item.match(/<span class="ti-pen pen-small"[^>]*>(.*?)<\/span>/)?.[1])).toEqual(['not checkable', 'supported', 'contradicted']);
     expect(text(markup)).toContain('1 of 3 claims doesn’t match the chain');
     expect(text(markup)).toContain('Statuses come from the checks run for the explanation of this post.');
     expect(markup).not.toContain('<time');
@@ -128,6 +130,8 @@ describe('обещания', () => {
     );
     // Цитаты из поста стоят и без ответа, но статуса им никто не дал.
     const quoted = [{ quote: 'going to 10x', type: 'price_target' as const }];
-    expect(text(html(<Claims claims={quoted} error="The server did not answer" />))).toContain('going to 10x Not checked');
+    const failed = html(<Claims claims={quoted} error="The server did not answer" />);
+    expect(text(failed)).toContain('going to 10x Not checked');
+    expect(failed).not.toContain('ti-pen');   // ответа нет — печатью
   });
 });

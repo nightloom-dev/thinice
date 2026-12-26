@@ -805,8 +805,12 @@ test('место под обещаниями поста — под самый д
     expect([screen, held('.from-post .rights p', screen), held('.from-post h2', screen), held('.from-post .rights + .fine', screen)]).toEqual([screen, why, head, fine]);
   }
   // Колонка статуса — под самое длинное слово сразу: на телефоне цитата рядом не переносится заново. Слева 14 px, у кольца ещё 4, у галочки 1,3em.
-  const column = Number(css.match(/^\.from-post \.ans \{ min-width: (\d+)px/m)![1]);
-  for (const [word, extra] of [['supported', 1.3 * 16], ['contradicted', 4], ['not checkable', 0], ['Not checked', 0]] as const) expect(print(word) * 16 + extra + 14).toBeLessThanOrEqual(column);
+  // Ответ — ручкой в 30 px (`.pen-small`), «Not checked» — печатью: ответа нет.
+  const column = Number(css.match(/^\.from-post \.ans \{ min-width: (\d+)px/m)![1]), pen = fontWidth('public/fonts/nanum-pen.ttf');
+  const words = [pen('supported') * 30 + 1.3 * 16, pen('contradicted') * 30 + 4, pen('not checkable') * 30, print('Not checked') * 16];
+  for (const width of words) expect(width + 14).toBeLessThanOrEqual(column);
+  // Слово выше печатной строки, но строку не растит: до ответа в ней пусто.
+  expect(css).toMatch(/^\.from-post \.ans \.ti-pen \{ line-height: 0;/m);
 });
 
 test('место под потерей и безубытком: любой исход помещается при любой потере', () => {
