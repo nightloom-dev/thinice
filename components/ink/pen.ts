@@ -13,8 +13,12 @@ export const usdSmall = (n: number) => {
   const shown = roundUsd(n), cents = shown.toFixed(2);
   return shown > 0 && shown < 1 ? (cents === '0.00' ? 'under $0.01' : `$${cents}`) : usd(shown);
 };
-/** Сколько вернётся: точно или предел сверху, «under $12» (ADR-0037). */
-export const backText = (n: number, atMost?: boolean) => (atMost ? `under ${usd(Math.ceil(n))}` : usdSmall(n));
+/** Сколько вернётся: точно или предел сверху, «under $12» (ADR-0037). Предел меньше доллара — тоже с центами, вверх. */
+export const backText = (n: number, atMost?: boolean) => {
+  if (!atMost) return usdSmall(n);
+  const cents = Math.ceil(n * 100);
+  return `under ${cents < 100 ? `$${(cents / 100).toFixed(2)}` : usd(Math.ceil(n))}`;
+};
 /** Доля со знаком: 0.18 — «+18%». Меньше процента — с десятой: «0%» рядом с потерей был бы неправдой. */
 export const pct = (share: number) => {
   const exact = share * 100;

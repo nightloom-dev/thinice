@@ -19,7 +19,7 @@ test('сумма меньше доллара — с центами: «under» у
   expect([0.9999, 0.996].map(usdSmall)).toEqual(['$1', '$1']);
   expect([0.001, 0.0049].map(usdSmall)).toEqual(['under $0.01', 'under $0.01']);
   expect([0, 1, 1.4, 12.1, 1_851.89].map(usdSmall)).toEqual(['$0', '$1', '$1', '$12', '$1,852']);
-  expect([backText(0.4), backText(0.4, true), backText(1, true)]).toEqual(['$0.40', 'under $1', 'under $1']);
+  expect([backText(0.4), backText(0.4, true), backText(1, true)]).toEqual(['$0.40', 'under $0.40', 'under $1']);
   // Округлённое число — то же, что на экране; меньше половины цента в ноль не превращается.
   expect([0.404, 0.9999, 0.001, 0, 12.6].map(roundUsd)).toEqual([0.4, 1, 0.001, 0, 13]);
 });

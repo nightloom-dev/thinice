@@ -322,15 +322,21 @@ export function model(s: ScreenState) {
   ];
   /**
    * Предел за `tokens` не выше суммы за меньшей продажей на том же экране (ADR-0037): `beside` — ещё одна, которой нет в
-   * отчёте. Точную сумму не меняем. Меньшая продажа уже даёт $0 — и за большей ровно $0, а не «under $0».
+   * отчёте. Точную сумму не меняем. Меньшая продажа уже даёт $0 — и за большей ровно $0, а не «under $0». Суммы нет,
+   * потому что продажа за сеткой, — предел даёт меньшая продажа с суммой; нет такой — суммы так и нет.
    */
   const capped = <T extends Exit>(sum: T, tokens: number, beside: Sale[] = []): T => {
-    if (!sum.atMost) return sum;
-    const usd = Math.min(sum.usd!, ...[...known, ...beside].flatMap((o) => (o.usd !== null && o.tokens <= tokens ? [o.usd] : [])));
-    return { ...sum, usd, atMost: usd > 0 };
+    // На сетке суммы нет только из-за отказа котировки: там предел не пишем.
+    if (!sum.atMost && (sum.usd !== null || !curves || afterOthers(tokens) !== null)) return sum;
+    // Свой выход без чужих продаж (tokens = 0) — не «меньшая продажа»: он о продавцах ничего не говорит.
+    const smaller = [...known, ...beside].flatMap((o) => (o.usd !== null && o.tokens > 0 && o.tokens <= tokens ? [o.usd] : []));
+    const usd = Math.min(sum.usd ?? Infinity, ...smaller);
+    return usd === Infinity ? sum : { ...sum, usd, atMost: usd > 0 };
   };
-  const outcome = (id: OutcomeId) => { const o = sale(id); return capped(o, o.tokens); };
-  const outcomes = sales.map((o) => capped(o, o.tokens));
+  // Выбранный исход без суммы ждёт свою котировку или показывает отказ с повтором; у «all» своей котировки нет.
+  const bounded = (o: ReturnType<typeof sale>) => (o.id === shown && o.id !== 'all' && o.usd === null ? o : capped(o, o.tokens));
+  const outcome = (id: OutcomeId) => bounded(sale(id));
+  const outcomes = sales.map(bounded);
   const chosen = outcomes.find((o) => o.id === shown)!;
 
   const report = clusters.data && {
