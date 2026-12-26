@@ -23,7 +23,7 @@ export const EXAMPLES = [
   ['A token and an amount', '$LOFI 500'],
   ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
-  ['A past trade', '2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d'],
+  ['A past trade', 'Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey'],
 ] as const;
 export const TOKENS = {
   LOFI: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
