@@ -37,7 +37,13 @@ transaction is cancelled if
 - the deadline has passed.
 
 The fee is read on-chain from the pool inside the same transaction. The package depends on no DEX. Guarded swaps
-currently go through Cetus pools. The package is not published on mainnet yet; its ID will be listed here.
+currently go through Cetus pools.
+
+On mainnet, and immutable (the `UpgradeCap` is destroyed, nobody can change it):
+
+- Package: [`0x561c6a0a33748f88a9477b3c932a11af2eb894d7a9f629b6e1406f1941bd4157`](https://suiscan.xyz/mainnet/object/0x561c6a0a33748f88a9477b3c932a11af2eb894d7a9f629b6e1406f1941bd4157)
+- A swap that passed: [`3nQaDZBjAZ9ZaKf5cVjEtohPdUb6pgMYenau8b9aV5Lz`](https://suiscan.xyz/mainnet/tx/3nQaDZBjAZ9ZaKf5cVjEtohPdUb6pgMYenau8b9aV5Lz)
+- A swap the guard cancelled, only gas was spent: [`7YqZGLL7gP8CJqgnhj8GqyF4ErGLCwowc55twcC9HdgZ`](https://suiscan.xyz/mainnet/tx/7YqZGLL7gP8CJqgnhj8GqyF4ErGLCwowc55twcC9HdgZ)
 
 **It protects you from the market changing between your signature and execution.** It does not protect you from a fake
 website: whoever builds the transaction sets its limits, so check what you sign. It does not promise that a token will

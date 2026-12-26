@@ -74,7 +74,7 @@ ready. Баги P0 идут с приоритетом 0 и обгоняют P1. 
 - Арх-аудит — общий с M4 и M5, отчёт в разделе M5.
 - Закрывает риск: A-2, A-15
 
-## M3: Guard в mainnet, своп, отмена — status: planned
+## M3: Guard в mainnet, своп, отмена — status: demo
 
 - Срок: 26.12. Эпик: `thinice-cv3`
 - Результат: guard в mainnet и неизменяемый; кнопка «Fix this trade»; скрипт отменённой сделки.
@@ -82,7 +82,12 @@ ready. Баги P0 идут с приоритетом 0 и обгоняют P1. 
 - AC: AC-9, AC-23
 - Критерий демо: **два digest** в эксплорере — успешный и отменённый.
 - Закрывает риск: A-4, A-14
-- Package ID: — · digest успеха: — · digest отмены: —
+- guard в mainnet, 26.12 (AC-23): package `0x561c6a0a33748f88a9477b3c932a11af2eb894d7a9f629b6e1406f1941bd4157`;
+  публикация `8NC4ciFNKW5xyxraa6mf8aqetGqx4qgQ7zkC49jivvmd`, 1.04 SUI; исходник сверен (`sui client verify-source`);
+  неизменяемый: `make_immutable` `5fJK2FtTTcLNxSdDd81uULUv3T5UJkf1uDBQztbaBnwq`, `UpgradeCap` уничтожен.
+- AC-9, 26.12, $1 USDC в LOFI через Cetus, `tools/abort.ts`: успех `3nQaDZBjAZ9ZaKf5cVjEtohPdUb6pgMYenau8b9aV5Lz`,
+  событие `GuardPassed`; отмена `7YqZGLL7gP8CJqgnhj8GqyF4ErGLCwowc55twcC9HdgZ`, `close`, код 3 `ETooLittleOut`,
+  списан только газ 0.0001 SUI.
 
 ## M4: Кошелёк и диагнозы — status: demo
 
