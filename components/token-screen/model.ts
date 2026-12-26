@@ -1,5 +1,5 @@
 // Сборка экрана токена: из ответов маршрутов — то, что получают блоки. Без сети и React.
-import { buy, depthUsd, exitAtMostUsd, queueUsd, returnedUsd, sell, soldAtMostUsd } from '../../lib/curve.ts';
+import { buy, depthUsd, exitAtMostUsd, queueUsd, sell, soldAtMostUsd } from '../../lib/curve.ts';
 import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
@@ -269,7 +269,6 @@ export function model(s: ScreenState) {
     const quote = who.length > 1 ? undefined : quoteFor(who[0] ?? base);
     return quote && { usd: who.length ? quote.queueUsd : quote.returnedUsd, stamp: quote.stamp };
   };
-  const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
   const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
   const tvlUsd = token.data?.liquidity.tvlUsd ?? 0;
   const back = (tokens: number, quote?: { usd: number | null; stamp: Stamp }, more?: boolean): IfFirst => {

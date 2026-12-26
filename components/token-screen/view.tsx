@@ -108,9 +108,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const events = all.filter((e) => plan.at[e.id]! <= plan.sellAt);   // что случится до твоей продажи
   // Готовый исход при неполной проверке: продавцов может быть больше найденных. Свой сценарий — только о тех, кого в нём назвали.
   const uncounted = m.partial && !custom && (answer.shown === 'linked' || answer.shown === 'all');
-  const run = ({ at, sellAt }: Plan) => (m.curves && verdict && amountUsd !== null
-    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted, tvlUsd: m.tvlUsd, more: uncounted }) : undefined);
-  const counted = waiting || lost ? undefined : run(plan);
+  const run = ({ at, sellAt }: Plan, more?: boolean) => (m.curves && verdict && amountUsd !== null
+    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted, tvlUsd: m.tvlUsd, more }) : undefined);
+  const counted = waiting || lost ? undefined : run(plan, uncounted);
   const scenario = counted && (custom || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd, atMost: !!answer.atMost });
   const sum = unsellable ? 0 : custom ? scenario?.exitUsd ?? null : answer.sumUsd;
   const atMost = sum !== null && !!(custom ? scenario?.atMost : answer.atMost);

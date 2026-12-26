@@ -6,7 +6,7 @@ import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
 import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
-import { backText, inPen, lossText, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { backText, inPen, lossText, sharePct, shortAddress, usd } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';

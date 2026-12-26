@@ -80,7 +80,7 @@ export function evenLine(by: number, atMost?: boolean) {
   return (
     <span className="ti-even">
       {by > 0 ? 'To break even, the price has to ' : 'You stay in profit until the price '}
-      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} {atMost && 'at least '}<Pen size="value">{growth(shown)}</Pen></span>
+      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} {atMost && 'at least '}<Pen size="value">{growth(shown, atMost)}</Pen></span>
     </span>
   );
 }
