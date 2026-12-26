@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Struck } from '../../components/ink/marks.tsx';
-import { iceOf, iceState, lossLevel, pct, penText, percent, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
+import { backText, growth, iceOf, iceState, lossLevel, lossText, pct, penText, percent, queueLevel, sharePct, STROKE } from '../../components/ink/pen.ts';
 import { decide } from '../../lib/verdict.ts';
 import { input } from '../verdict/helpers.ts';
 
@@ -12,6 +12,12 @@ test('жест меняется на тех же границах, что и в�
   }
   // Ровно 3%: формула (1 - back / amount) * 100 давала здесь 3.0000000000000027.
   for (const usd of [100, 2000, 5000]) expect(iceState(usd, usd - (usd * 3) / 100)).toBe('holds');
+});
+
+test('предел в словах округлён в свою сторону: сумма вверх, потеря и рост вниз', () => {
+  expect([backText(12.1, true), backText(12.1)]).toEqual(['under $13', '$12']);
+  expect([lossText(-0.989, true), lossText(-0.004, true), lossText(-0.989)]).toEqual(['−98% or worse', '0% or worse', '−99%']);
+  expect([growth(6_190, true), growth(6_190)]).toEqual(['62×', 'about 63×']);
 });
 
 test('вердикт не solid — галочки нет, даже если потеря мала', () => {

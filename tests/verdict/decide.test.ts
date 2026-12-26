@@ -19,6 +19,13 @@ test.each([
   expect(decide(input({ returnedUsd })).level).toBe(level);
 });
 
+test('сумма известна как предел — потеря «at least», уровень тот же', () => {
+  expect(decide(input({ clusterQueueUsd: 33 }), { queue: true })).toMatchObject({
+    level: 'broken', reason: { checkId: 'queue', text: 'If linked wallets sell first, you lose at least $967 of your $1,000', lossUsd: 967 },
+  });
+  expect(decide(input({ returnedUsd: 600 }), { returned: true }).reason.text).toContain('you lose at least $400 of your $1,000');
+});
+
 test.each([
   [850.01, 'solid'],
   [850, 'cracking'],

@@ -643,7 +643,7 @@ describe('кошельки проверены не до конца', () => {
         expect(all!.sum).toMatch(/^under \$\d+$/);
         if (!found) expect(markup.split('Linked wallets sell first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
         // Выбрать можно то, у чего есть сумма; «SUI falls 10%» от выбора не зависит.
-        const on = 'outcome' in part && (part.outcome === 'all' || found) ? part.outcome : 'you';
+        const on = 'outcome' in part && (part.outcome === 'all' || found) ? part.outcome! : 'you';
         expect(ways(markup).filter((o) => o.on)).toEqual([{ you, linked, all }[on]]);
         expect(main(markup)).toContain({ you: 'and you sell first.', linked: 'and linked wallets sell first.', all: 'and all big sellers sell first.' }[on]);
         expect(ways(markup).at(-1)!.sum).toMatch(/^\$8\d\d$/);
