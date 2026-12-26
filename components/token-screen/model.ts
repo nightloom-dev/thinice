@@ -1,5 +1,5 @@
 // Сборка экрана токена: из ответов маршрутов — то, что получают блоки. Без сети и React.
-import { depthUsd, sell } from '../../lib/curve.ts';
+import { buy, depthUsd, sell } from '../../lib/curve.ts';
 import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
@@ -23,6 +23,7 @@ export interface ScreenState {
   holding?: number;                         // режим «Holding»: монет на руках; суммы — из кривой, без покупки и котировок
   outcome?: OutcomeId;                      // выбранный исход или сценарий; нет — linked, без группы — you
   settled?: number;                         // сумма, на которой ползунок остановили
+  moving?: boolean;                         // сумму меняют, остановки ещё не было: котировок нет (AC-4)
   fixUsd?: number;                          // «Fix this trade» открыт: сумма плана, за ползунком — после остановки (AC-4)
   fixClosed?: boolean;                      // панель закрыта: скрыта, сумма плана не обновляется
   stress?: Asked<StressResponse>;           // котировка выбранного источника, если он не базовый
@@ -136,13 +137,27 @@ function sourceOf(id: OutcomeId, report?: ClusterReport): QueueSource {
   return id === 'holder' ? { source: 'holder' } : baseSource(report);
 }
 
+/** Кривая пришла, а суммы покупки на ней нет: ответ даст только точная котировка. */
+function offCurve({ holding, curve, wider, amountUsd }: ScreenState): boolean {
+  const curves = wider?.data ?? curve.data;
+  return holding === undefined && !curve.error && !!curves && buy(curves, amountUsd) === null;
+}
+
+/** Суммы на кривой нет, а котировка источника ещё не пришла и не отказала. Только для экрана, который её просит (dueQuote). */
+export function awaitsQuote(s: ScreenState, x: QueueSource): boolean {
+  const asked = answerFor(s, s.amountUsd, x);
+  return offCurve(s) && !asked?.data && !asked?.error;
+}
+
 /**
- * Точная котировка, которую пора запросить. Пока кластеры не пришли и не отказали, источник cluster / holder
- * не определён (id неизвестен, отчёта нет в кэше сервера) — остановленная сумма ждёт.
+ * Точная котировка, которую пора запросить: ползунок остановили, или на кривой нет суммы, с которой открыли. Пока
+ * кластеры не пришли и не отказали, источник cluster / holder не определён (id неизвестен, отчёта нет в кэше
+ * сервера) — сумма ждёт.
  */
 export function dueQuote(s: ScreenState): { amountUsd: number; x: QueueSource } | undefined {
   const { x, base, queueReady } = model(s);
-  if (s.holding !== undefined || s.curve.error || !queueReady || s.settled !== s.amountUsd) return undefined;
+  const still = s.settled === s.amountUsd || (!s.moving && offCurve(s));
+  if (s.holding !== undefined || s.curve.error || !queueReady || !still) return undefined;
   // Сначала выбранный источник, затем базовый — для вердикта.
   const due = [x, ...(s.clusters.data || s.clusters.error ? [base] : [])].find((q) => !answerFor(s, s.amountUsd, q));
   return due && { amountUsd: s.amountUsd, x: due };
@@ -153,6 +168,7 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
   return {
     ...s,
     amountUsd,
+    moving: undefined,
     holding: undefined,
     explainUsd: undefined,
     // Прежний пост и его статусы убираем сразу, не дожидаясь кластеров.

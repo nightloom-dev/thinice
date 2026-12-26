@@ -177,11 +177,12 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       state={state}
       ageMs={ageMs}
       onRetry={retry}
-      onAmount={(amountUsd) => patch({ amountUsd })}
+      onAmount={(amountUsd) => patch({ amountUsd, moving: true })}
       // Отказавшую котировку новая остановка запрашивает снова.
       onSettled={(settled) => {
         patch({
           settled,
+          moving: undefined,
           ...(state.stress?.error && { stress: undefined }),
           ...(state.base?.error && { base: undefined }),
           ...(state.fixUsd !== undefined && !state.fixClosed && { fixUsd: settled }),
