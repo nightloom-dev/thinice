@@ -1,5 +1,7 @@
 // Панель «Order» (SPEC §7.1, §7.2; DESIGN.md «Order»): только аргументы, без сети и кошелька.
+import { normalizeStructTag } from '@mysten/sui/utils';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { USDC } from '../../src/contracts/network';
 import type { CurveResponse, SwapInput } from '../../src/contracts';
 import { buy, returnedUsd, splitPlan } from '../../lib/curve';
 import {
@@ -141,6 +143,19 @@ const TxLink = ({ digest }: { digest: string }) => (
   </a>
 );
 
+/** Отказ из-за пустого кошелька — словами, без адресов и сырых единиц; другая причина — undefined. */
+function shortfall(reason: string): string | undefined {
+  if (reason.includes('insufficient SUI balance')) return 'This wallet has no SUI for gas.';
+  const found = /Insufficient balance of (\S+) for owner \S+ Required: (\d+), Available: (\d+)/.exec(reason);
+  if (!found || normalizeStructTag(found[1]!) !== USDC.type) return undefined;
+  // До цента вниз: то, что есть в кошельке, не завышаем.
+  const dollars = (raw: string) => {
+    const cents = Math.floor(Number(raw) / 10 ** (USDC.decimals - 2));
+    return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
+  };
+  return `This wallet has ${dollars(found[3]!)} in USDC. The buy needs ${dollars(found[2]!)}.`;
+}
+
 /** Какой предел вышел и каким он был. */
 function heldText(limit: Held['limit'], { slippagePct, maxPoolFeePct }: Limits) {
   if (limit === 'price') return `The price moved more than ${slippagePct}%.`;
@@ -190,7 +205,7 @@ export function SwapStep({ state, token, amountUsd, limits, pending, after, onSi
       return (
         <>
           <Pen as="p" size="total" className="stamp">not sent</Pen>
-          <p role="status">We do not ask you to sign: {state.reason}</p>
+          <p role="status">{shortfall(state.reason) ?? `We do not ask you to sign: ${state.reason}`}</p>
           <p>Nothing was sent, so nothing is lost.</p>
           {requote}
         </>
