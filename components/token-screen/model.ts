@@ -5,7 +5,7 @@ import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
 import { lossLevel, queueLevel, shareOf, withShare } from '../ink/pen.ts';
-import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
+import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usdSmall } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
@@ -285,7 +285,7 @@ export function model(s: ScreenState) {
     verdict = decide(input, { returned: own.atMost, queue: queue?.atMost });
     // Тексты decide() про выход говорят о покупке, которой здесь нет.
     if (holding !== undefined && verdict.reason.checkId === 'exit' && verdict.reason.lossUsd !== null) {
-      verdict = { ...verdict, reason: { ...verdict.reason, text: `If you sell now, you lose ${own.atMost ? 'at least ' : ''}${usd(verdict.reason.lossUsd)} of your ${usd(amountUsd)}` } };
+      verdict = { ...verdict, reason: { ...verdict.reason, text: `If you sell now, you lose ${own.atMost ? 'at least ' : ''}${usdSmall(verdict.reason.lossUsd)} of your ${usdSmall(amountUsd)}` } };
     }
     sellFirst = decide({ ...input, returnedUsd: amountUsd, clusterQueueUsd: null });
   }

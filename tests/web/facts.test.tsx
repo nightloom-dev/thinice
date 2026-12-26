@@ -293,6 +293,8 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(asked(down)).toEqual(none);
     expect(asked({ data: { ok: false, reason: 'No pool', curveUsd: null, leftUsd: null, at } })).toEqual(none);
     expect(asked({}).says).toBe(sum(4_000_000));
+    // Меньше доллара — с центами, как в исходах рядом, а не «$0».
+    expect(fact('Simulation', { amountUsd: 1 }).says).toBe(`Simulation If linked wallets sell first, our formula says $${queueUsd(curve, 1, 4_000_000)!.toFixed(2)} open to run it`);
     // Ответ про другую сумму к этой не относится.
     expect(fact('Simulation', { ...proof(), amountUsd: 900 }).says).toBe(`${sum(4_000_000, 900)} open to run it`);
     // Главная сумма экрана — за «You sell first», а эта — за другим продавцом: он назван и когда выбран не он.
