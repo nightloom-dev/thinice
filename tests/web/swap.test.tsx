@@ -236,6 +236,30 @@ describe('подпись', () => {
     expect(text(step(state))).not.toContain('Buy for');
   });
 
+  test.each([
+    ['0', '500000', '$0', '$0.50'],
+    ['86376', '5000000000', '$0.08', '$5,000'],
+  ])('мало USDC (есть %s): суммы в долларах, без адресов', (available, required, has, needs) => {
+    const usdc = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+    const reason = `Insufficient balance of ${usdc} for owner 0x${'16'.repeat(32)}. Required: ${required}, Available: ${available}`;
+    const shown = text(step({ status: 'refused', reason }));
+    expect(shown).toContain(`This wallet has ${has} in USDC. The buy needs ${needs}.`);
+    expect(shown).toContain('Nothing was sent, so nothing is lost.');
+    expect(shown).not.toMatch(/0x|We do not ask/);
+  });
+
+  test('нет SUI на газ: фраза без адреса', () => {
+    const reason = `Invalid argument: Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x${'3'.repeat(64)} to satisfy required budget 100000000.`;
+    const shown = text(step({ status: 'refused', reason }));
+    expect(shown).toContain('This wallet has no SUI for gas.');
+    expect(shown).not.toMatch(/0x|budget/);
+  });
+
+  test('нехватка другой монеты — причина без изменений', () => {
+    const reason = 'Insufficient balance of 0x2::sui::SUI for owner 0x1. Required: 2, Available: 1';
+    expect(text(step({ status: 'refused', reason }))).toContain(`We do not ask you to sign: ${reason}`);
+  });
+
   test('готовая котировка: суммы и кнопка подписи; после отправки digest ссылкой', async () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) + 5_000 });
     const ready = step({ status: 'ready', quote: QUOTE });
