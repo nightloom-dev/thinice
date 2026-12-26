@@ -1,0 +1,57 @@
+.land {
+  /* --at is in percent of the window. dvh, because the script uses innerHeight. */
+  .drop { --at: 52; position: relative; }
+  /* 200 and 1500 px are top and pxPerUsd in layout.ts. */
+  .fall { --sum: clamp(96px, 14.5vw, 210px); height: calc(1700px + 34px + var(--sum) * .8); padding-top: 34px; }
+  .fall-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .fall-line path { fill: none; stroke: var(--pen); stroke-linecap: round; stroke-linejoin: round; }
+
+  .seller { visibility: hidden; scale: 0; transform-box: fill-box; transform-origin: center; }
+  .seller.is-on { visibility: visible; scale: 1; }
+  .seller circle { fill: var(--ink); }
+  .seller text { fill: var(--on-ink); font: 800 20px/1 var(--font-print); letter-spacing: -.03em; text-anchor: middle; }
+
+  /* .23em: the «$» of the sum is under the end of the line. layout.ts has the same numbers. */
+  .fall-sum { position: sticky; top: calc(var(--at) * 1dvh + 34px); width: max-content; min-height: .8em; font-size: var(--sum); line-height: .8; white-space: nowrap; transform-origin: .23em 0; }
+  .fall-sum small { display: inline-block; min-width: 1.45em; margin-left: .28em; font-size: .56em; color: inherit; }
+  .is-still .fall-sum { position: absolute; }
+  .fall-put { position: absolute; line-height: .8; white-space: nowrap; }
+
+  .fall-note .ti-pen { position: absolute; white-space: nowrap; }
+  .heard { position: absolute; display: grid; justify-items: start; white-space: nowrap; pointer-events: none; }
+  .heard .print-lead { line-height: 1.5; }
+  .heard.is-row { grid-template-columns: auto auto; align-items: center; column-gap: .3em; }
+  .heard.is-row .print-lead { grid-column: 1 / -1; }
+  .phrase { font: 800 1em/1 var(--font-print); letter-spacing: -.03em; }
+  .is-tall .phrase > span { display: block; }
+  /* fall.tsx sets the width, so that the counter doesn't push the words after it. */
+  .count { display: inline-block; text-align: center; }
+
+  :is(.heard, .fall-note) [data-ink] { clip-path: inset(-1em calc(-8% - .2em)); }
+  :is(.heard, .fall-note):not(.is-crossed) [data-ink] { visibility: hidden; clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); }
+  /* Transitions, not Writing: the fall runs both ways. */
+  @media (prefers-reduced-motion: no-preference) {
+    .seller { transition: scale .2s ease-in, visibility 0s .2s; }
+    .seller.is-on { transition: scale .26s cubic-bezier(.3, 1.9, .6, 1), visibility 0s; }
+    :is(.heard, .fall-note) [data-ink] { transition: clip-path var(--ink-for, .2s) linear var(--ink-at, 0s), visibility 0s var(--ink-at, 0s); }
+    .heard .ti-pen { --ink-at: .28s; --ink-for: .35s; }
+    .is-twice .phrase > :last-child { --ink-at: .28s; }
+    .is-twice .ti-pen { --ink-at: .56s; }
+    .fall-note .ti-pen { --ink-for: .5s; }
+    .fall-note .ti-pen + .ti-pen { --ink-at: .58s; }
+    :is(.heard, .fall-note):not(.is-crossed) .ti-pen { transition: clip-path .2s linear, visibility 0s .2s; }
+    .heard:not(.is-crossed) .ti-mark { transition: clip-path .2s linear .2s, visibility 0s .4s; }
+  }
+  @media (scripting: none) {
+    .fall { display: none; }
+    .drop > .ti-sr { position: static; width: auto; height: auto; clip-path: none; white-space: normal; font: 400 22px/1.35 var(--font-print); }
+  }
+
+  @media (max-width: 700px) {
+    .drop { --at: 60; }
+    .fall { height: calc(1430px + 34px + var(--sum) * .8); }
+  }
+  @media (max-width: 541px) {
+    .drop { padding-bottom: min(23.8vw + 20.5px, 124px); }
+  }
+}
