@@ -17,7 +17,12 @@ const REQUIRED = [
   ["sellable", "Selling this token failed", "that this token can be sold"],
 ] as const;
 
-const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+/** Правило то же, что у `usdSmall` (components/ink/pen.ts), импорт оттуда закрыт: меньше доллара — с центами, «$0.04». */
+const usd = (n: number) => {
+  const cents = n.toFixed(2);
+  if (n > 0 && Number(cents) < 1) return cents === "0.00" ? "under $0.01" : `$${cents}`;
+  return `$${Math.round(n).toLocaleString("en-US")}`;
+};
 
 /** `atMost` — сумма известна только как предел сверху (ADR-0037): потеря не меньше, и текст говорит «at least». */
 export function decide(i: VerdictInput, atMost: { returned?: boolean; queue?: boolean } = {}): Verdict {
