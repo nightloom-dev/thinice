@@ -32,9 +32,8 @@
   .anyway-says .kept { --ink-at: .8s; --ink-for: .34s; }
   @media (prefers-reduced-motion: no-preference) {
     [data-both="on"] .price { transition: stroke-dasharray .1s linear; }
-    /* Отмена возвращает деньги в начало, новая попытка и прокрутка назад — туда, где линия. */
+    /* Отмена возвращает деньги в начало. Обратно к линии, когда ведёт прокрутка, — data-fly в motion.css. */
     .anyway [data-both="on"] :is(.ti-ruler-tag, .ti-ruler-point) { transition: left .42s cubic-bezier(.25, .9, .3, 1) .1s; }
-    .anyway [data-both="off"] :is(.ti-ruler-tag, .ti-ruler-point) { animation: anyway-out .42s cubic-bezier(.25, .9, .3, 1); }
   }
   /* Без движения бегунок работает так же: пока покупка идёт, ответа нет. */
   @media (prefers-reduced-motion: reduce) {
@@ -54,5 +53,3 @@
     .anyway-says .kept { margin-top: 22px; }
   }
 }
-/* Из начала — к живому `left`: он в это время идёт за прокруткой или за пальцем. */
-@keyframes anyway-out { from { left: var(--half, 22px); } }

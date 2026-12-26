@@ -55,6 +55,8 @@ function open() {
   return {
     box, range, said,
     state: () => box.querySelector('[data-both]')?.attrs['data-both'],
+    /** Бирка вылетает из начала: анимацию по этому признаку играет motion.css. */
+    flies: () => box.querySelector('.anyway-ruler')!.attrs['data-fly'] !== undefined,
     word: () => box.querySelector('.no')!.textContent,
     /** Где деньги, доля оси. Бирка и бегунок диктора стоят в одном месте. */
     money: () => {
@@ -139,6 +141,49 @@ test('отпустили на полпути — покупка доходит �
   expect([page.state(), page.money()]).toEqual(['off', before]);
 });
 
+test('диктор слышит только отмену человеком: прокрутка за край и обратно фразу не повторяет', () => {
+  const page = open();
+  scrollTo(limit + 1);
+  page.down();
+  page.drag(1000);
+  page.up();
+  expect(page.said()).toBe(spoken);
+  scrollTo(start - 10);
+  expect([page.state(), page.said()]).toEqual(['off', '']);
+  scrollTo(limit + 1);
+  expect([page.state(), page.word(), page.said()]).toEqual(['on', 'cancelled', '']);
+  // Начал и ушёл с бегунка: до отмены довела прокрутка.
+  page.key('ArrowRight');
+  page.blur();
+  expect([page.state(), page.said()]).toEqual(['on', '']);
+  page.down();
+  page.drag(1000);
+  expect([page.word(), page.said()]).toEqual(['cancelled again', spoken]);
+});
+
+test('бирка вылетает из начала за прокруткой, а под пальцем и с клавиатуры стоит сразу на месте', () => {
+  const page = open();
+  scrollTo(limit + 1);
+  expect(page.flies()).toBe(false);
+  scrollTo(start + 140);
+  scrollTo(start + 120);
+  expect([page.state(), page.flies()]).toEqual(['off', true]);
+  // Палец перехватил бирку на лету; отдал — второй раз она не вылетает.
+  page.down();
+  page.drag(300);
+  expect([page.money(), page.flies()]).toEqual([0.3, false]);
+  page.cancel();
+  expect([page.state(), page.flies()]).toEqual(['off', false]);
+  scrollTo(limit + 1);
+  page.down();
+  page.drag(300);
+  expect([page.state(), page.flies()]).toEqual(['off', false]);
+  page.drag(1000);
+  page.up();
+  page.key('ArrowRight');
+  expect([page.state(), page.flies()]).toEqual(['off', false]);
+});
+
 test('клавиатура: у бегунка есть имя, десять стрелок доводят до отмены, зажатая клавиша не начинает заново', () => {
   const page = open();
   scrollTo(limit + 1);
@@ -173,6 +218,8 @@ test('без движения виден итог, а бегунок работ�
   page.blur();
   expect(page.state()).toBe('on');
   const css = readFileSync('components/landing/anyway.css', 'utf8'), still = css.indexOf('prefers-reduced-motion: no-preference');
+  // Свои @keyframes — только в motion.css (MOTION.md).
+  expect(css).not.toContain('@keyframes');
   // Всё, что движется, — только там, где движение разрешено.
   for (const { index } of css.matchAll(/\b(?:transition|animation):/g)) expect(css.slice(still, css.indexOf('@media (prefers-reduced-motion: reduce)'))).toContain(css.slice(index, index + 40));
 });
