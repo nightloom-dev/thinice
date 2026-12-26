@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import HomePage from '../../app/page';
-import { coins, putUsd } from '../../components/landing/model';
+import { coins, putUsd, rows } from '../../components/landing/model';
 import { model } from '../../components/token-screen/model';
 import { day, tokenHref, usd } from '../../components/ui';
 import { gluedText as text } from './text';
@@ -20,6 +21,24 @@ test('заголовок — одна фраза для диктора, сумм
   expect(text(drawn!)).toBe(`Buynowbye${lost}`);
   // Отсюда начинается линия падения: точка стоит внутри суммы.
   expect(drawn).toContain('<i class="tip-dollar"></i></span></span>');
+});
+
+test('группа продаёт больше, чем покрывает кривая: известен предел, и потеря в заголовке — «over», а не точная', () => {
+  const limited = { ...coins[0]!, curve: { ...curve, sell: curve.sell.slice(0, -4) } };
+  const [first] = coins;
+  const { sumUsd, atMost } = rows([limited], putUsd)[0]!;
+  expect(atMost).toBe(true);
+  coins[0] = limited;
+  try {
+    const [, spoken, drawn] = html(<HomePage />).match(/<h1><span class="ti-sr">(.*?)<\/span>(<span class="bye" aria-hidden="true">.*?)<\/h1>/)!;
+    const lost = usd(putUsd - sumUsd!);
+    expect(spoken).toBe(`Buy now, bye over ${lost}`);
+    expect(text(drawn!)).toBe(`Buynowbyeover ${lost}`);
+    // Предел посчитали мы: слово того же цвета, что и сумма. Общее правило small красит его в серый.
+    expect(readFileSync('components/landing/landing.css', 'utf8')).toMatch(/^ {2}\.bye small \{[^}]* color: inherit; \}$/m);
+  } finally {
+    coins[0] = first!;
+  }
 });
 
 test('ссылки: проверка, пример с LOFI, код и четыре монеты', () => {

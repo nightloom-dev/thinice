@@ -19,6 +19,9 @@
   .bye { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: calc(var(--f) * .25); font: 800 var(--f)/.98 var(--font-print); letter-spacing: -.035em; }
   .bye .ti-pen { --ink-at: .5s; --ink-for: .35s; position: relative; justify-self: start; font-size: 2.02em; line-height: .72; white-space: nowrap; }
   .bye .ti-pen:last-child { --ink-at: .9s; --ink-for: .6s; }
+  /* «over $1,980»: вместе не шире, чем одна сумма. */
+  .bye small { font-size: .25em; color: inherit; }
+  .bye b { font-size: .74em; font-weight: inherit; }
   .comma { position: relative; top: -.2em; }
   /* Точка внутри последнего штриха «$», снята со шрифта: где она, насколько штрих уходит вправо на единицу вниз, сколько ещё идёт
      вниз и какой он толщины. 50% — середина строки, какой бы высоты она ни была. */
