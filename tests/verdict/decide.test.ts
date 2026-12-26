@@ -26,6 +26,25 @@ test('сумма известна как предел — потеря «at leas
   expect(decide(input({ returnedUsd: 600 }), { returned: true }).reason.text).toContain('you lose at least $400 of your $1,000');
 });
 
+// Как `usdSmall` на экране: рядом стоит «$0.40», и «$0» с ним спорит.
+test.each([
+  [1, 0.96, '$0.04 of your $1'],
+  [1, 0.004, '$1 of your $1'],
+  [1, 0.996, 'under $0.01 of your $1'],
+  [1, 1, '$0 of your $1'],
+  [0.5, 0.1, '$0.40 of your $0.50'],
+  [2.4, 1, '$1 of your $2'],
+  [20000, 18765.4, '$1,235 of your $20,000'],
+])('вход %d, вернётся %d — теряете %s', (entryUsd, returnedUsd, lose) => {
+  expect(decide(input({ entryUsd, returnedUsd })).reason.text).toBe(`If price returns to where it was before you bought, you lose ${lose}`);
+});
+
+test('очередь: потеря меньше доллара — тоже с центами', () => {
+  const lose = (clusterQueueUsd: number, queue?: boolean) => decide(input({ entryUsd: 1, returnedUsd: 1, clusterQueueUsd }), { queue }).reason;
+  expect(lose(0.6)).toMatchObject({ checkId: 'queue', text: 'If linked wallets sell first, you lose $0.40 of your $1' });
+  expect(lose(0.04, true)).toMatchObject({ checkId: 'queue', text: 'If linked wallets sell first, you lose at least $0.96 of your $1' });
+});
+
 test.each([
   [850.01, 'solid'],
   [850, 'cracking'],
