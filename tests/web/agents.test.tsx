@@ -211,10 +211,10 @@ describe('страница /agents', () => {
 
     test('готовый пример ставит монету и закрывает поле', () => {
       press();
-      sample('WAL').props.onClick!({} as never);
+      sample('MAGMA').props.onClick!({} as never);
       expect(field()).toBeUndefined();
-      expect(phrase()).toBe('Check WAL for $2,000');
-      expect(requestLines().join('')).toContain(TOKENS.WAL);
+      expect(phrase()).toBe('Check MAGMA for $2,000');
+      expect(requestLines().join('')).toContain(TOKENS.MAGMA);
     });
 
     test('пустая монета: запрос не уходит, поле раскрыто; ссылки на проверку нет', async () => {
