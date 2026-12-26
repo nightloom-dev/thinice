@@ -4,7 +4,7 @@ import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds.ts';
 import type { Cluster } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { backText, inPen, sharePct, shortAddress, usd } from '../ink/pen.ts';
+import { backText, inPen, sharePct, shortAddress, usdSmall } from '../ink/pen.ts';
 import { soldOf } from '../safe.ts';
 import { toTokens } from '../token-screen/model.ts';
 import { events } from '../token-screen/scenario.ts';
@@ -130,7 +130,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                   </li>
                 ))}
               </ul>
-              {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usd(m.amountUsd)}, if only this one sells first.</p>}
+              {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usdSmall(m.amountUsd)}, if only this one sells first.</p>}
             </div>
           )}
           <div>

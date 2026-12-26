@@ -230,6 +230,10 @@ describe('вкладка Watching', () => {
     expect(text(list(cheap))).toContain(`${SHORT} was $0.97 $0.40 ${BACK}`);
     put(cheap);
     expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $0.97 $0.40 back for $1, if you sell first.');
+    // Следим за монетами на руках: их цена — та же, что на экране монеты.
+    const held = coin({}, { amountUsd: 0.3, tokens: 5 });
+    expect(text(list(held))).toContain('You hold $0.30.');
+    expect(text(html(<Since coin={held} />))).toContain('You looked at $0.30');
   });
 
   test('право стало хуже — заголовок об этом, деньги во фразе; в строке право отдельно и печатью, не серым', () => {

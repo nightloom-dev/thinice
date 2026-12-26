@@ -207,7 +207,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
 
   // Монеты на руках без цены: ждём её или рынка нет — суммы в фразе нет, спросили и не узнали — «Not checked».
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
-    : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usdSmall(amountUsd)}</Sum> : usdSmall(amountUsd)}</>;
+    : <>{title} {edit ? <Sum value={amountUsd} onChange={edit} /> : usdSmall(amountUsd)}</>;
   const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
   // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
   const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'Pool depth first, then the wallets.'] as const

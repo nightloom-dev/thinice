@@ -1644,6 +1644,12 @@ describe('режим «Holding»', () => {
     expect(seen).not.toContain('$0');
   });
 
+  test('монет меньше чем на доллар: Holders и имя суммы для чтения с экрана — с центами, как фраза', () => {
+    const s = state({ holding: 0.3 / model(state()).paperUsd(1)! });
+    expect(text(html(<Holders coinType={LOFI} state={s} m={model(s)} shown={[]} onToggle={noop} />))).toContain('Out of your $0.30, if only this one sells first.');
+    expect(render({ holding: s.holding })).toContain('aria-label="Amount, $0.30. Change"');
+  });
+
   test('сумма на руках правится: другая цена — другое число монет', () => {
     const onHolding = vi.fn();
     const m = model(state({ holding: Q }));

@@ -89,7 +89,7 @@ export function Since({ coin }: { coin: Coin }) {
       <h2 className="print-row outs-head">{boughtAt ? 'Since you bought' : 'Since you started watching'}</h2>
       <Writing answer={was && now ? ['since', coinType, was.backUsd?.toFixed(), now.backUsd?.toFixed()].join(' ') : null} budgetMs={600}><Log rows={[
         {
-          id: 'was', when: boughtAt ? utc(boughtAt) : was && utc(was.stamp.at), what: `You ${boughtAt ? 'paid' : 'looked at'} ${usd(amountUsd)}`,
+          id: 'was', when: boughtAt ? utc(boughtAt) : was && utc(was.stamp.at), what: `You ${boughtAt ? 'paid' : 'looked at'} ${usdSmall(amountUsd)}`,
           note: boughtAt && <>{COUNTED}{late && <> What comes back was first checked <time dateTime={was.stamp.at}>{utc(was.stamp.at)}</time>.</>}</>,
           ...(was && worth(was)), state: found?.sum && 'old', stood: true,
         },
@@ -156,7 +156,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
           note: <>
             {!!found?.rights.length && <span className="print-row">{found.rights.join(' ')}</span>}
             <span>
-              {boughtAt ? 'You paid' : tokens === undefined ? 'If you buy for' : 'You hold'} {usd(amountUsd)}.{' '}
+              {boughtAt ? 'You paid' : tokens === undefined ? 'If you buy for' : 'You hold'} {usdSmall(amountUsd)}.{' '}
               {found ? inWords(found, last?.why, found.changes.filter((change) => !found.rights.includes(change))) : last ? 'No new check yet.' : `${unchecked(coin)}.`}
             </span>
             {boughtAt && <span>{COUNTED}</span>}

@@ -94,7 +94,13 @@ describe('Sum: сумма правится на месте', () => {
     expect(draw().type).toBe('button');
   });
 
-  test.each([1234.56, 64_000])('текст не тронули — сумма %d остаётся, а не округляется и не режется', (value) => {
+  test('меньше доллара: имя кнопки и поле — с центами, как видимая сумма', () => {
+    expect(draw(0.3).props).toMatchObject({ 'aria-label': 'Amount, $0.30. Change', children: '$0.30' });
+    open(0.3);
+    expect(input(0.3).value).toBe('$0.30');
+  });
+
+  test.each([1234.56, 64_000, 0.6, 0.001])('текст не тронули — сумма %d остаётся, а не округляется и не режется', (value) => {
     open(value);
     leave(value);
     expect(onChange).not.toHaveBeenCalled();
