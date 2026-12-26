@@ -11,7 +11,7 @@ import { Verdict } from '../ink/text.tsx';
 import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { type Exit, exitOf, soldOf } from '../safe.ts';
-import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
+import { model, NO_DECIMALS, OUT_OF_RANGE, type Sale, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
 import { useOpened } from '../top-bar/opened';
 import { CoinType, tokenHref } from '../ui';
@@ -49,7 +49,11 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const unchecked = clusters.error?.message ?? (counted?.check.status === 'unknown' ? counted.check.detail : undefined);
 
   const coins = (raw: bigint) => (raw === 0n ? 0 : decimals === null ? NaN : toTokens(String(raw), decimals));
-  const backAfter = (who: ReadonlySet<string>) => (curves ? exitOf(curves, amountUsd, coins(soldRaw(sellers, who)), m.tvlUsd) : { usd: null });
+  /** Предел за сеткой кривой не выше суммы за меньшей продажей на том же экране (ADR-0037): `beside` — та, что во фразе. */
+  const backAfter = (who: ReadonlySet<string>, beside?: Sale): Sale => {
+    const tokens = coins(soldRaw(sellers, who));
+    return { ...(curves ? m.capped(exitOf(curves, amountUsd, tokens, m.tvlUsd), tokens, beside && [beside]) : { usd: null }), tokens };
+  };
   const everyone = (list: MapSeller[]) => new Set(list.flatMap(({ wallets }) => wallets));
   const linked = sellers.filter(({ group }) => group?.kind === 'linked');
   // Группы идут от крупнейшей, проданных среди них нет: первая — та же, с которой открывается экран токена.
@@ -70,7 +74,8 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
     onSold(next);
   };
 
-  const { usd: back, atMost }: Exit = backAfter(told);
+  const said = backAfter(told);
+  const { usd: back, atMost } = said;
   const rowBack = (sum: Exit) => (sum.usd !== null && sum.atMost ? backText(sum.usd, true) : sum.usd);
   const symbol = m.info?.symbol || coinType.split('::').at(-1)!;
   useOpened({
@@ -124,7 +129,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
           <div className="outs">
             <p className="outs-head print-row">If they sell before you</p>
             <ScenarioList label="Who sells before you" value={chosen} onChange={(id) => onSold(id === chosen ? NOBODY : rows.find((row) => row.id === id)!.who)}
-              items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : rowBack(backAfter(who)) }))} />
+              items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : rowBack(backAfter(who, said)) }))} />
             {sellers.length > 0 && (
               <div className="btns cross-out" role="group" aria-labelledby="cross-out">
                 <p id="cross-out" className="print-base">Cross out:</p>

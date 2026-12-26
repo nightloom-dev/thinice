@@ -7,6 +7,7 @@ import { LINK_NOTE } from '../../components/facts/links.ts';
 import { short } from '../../components/facts/parts.tsx';
 import { usd, usdSmall } from '../../components/ink/pen.ts';
 import { WalletMap } from '../../components/ink/wallets.tsx';
+import { exitOf } from '../../components/safe.ts';
 import { model, type ScreenState, toTokens } from '../../components/token-screen/model';
 import { events } from '../../components/token-screen/scenario.ts';
 import { queueUsd, sell } from '../../lib/curve.ts';
@@ -207,6 +208,47 @@ describe('нажатие на кошелёк', () => {
     map.button('All linked wallets');
     const back = queueUsd(curve, 1_000, 4_000_000)!;
     expect(map.seen()).toContain(`−${Math.round(100 - back / 10)}% of your $1,000 in LOFI if price returns to where it was before you bought and they sell before you. To break even, the price has to rise ${Math.round((1_000 / back - 1) * 100)}%`);
+  });
+});
+
+describe('предел за сеткой кривой (ADR-0037)', () => {
+  /** 17,4 млн вместе с покупкой ещё на сетке, дальше — «under $637». Больше продали — вернётся не больше. */
+  const EDGE = 17_400_000;
+  const edge = queueUsd(curve, 1_000, EDGE)!;
+  const limit = Math.ceil(edge);
+  const rows = (map: ReturnType<typeof screen>) => Object.fromEntries(
+    [...map.markup().matchAll(/<button[^>]*aria-pressed="(?:true|false)"[^>]*><span>(.*?)<\/span>(.*?)<\/button>/g)].map(([, name, rest]) => [name, text(rest!)]));
+
+  test('связанные — точная сумма, все — предел не выше неё: и в строке, и во фразе', () => {
+    const map = opened(report({ clusters: [{ ...LINKED, tokens: coins(EDGE) }, CREATOR], largestHolder: OUTSIDE }));
+    expect(exitOf(curve, 1_000, EDGE + 3_000_000, 120_000)).toMatchObject({ usd: 637, atMost: true });
+    expect(limit).toBeLessThan(637);
+    expect(map.phrase()).toBe(`4 linked wallets sell first, ${usd(edge)} back`);
+    expect(rows(map)).toMatchObject({ '4 linked wallets': usd(edge), 'All big sellers': `under ${usd(limit)}` });
+    map.row('all');
+    expect(map.phrase()).toBe(`7 wallets sell first, under ${usd(limit)} back`);
+    expect(rows(map)).toMatchObject({ '4 linked wallets': usd(edge), 'All big sellers': `under ${usd(limit)}` });
+  });
+
+  test('больше связанных держит создатель — предел не выше суммы за ним', () => {
+    const map = opened(report({ clusters: [{ ...CREATOR, tokens: coins(EDGE) }, LINKED] }));
+    expect(rows(map)).toMatchObject({ 'The creator’s 2 wallets': usd(edge), 'All big sellers': `under ${usd(limit)}` });
+    map.row('all');
+    expect(map.phrase()).toBe(`6 wallets sell first, under ${usd(limit)} back`);
+  });
+
+  test('вычеркнута часть группы — предел за всей группой не выше суммы во фразе', () => {
+    const map = opened(report({ clusters: [{ ...LINKED, tokens: coins((EDGE * 4) / 3) }] }));
+    expect(map.phrase()).toBe('4 linked wallets sell first, under $637 back');
+    map.tap(wallet(4));
+    expect(map.phrase()).toBe(`3 of 4 linked wallets sell first, ${usd(edge)} back`);
+    expect(rows(map)).toEqual({ '4 linked wallets': `under ${usd(limit)}` });
+  });
+
+  test('меньшая продажа предела не получает: точные суммы прежние', () => {
+    const map = opened(report({ clusters: [{ ...LINKED, tokens: coins(EDGE) }, CREATOR], largestHolder: OUTSIDE }));
+    const exact = (tokens: number) => usd(queueUsd(curve, 1_000, tokens)!);
+    expect(rows(map)).toMatchObject({ 'The creator’s 2 wallets': exact(1_000_000), 'Largest among analysed': exact(2_000_000) });
   });
 });
 
