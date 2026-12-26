@@ -82,7 +82,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   // Слева. Цены — доли от цены «сейчас», как и в frames.
   const known = (liquidity?.candles?.at(-1)?.close ?? 0) > 0 ? liquidity!.candles! : [];
   const { p0, price } = start(known);
-  const say = (share: number | null | undefined) => (share == null ? NOT_CHECKED : price(p0 * share));
+  const say = (share: number | null | undefined, atMost?: boolean) => (share == null ? NOT_CHECKED : price(p0 * share, atMost));
   const week = recent(known, WEEK_HOURS);
   const days = daysOf(week);
   const tabs = !bare && wide && days * 24 > CHART_SHORT_HOURS;
@@ -92,10 +92,18 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   // Справа. Шага без цены на линии нет: продавец есть, а сколько у него монет, неизвестно.
   const run = notSent ? undefined : scenario;
   const frames = run?.frames ?? [];
-  const priceAt = (step: number) => frames[step]?.price ?? null;
+  // Предел за сеткой бывает выше цены шагом раньше, а продажа цену не поднимает: линия остаётся на прежней высоте.
+  const heights: (number | null)[] = [];
+  for (const { price: share, atMost } of frames) heights.push(share !== null && atMost ? Math.min(share, heights.at(-1) ?? share) : share);
+  /** Цена для рисунка. Словами её говорит `told`: там сам предел. */
+  const priceAt = (step: number) => heights[step] ?? null;
   const sale = priceAt(sellAt);
   /** Цена словами; за краем сетки она — предел: «under $0.0002», а в процентах — «−41.6% or worse». */
-  const told = (step: number) => (!frames[step]?.atMost ? say(priceAt(step)) : known.length ? `under ${say(priceAt(step))}` : `${say(priceAt(step))} or worse`);
+  const told = (step: number) => {
+    const { price: share, atMost } = frames[step] ?? {};
+    const words = say(share, atMost);
+    return !atMost ? words : known.length ? `under ${words}` : `${words} or worse`;
+  };
   const drawn = run ? events.filter((e) => at[e.id] !== undefined).sort((a, b) => at[a.id]! - at[b.id]!) : [];
   const own = !!onMove && !!run;
   const tags: TimeTag[] = own ? [
@@ -115,7 +123,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const step = (W - (poolW || (small ? 18 : 60)) - x0) / lastStep;
   const X = (i: number) => x0 + i * step;
 
-  const seen = [1, notSent?.price ?? 1, ...past.flatMap((c) => [c.from, c.to]), ...frames.flatMap((f) => f.price ?? [])];
+  const seen = [1, notSent?.price ?? 1, ...past.flatMap((c) => [c.from, c.to]), ...heights.flatMap((share) => share ?? [])];
   const [hi, low] = [Math.max(...seen), Math.min(...seen)];
   const lo = low < hi * 0.5 ? 0 : low - (hi - low || hi * 0.05) * 0.2;
   const top = hi + (hi - lo) * 0.34;
@@ -123,7 +131,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
 
   const spot = (i: number, share: number): Point => [X(i), y(share) + (share > 0 ? WOBBLE[i]! * (small ? 0.6 : 1) : 0)];
   const now: Point = [nowX, y(1)];
-  const path = (from: number, to: number) => frames.flatMap((f) => (f.price === null || f.step < from || f.step > to ? [] : [spot(f.step, f.price)]));
+  const path = (from: number, to: number) => heights.flatMap((share, i) => (share === null || i < from || i > to ? [] : [spot(i, share)]));
   const line = notSent?.price != null
     ? [now, [X(0.8), y((1 + notSent.price) / 2) - 3] as const, [X(1.6), y(notSent.price)] as const]
     : run ? [now, ...path(0, sellAt)] : [];

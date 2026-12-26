@@ -2,13 +2,16 @@
 import { HOUR_MS } from '../../lib/thresholds.ts';
 import type { Candle } from '../../src/contracts';
 
-/** P0 — close последней свечи; без свечей 100, и цены пишутся процентами от него. */
+/**
+ * P0 — close последней свечи; без свечей 100, и цены пишутся процентами от него.
+ * `atMost` — цена не точная, а предел сверху (ADR-0037): округляем вверх, иначе он окажется ниже настоящей.
+ */
 export function start(candles: Candle[] | undefined) {
   const close = candles?.at(-1)?.close;
   const p0 = close ?? 100;
-  const price = (p: number) => {
-    if (close !== undefined) return `$${p.toLocaleString('en-US', { maximumSignificantDigits: 4 })}`;
-    const change = p - p0;
+  const price = (p: number, atMost?: boolean) => {
+    if (close !== undefined) return `$${p.toLocaleString('en-US', { maximumSignificantDigits: 4, roundingMode: atMost ? 'ceil' : 'halfExpand' })}`;
+    const change = atMost ? Math.ceil((p - p0) * 10) / 10 : p - p0;
     return `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(1)}%`;
   };
   return { p0, price };
