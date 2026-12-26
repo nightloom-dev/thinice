@@ -123,14 +123,43 @@ test('ADR-0037: past the grid the price falls at least this much, inside it ther
   const small = pool({ tokens: 10_000_000, usd: 50_000, feePct, xMax: 1_000_000 });
   const top = lastSell(small.curves).tokens;
   const real = (q: number) => (1 - (1 + (g * q) / 10_000_000) ** -2) * 100;
-  let before = priceDropPct(small.curves, top)!;
+  // The slope of the last chord, from the pool itself.
+  const [first, left] = [small.curves.sell[0]!.tokens, small.curves.sell.at(-2)!.tokens];
+  const chord = (1 - (small.sell(top) - small.sell(left)) / (top - left) / (small.sell(first) / first)) * 100;
+  let before = chord - 1e-9;
   for (const times of [1.5, 3, 20, 500]) {
     const least = priceDropAtLeastPct(small.curves, times * top, 100_000)!;
     expect(least, `${times} grids`).toBeLessThanOrEqual(real(times * top));
     expect(least, `${times} grids`).toBeGreaterThanOrEqual(before);
     before = least;
   }
-  expect(priceDropAtLeastPct(small.curves, 3 * top, 0)).toBeCloseTo(priceDropPct(small.curves, top)!, 9);
+  expect(priceDropAtLeastPct(small.curves, 3 * top, 0)).toBeCloseTo(chord, 9);
   expect(priceDropAtLeastPct(small.curves, top, 100_000)).toBeNull();
   expect(priceDropAtLeastPct(small.curves, NaN, 100_000)).toBeNull();
+});
+
+// The modelled price at the last point is lower than the real one here: 84.6% instead of 82.9%.
+test.each([0.5, 1.42, 4])('ADR-0037: a $10M pool, just past a grid of %s pools — the limit is not above the real fall', (depth) => {
+  const [tokens, usd] = [100_000_000, 10_000_000];
+  const { curves } = pool({ tokens, usd, feePct: 0.3, xMax: depth * tokens });
+  for (const times of [1.00001, 1.01, 1.5, 10]) {
+    const q = times * lastSell(curves).tokens;
+    const least = priceDropAtLeastPct(curves, q, 2 * usd)!;
+    expect(least, `${times} grids`).toBeLessThanOrEqual((1 - (1 + (0.997 * q) / tokens) ** -2) * 100);
+    expect(least, `${times} grids`).toBeGreaterThan(40);
+  }
+});
+
+// thinice-8xf: the first pool pays 1 for one token, the second 0.5 for the next hundred, so the real fall is 50%.
+test('ADR-0037: a pool that runs out inside the grid does not push the limit above the real fall', () => {
+  const S = (q: number) => Math.min(q, 1) + 0.5 * Math.min(Math.max(q - 1, 0), 100);
+  const two = { ...linear, sell: [0.25, 0.5, 1, 2].map((tokens) => ({ tokens, usd: S(tokens) })) };
+  expect(priceDropAtLeastPct(two, 3, 50)).toBeCloseTo(50, 9);
+  // One point: the slope from zero, which is the start price itself.
+  expect(priceDropAtLeastPct({ ...two, sell: two.sell.slice(0, 1) }, 3, 50)).toBe(0);
+});
+
+test('ADR-0037: uneven quotes never turn the limit into a rise', () => {
+  const uneven = { ...linear, sell: linear.sell.map((p, i) => (i ? p : { ...p, usd: p.usd * 0.9 })) };
+  expect(priceDropAtLeastPct(uneven, 20_000, 1_000_000)).toBe(0);
 });

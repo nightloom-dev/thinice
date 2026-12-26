@@ -43,13 +43,16 @@ export function priceDropPct(c: Curves, tokens: number): number | null {
   return ratio === null ? null : (1 - ratio) * 100;
 }
 
-// Past the grid (ADR-0037): the price falls at least this much, by the same two limits as exitAtMostUsd.
-// null: inside the grid, or the amount is unknown.
+// Past the grid (ADR-0037): the price falls at least this much. S is concave, so the price there is no higher than the
+// slope of the last chord, nor than the average price of the whole sale. The price at the last point is modelled and may
+// be below the real one, so it proves nothing. null: inside the grid, or the amount is unknown.
 export function priceDropAtLeastPct(c: Curves, tokens: number, tvlUsd: number): number | null {
   const nodes = sellNodes(c);
-  const top = nodes.at(-1);
-  if (!top || !(tokens > top[0])) return null;
-  return (1 - Math.min(top[1], soldAtMostUsd(c, tokens, tvlUsd)! / tokens) / nodes[0]![1]) * 100;
+  const [chord, top] = nodes.slice(-2);
+  if (!chord || !top || !(tokens > top[0])) return null;
+  const start = nodes[0]![1];
+  // On uneven quotes both may be above the start price, but a sale never raises it.
+  return (1 - Math.min(chord[1], soldAtMostUsd(c, tokens, tvlUsd)! / tokens, start) / start) * 100;
 }
 
 export function priceRisePct(c: Curves, usd: number): number | null {
