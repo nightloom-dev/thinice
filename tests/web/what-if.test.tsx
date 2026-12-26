@@ -28,10 +28,10 @@ const creator = seller('creator', 'The creator’s 10 wallets sell', 'the creato
 /** Готовые исходы: кто продаёт до тебя. */
 const outcomes = { you: [], group: [linked], holder: [holder], all: [linked, holder, creator] };
 
-interface Over { curves?: Curves; candles?: Candle[] | undefined; amountUsd?: number; before?: ScenarioEvent[]; limit?: number }
+interface Over { curves?: Curves; candles?: Candle[] | undefined; amountUsd?: number; before?: ScenarioEvent[]; limit?: number; more?: boolean }
 /** `limit` — предел цены за сеткой вместо посчитанного: сам предел проверяют тесты кривой. */
-const run = ({ before = [linked], amountUsd = 2_000, limit, ...over }: Over = {}) => {
-  const scenario = runScenario({ curves: over.curves ?? curves, amountUsd, events: before, at: inTurn(before.map((e) => e.id), lastStep), sellAt: lastStep, quoted: () => undefined });
+const run = ({ before = [linked], amountUsd = 2_000, limit, more, ...over }: Over = {}) => {
+  const scenario = runScenario({ curves: over.curves ?? curves, amountUsd, events: before, at: inTurn(before.map((e) => e.id), lastStep), sellAt: lastStep, more, quoted: () => undefined });
   return limit === undefined ? scenario : { ...scenario, frames: scenario.frames.map((f) => (f.atMost ? { ...f, price: limit } : f)) };
 };
 const chart = (over: Over = {}, width = 1200) => {
@@ -121,6 +121,13 @@ test('за сеткой priceDropPct = null — линия идёт до про�
   const words = notes(chart({ candles: undefined, before: [{ ...linked, pen: 'the group', tokens: 310_000 }, { ...holder, pen: 'a whale' }] })).map((n) => n.words.replaceAll('\n', ' '));
   expect(words).toContainEqual(expect.stringMatching(/^the group .*% or worse$/));
   expect(words).toContain('a whale');
+});
+
+test('кошельки проверены не до конца: «under» — у суммы, а цены внутри сетки те же, что у названных продавцов', () => {
+  const markup = chart({ more: true });
+  expect(wordsOf(markup)).toMatch(/you sell, under \$\d/);
+  expect(rows(markup).map((r) => r.price)).toEqual(rows(chart()).map((r) => r.price));
+  expect(rows(chart({ more: true, candles: undefined })).map((r) => r.price).join()).not.toContain('or worse');
 });
 
 test('предел за сеткой округлён вверх: «under» и «or worse» не обещают больше, чем посчитано', () => {
