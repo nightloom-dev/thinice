@@ -11,7 +11,7 @@ import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
-import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, usd, withTheirs } from '../ink/pen.ts';
+import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, usd, usdSmall, withTheirs } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
@@ -198,13 +198,13 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const gesture = sum === null || amountUsd === null || !verdict ? undefined
     : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid' || atMost);
   useOpened({
-    what: buying ? 'Buying' : 'Holding', text: amountUsd === null ? symbol : `${symbol} for ${usd(amountUsd)}`, back: gesture && (atMost ? backText(sum!, true) : sum!),
+    what: buying ? 'Buying' : 'Holding', text: amountUsd === null ? symbol : `${symbol} for ${usdSmall(amountUsd)}`, back: gesture && (atMost ? backText(sum!, true) : sum!),
     coin: buying && amountUsd !== null ? { coinType, symbol, amountUsd } : undefined, own: custom,
   });
 
   // Монеты на руках без цены: ждём её или рынка нет — суммы в фразе нет, спросили и не узнали — «Not checked».
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
-    : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usd(amountUsd)}</Sum> : usd(amountUsd)}</>;
+    : <>{title} {edit ? <Sum value={amountUsd} onChange={edit}>{usd(amountUsd)}</Sum> : usdSmall(amountUsd)}</>;
   const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
   // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
   const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'Pool depth first, then the wallets.'] as const

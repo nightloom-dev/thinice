@@ -1547,6 +1547,10 @@ describe('режим «Holding»', () => {
     expect(bought.amountUsd).toBe(300);
     expect(bought.answer.sumUsd).toBeCloseTo(100);                  // купил 150 монет и продал их же: S(150)
     expect(held.verdict!.reason.text).toContain('If you sell now, you lose $7 of your $50');
+    // Меньше доллара — с центами и в причине, и во фразе: «$0 of your $0» читалось бы как «терять нечего».
+    const dust = { ...part, holding: 0.5 };
+    expect(model(state(dust)).verdict!.reason.text).toBe('If you sell now, you lose $0.07 of your $0.50');
+    expect(main(render(dust))).toContain('LOFI worth $0.50');
   });
 
   test('на экране нет покупки: ни шага You buy, ни плана, ни ползунка', () => {

@@ -1,7 +1,7 @@
 // Строка Simulation: наша формула против сети на том же пуле, с номером чекпоинта (SPEC §6.4).
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
-import { iceState, shortAddress, usd } from '../ink/pen.ts';
+import { iceState, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import type { FactRow } from '../ink/lists.tsx';
 import { sameRequest, type ScreenState } from '../token-screen/model';
 import { sellsFirst } from '../ui';
@@ -32,7 +32,7 @@ export function simulationFact({ state, m }: FactProps, open: boolean): Pick<Fac
   const counting = m.valueLoading || (!m.counted && !state.clusters.error);
   const none = counting ? { who: BLANK, says: BLANK } : { who: NOT_CHECKED, says: `if ${seller}` };
   const formula = (sum: string) => ({ who: `If ${seller},`, says: `our formula says ${sum}` });
-  const said = m.formulaUsd === null ? none : formula(usd(m.formulaUsd));
+  const said = m.formulaUsd === null ? none : formula(usdSmall(m.formulaUsd));
   const { data } = proof ?? {};
   // Не запускали, и суммы нет: это не «не смогли проверить». Одна фраза на обе строки, место под ответ то же.
   if (!proof && !open && !counting && m.formulaUsd === null) return { who: 'Not run yet,', says: 'open to run it', none: BLANK };
