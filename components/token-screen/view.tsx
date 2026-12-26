@@ -26,7 +26,7 @@ import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
 import type { Exit } from '../safe';
-import { answerFor, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
+import { answerFor, awaitsQuote, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
@@ -62,7 +62,11 @@ const rank = ({ usd, atMost }: Exit) => (usd === 0 ? -1 : atMost || usd! < 1 ? M
 const ready = (ids: string[]): Plan => ({ at: inTurn(ids, lastStep), sellAt: lastStep });
 
 export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, onSettled, onOutcome, onHolding, onCheck, onFix, onClose, onExplain, onRetry }: ViewProps) {
-  const m = model(state);
+  const now = model(state);
+  /** Суммы на кривой нет, котировка в пути: ответа ещё нет. Продажи закрыты — ответ есть и без неё. */
+  const asks = (x: typeof now.x) => !now.unsellable && awaitsQuote(state, x);
+  const m = asks(now.base) ? { ...now, verdict: undefined } : now;   // вердикт — только по базовой котировке
+  const asking = asks(m.x) || asks(m.base);
   const [still, setStill] = useState(false);          // линейку или метку тянут: перо стоит
   const [opened, setOpened] = useState(false);        // ответ этой проверки уже дописан
   const move = useMove(onAmount, (value) => { setStill(false); onSettled(value); });
@@ -129,8 +133,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     if (on) onOwn(plan);
   };
 
-  // Кривая в пути — строка пустая; отказала или посчитать нечем — «Not checked».
-  const back = (sum?: Exit) => (sum?.usd == null ? (m.curves || curve.error ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
+  // Кривая или котировка в пути — строка пустая; отказала или посчитать нечем — «Not checked».
+  const back = (sum?: Exit) => (sum?.usd == null ? ((m.curves || curve.error) && !asking ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
   const inWorld = (id: string) => { const then = run(ready([id])); return then && { usd: then.exitUsd, atMost: then.atMost }; };
   const share = token.data || token.error ? m.outcome(SUPPLY) : undefined;
   const outcomes: (Scenario<string | number> & { ids: string[]; sum?: Exit; share?: Share })[] = [
@@ -217,7 +221,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     // Свой сценарий без суммы: молчит котировка, кривая или неизвестно, сколько это монет.
     const why = lost ?? (!custom ? (answer.shown === 'linked' && gap) || answer.reason
       : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined);
-    busy = !verdict || waiting;
+    busy = !verdict || waiting || asking;
     phrase = !busy ? said('we can’t tell', why || OUT_OF_RANGE) : (
       <Writing answer={`loading ${coinType} ${loading}`}>
         <Verdict title={asked} say={loading} reason={meanwhile} busy done={got / 4} long={long} />
@@ -376,7 +380,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         {!noSums && <div className="wide beside" ref={chart}>
           <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setOpened(true)}
             budgetMs={opened ? penMs.change : penMs.chart} afterMs={opened ? 0 : penMs.chartAfter}>
-            <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (verdict && !waiting ? null : undefined)}
+            <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (busy ? undefined : null)}
               events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
               // Метки — только у своего сценария: готовый исход не двигают.
               onMove={mine && ((id, step) => {

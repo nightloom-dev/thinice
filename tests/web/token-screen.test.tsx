@@ -599,6 +599,74 @@ describe('пока кластеры грузятся, очередь по кла
   });
 });
 
+describe('суммы на кривой нет', () => {
+  const amountUsd = 50_000;
+  const group = { source: 'cluster', clusterId: 'g1' } as const, preset = { source: 'preset', supplyPct: 0.5 } as const;
+  const quote = (x: QueueSource, returnedUsd = 9_000, queueUsd = 7_000) => ({ amountUsd, x, data: { returnedUsd, queueUsd, stamp: curve.stamp } });
+  /** Крупную покупку роутер не посчитал: сетка кончается раньше линейки. */
+  const short = { data: { ...curve, buy: curve.buy.slice(0, -2) } };
+
+  test('котировка — сразу: выбранный источник, затем базовый, потом ничего', () => {
+    const open = { amountUsd, outcome: 0.5 as const };
+    const first = dueQuote(state(open))!;
+    expect(first).toEqual({ amountUsd, x: preset });
+    const second = dueQuote(state({ ...open, stress: first }))!;
+    expect(second).toEqual({ amountUsd, x: group });
+    expect(dueQuote(state({ ...open, stress: first, base: second }))).toBeUndefined();
+    // Отказ сам не повторяется.
+    expect(dueQuote(state({ ...open, stress: { ...first, ...down }, base: { ...second, ...down } }))).toBeUndefined();
+    // Источник один — и запрос один.
+    expect(dueQuote(state({ amountUsd }))).toEqual({ amountUsd, x: group });
+    expect(dueQuote(state({ amountUsd, base: { amountUsd, x: group } }))).toBeUndefined();
+  });
+
+  test('без кривой и кластеров, на кривой и в «Holding» — ничего', () => {
+    for (const part of [{ curve: {} }, { curve: down }, { clusters: {} }, { holding: 1_000 }, { amountUsd: 20_000 }, { amountUsd: 50 }]) {
+      expect(dueQuote(state({ amountUsd, ...part }))).toBeUndefined();
+    }
+  });
+
+  test('ползунок тянут за край короткой сетки — запрос только после остановки', () => {
+    const at20k = { curve: short, amountUsd: 20_000 };
+    expect(dueQuote(state(at20k))).toBeDefined();
+    expect(dueQuote(state({ ...at20k, moving: true }))).toBeUndefined();
+    expect(dueQuote(state({ ...at20k, settled: 20_000 }))).toBeDefined();
+    // Сумму открыли заново посреди движения.
+    expect(dueQuote(reopened(state({ ...at20k, moving: true }), 20_000))).toBeDefined();
+  });
+
+  test('до ответа — обычное ожидание: ни «we can’t tell», ни «Not checked», ни вердикта', () => {
+    for (const part of [{}, { base: { amountUsd, x: group } }, { curve: short, amountUsd: 20_000, moving: true }]) {
+      const markup = render({ amountUsd, ...part });
+      expect(main(markup)).toContain('selling it on paper');
+      expect(main(markup)).not.toMatch(/can’t tell|exact quote/);
+      expect(level(markup).trim()).toBe('');
+      expect(ways(markup).map((o) => o.sum.trim())).toEqual(ways(markup).map(() => ''));
+    }
+    expect(main(render({ amountUsd, clusters: {} }))).toContain('reading the holders');
+  });
+
+  test('ответ пришёл — сумма и вердикт; отказ — «we can’t tell» с причиной', () => {
+    const answered = render({ amountUsd, base: quote(group) });
+    expect(main(answered)).toContain('$7,000 back');
+    expect(level(answered)).toContain('Danger');
+    const refused = render({ amountUsd, base: { amountUsd, x: group, ...down } });
+    expect(main(refused)).toContain('we can’t tell What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.');
+    expect(main(refused)).toContain(down.error.message);
+  });
+
+  test('выбрали другой исход: ждёт только его сумма, вердикт стоит', () => {
+    const markup = render({ amountUsd, outcome: 0.5, base: quote(group) });
+    expect(main(markup)).toContain('selling it on paper');
+    expect(level(markup)).toContain('Danger');
+    expect(ways(markup)[0]!.sum).toBe('$9,000');
+  });
+
+  test('продажи закрыты — ответ есть и без котировки', () => {
+    expect(main(render({ amountUsd, ...trap() }))).toContain('$0 back');
+  });
+});
+
 test('источник и время — в строках фактов, у главной фразы и под графиком их нет', () => {
   for (const amountUsd of [1_000, 1e9]) {
     const [above, facts] = render({ curve: { data: { ...curve, stamp: { source: 'Curve source', at: '2026-12-22T11:00:00Z' } } }, amountUsd }).split('ti-fact');

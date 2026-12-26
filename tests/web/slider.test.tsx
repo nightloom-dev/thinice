@@ -23,6 +23,7 @@ interface Given {
   clusterTokens?: number;             // крупнейший linked, целые монеты
   clustersSupplyPct?: number;
   exact?: { amountUsd: number; queueUsd?: number | null };   // /api/stress по этой группе
+  refused?: true;                     // /api/stress отказал; группы нет — источник 1% выпуска
   amountUsd?: number;
   onAmount?: (amountUsd: number) => void;
   onSettled?: (amountUsd: number) => void;
@@ -57,6 +58,7 @@ function props(given: Given = {}) {
       data: exact.queueUsd === undefined ? undefined
         : { returnedUsd: returnedUsd(market!, exact.amountUsd), queueUsd: exact.queueUsd, stamp: market!.stamp },
     } }),
+    ...(given.refused && { base: { amountUsd, x: { source: 'preset', supplyPct: 1 }, error: { code: 'UPSTREAM_UNAVAILABLE', message: 'No route' } } }),
   };
   const failed: ScreenState['curve'] = error === undefined ? state.curve
     : { ...state.curve, error: { code: 'UPSTREAM_UNAVAILABLE', message: error } };
@@ -310,7 +312,8 @@ test('потеря меньше процента — безубыток с де�
 describe('без посчитанной суммы число не пишем', () => {
   test.each([
     ['загрузка', { curves: undefined }, 'selling it on paper', 1],
-    ['сумма вне сетки', { amountUsd: 90_000 }, 'we can’t tell This amount is outside the measured range', 1],
+    ['сумма вне сетки, котировка в пути', { amountUsd: 90_000 }, 'selling it on paper', 1],
+    ['сумма вне сетки, котировка отказала', { amountUsd: 90_000, refused: true }, 'we can’t tell This amount is outside the measured range', 1],
     // Рынка нет или пул не ответил — выбирать сумму не из чего: линейки нет.
     ['рынка нет', { curves: null }, 'no exit market No market', 0],
     ['ошибка источника', { curves: undefined, error: '<b>Router timed out</b>' }, '&lt;b&gt;Router timed out&lt;/b&gt; Try again', 0],

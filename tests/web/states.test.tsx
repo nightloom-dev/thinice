@@ -10,10 +10,11 @@ import ErrorPage from '../../app/error';
 import NotFound from '../../app/not-found';
 import { tokenRequest } from '../../app/t/[coinType]/request';
 import WalletPage from '../../app/w/[address]/page';
+import { STOPS } from '../../components/ink/ruler.tsx';
 import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
-import { SCREEN_STALE_MS } from '../../lib/thresholds';
+import { EXACT_QUOTE_DELAY_MS, SCREEN_STALE_MS } from '../../lib/thresholds';
 import { curve, LOFI, token, WALLET } from '../../e2e/mocks';
 import type { ErrorCode } from '../../src/contracts';
 import { browser, click, type El } from './dom.ts';
@@ -35,12 +36,12 @@ const clusters = {
   clusters: [{ id: '1', kind: 'linked', wallets: [WALLET, LOFI], links: [], tokens: '4000000000000000', supplyPct: 0.4, netChange24h: '0', valueUsd: null }],
   largestHolder: null, analysedWallets: 100, stamp: curve.stamp,
 };
-type Route = 'token' | 'curve' | 'clusters' | 'explain';
+type Route = 'token' | 'curve' | 'clusters' | 'explain' | 'stress';
 const waits = () => new Promise<Response>(() => {});
 const answers = (body: unknown) => () => Promise.resolve(Response.json(body));
 const fails = (code: ErrorCode, message: string) => () => Promise.resolve(Response.json({ error: { code, message } }, { status: 502 }));
 const down = fails('UPSTREAM_UNAVAILABLE', 'Data source is unavailable');
-let routes: Record<Exclude<Route, 'explain'>, () => Promise<Response>> & Partial<Record<Route, () => Promise<Response>>>;
+let routes: Record<Exclude<Route, 'explain' | 'stress'>, () => Promise<Response>> & Partial<Record<Route, () => Promise<Response>>>;
 let asked: string[];
 let unmount = () => {};
 
@@ -58,11 +59,11 @@ afterEach(() => { unmount(); unmount = () => {}; });
 
 const all = (box: El, name: string): El[] => box.childNodes.flatMap((c) => [...(c.nodeName === name ? [c] : []), ...all(c, name)]);
 const visible = (el: El): boolean => !('hidden' in el.attrs) && (!el.parentNode || visible(el.parentNode));
-async function open(part: Partial<typeof routes> = {}) {
+async function open(part: Partial<typeof routes> = {}, amountUsd = 1_000) {
   Object.assign(routes, part);
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  flushSync(() => root.render(<HTTPAccessFallbackBoundary notFound={<NotFound />}><TokenScreen coinType={LOFI} initialAmountUsd={1_000} /></HTTPAccessFallbackBoundary>));
+  flushSync(() => root.render(<HTTPAccessFallbackBoundary notFound={<NotFound />}><TokenScreen coinType={LOFI} initialAmountUsd={amountUsd} /></HTTPAccessFallbackBoundary>));
   unmount = () => flushSync(() => root.unmount());
   await settle();
   const buttons = (name: string) => all(box, 'BUTTON').filter((b) => b.textContent === name && visible(b));
@@ -76,6 +77,11 @@ async function open(part: Partial<typeof routes> = {}) {
     async press(name: string, button = buttons(name)[0]!) {
       click(box, button);
       await settle();
+    },
+    /** Бегунок линейки суммы. */
+    drag(stop: number) {
+      const { onChange } = Object.entries(box.querySelector('.ti-range')!).find(([key]) => key.startsWith('__reactProps'))![1] as { onChange: (event: object) => void };
+      flushSync(() => onChange({ target: { value: String(stop) } }));
     },
     /** Кнопка самой строки фактов: ею строку раскрывают. */
     head: (name: string) => box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(name))!.querySelector('[aria-expanded]')!,
@@ -105,6 +111,51 @@ describe('ждём', () => {
     // Время фразу не меняет: её меняет только ответ.
     await pass(60_000);
     expect(screen.part('ti-busy')).toBe(said);
+  });
+});
+
+describe('суммы из ссылки нет на кривой', () => {
+  const quotes = () => asked.filter((name) => name === 'stress').length;
+
+  test('котировка уходит сама и один раз, до ответа экран ждёт', async () => {
+    let answer!: (response: Response) => void;
+    const screen = await open({ stress: () => new Promise((done) => { answer = done; }) }, 50_000);
+    expect(quotes()).toBe(1);
+    expect(screen.part('ti-busy')).toBe('selling it on paper');
+    expect(screen.says()).not.toContain('we can’t tell');
+
+    answer(Response.json({ returnedUsd: 9_000, queueUsd: 7_000, stamp: curve.stamp }));
+    await settle();
+    expect(screen.part('main')).toContain('$7,000 back');
+    await pass(60_000);
+    expect(quotes()).toBe(1);
+  });
+
+  test('отказ не повторяется сам, «Check again» спрашивает снова', async () => {
+    const screen = await open({ stress: down }, 50_000);
+    expect(screen.part('main')).toContain('we can’t tell');
+    await pass(SCREEN_STALE_MS);
+    expect(quotes()).toBe(1);
+    await screen.press('Check again');
+    expect(quotes()).toBe(2);
+  });
+
+  test('на кривой открытие котировок не просит', async () => {
+    await open();
+    await pass(60_000);
+    expect(quotes()).toBe(0);
+  });
+
+  test('сетка короче линейки: пока тянут — без запросов, после остановки — один', async () => {
+    const screen = await open({ curve: answers({ ...curve, buy: curve.buy.slice(0, -4) }) });
+    for (const stop of [STOPS.length - 3, STOPS.length - 2, STOPS.length - 1]) {
+      screen.drag(stop);
+      await pass(EXACT_QUOTE_DELAY_MS - 1);
+    }
+    expect(quotes()).toBe(0);
+    expect(screen.says()).not.toContain('we can’t tell');
+    await pass(1);
+    expect(quotes()).toBe(1);
   });
 });
 
