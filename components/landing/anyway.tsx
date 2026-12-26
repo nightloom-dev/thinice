@@ -57,6 +57,8 @@ export function Anyway() {
   const [size, setSize] = useState(guess);
   const [at, setAt] = useState<number>();         // доля пути денег до лимита; нет — HTML сервера, всё уже случилось
   const [tries, setTries] = useState(0);
+  const [mine, setMine] = useState(false);        // отменил человек, а не прокрутка: только об этом слышит диктор
+  const [fly, setFly] = useState(false);          // бирка вылетает из начала к линии (motion.css): под пальцем — никогда
   const lines = useMemo(() => strokes(size), [size]);
   const out = at === undefined || at === 1, along = out ? 0 : at;
   const [says, scale] = answers[Math.min(Math.max(tries, 1), answers.length) - 1]!;
@@ -80,7 +82,7 @@ export function Anyway() {
     const from = tall * 0.98, rest = Math.max(tall * 0.04, Math.min(tall * 0.97 - part.height, tall * (narrow(size) ? 0.24 : 0.13)));
     const to = Math.min(axis - part.top + rest, from - tall * 0.22), scrolled = reducedMotion() ? 1 : clamp((from - axis) / (from - to));
     if (!scrolled) settled.current = false;
-    const next = hand.current ?? (settled.current ? 1 : scrolled), sent = next === 1 && hand.current !== null;
+    const next = hand.current ?? (settled.current ? 1 : scrolled), led = hand.current !== null, sent = next === 1 && led;
     if (sent) {
       hand.current = null;
       settled.current = true;
@@ -89,6 +91,8 @@ export function Anyway() {
     // Сразу, а не следующей задачей React: иначе линия отстаёт от прокрутки ещё на кадр.
     flushSync(() => {
       setAt(next);
+      setMine(sent);
+      setFly((was) => !led && next < 1 && (out || was));
       if (sent) setTries((n) => n + 1);
     });
   });
@@ -133,7 +137,7 @@ export function Anyway() {
           <p className="print-lead" style={{ bottom: percent(size.height - lines.limit, size.height) }}>Your limit, {SLIPPAGE_PCT}%</p>
           <p className="jumped" style={{ right: percent(size.width - lines.turn, size.width) }}><Pen>{`+${jumpPct}%`}</Pen> <span className="print-text">Example</span></p>
         </div>
-        <div className="anyway-ruler" ref={ruler}>
+        <div className="anyway-ruler" ref={ruler} data-fly={fly || undefined}>
           <div className="ti-ruler">
             {track(along * lines.stop, usd(putUsd), <path className="ti-candle" d="M0 50H956M0 50v-26M956 50v-26" />, {
               min: 0, max: 1000, step: 1, value: Math.round(along * lines.stop * 1000),
@@ -155,7 +159,7 @@ export function Anyway() {
         </div>
         <p className="print-lead shield">The shield cancels the whole trade if the price moves more than {SLIPPAGE_PCT}%. Your money stays in your wallet, only the network fee is charged.</p>
         <p className="ti-sr" aria-live="polite">
-          {tries > 0 && out && <span key={tries}>Cancelled. The price jumped {jumpPct}% and your limit is {SLIPPAGE_PCT}%. You keep {usd(putUsd)}.</span>}
+          {mine && <span key={tries}>Cancelled. The price jumped {jumpPct}% and your limit is {SLIPPAGE_PCT}%. You keep {usd(putUsd)}.</span>}
         </p>
       </div>
     </section>

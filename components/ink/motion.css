@@ -1,6 +1,7 @@
 /* Движется только перо (docs/design/MOTION.md). Очередь раздаёт Writing: --ink-at — когда, --ink-for — сколько.
    ti-progress — черта под «reading the pool»: растёт, когда пришёл ещё один ответ.
    data-ink-now — один штрих под пальцем: у суммы на линейке сменился вид.
+   data-fly — не перо, исключение из MOTION.md: бирка «Buy it anyway» на лендинге вылетает из начала дорожки.
    Заливка backwards: до своей очереди штриха не видно, после конца не остаётся ни clip-path, ни пунктира. */
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-writing] [data-ink], [data-ink-now] { animation: ti-write var(--ink-for, 0s) linear var(--ink-at, 0s) backwards; }
@@ -10,6 +11,7 @@
   [data-writing] [data-ink="slide"] > * { min-height: 0; overflow: hidden; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
   [data-nudge] { animation: ti-nudge .5s ease-in-out; }
+  [data-fly] :is(.ti-ruler-tag, .ti-ruler-point) { animation: ti-fly .42s cubic-bezier(.25, .9, .3, 1); }
   .ti-progress { transition: clip-path .2s linear; }
 }
 /* Запас по краям: буквы Nanum Pen и концы штрихов вылезают за бокс. */
@@ -26,6 +28,10 @@
 @keyframes ti-nudge {
   25% { transform: translateX(-6px); }
   75% { transform: translateX(6px); }
+}
+/* Из начала — к живому `left`: он в это время идёт за прокруткой. */
+@keyframes ti-fly {
+  from { left: var(--half, 22px); }
 }
 @keyframes ti-slide {
   from { grid-template-rows: 0fr; }
