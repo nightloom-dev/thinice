@@ -11,7 +11,7 @@ import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
-import { backText, cx, iceOf, inPen, percent, type Share, sharePct, usd, withTheirs } from '../ink/pen.ts';
+import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, usd, withTheirs } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
@@ -57,7 +57,7 @@ const FROM_TOKEN = /^(sui|mint|freeze|blocked|supply-.+)$/;
  * Место суммы в списке исходов: меньше — хуже. Предел «under $33» хуже точных $33 и $32: он округлён вверх, а продано за ним
  * больше. Хуже $0 не бывает.
  */
-const rank = ({ usd, atMost }: Exit) => (usd === 0 ? -1 : atMost || usd! < 1 ? Math.ceil(usd!) - 1.5 : Math.round(usd!));
+const rank = ({ usd, atMost }: Exit) => (usd === 0 ? -1 : atMost ? Math.ceil(usd!) - 1.5 : roundUsd(usd!));
 /** Готовый исход как сценарий: ты продаёшь последним. */
 const ready = (ids: string[]): Plan => ({ at: inTurn(ids, lastStep), sellAt: lastStep });
 

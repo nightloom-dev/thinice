@@ -17,7 +17,7 @@ const DRAWINGS: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'M24 14C10 14 10 34 24 34C38 34 38 14 23 14M70 50C56 50 56 72 70 72C84 72 84 50 69 50M74 8C58 32 38 54 18 78',
 };
 
-/** Потеря словами, без минуса: «$420 lost», меньше доллара — «under $1 lost», ноль — «cost nothing». */
+/** Потеря словами, без минуса: «$420 lost», меньше доллара — «$0.40 lost», ноль — «cost nothing». */
 export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : `${inPen(costUsd)} lost`);
 
 /** Только найденная ошибка. `costUsd` — потеря положительным числом; `null` — убыток не посчитан (ADR-0028); нет — сумма уже названа рядом. */

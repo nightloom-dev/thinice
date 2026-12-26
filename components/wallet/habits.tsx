@@ -6,7 +6,7 @@ import type { Diagnosis, WalletReport } from '../../src/contracts';
 import { Button } from '../ink/forms';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
 import { lossInPen, Mistake } from '../ink/mistake';
-import { count } from '../ink/pen';
+import { count, roundUsd } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { Writing } from '../ink/writing';
 import { usdSmall } from '../ui';
@@ -17,13 +17,13 @@ const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
 
 /**
  * Та же сумма, что mistakesUsd отчёта, но за период; модуль wallet серверный, экрану его брать нельзя (INV-20).
- * Складываем округлённое, как в строках: «$7» и «$11» — это $18. Меньше доллара в строке — «under $1», его не округляем.
+ * Складываем округлённое, как в строках: «$7» и «$11» — это $18, «$0.40» и «$0.40» — $0.80.
  * `null` — есть непосчитанный убыток, а остального меньше доллара: такую сумму не называем.
  */
 function cost(diagnoses: Diagnosis[]): number | null {
   const worst = new Map<string, number>();
   for (const { digest, costUsd } of diagnoses) worst.set(digest, Math.max(costUsd ?? 0, worst.get(digest) ?? 0));
-  const sum = [...worst.values()].reduce((all, value) => all + (value < 1 ? value : Math.round(value)), 0);
+  const sum = [...worst.values()].reduce((all, value) => all + roundUsd(value), 0);
   return sum < 1 && diagnoses.some(({ costUsd }) => costUsd === null) ? null : sum;
 }
 

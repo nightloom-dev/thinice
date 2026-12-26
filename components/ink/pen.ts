@@ -6,8 +6,13 @@ export const cx = (...names: (string | false | null | undefined)[]) => names.fil
 
 /** Доллары без центов: «$20,000». */
 export const usd = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
-/** Как `usd`, но ненулевую сумму меньше доллара не показывает как «$0». */
-export const usdSmall = (n: number) => (n > 0 && n < 1 ? 'under $1' : usd(n));
+/** Сумма, округлённая как на экране: от неё считают итог и разницу рядом. Меньше половины цента не округляем: это не ноль. */
+export const roundUsd = (n: number) => (n > 0 && n < 1 ? Number(n.toFixed(2)) || n : Math.round(n));
+/** Как `usd`, но сумма меньше доллара — с центами: «$0.40». «under $1» значило бы предел (ADR-0037), а она известна. */
+export const usdSmall = (n: number) => {
+  const shown = roundUsd(n), cents = shown.toFixed(2);
+  return shown > 0 && shown < 1 ? (cents === '0.00' ? 'under $0.01' : `$${cents}`) : usd(shown);
+};
 /** Сколько вернётся: точно или предел сверху, «under $12» (ADR-0037). */
 export const backText = (n: number, atMost?: boolean) => (atMost ? `under ${usd(Math.ceil(n))}` : usdSmall(n));
 /** Доля со знаком: 0.18 — «+18%». Меньше процента — с десятой: «0%» рядом с потерей был бы неправдой. */

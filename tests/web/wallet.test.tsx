@@ -589,9 +589,10 @@ describe('кошелёк', () => {
     expect(mistakes(out)[0]!.trades.map((line) => line.match(/\$\d+/)![0])).toEqual(['$7', '$11']);
     expect(mistakes(out)[0]!.says).toMatch(/ \$18 lost$/);
     expect(text(out)).toContain('4 trades, $18 lost to mistakes');
-    // «under $1» в строке — не ноль и не доллар.
+    // Меньше доллара складываем до цента: в строках «$0.40» и «$0.40».
     expect(text(costs(0.6, 0.6))).toContain('$1 lost to mistakes');
-    expect(text(costs(0.3, 0.3))).toContain('under $1 lost to mistakes');
+    expect(text(costs(0.404, 0.404))).toContain('$0.80 lost to mistakes');
+    expect(text(costs(0.001, 0.001))).toContain('under $0.01 lost to mistakes');
     // Цена с центами — по-прежнему оценка, и в журнале это сказано.
     const estimate = { ...REPORT.diagnoses[1]!, costUsd: 12.4 };
     expect(journal(habits({ ...TRADED, diagnoses: [estimate] }, 30)).rows).toContain('2026-12-02 Bought DEAD Overpaid pool, estimate $900 $12 lost');
@@ -684,11 +685,11 @@ describe('кошелёк', () => {
     const unpriced = [{ coinType: '0x4', symbol: '<img src=x>', amount: '1' }];
     expect(view({ ...EMPTY, unpriced })).not.toContain('<img');
   });
-  test('цена меньше доллара — «under $1», не $0', () => {
+  test('цена меньше доллара — с центами, не $0', () => {
     const priced = (costUsd: number) => habits({ ...REPORT, diagnoses: [{ ...REPORT.diagnoses[0]!, costUsd }] }, 30);
-    expect(text(priced(0.375))).toContain('under $1 lost to mistakes');
-    expect(mistakes(priced(0.375))[0]!.says).toMatch(/ under \$1 lost$/);
-    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI under $1 lost']);
+    expect(text(priced(0.375))).toContain('$0.38 lost to mistakes');
+    expect(mistakes(priced(0.375))[0]!.says).toMatch(/ \$0\.38 lost$/);
+    expect(mistakes(priced(0.375))[0]!.trades).toEqual(['2026-12-01 LOFI $0.38 lost']);
     expect(text(priced(0))).toContain('mistakes cost nothing');
     expect(mistakes(priced(0))[0]!.trades).toEqual(['2026-12-01 LOFI cost nothing']);
     expect(text(priced(0))).not.toContain('$');

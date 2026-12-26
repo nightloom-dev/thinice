@@ -167,17 +167,18 @@ describe('разбор сделки', () => {
     expect(headline(patch)).not.toContain('<path');
   });
 
-  test('цена меньше доллара — «under $1», не $0; с непосчитанным тильтом — не считаем', () => {
+  test('цена меньше доллара — с центами, не $0; с непосчитанным тильтом — не считаем', () => {
     const small = { ...FOMO, kind: 'overpaid_pool' as const, costUsd: 0.375, estimate: true };
     const out = screen({ diagnoses: [small] });
-    expect(out).toContain('$900 under $1 lost to a costly pool This is an estimate.');
-    expect(out).not.toMatch(/\$0|about under/);
+    expect(out).toContain('$900 about $0.38 lost to a costly pool This is an estimate.');
+    expect(out).not.toMatch(/\$0(?!\.)|under/);
+    expect(screen({ diagnoses: [{ ...small, costUsd: 0.001 }] })).toContain('$900 under $0.01 lost to a costly pool');
     const both = { diagnoses: [small, { ...small, kind: 'tilt' as const, costUsd: null }] };
     expect(screen(both)).toContain('cost not checked The cost of this mistake is not counted');
     expect(text(headline(both))).not.toMatch(/lost|at least/);
-    expect(screen(both)).toMatch(/Overpaid pool [^$]* under \$1 lost Tilt .* Cost not checked/);
+    expect(screen(both)).toMatch(/Overpaid pool [^$]* \$0\.38 lost Tilt .* Cost not checked/);
     // сделка меньше доллара — тоже не $0
-    expect(screen({ diagnoses: [small], swap: { symbol: 'LOFI', side: 'sell', usd: 0.6 } })).toMatch(/Sold LOFI for under \$1.*Got under \$1/);
+    expect(screen({ diagnoses: [small], swap: { symbol: 'LOFI', side: 'sell', usd: 0.6 } })).toMatch(/Sold LOFI for \$0\.60.*Got \$0\.60/);
   });
 
   test('жест по доле потери: малая — одна черта без галочки, большая — зачёркано', () => {
@@ -252,6 +253,9 @@ describe('подробности сделки (ADR-0032)', () => {
       ['You sold for', '$300'], ['Your sale moved the price', '1.5%'], ['Pool fee', '0.25%'], ['24 hours later', '$450 $150 more'],
     ]);
     expect(rows(markup(sell))[0]).toEqual(['It sold for', '$300']);
+    // Меньше доллара — разница тоже с центами: «$1 less» рядом с «$0.60» и «$0.30» было бы неправдой.
+    const cheap = rows(markup({ ...sell, swap: { ...sell.swap, usd: 0.6 }, detail: { ...detail, tokens: 10 } }));
+    expect([cheap[0]![1], cheap.at(-1)![1]]).toEqual(['$0.60', '$0.30 $0.30 less']);
     expect(chart(markup(patch, true))).toContain('. you bought, $900, ');
     expect(theirs(patch)).not.toMatch(/\byour?\b/i);
   });
@@ -284,7 +288,7 @@ describe('подробности сделки (ADR-0032)', () => {
     const line = 'Its buy moved the price 6.92%';
     expect(moved([thin(11.4)])).toEqual([line, 'Cost of moving the price $11']);
     expect(moved([FOMO, thin(30)])).toEqual([line, 'Cost of moving the price $30']);
-    expect(moved([FOMO, thin(0.4)])).toEqual([line, 'Cost of moving the price under $1']);
+    expect(moved([FOMO, thin(0.4)])).toEqual([line, 'Cost of moving the price $0.40']);
     // Суммы нет — нет и строки.
     for (const none of [[], [FOMO], [thin(0)]]) expect(moved(none)).toEqual([line]);
     expect(moved([thin(11.4)], null)).toEqual(['Its buy moved the price Not measured']);

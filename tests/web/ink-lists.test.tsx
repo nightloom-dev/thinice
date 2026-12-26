@@ -42,7 +42,7 @@ test('исходы: выбор отдаёт id, выбранный отмече�
   expect(shown.match(/ti-stroke-ring/g)).toHaveLength(1);
   expect(text(shown)).toContain('You sell first $940');
   // Меньше доллара — не ноль.
-  expect(text(shown)).toContain('All big sellers sell first under $1');
+  expect(text(shown)).toContain('All big sellers sell first $0.40');
 });
 
 test('исход без суммы не нажимается: ждём — пусто, посчитать не удалось — «Not checked»', () => {
@@ -222,7 +222,7 @@ test('у каждой ошибки свой рисунок, название и 
 
 test('ошибка: убыток не посчитан — словами, меньше доллара — не ноль', () => {
   expect(text(html(<Mistake kind="tilt" detail="Bought again." costUsd={null} />))).toBe('Tilt Bought again. Cost not checked');
-  expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0.4} />))).toBe('FOMO Bought high. under $1 lost');
+  expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0.4} />))).toBe('FOMO Bought high. $0.40 lost');
   expect(text(html(<Mistake kind="fomo" detail="Bought high." costUsd={0} />))).toBe('FOMO Bought high. cost nothing');
 });
 

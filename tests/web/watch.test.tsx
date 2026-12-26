@@ -224,6 +224,14 @@ describe('вкладка Watching', () => {
     expect(text(list(coin({ linkedPct: 12 }), coin({}, { coinType: '0x2::b::B' })))).toContain('Watching 2 coins, 1 changed 1 coin changed. Check now');
   });
 
+  test('меньше доллара — с центами: и прошлая сумма, и новая, и разница', () => {
+    const cheap = coin({ backUsd: 0.4 }, { amountUsd: 1, was: { ...SNAPSHOT, backUsd: 0.97 } });
+    expect(text(list(cheap))).toContain('$0.57 less comes back than at first.');
+    expect(text(list(cheap))).toContain(`${SHORT} was $0.97 $0.40 ${BACK}`);
+    put(cheap);
+    expect(mount(<News />).textContent).toContain('LOFI: Less comes back. $0.97 $0.40 back for $1, if you sell first.');
+  });
+
   test('право стало хуже — заголовок об этом, деньги во фразе; в строке право отдельно и печатью, не серым', () => {
     const rights = (part: Partial<Snapshot['rights']>) => ({ rights: { ...SNAPSHOT.rights, ...part } });
     const markup = list(coin({ backUsd: 103 }), coin(rights({ mint: 'warn' }), { coinType: '0x2::b::B' }));

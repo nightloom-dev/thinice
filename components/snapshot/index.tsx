@@ -6,7 +6,7 @@ import { Button } from '../ink/forms.tsx';
 import { type Ice, iceOf } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { outcomeLevel } from '../token-screen/model';
-import { BADGES, day, outcomeText, tokenHref, typeParts, usd, usdFloor } from '../ui';
+import { BADGES, day, outcomeText, tokenHref, typeParts, usd, usdFloor, usdSmall } from '../ui';
 
 /** Символ — недоверенный ввод: бывает пустым и любой длины, а текст с ним уходит в пост и в заголовок ответа. */
 export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${symbol.slice(0, 40)}…` : symbol || 'Token');
@@ -27,7 +27,7 @@ export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: 'you' |
 /** Одна фраза для поста и описания страницы. Условие цены — полное (SPEC §2); вместе со ссылкой помещается в пост X. */
 export function summary(card: CardSnapshot) {
   const { sumUsd, outcome } = mainSum(card);
-  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card)}. ${usd(sumUsd)} comes back${outcome ? condition(card) : ''}.`;
+  return `${symbolOf(card)}, ${usd(card.amountUsd)} in: ${wordOf(card)}. ${usdSmall(sumUsd)} comes back${outcome ? condition(card) : ''}.`;
 }
 
 /** Условие главной суммы сразу за процентом. */
@@ -63,9 +63,9 @@ export function figures(card: CardSnapshot): Figure[] {
   if (unsellable(card)) return labels.map((label) => ({ label, value: 'Can’t be sold' }));
   return [
     { label: labels[0], ...iceHolds(card) },
-    { label: labels[1], value: usd(card.returnedUsd), note: BEFORE },
+    { label: labels[1], value: usdSmall(card.returnedUsd), note: BEFORE },
     // Причину пустой очереди снимок не хранит: называем все возможные, в том числе неудачную проверку кошельков.
-    queueUsd !== null ? { label: labels[2], value: usd(queueUsd) } : {
+    queueUsd !== null ? { label: labels[2], value: usdSmall(queueUsd) } : {
       label: labels[2], value: 'Not checked', note: verdict.preliminary ? 'Linked wallets were not checked.'
         : 'Linked wallets were not found or could not be checked, or the price curve does not cover them.',
     },

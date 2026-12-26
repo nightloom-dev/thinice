@@ -21,10 +21,10 @@ const EMOJI = /\p{Extended_Pictographic}|\p{RI}|\p{EMod}|[\u{E0020}-\u{E007F}]|\
 
 /** Цифра для картинки: подпись короче страничной, «you keep» говорит сама сумма — «$968 back». Сноска — только если без неё цифра врёт. */
 function brief({ label, value, note }: Figure, { verdict }: CardSnapshot): Figure {
-  const sum = value.startsWith('$');
+  const sum = value.includes('$');   // и «under $0.01»
   if (!label.startsWith('You keep')) return { label, value, note: sum && verdict.level !== 'solid' ? 'if you sell first' : undefined };
-  // Кошельков могло и не быть: одно «Not checked» было бы неправдой.
-  return { label: label.replace('You keep if', 'If'), value: sum ? `${value} back` : value, note: note && !sum && !verdict.preliminary ? 'or none were found' : undefined };
+  // Кошельков могло и не быть: одно «Not checked» было бы неправдой. «under $0.01 back» шире колонки: там — без «back».
+  return { label: label.replace('You keep if', 'If'), value: value.startsWith('$') ? `${value} back` : value, note: note && !sum && !verdict.preliminary ? 'or none were found' : undefined };
 }
 
 export function tokenDrawing(card: CardSnapshot): Drawing {

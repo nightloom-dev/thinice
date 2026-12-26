@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
-import { count, inPen, usd, usdSmall } from '../ink/pen.ts';
+import { count, inPen, roundUsd, usd, usdSmall } from '../ink/pen.ts';
 import { Notice, Verdict } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { CoinType, tokenHref, utc } from '../ui';
@@ -129,7 +129,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
   const changed = rows.filter(({ found }) => found?.changes.length).length;
   const quiet = rows.every(({ found }) => found && !found.changes.length && !found.gaps.length);
   const moves = rows.flatMap(({ found }) => (found?.sum ? [found.sum.back - found.sum.amount] : []));
-  const difference = Math.round(moves.reduce((all, by) => all + by, 0));
+  const total = moves.reduce((all, by) => all + by, 0), difference = roundUsd(Math.abs(total));
   const less = moves.filter((by) => by < 0).length;
   const more = moves.length - less;
   // Есть и «меньше», и «больше»: называем потерю, а итог ниже — «in total», чтобы с ней не спорил.
@@ -146,7 +146,7 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
     <>
       <Verdict title={`Watching ${count(coins.length, 'coin')},`} say={say} busy={!changed && !quiet && !!progress}
         reason={difference === 0 ? told
-          : <><b>{usd(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. {told}</>} />
+          : <><b>{usdSmall(difference)} {total < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. {told}</>} />
       <div className="btns"><Button variant="primary" disabled={!!progress} onClick={onCheck}>Check now</Button></div>
       <p className="fine" role="status">{progress ? `Checking ${progress.done + 1} of ${progress.all}.` : 'We check when you open this page.'}</p>
       <Log head={['Last check', 'Coin', 'Comes back if you sell first']} rows={rows.map(({ coin, last, found }) => {

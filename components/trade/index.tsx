@@ -7,7 +7,7 @@ import { TradeChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
-import { cx, iceState, inPen, percent, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { cx, iceState, inPen, percent, roundUsd, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
@@ -34,7 +34,7 @@ function finding({ diagnoses, unchecked }: TradeReport, mine: boolean): { say: s
   // Цена ошибки — самый дорогой диагноз, не сумма (contracts/wallet.md).
   const [worst, ...others] = diagnoses.filter((d) => d.costUsd !== null).sort((a, b) => b.costUsd! - a.costUsd!);
   const cost = worst?.costUsd ?? null;
-  // Есть непосчитанный диагноз — известная цена лишь нижняя граница; «at least under $1» не говорим.
+  // Есть непосчитанный диагноз — известная цена лишь нижняя граница; меньше доллара она ни о чём не говорит.
   const partial = others.length + 1 < diagnoses.length;
   if (!worst || cost === null || (partial && cost < 1)) {
     return { say: 'cost not checked', note: 'The cost of this mistake is not counted: it depends on later sales.', cost: null };
@@ -48,8 +48,9 @@ function finding({ diagnoses, unchecked }: TradeReport, mine: boolean): { say: s
     others.length > 0 && 'Only the costliest mistake is counted.',
     worst.estimate && 'This is an estimate.',
   ].filter(Boolean);
-  const about = partial ? 'at least ' : worst.estimate && cost >= 1 ? 'about ' : '';
-  return { say: `${about}${usdSmall(cost)} lost to ${LOST_TO[worst.kind]}`, note: notes.join(' '), cost, told };
+  const sum = usdSmall(cost);
+  const about = partial ? 'at least ' : worst.estimate && !sum.startsWith('under') ? 'about ' : '';
+  return { say: `${about}${sum} lost to ${LOST_TO[worst.kind]}`, note: notes.join(' '), cost, told };
 }
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -85,7 +86,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
   const amount = swap?.usd ?? null;
   const later = dayLater(report, detail);
   // Разница — между теми же округлёнными суммами, что стоят на экране.
-  const change = later === undefined || amount === null ? 0 : Math.round(later) - Math.round(amount);
+  const change = later === undefined || amount === null ? 0 : roundUsd(later) - roundUsd(amount);
   const thinIce = diagnoses.find((d) => d.kind === 'thin_ice')?.costUsd;
   const fee = poolFeePct === null ? 'Not checked' : percent(poolFeePct);
   return (
@@ -107,7 +108,7 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
         </Went>
         {later !== undefined && (
           <Went name="24 hours later" note="The same tokens at the price then, on paper.">
-            {usdSmall(later)}{change !== 0 && <Pen>{`${usd(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`}</Pen>}
+            {usdSmall(later)}{change !== 0 && <Pen>{`${usdSmall(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`}</Pen>}
           </Went>
         )}
       </tbody>

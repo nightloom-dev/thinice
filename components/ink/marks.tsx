@@ -2,7 +2,7 @@
 // Перо: штрихи, рукописный текст и измерение ширины строк. Печатью — чужие слова, пером — то, что посчитали мы (ADR-0031).
 import Link from 'next/link';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { cx, type Ice, iceState, penText, STROKE, usd } from './pen.ts';
+import { cx, type Ice, iceState, penText, STROKE, usdSmall } from './pen.ts';
 
 /** Штрих поверх текста. Для чтения с экрана его нет: новое число всегда написано рядом. */
 export const Over = ({ d, ring, width, live }: { d: string; ring?: boolean; width?: string; live?: string }) => (
@@ -89,7 +89,7 @@ export function Struck({ amountUsd, backUsd, state, blocked, small, narrow, live
   const through = how === 'through';
   return (
     <span className="ti-struck">
-      {children ?? (amountUsd === undefined ? null : usd(amountUsd))}
+      {children ?? (amountUsd === undefined ? null : usdSmall(amountUsd))}
       {how === 'around' ? <Around /> : <Over d={STROKE[through && (small || narrow) ? 'throughSmall' : how]} ring={how === 'ring'} width={small ? (through ? '1.5px' : '2px') : undefined} live={live ? how : undefined} />}
     </span>
   );

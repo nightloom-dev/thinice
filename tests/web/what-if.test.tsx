@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { start } from '../../components/ink/candles.ts';
 import { Chart, lastStep } from '../../components/ink/chart.tsx';
 import { penWidth, printWidth } from '../../components/ink/marks.tsx';
-import { usd } from '../../components/ink/pen.ts';
+import { usd, usdSmall } from '../../components/ink/pen.ts';
 import { inTurn, runScenario, type ScenarioEvent, steps } from '../../components/token-screen/scenario.ts';
 import { buy, priceDropPct, priceRisePct } from '../../lib/curve.ts';
 import type { Candle, Curves } from '../../src/contracts';
@@ -206,9 +206,9 @@ describe.each([335, 1200])('ширина %i', (width) => {
 
 test.each([335, 619, 620, 999, 1200])('своя продажа подписана целиком при ширине %i', (width) => {
   const unknown = [{ ...holder, tokens: NaN }];
-  for (const over of [{ before: unknown }, { amountUsd: 19_990, before: outcomes.you }]) {
+  for (const over of [{ before: unknown }, { amountUsd: 19_990, before: outcomes.you }, { amountUsd: 0.4, before: outcomes.you }]) {
     const [sale] = notes(chart(over, width));
-    expect(sale!.words.replaceAll('\n', ' ')).toBe(over.amountUsd ? `you sell, ${usd(run(over).exitUsd!)}` : 'you sell Not checked');
+    expect(sale!.words.replaceAll('\n', ' ')).toBe(over.amountUsd ? `you sell, ${usdSmall(run(over).exitUsd!)}` : 'you sell Not checked');
     expect(sale!.x + sale!.w).toBeLessThanOrEqual(width);
   }
 });
