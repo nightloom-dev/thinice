@@ -1418,7 +1418,7 @@ test('отступы: «Explanation» не прижат к фактам, ссы�
   const css = readFileSync('components/ink/screens.css', 'utf8');
   expect(css).toMatch(/\.explained \{[^}]*margin-top: var\(--space-4\)/);
   expect(css).toMatch(/\.own-open \+ \.map-open \{[^}]*margin-top: 24px/);
-  // Под «Share» и под «Explanation» отступ не складывается со вторым таким же: там уже пустая строка карточки и отступ подвала.
+  // Под «Share» и под «Explanation» отступ не складывается со вторым таким же: там уже пустая строка карточки и отступ низа страницы.
   expect(css).toMatch(/^ {2}\.wide:not\(\[hidden\]\):has\(> \.tools\) \+ \.facts \{ margin-top: var\(--space-3\); \}$/m);
   expect(css).toMatch(/\.explained \{[^}]*padding-bottom: 0;/);
   // Последней строкой фразы не остаётся одно слово.

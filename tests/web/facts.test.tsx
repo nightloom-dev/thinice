@@ -614,7 +614,7 @@ describe('ссылки внутри текста', () => {
   });
 
   test('нажать можно на 40 px, и соседние не перекрываются', () => {
-    const zone = Number(css.match(/^:is\(\.foot, \.detail, \.holders \.fine\) a:not\(\.ti-btn\)::after \{[^}]*height: max\(100%, (\d+)px\); transform: translateY\(-50%\); \}$/m)![1]);
+    const zone = Number(css.match(/^:is\(\.detail, \.holders \.fine\) a:not\(\.ti-btn\)::after \{[^}]*height: max\(100%, (\d+)px\); transform: translateY\(-50%\); \}$/m)![1]);
     expect(zone).toBeGreaterThanOrEqual(40);
     // Список адресов: строка не ниже зоны.
     expect(Number(css.match(/:is\(\.holders, \.detail\) details li \{ line-height: (\d+)px; \}/)![1])).toBeGreaterThanOrEqual(zone);

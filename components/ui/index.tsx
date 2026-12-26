@@ -1,5 +1,4 @@
-// Общие слова, суммы, адреса и подвал экранов. Вид — части components/ink/ (ADR-0031).
-import Link from 'next/link';
+// Общие слова, суммы и адреса экранов. Вид — части components/ink/ (ADR-0031).
 import { Fragment } from 'react';
 import type { Stamp, Status, Verdict } from '../../src/contracts';
 import { shortAddress, usd, usdSmall } from '../ink/pen.ts';
@@ -79,11 +78,4 @@ export function CoinType({ children: type }: { children: string }) {
   return <code title={type}>{typeParts(shortType(type))}</code>;
 }
 
-export function Footer() {
-  return (
-    <footer className="foot">
-      <p>Not an official Lofi product. Not financial advice. <Link href="/privacy">Privacy</Link></p>
-      <div>Market data by <a href="https://www.geckoterminal.com">GeckoTerminal</a></div>
-    </footer>
-  );
-}
+export { Footer } from './footer';

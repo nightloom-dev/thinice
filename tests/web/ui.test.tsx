@@ -3,6 +3,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import CheckPage from '../../app/check/page';
 import RootLayout from '../../app/layout';
+import HomePage from '../../app/page';
 import PostPage from '../../app/post/page';
 import WalletHomePage from '../../app/w/page';
 import PrivacyPage from '../../app/privacy/page';
@@ -11,6 +12,7 @@ import { TopBar } from '../../components/top-bar';
 import { Purse } from '../../components/top-bar/purse';
 import { CoinType, DOT, Footer, StampLabel, typeParts } from '../../components/ui';
 import type { CardSnapshot, Stamp } from '../../src/contracts';
+import { fontWidth } from './font';
 import { gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
@@ -39,10 +41,8 @@ test('строка не начинается с «·»: перед точкой 
   expect(code.filter((line) => line.includes(' · '))).toEqual([]);
 });
 
-test('подвал: «Privacy» в одной строке с текстом; у примеров под полем черта одинакова у всех четырёх', () => {
+test('у примеров под полем черта одинакова у всех четырёх', () => {
   const css = readFileSync('components/ink/screens.css', 'utf8');
-  expect(css).toMatch(/^\.foot \{ display: grid; grid-template-columns: minmax\(max-content, 5fr\)/m);
-  expect(css).not.toMatch(/\.foot p \{[^}]*max-width/);
   expect(css).toContain(':is(.hint, .tries, .connect .examples) button { display: block;');
   expect(css).not.toMatch(/\.tries[^{]*:last-child/);
 });
@@ -54,11 +54,62 @@ test('тип монеты переносится только перед «::»:
   expect(html(<>{typeParts('LOFI')}</>)).toBe('LOFI');
 });
 
-test('подвал дословно, layout даёт его каждой странице', () => {
-  expect(text(html(<Footer />))).toBe('Not an official Lofi product. Not financial advice. PrivacyMarket data by GeckoTerminal');
-  expect(html(<Footer />)).toContain('Market data by <a href="https://www.geckoterminal.com">GeckoTerminal</a>');
-  expect(html(<Footer />)).toContain('<a href="/privacy">Privacy</a>');
-  expect(html(<RootLayout>page</RootLayout>)).toContain(`page${html(<Footer />)}`);
+describe('подвал', () => {
+  afterEach(() => { at.path = '/'; });
+  const css = readFileSync('components/ui/footer.css', 'utf8');
+  const links = (markup: string) => [...markup.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, name]) => [name, href]);
+
+  test.each(['/', '/privacy', '/v/x'])('на %s стоит после страницы', (path) => {
+    at.path = path;
+    const footer = html(<Footer />);
+    expect(footer).toMatch(/^<footer /);
+    expect(html(<RootLayout>page</RootLayout>)).toContain(`page${footer}</body>`);
+    // Края — как у страницы над ним: у лендинга рамки нет.
+    expect(footer.includes('class="foot ti-page frame"')).toBe(path !== '/');
+  });
+
+  // Последние три — «не найдено».
+  test.each(['/check', '/t/x', '/t/x/map', '/w', '/w/0xa1', '/w/tx/x', '/post', '/agents', '/v', '/v/x/y', '/_not-found'])('на %s его нет', (path) => {
+    at.path = path;
+    expect(html(<RootLayout>page</RootLayout>)).toContain('<body>page</body>');
+  });
+
+  test('слова и ссылки: только те, у которых есть адрес', () => {
+    const footer = html(<Footer />);
+    expect(footer).toContain('Print is what they tell you. <span class="ti-pen pen-value" data-ink="word">pen is what is true</span>');
+    expect(links(footer)).toEqual([
+      ['Check a trade', '/check'], ['Trade', '/check'], ['Wallet', '/w'], ['X posts', '/post'],
+      ['API and MCP', '/agents'], ['Source code', 'https://github.com/nightloom-dev/thinice'],
+      ['Privacy', '/privacy'], ['CLAY Hackathon III', 'https://hackathon.lofitheyeti.com'], ['GeckoTerminal', 'https://www.geckoterminal.com'], ['Back to top', '#top'],
+    ]);
+    expect([...footer.matchAll(/<p[^>]*>(.*?)<\/p>/g)].map(([, line]) => text(line!)).slice(1)).toEqual([
+      '© 2026 THINICE', 'Privacy', 'Made for CLAY Hackathon III', 'Not an official Lofi product. Not financial advice.', 'Market data by GeckoTerminal', 'Back to top',
+    ]);
+    expect(text(footer)).not.toMatch(/demo/i);
+  });
+
+  test('«Back to top» — настоящая ссылка: Enter и прыжок без движения даёт браузер, своего id="top" на страницах нет', () => {
+    expect(html(<Footer />)).toContain('<a href="#top">Back to top</a>');
+    for (const page of [<HomePage key="home" />, <PrivacyPage key="privacy" />]) expect(html(page)).not.toContain('id="top"');
+  });
+
+  test('нажать можно на 44 px, на 320 px ничего не шире страницы, строка пером не переносится', () => {
+    expect(readFileSync('components/ink/tokens.css', 'utf8')).toMatch(/--space-2: 12px;[^]*--control: 44px;/);
+    for (const rule of ['li a { display: block;', '.foot-bar a { display: inline-block;']) expect(css).toMatch(new RegExp(`${rule.replaceAll('.', '\\.')}[^}]*line-height: var\\(--control\\);`));
+    const print = fontWidth('public/fonts/besley-400.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+    const page = 320 - 2 * 20, column = (page - 12) / 2;
+    expect(css).toContain('nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-2); }');
+    for (const name of ['Trade', 'Wallet', 'X posts', 'API and MCP', 'Source code']) expect(print(name) * 19, name).toBeLessThanOrEqual(column);
+    for (const line of ['Made for CLAY Hackathon III', 'Market data by GeckoTerminal']) expect(print(line) * 16, line).toBeLessThanOrEqual(page);
+    expect(pen('pen is what is true') * 38).toBeLessThanOrEqual(page);
+    // Две колонки — от этой ширины; 16 px берёт полоса прокрутки.
+    const two = Number(css.match(/@media \(max-width: (\d+)px\)/)![1]) + 1 - 16;
+    expect(pen('pen is what is true') * 38).toBeLessThanOrEqual((two * (1 - 2 * 0.0333) - 48) * 5 / 12);
+  });
+
+  test('без подвала последнее на экране не прилипает к краю', () => {
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^main \{ padding-block: var\(--space-4\) calc\(var\(--space-5\) \* 1\.6\); \}$/m);
+  });
 });
 
 test('политика приватности называет сроки хранения', () => {
