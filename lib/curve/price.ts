@@ -1,19 +1,8 @@
 // Marginal price along the curves: contracts/curve.md, ADR-0027. One walk over the grid serves the price change,
 // the depth and the bands.
 import type { Curves } from '../../src/contracts/curve.ts';
-import { sell } from './formulas.ts';
-import { snapToTop } from './interpolate.ts';
-
-type Node = [x: number, price: number];
-
-// Between nodes the price is linear in x, before the first one it is flat. Past the last one: null.
-function priceAt(nodes: Node[], x: number): number | null {
-  const i = nodes.findIndex(([nx]) => nx >= x);
-  const right = nodes[i];
-  if (!right) return null;
-  const left = nodes[i - 1];
-  return left ? left[1] + ((x - left[0]) / (right[0] - left[0])) * (right[1] - left[1]) : right[1];
-}
+import { sell, soldAtMostUsd } from './formulas.ts';
+import { linear, type Node, snapToTop } from './interpolate.ts';
 
 // A chord's slope is the price near its middle; the chord from zero gives the price of the first point.
 // The last point gets p² / p_left, which is exact for constant liquidity (SPEC §11.2); edge keeps it from
@@ -32,7 +21,7 @@ function priceNodes(
   const start = nodes[0]?.[1];
   if (start !== undefined && Number.isFinite(p)) {
     // p = 0 is the flat tail of S, where p_left may be 0 too.
-    const end = p === 0 ? 0 : (p * p) / priceAt(nodes, points.at(-2)?.[0] ?? 0)!;
+    const end = p === 0 ? 0 : (p * p) / linear(nodes, points.at(-2)?.[0] ?? 0)!;
     nodes.push([x0, edge(end, start)]);
   }
   return nodes;
@@ -45,13 +34,22 @@ const buyNodes = (c: Curves) => priceNodes(c.buy.map((p) => [p.usd, p.tokens]), 
 function priceRatio(nodes: Node[], x: number): number | null {
   if (x === 0) return 1;
   if (!(x > 0)) return null;
-  const price = priceAt(nodes, snapToTop(x, nodes.at(-1)?.[0] ?? 0));
+  const price = linear(nodes, snapToTop(x, nodes.at(-1)?.[0] ?? 0));
   return price === null ? null : price / nodes[0]![1];
 }
 
 export function priceDropPct(c: Curves, tokens: number): number | null {
   const ratio = priceRatio(sellNodes(c), tokens);
   return ratio === null ? null : (1 - ratio) * 100;
+}
+
+// Past the grid (ADR-0037): the price falls at least this much, by the same two limits as exitAtMostUsd.
+// null: inside the grid, or the amount is unknown.
+export function priceDropAtLeastPct(c: Curves, tokens: number, tvlUsd: number): number | null {
+  const nodes = sellNodes(c);
+  const top = nodes.at(-1);
+  if (!top || !(tokens > top[0])) return null;
+  return (1 - Math.min(top[1], soldAtMostUsd(c, tokens, tvlUsd)! / tokens) / nodes[0]![1]) * 100;
 }
 
 export function priceRisePct(c: Curves, usd: number): number | null {

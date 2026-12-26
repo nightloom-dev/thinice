@@ -7,10 +7,10 @@ import {
 } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
-import { cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
+import { backText, cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
-import type { noSafeAmount } from '../safe';
-import { exitUsd, outcomeLevel } from '../token-screen/model';
+import { type Exit, exitOf, type noSafeAmount } from '../safe';
+import { outcomeLevel } from '../token-screen/model';
 import { StampLabel, usdCents as usd, usdFloor, usdSmall } from '../ui';
 import type { Held, SwapState } from './send';
 
@@ -82,30 +82,35 @@ export interface PlanScenario {
   tokens: number;                      // сколько монет продано до тебя; NaN — неизвестно
   kept: number;                        // доля выручки: SUI упал — меньше 1, продажи закрыты — 0
   backUsd?: number | null;             // сумма заголовка: за всю сумму сразу вернётся она
+  atMost?: boolean;                    // она — предел сверху (ADR-0037)
+  tvlUsd?: number;                     // денег в пулах: предел за краем кривой
+  more?: boolean;                      // продавцов может быть больше, чем `tokens`
   story: string;                       // «if price returns … and linked wallets sell first»
 }
 const SELL_FIRST: PlanScenario = { tokens: 0, kept: 1, story: 'if price returns to where it was before you bought' };
 
-/** Сумма со всех шагов плана; null — кривая не отвечает, undefined — сценарий ещё считается. */
-type Counted = number | null | undefined;
+/** Сумма со всех шагов плана; usd: null — кривая не отвечает, undefined — сценарий ещё считается. */
+type Counted = Exit | undefined;
 function comesBack(curve: CurveResponse, { id, usd: each, steps }: PlanOption, scenario: PlanScenario | null): Counted {
   if (!scenario) return undefined;
-  const { tokens, kept, backUsd } = scenario;
-  if (id === 'yours' && backUsd !== undefined) return backUsd;
-  if (kept === 0) return 0;
+  const { tokens, kept, backUsd, atMost, tvlUsd = 0, more } = scenario;
+  if (id === 'yours' && backUsd !== undefined) return { usd: backUsd, atMost };
+  if (kept === 0) return { usd: 0 };
   // Раньше продают другие — на руках монеты всех частей. Никто — части выходят по одной, цена между ними возвращается.
   const exits = tokens === 0 ? steps : 1;
   const bought = buy(curve, each);
-  const back = bought === null ? null : exitUsd(curve, each, tokens, bought * (steps / exits));
-  return back === null ? null : exits * back * kept;
+  const back: Exit = bought === null ? { usd: null } : exitOf(curve, each, tokens, tvlUsd, { holding: bought * (steps / exits), more });
+  return back.usd === null ? back : { ...back, usd: exits * back.usd * kept };
 }
 function atRisk(curve: CurveResponse, plan: PlanOption, scenario: PlanScenario | null): Counted {
   const back = comesBack(curve, plan, scenario);
-  return back == null ? back : Math.max(0, plan.steps * plan.usd - back);
+  return back?.usd == null ? back : { ...back, usd: Math.max(0, plan.steps * plan.usd - back.usd) };
 }
-const counted = (sum: Counted) => (sum === undefined ? '…' : sum === null ? 'Not checked' : usdSmall(sum));
+const counted = (sum: Counted) => (sum === undefined ? '…' : sum.usd === null ? 'Not checked' : backText(sum.usd, sum.atMost));
+/** Возвращается меньше предела — значит, под риском больше остального. */
+const risked = (sum: Counted) => (sum?.atMost && sum.usd !== null ? `over ${usd(Math.floor(sum.usd))}` : counted(sum));
 const Risk = ({ sum, size = 'value', after }: { sum: Counted; size?: 'value' | 'small'; after?: string }) =>
-  (sum == null ? counted(sum) : <Pen size={size}>{counted(sum)}{after}</Pen>);
+  (sum?.usd == null ? counted(sum) : <Pen size={size}>{risked(sum)}{after}</Pen>);
 
 const Row = ({ name, long, children }: { name: string; long?: boolean; children: ReactNode }) => (
   <div><dt>{name}</dt><dd className={long ? 'long' : undefined}>{children}</dd></div>
@@ -313,7 +318,7 @@ function PlanBody({ curve, scenario, token, amountUsd, choice, blocked, limits, 
   // Свою сумму заменили — она зачёркнута тем жестом, какого стоит её потеря в этом сценарии, но не «держит».
   const gesture = (c: CurveResponse) => {
     const known = scenario ?? SELL_FIRST;
-    const back = comesBack(c, yours, known) ?? NaN;
+    const back = comesBack(c, yours, known)?.usd ?? NaN;
     const first = known.tokens === 0;
     return iceOf(outcomeLevel(amountUsd, back, first ? back : returnedUsd(c, amountUsd), !first), true);
   };
@@ -329,7 +334,7 @@ function PlanBody({ curve, scenario, token, amountUsd, choice, blocked, limits, 
             : usd(amountUsd)}
         </Row>
         <Row name="At risk">
-          {struck && lost != null && <><Struck state={struck} small>{usdSmall(lost)}</Struck> </>}
+          {struck && lost?.usd != null && <><Struck state={struck} small>{risked(lost)}</Struck> </>}
           <Risk sum={curve ? atRisk(curve, plan, scenario) : undefined} />
         </Row>
         {GUARDS.map(([key, name, range]) => (

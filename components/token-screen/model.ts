@@ -1,6 +1,6 @@
 // Сборка экрана токена: из ответов маршрутов — то, что получают блоки. Без сети и React.
-import { depthUsd, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
-import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
+import { depthUsd, sell } from '../../lib/curve.ts';
+import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT, QUEUE_PRESETS_PCT } from '../../lib/thresholds.ts';
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
@@ -9,7 +9,7 @@ import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, Stamp, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
-import { noSafeAmount, safetyOf } from '../safe';
+import { type Exit, exitOf, exitUsd, noSafeAmount, proven, safetyOf } from '../safe';
 
 /** Ответ на запрос про конкретную сумму и очередь: для других он не годится. */
 export interface Asked<T> extends Remote<T> { amountUsd: number; x: QueueSource }
@@ -32,8 +32,8 @@ export interface ScreenState {
   explain?: Remote<ExplainResponse> & { amountUsd: number; post?: Post };
 }
 
-/** Сколько вернётся пользователю, если продавец выйдет первым; usd = null — посчитать нельзя. */
-interface IfFirst { usd: number | null; stamp?: Stamp }
+/** Сколько вернётся, если продавец выйдет первым. */
+interface IfFirst extends Exit { stamp?: Stamp }
 interface Sellers { groups: Record<string, IfFirst>; holder?: IfFirst }
 
 /** Четыре исхода (ADR-0027) и доля выпуска (SPEC §6.3). */
@@ -159,14 +159,6 @@ export function reopened(s: ScreenState, amountUsd: number): ScreenState {
   };
 }
 
-/** Сколько вернётся, если `tokens` проданы раньше: в «Holding» — S(X + Q) − S(X), без покупки. */
-export function exitUsd(c: Curves, amountUsd: number, tokens: number, holding?: number): number | null {
-  if (holding === undefined) return queueUsd(c, amountUsd, tokens);
-  const before = sell(c, tokens);
-  const after = sell(c, tokens + holding);
-  return before === null || after === null ? null : after - before;
-}
-
 /**
  * Уровень исхода для жеста (DESIGN.md «Принцип»): свой выход `own` — по потере, исход за чужими продажами — по порогам
  * очереди и не мягче своего: меньшая потеря не хуже большей.
@@ -200,8 +192,7 @@ export function model(s: ScreenState) {
   const clusterTokens = linked ? coins(linked.tokens) : null;
   const clustersSupplyPct = counted ? linkedPct(counted) : null;
 
-  // Кошельки проверены не до конца: сумма за найденной частью группы была бы ложной. Строки «linked» и «all» стоят без неё,
-  // выбрать их нельзя.
+  // Кошельки проверены не до конца: за «linked» и «all» продавцов не меньше найденных, и сумма за найденными — предел сверху.
   const partial = counted?.check.status === 'unknown';
   const uncounted = (id: OutcomeId) => partial && (id === 'linked' || id === 'all');
   // Крупная доля создателя: рядом с ней «Safe» верно, только если продать раньше него.
@@ -216,7 +207,9 @@ export function model(s: ScreenState) {
     ...(counted && (partial || creatorAlone || sellers(counted).length > 1) ? ['all' as const] : []),
   ];
   const initial: OutcomeId = linked && !partial ? 'linked' : 'you';
-  const shown = s.outcome !== undefined && (typeof s.outcome === 'number' || (found.includes(s.outcome) && !uncounted(s.outcome))) ? s.outcome : initial;
+  // Никого из продавцов не нашли, а проверили не всех: сказать об исходе нечего, выбрать его нельзя.
+  const missing = (id: OutcomeId) => uncounted(id) && !(id === 'linked' ? linked : sellers(counted!).length);
+  const shown = s.outcome !== undefined && (typeof s.outcome === 'number' || (found.includes(s.outcome) && !missing(s.outcome))) ? s.outcome : initial;
   const x = sourceOf(shown, clusters.data);
   const base = baseSource(clusters.data);
   const queueReady = typeof shown === 'number' || !!clusters.data || !!clusters.error;
@@ -239,8 +232,13 @@ export function model(s: ScreenState) {
     const quote = who.length > 1 ? undefined : quoteFor(who[0] ?? base);
     return quote && { usd: who.length ? quote.queueUsd : quote.returnedUsd, stamp: quote.stamp };
   };
-  const fromCurve = !curves ? null : holding === undefined ? returnedUsd(curves, amountUsd) : sell(curves, holding);
   const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
+  const tvlUsd = token.data?.liquidity.tvlUsd ?? 0;
+  const back = (tokens: number, quote?: { usd: number | null; stamp: Stamp }, more?: boolean): IfFirst => {
+    const sum = curves ? exitOf(curves, amountUsd, tokens, tvlUsd, { holding, quote, more }) : { usd: quote?.usd ?? null };
+    // Предел считает кривая, даже когда котировка пришла: она отказала.
+    return { ...sum, stamp: (sum.atMost && quote?.usd == null ? undefined : quote?.stamp) ?? curves?.stamp };
+  };
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
   const judged = quoteFor(base);
   const noMarket = s.curve.error?.code === 'NO_MARKET';
@@ -251,21 +249,22 @@ export function model(s: ScreenState) {
   if (tokenSettled && (curves || s.curve.error)) {
     // Для decide() null — «кластера нет». Кластер есть, но очередь не посчитать — NaN: лёд не зелёный. Найденная часть
     // группы вердикт не смягчает: потеря не меньше её. Не посчитать и её — причиной останется сама проверка.
-    const clusterQueueUsd = clusterTokens === null ? null
-      : (judged ? judged.queueUsd : afterOthers(clusterTokens)) ?? (partial ? null : NaN);
+    const queue = clusterTokens === null ? undefined : back(clusterTokens, quoted([base]));
+    const clusterQueueUsd = !queue ? null : proven(queue, amountUsd, CRACKING_QUEUE_LOSS_PCT) ?? (partial ? null : NaN);
+    const own = judged ? { usd: judged.returnedUsd } : back(0);
     // Без decimals причина другая, её называет answer.reason.
     if (holding === undefined && Number.isNaN(clusterQueueUsd) && decimals !== null) queueGap = judged?.queueUsd === null ? 'refused' : 'uncovered';
     const input = {
       checks,
       entryUsd: amountUsd,
-      returnedUsd: judged ? judged.returnedUsd : fromCurve,
+      returnedUsd: proven(own, amountUsd, CRACKING_LOSS_PCT),
       clusterQueueUsd,
       clustersSupplyPct,
     };
-    verdict = decide(input);
+    verdict = decide(input, { returned: own.atMost, queue: queue?.atMost });
     // Тексты decide() про выход говорят о покупке, которой здесь нет.
     if (holding !== undefined && verdict.reason.checkId === 'exit' && verdict.reason.lossUsd !== null) {
-      verdict = { ...verdict, reason: { ...verdict.reason, text: `If you sell now, you lose ${usd(verdict.reason.lossUsd)} of your ${usd(amountUsd)}` } };
+      verdict = { ...verdict, reason: { ...verdict.reason, text: `If you sell now, you lose ${own.atMost ? 'at least ' : ''}${usd(verdict.reason.lossUsd)} of your ${usd(amountUsd)}` } };
     }
     sellFirst = decide({ ...input, returnedUsd: amountUsd, clusterQueueUsd: null });
   }
@@ -273,17 +272,17 @@ export function model(s: ScreenState) {
   /** X — сколько монет продано до вас; NaN — продавцы есть, а количество неизвестно. */
   const ahead = (id: OutcomeId): number => {
     if (id === 'you') return 0;
-    if (uncounted(id)) return NaN;
+    if (missing(id)) return NaN;
     if (typeof id === 'number') return info?.supply == null ? NaN : (coins(info.supply) * id) / 100;
     if (id === 'linked') return clusterTokens!;
     return coins(id === 'holder' ? counted!.largestHolder!.tokens : rawSum(sellers(counted!)));
   };
   const outcome = (id: OutcomeId) => {
     const tokens = ahead(id);
-    const quote = id === 'all' || uncounted(id) ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
-    const sum = quote ? quote.usd : id === 'you' ? fromCurve : afterOthers(tokens);
+    const quote = id === 'all' || missing(id) ? undefined : quoted(id === 'you' ? [] : [sourceOf(id, clusters.data)]);
+    const sum = back(tokens, quote, uncounted(id));
     const name = id === 'all' && creatorAlone ? sellsFirst('creator').replace(/^the/, 'The') : outcomeName(id);
-    return { id, name, tokens, usd: sum, quoted: !!quote, stamp: quote?.stamp ?? curves?.stamp };
+    return { id, name, tokens, ...sum, quoted: !!quote && !sum.atMost };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
   const chosen = outcomes.find((o) => o.id === shown)!;
@@ -298,15 +297,15 @@ export function model(s: ScreenState) {
 
   const linkedQueueUsd = outcomes.find((o) => o.id === 'linked')?.usd ?? null;
   // Сколько вернётся пользователю, если продавец выйдет первым. Есть точная котировка за ним — из неё.
-  const first = (tokens: string, source: QueueSource): IfFirst =>
-    quoted([source]) ?? { usd: afterOthers(coins(tokens)), stamp: curves?.stamp };
+  const first = (tokens: string, source: QueueSource) => back(coins(tokens), quoted([source]));
   const holder = clusters.data?.largestHolder;
   const sellersFirst: Sellers = {
     groups: Object.fromEntries((clusters.data?.clusters ?? []).map((c) => [c.id, first(c.tokens, { source: 'cluster', clusterId: c.id })])),
     holder: holder ? first(holder.tokens, { source: 'holder' }) : undefined,
   };
 
-  const known = outcomes.filter((o) => o.usd !== null).sort((a, b) => a.usd! - b.usd!);
+  // За пределом сверху продано больше, чем за любой точной суммой: он и хуже, даже когда из-за округления чуть больше её.
+  const known = outcomes.filter((o) => o.usd !== null).sort((a, b) => Number(!!b.atMost) - Number(!!a.atMost) || a.usd! - b.usd!);
   const worst = known[0];
   // Пока очередь не посчитана или исход один (сравнивать не с чем), «худший случай» не называем.
   const complete = !!counted && outcomes.length > 1 && known.length === outcomes.length;
@@ -335,9 +334,10 @@ export function model(s: ScreenState) {
   const answer = {
     shown: unsellable ? undefined : shown,
     sumUsd: unsellable ? 0 : chosen.usd,
+    atMost: !unsellable && chosen.atMost,
     reason: unsellable ? undefined : reason,
     estimate: !unsellable && shown === 'all',
-    worst: unsellable || worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd! },
+    worst: unsellable || worst === undefined || !complete ? undefined : { outcome: worst.id, usd: worst.usd!, atMost: worst.atMost },
     stamp: chosen.stamp,
     queueGap: unsellable ? undefined : queueGap,
     analysedOnly: !holder?.scannedAt, // без полного обхода держатель — только среди разобранных (ADR-0024)
@@ -348,7 +348,7 @@ export function model(s: ScreenState) {
     rows: rows({ ...s, amountUsd }, curves, counted, linkedQueueUsd),
     /** null — монеты на руках, а цены нет: кривая в пути или отказала. Это не ноль. */
     amountUsd: worthUsd,
-    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, quoted, outcomes, outcome, verdict, counted, partial, report, noMarket,
+    info, decimals, tokenSettled, x, base, queueReady, recurve, curves, tvlUsd, quoted, outcomes, outcome, verdict, counted, partial, report, noMarket,
     sellers: unsellable ? undefined : sellersFirst,
     creator, creatorAlone,
     // Стоимость групп ещё неоткуда взять: нет прав, нет кривой или едет широкая.

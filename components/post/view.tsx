@@ -7,7 +7,7 @@ import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Pen, Struck, Tick } from '../ink/marks.tsx';
-import { cx, type Ice, iceOf, inPen, pct } from '../ink/pen.ts';
+import { backText, cx, type Ice, iceOf, inPen, lossText } from '../ink/pen.ts';
 import { Amount, Back, evenLine, parseUsd } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
@@ -169,20 +169,20 @@ const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The n
 type Model = ReturnType<typeof model>;
 
 /** Сколько вернётся и при каком условии — та же сумма, с которой откроется экран токена. Без `back` — почему её нет. */
-function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, ownUsd, unsellable, counted }: Model): { back?: number; state?: Ice; why?: string } {
+function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, ownUsd, unsellable, counted }: Model): { back?: number; atMost?: boolean; state?: Ice; why?: string } {
   if (unsellable) return { back: 0, state: 'through', why: token.data!.sellable.detail };
   if (curve.error) return { why: curve.error.message };
   if (!verdict || answer.sumUsd === null || answer.shown === undefined) return { why: answer.reason };
   const level = outcomeLevel(amountUsd, answer.sumUsd, ownUsd, answer.shown !== 'you');
   const why = outcomeText(answer.shown, answer.analysedOnly, false, largestLinked(counted)?.wallets.length);
-  return { back: answer.sumUsd, state: iceOf(level, verdict.level !== 'solid'), why };
+  return { back: answer.sumUsd, atMost: answer.atMost, state: iceOf(level, verdict.level !== 'solid' || answer.atMost), why };
 }
 
 /** Доля, безубыток и источник. Про ту же сумму, что рядом или наверху: столько же, сколько даёт breakevenPct(), но и когда раньше продают другие. */
-function BreakEven({ amountUsd, back, unchecked, stamp, coinType }: { amountUsd: number; back: number; unchecked: boolean; stamp?: Stamp; coinType: string }) {
+function BreakEven({ amountUsd, back, atMost, unchecked, stamp, coinType }: { amountUsd: number; back: number; atMost?: boolean; unchecked: boolean; stamp?: Stamp; coinType: string }) {
   return (
     <>
-      <p><b>{pct(back / amountUsd - 1)}</b> of your {usd(amountUsd)} {evenLine((amountUsd / back - 1) * 100)}</p>
+      <p><b>{lossText(back / amountUsd - 1, atMost)}</b> of your {usd(amountUsd)} {evenLine((amountUsd / back - 1) * 100, atMost)}</p>
       {unchecked && <p>Linked wallets were not checked.</p>}
       {stamp && <p className="fine"><StampLabel stamp={stamp} />{DOT}<CoinType>{coinType}</CoinType></p>}
     </>
@@ -206,7 +206,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   if (!state || !m) return <Pen as="p">reading the pool</Pen>;
   const { amountUsd } = state;
   const { answer, info, noMarket, unsellable } = m;
-  const { back, state: ice, why } = exitOf(state, m);
+  const { back, atMost, state: ice, why } = exitOf(state, m);
   const buying = `Buying ${info?.symbol ?? 'this token'}.`;
   if (unsellable) {
     const said = `${buying} ${shortly(why!)}`;
@@ -224,8 +224,8 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   if (waiting) return <Pen as="p">checking the claims</Pen>;
   return (
     <>
-      {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} state={ice} />}
-      <BreakEven amountUsd={amountUsd} back={back} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} stamp={answer.stamp} coinType={coinType} />
+      {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} atMost={atMost} state={ice} />}
+      <BreakEven amountUsd={amountUsd} back={back} atMost={atMost} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} stamp={answer.stamp} coinType={coinType} />
     </>
   );
 }
@@ -236,7 +236,7 @@ function OutcomeChart({ state: { token: { data: token }, amountUsd }, m }: { sta
   if (!token?.liquidity.candles?.at(-1)?.close || !curves || !verdict) return null;
   const events = screenEvents(token, m);
   const at = inTurn(m.unsellable ? ['blocked'] : eventsOf(answer.shown!, events, m.base), lastStep);
-  const scenario = { ...runScenario({ curves, amountUsd, events, at, sellAt: lastStep, quoted: m.quoted }), exitUsd: answer.sumUsd };
+  const scenario = { ...runScenario({ curves, amountUsd, events, at, sellAt: lastStep, quoted: m.quoted, tvlUsd: m.tvlUsd }), exitUsd: answer.sumUsd, atMost: !!answer.atMost };
   return <WhatIfChart bare liquidity={token.liquidity} curves={curves} scenario={scenario} events={events} at={at} />;
 }
 
@@ -251,7 +251,7 @@ function read(checked: Checked) {
   const ready = (!claims.length || !!checked.explain) && (!!state || !hasSum);
   const explain = ready ? checked.explain : undefined;
   const exit = ready && state && m ? exitOf(state, m) : undefined;
-  const back = exit?.back === undefined ? undefined : inPen(exit.back);
+  const back = exit?.back === undefined ? undefined : inPen(backText(exit.back, exit.atMost));
   // Одни слова на два случая: почему суммы нет или она $0 — и при каком условии она вернётся.
   const words = exit?.why && `${shortly(exit.why).replace(/\.$/, '')}.`;
   const [why, condition] = back === undefined || m?.unsellable ? [words, undefined] : [undefined, words];
@@ -300,7 +300,7 @@ export function PostTitle({ checked }: { checked: Checked | null }) {
 export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () => void }) {
   const { lines, rest, lost, text, claims, coin, state, m, hasSum, ready, explain, exit, back, why, statuses, note } = read(checked);
   const symbol = m?.info?.symbol || coin?.coinType.split('::').at(-1);
-  useOpened(coin && symbol ? { what: 'X post', text: `${symbol} for ${usd(coin.amountUsd)}`, back: exit?.back, coin: { ...coin, symbol }, own: true } : undefined);
+  useOpened(coin && symbol ? { what: 'X post', text: `${symbol} for ${usd(coin.amountUsd)}`, back: exit?.atMost ? back : exit?.back, coin: { ...coin, symbol }, own: true } : undefined);
   const found = (claim: number) => {
     const { quote } = claims[claim]!;
     const status = statuses[claim];

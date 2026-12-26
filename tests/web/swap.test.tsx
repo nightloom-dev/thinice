@@ -394,11 +394,10 @@ test('ошибка подключения кошелька — внутри вы
   expect(depths.indexOf(0)).toBe(depths.length - 1);
 });
 
-test('кривая не отвечает на сумму размера: «Not checked», а не «unknown at risk»', () => {
-  // Сетка продажи кончается раньше, чем $20 000 покупки: риск своей суммы не посчитан.
+test('сетка продажи кончается раньше размера: риск назван снизу — «over $…», а не «unknown at risk»', () => {
   const short = { ...CURVE, sell: CURVE.sell.slice(0, 8) };
   const shown = plan(20_000, short);
-  expect(shown).toContain('Your size $20,000 Not checked');
+  expect(shown).toContain('Your size $20,000 over $5,357 at risk');
   expect(shown).not.toMatch(/unknown/i);
 });
 

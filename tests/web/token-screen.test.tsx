@@ -335,11 +335,13 @@ describe('стоимость группы из кривой (ADR-0015, ADR-0018)
     expect(sumOf(after, 'linked')).not.toBeNull();
   });
 
-  test('и после повторной за сеткой, или повтор отказал — unknown', () => {
+  test('и после повторной за сеткой, или повтор отказал — сумма сверху, а стоимости группы нет', () => {
     const big = { clusters: { data: report(coins(Math.ceil(top) * 2)) }, wider: down };
     expect(model(state(big))).toMatchObject({ valueLoading: false, report: { clusters: [{ valueUsd: null }] } });
-    expect(ways(render(big))[1]!.sum).toBe('Not checked');
-    expect(main(render(big))).toContain('we can’t tell');
+    expect(ways(render(big))[1]!.sum).toMatch(/^under \$\d+$/);
+    expect(main(render(big))).toMatch(/under \$\d+ back −\d+% or worse .* rise at least \d+%/);
+    // Пределом сумма остаётся и в модели: точной её никто не назовёт.
+    expect(model(state(big)).outcomes.map((o) => !!o.atMost)).toEqual([false, true]);
   });
 
   test('decimals === null: ничего не делим', () => {
@@ -627,19 +629,38 @@ describe('кошельки проверены не до конца', () => {
   };
   const names = ['You sell first', 'Linked wallets sell first', 'Largest holder sells first', 'All big sellers sell first'];
 
-  test('исход — «You sell first»; у группы и у «All big sellers» — «Not checked», и «Worst case» не назван', () => {
+  test('исход — «You sell first»; у найденной части группы и у «All big sellers» — сумма сверху, точную за всех не выдаём', () => {
     for (const data of [partial(), partial('0'), { ...partial(), clusters: [] }]) {
+      const found = data.clusters.some((c) => c.tokens !== '0');
       const quote = { amountUsd: 1_000, x: model(state({ clusters: { data } })).base, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } };
       for (const part of [{}, { base: quote }, { outcome: 'linked' as const }, { outcome: 'all' as const }]) {
         const markup = render({ clusters: { data }, ...part });
-        expect(ways(markup).slice(0, 4).map((o) => o.name)).toEqual(names);
-        expect(ways(markup).filter((o) => o.on).map((o) => o.name)).toEqual(['You sell first']);
-        expect(ways(markup).slice(1, 4).map((o) => o.sum === 'Not checked')).toEqual([true, false, true]);
-        expect(markup.split('Linked wallets sell first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
-        expect(main(markup)).toContain('and you sell first.');
-        expect(main(markup)).not.toMatch(/worst case/i);
+        const [you, linked, holder, all] = ways(markup);
+        expect([you, linked, holder, all].map((o) => o!.name)).toEqual(names);
+        // Никого не нашли — и предела назвать не из чего.
+        expect(linked!.sum).toMatch(found ? /^under \$\d+$/ : /^Not checked$/);
+        expect(holder!.sum).toMatch(/^\$\d+$/);
+        expect(all!.sum).toMatch(/^under \$\d+$/);
+        if (!found) expect(markup.split('Linked wallets sell first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
+        // Выбрать можно то, у чего есть сумма; «SUI falls 10%» от выбора не зависит.
+        const on = 'outcome' in part && (part.outcome === 'all' || found) ? part.outcome! : 'you';
+        expect(ways(markup).filter((o) => o.on)).toEqual([{ you, linked, all }[on]]);
+        expect(main(markup)).toContain({ you: 'and you sell first.', linked: 'and linked wallets sell first.', all: 'and all big sellers sell first.' }[on]);
+        expect(ways(markup).at(-1)!.sum).toMatch(/^\$8\d\d$/);
+        // Худший исход назван, только когда сумма есть у всех.
+        expect(/worst case/i.test(main(markup))).toBe(found);
       }
     }
+  });
+
+  test('предел не смягчает вердикт и галочки не ставит', () => {
+    for (const outcome of ['you', 'linked', 'all'] as const) {
+      const markup = render({ clusters: { data: partial() }, amountUsd: 100, outcome });
+      expect(level(markup)).not.toMatch(/^Safe/);
+    }
+    // Проверено всё, продаёт один создатель, и у него только предел: «Safe» держится на своём выходе, а у самого предела галочки нет.
+    const picked = ways(render({ ...safeDeep(), outcome: 'all' })).find((o) => o.on)!;
+    expect(picked).toEqual({ name: 'The creator sells first', sum: 'under $33', on: true });
   });
 
   test('найденная часть вердикт не смягчает, но её сумму за всю группу не выдаём; ссылка на карту остаётся', () => {
@@ -736,14 +757,14 @@ test('место под фразой — ровно под самый длинн
   expect(two.level).toBe('Danger. At least 1510 linked wallets hold 27.93% of supply, and not every wallet was checked.');
   // «Safe.» с долей создателя: DEEP со всеми проверками, на любую сумму и при любом исходе.
   const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
-  for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply, and we could not check their sale.');
+  for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply.');
   const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
     })))).concat(group390, two, safe);
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
-  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
+  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [445, 405], [446, 406], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, худший случай — 16 px и 12 px над ним, у обоих line-height 1.35.
     const height = (s: typeof seen[number]) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0);
@@ -987,7 +1008,7 @@ describe('ответ и причины', () => {
       expect(model(state(part)).verdict!.level).toBe('solid');
       // Условие — от доли создателя, а не от того, чей исход во фразе.
       for (const outcome of ['you', 'all', 1] as const) {
-        expect(level(render({ ...part, outcome }))).toBe(`Safe if you sell first. The creator holds ${said} of supply, and we could not check their sale.`);
+        expect(level(render({ ...part, outcome }))).toBe(`Safe if you sell first. The creator holds ${said} of supply.`);
       }
       expect(text(render(part))).toContain('Buy with limits');
       expect(text(render(part))).not.toContain('Buy safely');
@@ -1004,7 +1025,7 @@ describe('ответ и причины', () => {
 
   test('продажа создателя видна в исходах: он один — назван он, продавцов несколько или проверка неполная — «All big sellers»', () => {
     const rows = (part: Partial<ScreenState>) => ways(render(part)).map(({ name, sum }) => `${name}: ${sum}`);
-    expect(rows(safeDeep())).toContain('The creator sells first: Not checked');
+    expect(rows(safeDeep())).toContain('The creator sells first: under $33');
     expect(rows(safeDeep()).join()).not.toContain('All big sellers');
     expect(rows(safeDeep(4.99)).join()).not.toMatch(/creator sells|All big sellers/);
     // Сумма есть: то же имя во фразе и в «Worst case», а о непроверенной продаже вердикт молчит.
@@ -1017,7 +1038,7 @@ describe('ответ и причины', () => {
     // Рядом есть другой продавец.
     const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
     expect(rows({ ...known, clusters: { data: { ...known.clusters.data, largestHolder: holder } } }).join()).toMatch(/All big sellers sell first/);
-    expect(rows(deep)).toContain('All big sellers sell first: Not checked');
+    expect(rows(deep)).toContain('All big sellers sell first: under $33');
   });
 
   test('продать нельзя или нет рынка — No way out и что делать; купить не предлагаем', () => {
@@ -1327,10 +1348,10 @@ describe('«почему» рядом с главной суммой', () => {
 describe('под исходами — почему «Not checked»', () => {
   const under = (part: Partial<ScreenState>) => text(render(part).split('aria-label="Outcomes"')[1]!.match(/<p class="fine outs-why">.*?<\/p>/)?.[0] ?? '');
 
-  test('DEEP: названы обе причины, один раз на все четыре, и «Try again»; ниже и во фразе их нет', () => {
-    expect(ways(render(deep)).filter((o) => o.sum === 'Not checked')).toHaveLength(4);
-    expect(under(deep)).toBe('Not all wallets were checked. We have no quote for a sale this big. Try again');
-    for (const cause of ['Not all wallets were checked', 'We have no quote']) expect(text(render(deep)).split(cause)).toHaveLength(2);
+  test('DEEP: без суммы одна группа, которую не нашли; причина названа один раз, и «Try again»; ниже и во фразе её нет', () => {
+    expect(ways(render(deep)).filter((o) => o.sum === 'Not checked').map((o) => o.name)).toEqual(['Linked wallets sell first']);
+    expect(under(deep)).toBe('Not all wallets were checked. Try again');
+    expect(text(render(deep)).split('Not all wallets were checked')).toHaveLength(2);
     expect(render(deep).match(/>Try again</g)).toHaveLength(1);
   });
 
@@ -1370,20 +1391,20 @@ describe('под исходами — почему «Not checked»', () => {
   });
 
   test('причина общая — она и названа; «Try again» — только когда повтор может помочь', () => {
-    const far = { clusters: { data: report(coins(90_000_000)) }, wider: down };
     expect(under({ clusters: down })).toBe('Wallets were not checked. Try again');
     expect(under({ token: down, outcome: 'you' })).toBe('The coin was not checked. Try again');
     expect(under({ token: { data: noDecimals() }, outcome: 'you' })).toBe('Token decimals are unknown.');
-    expect(under({ ...far, outcome: 'you' })).toBe('We have no quote for a sale this big.');
+    // Продажа крупнее сетки причины не требует: у неё есть сумма сверху.
+    expect(under({ clusters: { data: report(coins(90_000_000)) }, wider: down, outcome: 'you' })).toBe('');
     // Каждая причина с кнопкой — в одну строку и на телефоне в 360 px.
     const { clusters: [group], ...all } = report(coins(1_000_000));
     const partial = { ...all, check: { ...all.check, status: 'unknown' as const }, clusters: [group!] };
-    const seen = [{ clusters: down }, { token: down }, { token: { data: noDecimals() }, outcome: 'you' as const }, { clusters: { data: partial }, outcome: 'you' as const }].map(under);
+    const seen = [{ clusters: down }, { token: down }, { token: { data: noDecimals() }, outcome: 'you' as const }, { clusters: { data: { ...partial, clusters: [] } }, outcome: 'you' as const }].map(under);
     expect(seen.at(-1)).toBe('Not all wallets were checked. Try again');
     for (const said of seen) expect([said, lines(said, 16, 320)]).toEqual([said, 1]);
     // Не посчитан сам выбранный исход: почему — уже во фразе, второй раз не пишем.
-    expect(main(render(far))).toContain('outside the measured range');
-    expect(under(far)).toBe('');
+    const unsold = { holding: 1_000, curve: { data: { ...curve, sell: [] } } };
+    expect(main(render(unsold))).toContain('outside the measured range');
   });
 
   test('всё посчитано, ещё считается или пул не ответил — ни слов, ни пустой строки под них', () => {

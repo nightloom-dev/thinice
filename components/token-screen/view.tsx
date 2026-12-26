@@ -11,7 +11,7 @@ import { REASON_NAMES } from '../figures';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
-import { cx, iceOf, inPen, percent, sharePct, usd } from '../ink/pen.ts';
+import { backText, cx, iceOf, inPen, percent, sharePct, usd } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
@@ -25,6 +25,7 @@ import { useMove } from '../use-move';
 import { Since, Watch } from '../watch';
 import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
+import type { Exit } from '../safe';
 import { answerFor, holds, largestLinked, model, NO_DECIMALS, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
 import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
@@ -106,11 +107,14 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const plan = unsellable ? ready(['blocked']) : mine ?? ready(event ? [event] : preset(answer.shown!));
   const ids = Object.keys(plan.at);
   const events = all.filter((e) => plan.at[e.id]! <= plan.sellAt);   // что случится до твоей продажи
-  const run = ({ at, sellAt }: Plan) => (m.curves && verdict && amountUsd !== null
-    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted }) : undefined);
-  const counted = waiting || lost ? undefined : run(plan);
-  const scenario = counted && (custom || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd });
+  // Готовый исход при неполной проверке: продавцов может быть больше найденных. Свой сценарий — только о тех, кого в нём назвали.
+  const uncounted = m.partial && !custom && (answer.shown === 'linked' || answer.shown === 'all');
+  const run = ({ at, sellAt }: Plan, more?: boolean) => (m.curves && verdict && amountUsd !== null
+    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted, tvlUsd: m.tvlUsd, more }) : undefined);
+  const counted = waiting || lost ? undefined : run(plan, uncounted);
+  const scenario = counted && (custom || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd, atMost: !!answer.atMost });
   const sum = unsellable ? 0 : custom ? scenario?.exitUsd ?? null : answer.sumUsd;
+  const atMost = sum !== null && !!(custom ? scenario?.atMost : answer.atMost);
 
   const toggle = (id: string) => onOwn(toggled(plan, id));
   /** Кнопка, которую нажали, исчезает вместе со списком: фокус остаётся на этом месте. */
@@ -120,17 +124,18 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     if (on) onOwn(plan);
   };
 
-  // Кривая в пути — строка пустая; отказала или сумма вне сетки — «Not checked».
-  const back = (value: number | null | undefined) => value ?? (m.curves || curve.error ? null : undefined);
+  // Кривая в пути — строка пустая; отказала или посчитать нечем — «Not checked».
+  const back = (sum?: Exit) => (sum?.usd == null ? (m.curves || curve.error ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
+  const inWorld = (id: string) => { const then = run(ready([id])); return then && { usd: then.exitUsd, atMost: then.atMost }; };
   const outcomes: (Scenario<string | number> & { ids: string[] })[] = [
-    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, back: back(o.usd),
+    ...m.outcomes.filter((o) => typeof o.id !== 'number').map((o) => ({ id: o.id, label: o.name, back: back(o),
       // Найденная часть группы — свой сценарий, а не строка «Not checked».
       ids: m.partial && (o.id === 'linked' || o.id === 'all') ? [o.id] : preset(o.id) })),
     // Продавцы в пути — их строки уже стоят; отчёта не будет — «Not checked».
     ...(m.counted ? [] : (['linked', 'holder', 'all'] as const).map((id) => ({ id, label: outcomeName(id), back: clusters.error ? null : undefined, ids: [id] }))),
-    { id: SUPPLY, label: outcomeName(SUPPLY), back: token.data || token.error ? back(m.outcome(SUPPLY).usd) : undefined, ids: preset(SUPPLY) },
+    { id: SUPPLY, label: outcomeName(SUPPLY), back: token.data || token.error ? back(m.outcome(SUPPLY)) : undefined, ids: preset(SUPPLY) },
     // SUI — вторая монета почти любого пула: до ответа о монете строка тоже стоит.
-    ...(token.data ? world.map((e) => ({ id: e.id, label: e.title, back: back(run(ready([e.id]))?.exitUsd), ids: [e.id] }))
+    ...(token.data ? world.map((e) => ({ id: e.id, label: e.title, back: back(inWorld(e.id)), ids: [e.id] }))
       : [{ id: 'sui', label: `SUI falls ${SUI_DROP_PCT}%`, back: token.error ? null : undefined, ids: ['sui'] }]),
   ];
   // Свой сценарий совпал с готовым исходом — отмечен этот исход. Сравниваем то, что до твоей продажи: сумму решает оно.
@@ -176,13 +181,14 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Продавцов из ссылки не проверить — «Not checked» и там; null — ещё считаем.
   const order = scenario || lost ? {
     tokens: scenario?.soldBefore ?? NaN, kept: scenario?.kept ?? 1, backUsd: state.fixUsd === state.amountUsd ? sum : undefined,
+    atMost, tvlUsd: m.tvlUsd, more: uncounted,
     story: story.replace(/ and you sell first$/, ''),
   } : null;
   const othersFirst = events.some((e) => e.kind === 'sell');
   const gesture = sum === null || amountUsd === null || !verdict ? undefined
-    : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid');
+    : unsellable ? 'through' : iceOf(outcomeLevel(amountUsd, sum, othersFirst ? m.ownUsd : sum, othersFirst), verdict.level !== 'solid' || atMost);
   useOpened({
-    what: buying ? 'Buying' : 'Holding', text: amountUsd === null ? symbol : `${symbol} for ${usd(amountUsd)}`, back: gesture && sum!,
+    what: buying ? 'Buying' : 'Holding', text: amountUsd === null ? symbol : `${symbol} for ${usd(amountUsd)}`, back: gesture && (atMost ? backText(sum!, true) : sum!),
     coin: buying && amountUsd !== null ? { coinType, symbol, amountUsd } : undefined, own: custom,
   });
 
@@ -213,7 +219,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     );
   } else {
     phrase = (
-      <Verdict title={title} amount={amountUsd} back={sum!} state={gesture} onAmount={edit} live long={long}
+      <Verdict title={title} amount={amountUsd} back={sum!} atMost={atMost} state={gesture} onAmount={edit} live long={long}
         breakEven={buying && sum! > 0 ? (amountUsd / sum! - 1) * 100 : 0}
         reason={<>{story}.{sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
     );
@@ -244,6 +250,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
   const { worst } = answer;
+  const worstText = worst && (worst.atMost ? backText(worst.usd, true) : usd(worst.usd));
   const group = largestLinked(m.counted);
   // Проверка неполная — в ссылке кошельки всех найденных групп, то же число, что в строке Holders: проданные группы — только если других нет.
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
@@ -289,7 +296,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         </Notice>
       )}
       <div className={cx('check', planOpen && 'is-fixing', old && 'old')}>
-        <Writing className="main" answer={key && `phrase ${key} ${gesture ? inPen(sum!) : ''}`} still={still} budgetMs={opened ? penMs.change : penMs.phrase}>
+        <Writing className="main" answer={key && `phrase ${key} ${gesture ? backText(sum!, atMost) : ''}`} still={still} budgetMs={opened ? penMs.change : penMs.phrase}>
           {phrase}
           {/* Высота этих строк занята заранее (screens.css): ни ответ, ни другой исход не сдвинут то, что ниже. */}
           <div className="under">
@@ -310,7 +317,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             {/* Источник и время — только в строках фактов ниже: так решил человек 25.12. */}
             {gesture && !custom && (answer.estimate || worst) && (
               <p className="fine">
-                {[answer.estimate && 'Estimate', worst && (usd(worst.usd) === usd(sum!) ? 'This is the worst case' : `Worst case ${usd(worst.usd)} if ${first}`)].filter(Boolean).join(DOT)}
+                {[answer.estimate && 'Estimate', worst && (worstText === (atMost ? backText(sum!, true) : usd(sum!)) ? 'This is the worst case' : `Worst case ${worstText} if ${first}`)].filter(Boolean).join(DOT)}
               </p>
             )}
             {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}

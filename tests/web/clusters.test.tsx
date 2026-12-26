@@ -58,7 +58,7 @@ describe('список кластеров', () => {
   test('группа создателя названа отдельно, пусть и первой в ответе', () => {
     const beyond = { ...CREATOR, tokens: '900000000000000000' }; // за сеткой кривой
     const shown = text(render({ ...REPORT, clusters: [beyond, LINKED] }));
-    expect(shown).toContain('The creator under 0.01% of supply Holds as many as a day ago Worth: not checked');
+    expect(shown).toContain('The creator under 0.01% of supply Holds as many as a day ago Worth under $134,431 if sold at once');
     expect(shown).toContain('3 linked wallets 12.35% of supply');
   });
 

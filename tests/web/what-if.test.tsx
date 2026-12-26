@@ -104,14 +104,20 @@ test('нет свечей — слева «Not checked», цены в проце
   expect(rows(markup)[0]).toEqual({ what: 'you buy', price: `+${priceRisePct(curves, 2_000)!.toFixed(1)}%` });
 });
 
-test('за сеткой priceDropPct = null — линия обрывается, цена «Not checked»', () => {
+test('за сеткой priceDropPct = null — линия идёт до продажи, цена и сумма названы сверху, процентов от предела нет', () => {
   const far = [{ ...linked, tokens: 299_000 }];
-  expect(steps(curves, 2_000, 299_000, 0.1)[3]).toBeNull();
+  expect(priceDropPct(curves, 299_000 + buy(curves, 2_000)!)).toBeNull();
+  expect(steps(curves, 2_000, 299_000, 0.1)[3]).toBeGreaterThan(0);
   const markup = chart({ before: far });
-  expect(rings(markup)).toBe(0);
-  expect(line(markup)).toBeLessThan(line(chart()));
-  expect(rows(markup).at(-1)!.price).toBe('Not checked');
-  expect(wordsOf(markup)).toContain('you sell');
+  expect(rings(markup)).toBe(1);
+  expect(line(markup)).toBe(line(chart()));
+  expect(rows(markup).at(-1)!.price).toMatch(/^under \$0\.0/);
+  expect(wordsOf(markup)).toMatch(/you sell, under \$\d/);
+  expect(rows(chart({ before: far, candles: undefined })).at(-1)!.price).toMatch(/^−\d+\.\d% or worse$/);
+  // Второй продавец — уже за сеткой, как и цена до него: процента у него нет, у первого — «не меньше».
+  const words = notes(chart({ candles: undefined, before: [{ ...linked, pen: 'the group', tokens: 310_000 }, { ...holder, pen: 'a whale' }] })).map((n) => n.words.replaceAll('\n', ' '));
+  expect(words).toContainEqual(expect.stringMatching(/^the group .*% or worse$/));
+  expect(words).toContain('a whale');
 });
 
 test('плоский хвост B: нет только подъёма от покупки, линия идёт дальше от прежней цены', () => {

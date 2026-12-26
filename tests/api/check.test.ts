@@ -116,6 +116,15 @@ test("держатель больше сетки, котировки отказ�
   expect(body.queue).toEqual({ source: "holder", supplyPct: 90, leftUsd: null });
 });
 
+test("столько рынок не берёт — вердикт по пределу сверху, но суммой предел не отдаём", async () => {
+  // Роутер отказывает продажам крупнее 20M монет, а у группы их 900M.
+  const shallow: Quoter = { quote: async (from, to, amountIn) => (from === lofi.coinType && amountIn > 20_000_000n * 10n ** 9n ? null : quoter.quote(from, to, amountIn)) };
+  const store = await withCluster({ clusters: [{ kind: "linked", tokens: String(900_000_000n * 10n ** 9n), supplyPct: 90 }], largestHolder: null });
+  const { body } = await handle({ quoter: shallow }, store)();
+  expect(body.queue).toEqual({ source: "cluster", supplyPct: 90, leftUsd: null });
+  expect(body.verdict).toBe("broken");
+});
+
 test("ни группы, ни держателя — queue null", async () => {
   expect((await handle({}, await withCluster({ clusters: [], largestHolder: null }))()).body.queue).toBeNull();
 });

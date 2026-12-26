@@ -1,16 +1,16 @@
 'use client';
 // Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
-import { queueUsd, sell } from '../../lib/curve.ts';
 import { oneOwner, reasons, unfinished } from '../facts/holders.tsx';
 import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
 import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
-import { inPen, pct, sharePct, shortAddress, usd, usdSmall } from '../ink/pen.ts';
+import { backText, inPen, lossText, sharePct, shortAddress, usd } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { WalletMap } from '../ink/wallets.tsx';
 import { Writing } from '../ink/writing.tsx';
+import { type Exit, exitOf, soldOf } from '../safe.ts';
 import { model, NO_DECIMALS, OUT_OF_RANGE, type ScreenState, toTokens } from '../token-screen/model.ts';
 import { useReports } from '../token-screen/reports.ts';
 import { useOpened } from '../top-bar/opened';
@@ -49,7 +49,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const unchecked = clusters.error?.message ?? (counted?.check.status === 'unknown' ? counted.check.detail : undefined);
 
   const coins = (raw: bigint) => (raw === 0n ? 0 : decimals === null ? NaN : toTokens(String(raw), decimals));
-  const backAfter = (who: ReadonlySet<string>) => (curves ? queueUsd(curves, amountUsd, coins(soldRaw(sellers, who))) : null);
+  const backAfter = (who: ReadonlySet<string>) => (curves ? exitOf(curves, amountUsd, coins(soldRaw(sellers, who)), m.tvlUsd) : { usd: null });
   const everyone = (list: MapSeller[]) => new Set(list.flatMap(({ wallets }) => wallets));
   const linked = sellers.filter(({ group }) => group?.kind === 'linked');
   // Группы идут от крупнейшей, проданных среди них нет: первая — та же, с которой открывается экран токена.
@@ -70,16 +70,17 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
     onSold(next);
   };
 
-  const back = backAfter(told);
+  const { usd: back, atMost }: Exit = backAfter(told);
+  const rowBack = (sum: Exit) => (sum.usd !== null && sum.atMost ? backText(sum.usd, true) : sum.usd);
   const symbol = m.info?.symbol || coinType.split('::').at(-1)!;
   useOpened({
-    what: 'Buying', text: `${symbol} for ${usd(amountUsd)}`, back: m.unsellable ? 0 : dead || waiting ? undefined : back ?? undefined,
+    what: 'Buying', text: `${symbol} for ${usd(amountUsd)}`, back: m.unsellable ? 0 : dead || waiting ? undefined : rowBack({ usd: back, atMost }) ?? undefined,
     coin: { coinType, symbol, amountUsd }, own: true,
   });
   const { words, wallets } = whoSells(sellers, told);
-  const sumOf = (sum: number) => <><b>{pct(sum / amountUsd - 1)}</b> of your {usd(amountUsd)}{m.info?.symbol && ` in ${m.info.symbol}`} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
+  const sumOf = (sum: number) => <><b>{lossText(sum / amountUsd - 1, atMost)}</b> of your {usd(amountUsd)}{m.info?.symbol && ` in ${m.info.symbol}`} {BEFORE} and {wallets === 0 ? 'nobody sells' : wallets === 1 ? 'it sells' : 'they sell'} before you.</>;
   const missing = curve.error?.message ?? (wallets > 0 && decimals === null ? NO_DECIMALS : OUT_OF_RANGE);
-  const phrase = (): { title: string; say: string; busy?: boolean; reason: ReactNode; breakEven?: number; again?: boolean } => {
+  const phrase = (): { title: string; say: string; busy?: boolean; reason: ReactNode; breakEven?: number; atMost?: boolean; again?: boolean } => {
     if (dead) return { title: 'Whoever sells first,', say: 'no way out', reason: m.unsellable ? token.data!.sellable.detail : curve.error!.message };
     if (waiting) {
       return clusters.data ? { title: words, say: 'counting what comes back', busy: true, reason: 'Measuring the pools.' }
@@ -89,11 +90,11 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
     if (counted && !counted.clusters.length && !wallets && unchecked === undefined) {
       return {
         title: `${counted.analysedWallets} wallets checked,`, say: 'no links found', again: back === null,
-        reason: back === null ? `${NOT_CHECKED}: how much comes back. ${missing}` : <>{usdSmall(back)} comes back, {sumOf(back)}</>,
+        reason: back === null ? `${NOT_CHECKED}: how much comes back. ${missing}` : <>{backText(back, atMost)} comes back, {sumOf(back)}</>,
       };
     }
     if (back === null) return { title: words, say: 'not checked', reason: missing, again: true };
-    return { title: words, say: `${inPen(back)} back`, reason: sumOf(back), breakEven: back > 0 ? (amountUsd / back - 1) * 100 : undefined };
+    return { title: words, say: `${inPen(backText(back, atMost))} back`, atMost, reason: sumOf(back), breakEven: back > 0 ? (amountUsd / back - 1) * 100 : undefined };
   };
   const { again, ...verdict } = phrase();
   const empty = clusters.data?.clusters.filter((c) => BigInt(c.tokens) === 0n).length ?? 0;
@@ -109,7 +110,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
   const lastGroup = sellers.findLastIndex(({ group }) => group);
   const incomplete = dayGap && `${dayGap}${clusters.data!.clusters.length > 1 ? ' across all groups' : ''}.`;
 
-  const worthOf = (tokens: number) => ({ paper: m.paperUsd(tokens), sold: curves ? sell(curves, tokens) : null });
+  const worthOf = (tokens: number) => ({ paper: m.paperUsd(tokens), sold: curves ? soldOf(curves, tokens, m.tvlUsd) : { usd: null } });
 
   return (
     <div className="holders">
@@ -123,7 +124,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
           <div className="outs">
             <p className="outs-head print-row">If they sell before you</p>
             <ScenarioList label="Who sells before you" value={chosen} onChange={(id) => onSold(id === chosen ? NOBODY : rows.find((row) => row.id === id)!.who)}
-              items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : backAfter(who) }))} />
+              items={rows.map(({ id, label, who }) => ({ id, label, back: waiting ? undefined : rowBack(backAfter(who)) }))} />
             {sellers.length > 0 && (
               <div className="btns cross-out" role="group" aria-labelledby="cross-out">
                 <p id="cross-out" className="print-base">Cross out:</p>
@@ -165,7 +166,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
 }
 
 /** Почему кошельки связаны и что они делают сейчас. `worth` — на бумаге и если продать разом; нет его — выхода нет, суммы не показываем. */
-function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply }: { seller: MapSeller; worth?: Record<'paper' | 'sold', number | null>; decimals: number | null; supply?: string | null }) {
+function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }, worth, decimals, supply }: { seller: MapSeller; worth?: { paper: number | null; sold: Exit }; decimals: number | null; supply?: string | null }) {
   const count = wallets.length;
   /** Без decimals сумма — NaN. */
   const sum = (usd: number | null, print: (usd: number) => string) => (usd === null || Number.isNaN(usd) ? NOT_CHECKED : print(usd));
@@ -201,7 +202,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
         <ul className="why print-text facts-2">
           <li><span>Still {count === 1 ? 'holds' : 'hold'}</span><b>{sharePct(supplyPct)} of supply</b></li>
           {worth && <li><span>On paper</span><b>{sum(worth.paper, short)}</b></li>}
-          {worth && <li><span>If sold at once</span><b>{sum(worth.sold, usdSmall)}</b></li>}
+          {worth && <li><span>If sold at once</span><b>{sum(worth.sold.usd, (usd) => backText(usd, worth.sold.atMost))}</b></li>}
           <li><span>Change</span><b>{group ? `${count === 1 ? 'Holds' : 'Hold'} ${sinceYesterday(group.netChange24h, decimals, supply)}` : NOT_CHECKED}</b></li>
         </ul>
       </div>

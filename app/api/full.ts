@@ -1,7 +1,8 @@
 // Полный расчёт для маршрутов: token, clusters и curve с их кэшем, потом decide(). От клиента — монета и сумма.
 import { within, type Store } from "../../lib/cache.ts";
-import { noSafeAmount, safetyOf } from "../../components/safe.ts";
+import { type Exit, exitOf, noSafeAmount, proven, safetyOf } from "../../components/safe.ts";
 import { queueUsd, returnedUsd } from "../../lib/curve.ts";
+import { CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT } from "../../lib/thresholds.ts";
 import { decide } from "../../lib/verdict.ts";
 import type { Check } from "../../src/contracts/common.ts";
 import { clustersHandler } from "./clusters/handler.ts";
@@ -71,15 +72,22 @@ export async function fullCalc(
   // Как на экране токена: всё продавшая группа раньше тебя уже не продаст, а сумма за частью группы была бы ложной.
   const seller = linked[0] && BigInt(linked[0].tokens) > 0n ? linked[0] : undefined;
   const partial = clusters?.check.status === "unknown";
+  /** Сумма для decide(): точная, а нет её — предел сверху, если он доказывает потерю (ADR-0037). Наружу предел не отдаём. */
+  const judge = (exact: number | null, tokens: number, pct: number) => {
+    const sum: Exit = exact === null && curves ? exitOf(curves, amountUsd, tokens, token.liquidity.tvlUsd) : { usd: exact };
+    return { usd: proven(sum, amountUsd, pct), atMost: sum.atMost };
+  };
+  const left = curves && seller ? await leftAt(seller.tokens) : null;
   // Найденная часть вердикт не смягчает, но наружу её сумму не отдаём.
-  const judged = curves && seller ? await leftAt(seller.tokens) ?? NaN : null;
-  const queue = partial ? null : judged;
+  const queue = partial || !curves || !seller ? null : left ?? NaN;
+  const own = judge(returned, 0, CRACKING_LOSS_PCT);
+  const ahead = curves && seller ? judge(left, decimals === null ? NaN : Number(seller.tokens) / 10 ** decimals, CRACKING_QUEUE_LOSS_PCT) : undefined;
   const decided = decide({
     // A-27: пока кластеры ищутся, decide() их проверку не получает — отсюда verdict.preliminary.
     checks: found === "late" ? checks.filter((check) => check !== clustersCheck) : checks,
-    entryUsd: amountUsd, returnedUsd: returned, clusterQueueUsd: judged,
+    entryUsd: amountUsd, returnedUsd: own.usd, clusterQueueUsd: ahead ? ahead.usd ?? NaN : null,
     clustersSupplyPct: clusters ? supplyPct : null,
-  });
+  }, { returned: own.atMost, queue: ahead?.atMost });
   // Причина с суммой за частью группы уходит на карточку и в explain: уровень оставляем, сумму убираем.
   const verdict = partial && decided.reason.checkId === "queue"
     ? { ...decided, reason: { ...decided.reason, text: "Linked wallets can sell before you, and not every wallet was checked", lossUsd: null } }

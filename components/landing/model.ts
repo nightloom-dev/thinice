@@ -39,11 +39,11 @@ export function fall({ token, curve, sells }: Snapshot, amountUsd: number): { ba
   return { backUsd, steps: [...steps, last] };
 }
 
-export interface Row { symbol: string; sumUsd: number | null; ice?: Ice; solid: boolean; reason: string }
+export interface Row { symbol: string; sumUsd: number | null; atMost?: boolean; ice?: Ice; solid: boolean; reason: string }
 
 /** Список монет: сумма, вердикт и штрих — те же, что на экране токена, и главная причина потери. */
 export const rows = (coins: Snapshot[], amountUsd: number) => coins.map(({ token, curve, clusters, sells }): Row => {
-  const { answer: { sumUsd, shown }, ownUsd, verdict } = model({
+  const { answer: { sumUsd, atMost, shown }, ownUsd, verdict } = model({
     token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd,
   });
   const solid = verdict?.level === 'solid';
@@ -59,7 +59,7 @@ export const rows = (coins: Snapshot[], amountUsd: number) => coins.map(({ token
             : sells.length ? linked
               : clusters.clusters.some((c) => c.kind === 'linked') ? 'Linked wallets hold 0%' : 'No linked wallets';
   return {
-    symbol: token.rights.token.symbol, sumUsd, solid, reason,
-    ice: sumUsd === null ? undefined : iceOf(outcomeLevel(amountUsd, sumUsd, ownUsd, shown !== 'you'), !solid),
+    symbol: token.rights.token.symbol, sumUsd, atMost, solid, reason,
+    ice: sumUsd === null ? undefined : iceOf(outcomeLevel(amountUsd, sumUsd, ownUsd, shown !== 'you'), !solid || atMost),
   };
 });

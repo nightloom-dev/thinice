@@ -12,7 +12,7 @@ import { merge, recent, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
 import { leader, type Note, placeNotes } from './notes.ts';
-import { crossAt, curveDots, curvePath, cx, inPen, pct, penText, type Point, ringAt } from './pen.ts';
+import { backText, crossAt, curveDots, curvePath, cx, lossText, pct, penText, type Point, ringAt } from './pen.ts';
 import { hours, rulerPath, tagsHeight, TimeTags, type TimeTag } from './time.tsx';
 
 export interface WhatIfChartProps {
@@ -21,7 +21,7 @@ export interface WhatIfChartProps {
   /** Глубина пула. */
   curves?: Curves;
   /** undefined — ещё в пути, null — посчитать не из чего. Место занято, справа пусто. */
-  scenario?: Pick<ReturnType<typeof runScenario>, 'frames' | 'exitUsd' | 'blocked' | 'soldBefore' | 'stamp'> | null;
+  scenario?: Pick<ReturnType<typeof runScenario>, 'frames' | 'exitUsd' | 'atMost' | 'blocked' | 'soldBefore' | 'stamp'> | null;
   /** События и их шаги — те же, что ушли в runScenario(). События без шага на графике нет. */
   events?: ScenarioEvent[];
   at?: Record<string, number>;
@@ -89,11 +89,13 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const past = merge(tabs && span === 'long' ? week : recent(known, CHART_SHORT_HOURS), small ? 9 : W < 1000 ? 18 : 26)
     .map((c) => ({ from: c.open / p0, to: c.close / p0 }));
 
-  // Справа. Шага без цены на линии нет: дальше сетки кривой мы не знаем.
+  // Справа. Шага без цены на линии нет: продавец есть, а сколько у него монет, неизвестно.
   const run = notSent ? undefined : scenario;
   const frames = run?.frames ?? [];
   const priceAt = (step: number) => frames[step]?.price ?? null;
   const sale = priceAt(sellAt);
+  /** Цена словами; за краем сетки она — предел: «under $0.0002», а в процентах — «−41.6% or worse». */
+  const told = (step: number) => (!frames[step]?.atMost ? say(priceAt(step)) : known.length ? `under ${say(priceAt(step))}` : `${say(priceAt(step))} or worse`);
   const drawn = run ? events.filter((e) => at[e.id] !== undefined).sort((a, b) => at[a.id]! - at[b.id]!) : [];
   const own = !!onMove && !!run;
   const tags: TimeTag[] = own ? [
@@ -143,8 +145,9 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     const x = X(at[e.id]!) - step * 0.6;
     // Продают больше, чем видит кривая: событие подписано там, где линия оборвалась.
     if (was === null || is === null) return { e, x, y: broken, fell: '' };
-    const alone = at[e.id] !== sellAt && drawn.every((o) => o === e || at[o.id] !== at[e.id]);
-    const change = pct(is / was - 1);
+    // Цена до шага сама предел — на сколько процентов упала от неё, сказать нельзя.
+    const alone = !frames[at[e.id]! - 1]?.atMost && at[e.id] !== sellAt && drawn.every((o) => o === e || at[o.id] !== at[e.id]);
+    const change = lossText(is / was - 1, frames[at[e.id]!]!.atMost);
     return { e, x, y: y(was) + (y(is) - y(was)) * 0.4, fell: e.kind === 'sell' && alone && change !== '0%' ? change : '' };
   });
 
@@ -155,7 +158,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const note = (id: string, words: string, x: number, yy: number, side: Note['side'], more = ''): Note => ({
     id, x, y: yy, side, ...sized(wrap(words, box.x1 - box.x0, size) + (more && `\n${penText(more)}`), printWidth(id === 'sell' ? unknown : '')),
   });
-  const back = run && (unknown || inPen(run.exitUsd!));
+  const back = run && (unknown || backText(run.exitUsd!, run.atMost));
   const sold = run?.blocked ? 'you can’t sell' : `you sell, ${back}`;
   const ink = [line, after, cross || ring ? [[end[0] - 13, end[1]], [(cross ?? end)[0] + 14, end[1]]] satisfies Point[] : []].flatMap((part) => curveDots(part, 6));
   const stems = tags.filter((t) => priceAt(t.at) !== null).flatMap((t) => curveDots([[X(t.at), y(priceAt(t.at)!)], [X(t.at), bottom]], 24));
@@ -197,8 +200,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const label = [
     'What if', ...(today ? [today] : []),
     ...(notSent ? [`The trade was not sent: ${notSent.pen.replaceAll('\n', ' ')}`] : !run ? (run === null ? [`The next 24 hours: ${NOT_CHECKED}`] : []) : [
-      ...drawn.map((e) => `After ${hours(at[e.id]!)}: ${e.title}, price ${say(priceAt(at[e.id]!))}`),
-      `After ${hours(sellAt)}: ${sold}, price ${say(sale)}`,
+      ...drawn.map((e) => `After ${hours(at[e.id]!)}: ${e.title}, price ${told(at[e.id]!)}`),
+      `After ${hours(sellAt)}: ${sold}, price ${told(sellAt)}`,
     ]),
   ].join('. ');
   const stroke = (d: string, kind = 'pen', on?: number, key?: string) => d
@@ -258,7 +261,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
                     ...drawn.filter((e) => at[e.id] === f.step).map((e) => e.title),
                     ...(f.step === sellAt ? [sold] : []),
                   ].join(', ')}</td>
-                  <td>{say(f.price)}</td>
+                  <td>{told(f.step)}</td>
                 </tr>
               ))}
             </tbody>

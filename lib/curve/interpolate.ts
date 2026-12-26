@@ -25,3 +25,14 @@ export function interpolate(points: [x: number, y: number][], x: number): number
     : x * (y0 / x0 + slope * Math.log(x / x0));
   return Math.min(y1, Math.max(y0, y)); // rounding
 }
+
+export type Node = [x: number, y: number];
+
+// Straight lines between nodes, flat before the first one. Past the last one: null.
+export function linear(nodes: Node[], x: number): number | null {
+  const i = nodes.findIndex(([nx]) => nx >= x);
+  const right = nodes[i];
+  if (!right) return null;
+  const left = nodes[i - 1];
+  return left ? left[1] + ((x - left[0]) / (right[0] - left[0])) * (right[1] - left[1]) : right[1];
+}

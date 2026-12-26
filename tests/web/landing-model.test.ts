@@ -4,7 +4,7 @@ import type { Snapshot } from '../../components/demo';
 import recorded from '../../components/demo/snapshot.json';
 import { fall, rows } from '../../components/landing/model';
 import { model } from '../../components/token-screen/model';
-import { returnedUsd } from '../../lib/curve.ts';
+import { buy, returnedUsd } from '../../lib/curve.ts';
 import { CRACKING_CLUSTER_SUPPLY_PCT } from '../../lib/thresholds';
 import type { Status } from '../../src/contracts';
 
@@ -143,7 +143,19 @@ describe('rows', () => {
     expect(row(empty, 100)).toMatchObject({ reason: 'Linked wallets hold 0%', ice: 'holds', solid: true });
   });
 
+  test('продают больше, чем видит кривая, — сумма сверху, и лёд от неё не держит', () => {
+    const far = row(withGroup(lofi, [1_000_000_000]));
+    expect(far).toMatchObject({ atMost: true, ice: 'through', solid: false });
+    expect(far.sumUsd).toBeGreaterThan(0);
+    // Дороже последнего отрезка кривой твои монеты не продать; +1 — округление «under $X» вверх.
+    const [before, last] = lofi.curve.sell.slice(-2) as [{ tokens: number; usd: number }, { tokens: number; usd: number }];
+    const price = (last.usd - before.usd) / (last.tokens - before.tokens);
+    expect(far.sumUsd).toBeLessThanOrEqual(buy(lofi.curve, amountUsd)! * price + 1);
+  });
+
   test('суммы нет — нет и штриха', () => {
-    expect(row(withGroup(lofi, [1_000_000_000]))).toMatchObject({ sumUsd: null, ice: undefined, solid: false });
+    const { token } = lofi.token.rights;
+    const blind = { ...lofi, token: { ...lofi.token, rights: { ...lofi.token.rights, token: { ...token, decimals: null } } } };
+    expect(row(blind)).toMatchObject({ sumUsd: null, ice: undefined, solid: false });
   });
 });

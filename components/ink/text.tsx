@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { Pen, penWidth, Struck, Tick, useFonts } from './marks.tsx';
-import { crossAt, cx, growth, type Ice, iceState, inPen, pct, penText, STROKE, usd } from './pen.ts';
+import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, STROKE, usd } from './pen.ts';
 
 /** Мелкое «back» после суммы пером. Пробел внутри: без него скринридер и копирование видят «$707back». */
 export const Back = () => <span className="ti-back"> back</span>;
@@ -69,28 +69,33 @@ function Said({ busy, done, children }: { busy?: boolean; done?: number; childre
   );
 }
 
-/** Безубыток. Целые проценты, меньше одного — с десятой; нуля и бесконечности не пишем: null, и `Verdict` не рисует пустой блок. */
-export function evenLine(by: number) {
+/**
+ * Безубыток. Целые проценты, меньше одного — с десятой; нуля и бесконечности не пишем: null, и `Verdict` не рисует пустой блок.
+ * `atMost` — сумма была пределом сверху, и расти цене придётся не меньше.
+ */
+export function evenLine(by: number, atMost?: boolean) {
   const size = Math.abs(by);
-  const shown = size < 1 ? Number(size.toFixed(1)) : Math.round(size);
+  const shown = size < 1 ? Number(size.toFixed(1)) : atMost ? Math.floor(size) : Math.round(size);
   if (!shown || !Number.isFinite(shown)) return null;
   return (
     <span className="ti-even">
       {by > 0 ? 'To break even, the price has to ' : 'You stay in profit until the price '}
-      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} <Pen size="value">{growth(shown)}</Pen></span>
+      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} {atMost && 'at least '}<Pen size="value">{growth(shown, atMost)}</Pen></span>
     </span>
   );
 }
 
 // Кегль суммы пером: чем больше цифр в обеих суммах, тем мельче, чтобы фраза держалась в две строки.
-const penSize = (amount: number, back: number, holds: boolean) =>
-  amount >= 10_000 ? (holds ? '.94em' : '1.1em') : holds ? '1.18em' : back >= 1_000 ? '1.4em' : '1.8em';
+const penSize = (amount: number, back: number, holds: boolean, atMost?: boolean) =>
+  atMost ? (amount >= 10_000 ? '.94em' : '1.18em') : amount >= 10_000 ? (holds ? '.94em' : '1.1em') : holds ? '1.18em' : back >= 1_000 ? '1.4em' : '1.8em';
 
 type VerdictProps = {
   /** Продолжает процент: «if 6 linked wallets sell first.» */
   reason?: ReactNode;
   /** На сколько процентов цена должна вырасти, чтобы вернуть вложенное. С минусом — сколько может упасть, пока ты в плюсе. */
   breakEven?: number;
+  /** Сумма — предел сверху: «under $12 back» (ADR-0037). */
+  atMost?: boolean;
   /** Кегль для длинных имён. Со словами вместо суммы включён сам. */
   long?: boolean;
   as?: 'h1' | 'h2';
@@ -112,30 +117,30 @@ type VerdictProps = {
 );
 
 /** Главная фраза экрана: печатью — что ты делаешь, пером — сколько вернётся. */
-export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: VerdictProps) {
+export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ...p }: VerdictProps) {
   let answer;
   if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} done={p.done}>{p.say}</Said></>;
   else {
-    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back), onAmount, live } = p;
+    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back, atMost), onAmount, live } = p;
     const holds = state === 'holds';
     const struck = <Struck amountUsd={amount} state={state} live={live} />;
     answer = (
       <>
         {title ?? <>{action} {token}<br />for</>}{' '}
         {onAmount ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck}{' '}
-        <Pen size="verdict" tilt className={cx(holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: penSize(amount, back, holds) }}>
-          {inPen(back)}<Back />{holds && <Tick />}
+        <Pen size="verdict" tilt className={cx(holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: penSize(amount, back, holds, atMost) }}>
+          {inPen(backText(back, atMost))}<Back />{holds && <Tick />}
         </Pen>
       </>
     );
   }
-  const even = evenLine(breakEven);
+  const even = evenLine(breakEven, atMost);
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
         <div className="print-lead" role={p.busy ? 'status' : undefined}>
-          {reason && p.amount !== undefined && <><b>{pct(p.back / p.amount - 1)}</b>{' '}</>}
+          {reason && p.amount !== undefined && <><b>{lossText(p.back / p.amount - 1, atMost)}</b>{' '}</>}
           {reason}
           {even}
         </div>
@@ -145,12 +150,12 @@ export function Verdict({ reason, breakEven = 0, long, as: As = 'h1', ...p }: Ve
 }
 
 /** Крупная сумма вне главной фразы: сравнить две-три рядом. `state` — как у `Verdict`. */
-export function Amount({ label, amount, back, state = iceState(amount, back) }: { label?: ReactNode; amount: number; back: number; state?: Ice }) {
+export function Amount({ label, amount, back, atMost, state = iceState(amount, back, atMost) }: { label?: ReactNode; amount: number; back: number; atMost?: boolean; state?: Ice }) {
   return (
     <div className="ti-amount">
       {label && <p className="print-text">{label}</p>}
       <p className="ti-amount-line print-amount"><Struck amountUsd={amount} state={state} />{state === 'holds' && <Tick />}</p>
-      <Pen as="p" size="amount">{inPen(back)}<Back /></Pen>
+      <Pen as="p" size="amount">{inPen(backText(back, atMost))}<Back /></Pen>
     </div>
   );
 }
