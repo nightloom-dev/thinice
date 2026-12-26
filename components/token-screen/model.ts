@@ -333,8 +333,8 @@ export function model(s: ScreenState) {
     const usd = Math.min(sum.usd ?? Infinity, ...smaller);
     return usd === Infinity ? sum : { ...sum, usd, atMost: usd > 0 };
   };
-  // Выбранный исход без суммы ждёт свою котировку или показывает отказ с повтором; у «all» своей котировки нет.
-  const bounded = (o: ReturnType<typeof sale>) => (o.id === shown && o.id !== 'all' && o.usd === null ? o : capped(o, o.tokens));
+  // Выбранный исход без суммы ждёт свою котировку; у «all» своей котировки нет. Отказала — предел, как у невыбранного.
+  const bounded = (o: ReturnType<typeof sale>) => (o.id === shown && o.id !== 'all' && o.usd === null && awaitsQuote(s, x) ? o : capped(o, o.tokens));
   const outcome = (id: OutcomeId) => bounded(sale(id));
   const outcomes = sales.map(bounded);
   const chosen = outcomes.find((o) => o.id === shown)!;

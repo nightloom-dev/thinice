@@ -1051,6 +1051,20 @@ describe('предел не выше суммы за меньшей продаж
     },
   );
 
+  test('выбранный исход с отказом котировки за сеткой — предел по меньшей продаже; пока котировка в пути — пусто', () => {
+    const amountUsd = 30_000, x = { source: 'cluster', clusterId: 'linked-1' } as const;
+    // Держатель продаёт меньше группы, и его котировка есть.
+    const stress = { amountUsd, x: { source: 'holder' } as const, data: { returnedUsd: 15_000, queueUsd: 150, stamp: curve.stamp } };
+    const part = (base?: ScreenState['base']) => ({ ...quoted(null, { amountUsd, stress }), base });
+    for (const base of [{ amountUsd, x, ...down }, { amountUsd, x, data: { returnedUsd: 15_000, queueUsd: null, stamp: curve.stamp } }]) {
+      const m = model(state(part(base)));
+      expect(m.answer).toMatchObject({ shown: 'linked', sumUsd: 150, atMost: true });
+      expect(m.sellers!.groups['linked-1']).toEqual({ usd: 150, atMost: true });
+      expect(main(render(part(base)))).toContain('under $150 back');
+    }
+    expect(model(state(part())).answer.sumUsd).toBeNull();
+  });
+
   test('за связанными уже $0 — и за всеми $0, а не «under $0»', () => {
     expect(rows(quoted(0))).toMatchObject({ 'Linked wallets sell 6.69%': '$0', 'All big sellers sell 11.45%': '$0' });
   });
