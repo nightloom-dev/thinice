@@ -119,7 +119,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Готовый исход при неполной проверке: продавцов может быть больше найденных. Свой сценарий — только о тех, кого в нём назвали.
   const uncounted = m.partial && !custom && (answer.shown === 'linked' || answer.shown === 'all');
   const run = ({ at, sellAt }: Plan, more?: boolean) => (m.curves && verdict && amountUsd !== null
-    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted, tvlUsd: m.tvlUsd, more }) : undefined);
+    ? runScenario({ curves: m.curves, amountUsd, holding, events: all, at, sellAt, quoted: m.quoted, capped: m.capped, tvlUsd: m.tvlUsd, more }) : undefined);
   const counted = waiting || lost ? undefined : run(plan, uncounted);
   const scenario = counted && (custom || unsellable ? counted : { ...counted, exitUsd: answer.sumUsd, atMost: !!answer.atMost });
   const sum = unsellable ? 0 : custom ? scenario?.exitUsd ?? null : answer.sumUsd;
@@ -290,9 +290,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     const drop = m.curves ? priceDropPct(m.curves, holding ?? buy(m.curves, state.amountUsd) ?? NaN) : null;
     return drop === null ? reason : ` Your sale lowers the price by ${percent(drop)}, and the pool fee is ${percent(m.curves!.feePct)}.`;
   };
-  // Худший случай — наименьшая сумма списка, из равных — верхняя. Пока сумма есть не у всех строк, его не называем.
+  // Худший случай — наименьшая сумма списка, из равных — верхняя: предел, опущенный до точной суммы, её не хуже.
+  // Пока сумма есть не у всех строк, его не называем.
   const worst = !unsellable && outcomes.every((o) => o.sum?.usd != null)
-    ? outcomes.reduce((min, o) => (rank(o.sum!) < rank(min.sum!) ? o : min)) : undefined;
+    ? outcomes.reduce((min, o) => (o.sum!.usd !== min.sum!.usd && rank(o.sum!) < rank(min.sum!) ? o : min)) : undefined;
   const worstText = worst && backText(worst.sum!.usd!, worst.sum!.atMost);
   // Условие — словами строки списка; на телефоне всё вместе — не больше трёх строк (screens.css, `.under`).
   const worstIf = worst && (inWords(world.filter((e) => e.id === worst.id))[0] ?? withTheirs(sellsFirst(seller(worst.id as OutcomeId)), worst.share));
@@ -329,7 +330,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             {/* Источник и время — только в строках фактов ниже: так решил человек 25.12. */}
             {gesture && !mine && (estimate || worst) && (
               <p className="fine">
-                {[estimate && 'Estimate', worst && (worstText === backText(sum!, atMost) ? 'This is the worst case' : `Worst case ${worstText} if ${worstIf}`)].filter(Boolean).join(DOT)}
+                {[estimate && 'Estimate', worst && (worst.sum!.usd === sum || worstText === backText(sum!, atMost) ? 'This is the worst case' : `Worst case ${worstText} if ${worstIf}`)].filter(Boolean).join(DOT)}
               </p>
             )}
             {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}

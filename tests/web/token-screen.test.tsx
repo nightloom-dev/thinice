@@ -926,6 +926,92 @@ describe('«Worst case» — наименьшая сумма списка спр
   });
 });
 
+describe('предел не выше суммы за меньшей продажей (ADR-0037)', () => {
+  /** LOFI 26.12: держатель вне группы велик, и все вместе — уже за сеткой кривой. */
+  const wide = (heldPct = 4.75): ClusterReport => {
+    const { largestHolder, ...rest } = lofi.clusters!.data!;
+    return { ...rest, largestHolder: { ...largestHolder!, tokens: coins(heldPct * 10_000_000), supplyPct: heldPct } };
+  };
+  /** Точная котировка: сколько вернётся за связанными кошельками. */
+  const quoted = (queueUsd: number | null, part: Partial<ScreenState> = {}): Partial<ScreenState> => ({
+    ...lofi, clusters: { data: wide() }, ...part,
+    base: { amountUsd: 2_000, x: { source: 'cluster', clusterId: 'linked-1' }, data: { returnedUsd: 1_850, queueUsd, stamp: curve.stamp } },
+  });
+  const outcomeOf = (part: Partial<ScreenState>, id: OutcomeId) => model(state(part)).outcomes.find((o) => o.id === id)!;
+  const rows = (part: Partial<ScreenState>) => Object.fromEntries(ways(render(part)).map(({ name, sum }) => [name, sum]));
+  /** Предел за всеми, пока о связанных кошельках ничего не известно: котировка отказала. */
+  const alone = outcomeOf(quoted(null), 'all');
+
+  test('LOFI: связанные продают 6.69% — точные $19, все — 11.45% за сеткой: не больше', () => {
+    expect(alone).toMatchObject({ atMost: true });
+    expect(alone.usd).toBeGreaterThan(20);
+    const part = quoted(19.3);
+    expect(outcomeOf(part, 'linked')).toMatchObject({ usd: 19.3, quoted: true });
+    expect(outcomeOf(part, 'linked').atMost).toBeFalsy();
+    expect(outcomeOf(part, 'all')).toMatchObject({ usd: 19.3, atMost: true, quoted: false });
+    expect(rows(part)).toMatchObject({ 'Linked wallets sell 6.69%': '$19', 'All big sellers sell 11.45%': 'under $20' });
+  });
+
+  test('выбранный исход, вердикт и «This is the worst case» на LOFI прежние', () => {
+    const part = quoted(19.3), before = model(state({ ...part, clusters: lofi.clusters! })), m = model(state(part));
+    expect(m.answer).toMatchObject({ shown: 'linked', sumUsd: 19.3 });
+    expect(m.verdict).toEqual(before.verdict);
+    expect(ways(render(part)).filter((o) => o.on)).toEqual([{ name: 'Linked wallets sell 6.69%', sum: '$19', on: true }]);
+    expect(worst(render(part))).toBe('This is the worst case');
+    expect(worst(render({ ...part, outcome: 'you' }))).toBe('Worst case $19 if linked wallets sell their 6.69% of supply first');
+    // Выбраны все: сумма та же, и хуже неё в списке нет.
+    const all = render({ ...part, outcome: 'all' });
+    expect(main(all)).toContain('under $20 back');
+    expect(worst(all)).toBe('This is the worst case');
+  });
+
+  test('продажа меньше котированной: её предел не опускаем', () => {
+    // Сетка обрезана: и держатель с 4.75%, и группа с 6.69% — за ней.
+    const cut = { data: { ...lofi.curve!.data!, sell: lofi.curve!.data!.sell.filter((p) => p.tokens < 40_000_000) } };
+    const held = (queueUsd: number | null) => outcomeOf(quoted(queueUsd, { curve: cut, wider: cut }), 'holder');
+    expect(held(null)).toMatchObject({ atMost: true });
+    expect(held(null).usd).toBeGreaterThan(20);
+    expect(held(19.3)).toEqual(held(null));
+  });
+
+  test('исход без суммы опорой не служит и предела не получает', () => {
+    expect(outcomeOf(quoted(null), 'linked')).toMatchObject({ usd: null });
+    expect(outcomeOf(quoted(null), 'linked').atMost).toBeFalsy();
+    expect(Number.isFinite(alone.usd)).toBe(true);
+    // Продавцов не нашли: сколько монет продадут, неизвестно.
+    expect(outcomeOf(deep, 'linked')).toMatchObject({ usd: null, tokens: NaN });
+    expect(outcomeOf(deep, 'all')).toMatchObject({ usd: 33, atMost: true });
+  });
+
+  test('за связанными уже $0 — и за всеми $0, а не «under $0»', () => {
+    expect(rows(quoted(0))).toMatchObject({ 'Linked wallets sell 6.69%': '$0', 'All big sellers sell 11.45%': '$0' });
+  });
+
+  test('«1% of supply sells» — такая же строка списка: опускает предел за большей продажей и опускается сама', () => {
+    const x = { source: 'preset', supplyPct: 1 } as const;
+    const stress = { amountUsd: 2_000, x, data: { returnedUsd: 1_990, queueUsd: 20.5, stamp: curve.stamp } };
+    // DEEP: и 1% выпуска, и создатель с 54% — за сеткой.
+    expect(rows(deep)).toMatchObject({ 'Big sellers sell': 'under $33' });
+    expect(rows({ ...deep, stress })).toMatchObject({ '1% of supply sells': '$21', 'Big sellers sell': 'under $21' });
+    const held = { ...deep.clusters!.data!, largestHolder: { address: '0xbig', tokens: '50000000000000', supplyPct: 0.5 } };
+    const base = { ...stress, x: { source: 'holder' } as const };
+    expect(rows({ ...deep, clusters: { data: held }, base })).toMatchObject({ 'Largest holder sells 0.5%': '$21', '1% of supply sells': 'under $21' });
+  });
+
+  test('свой сценарий из тех же продавцов и строка Holders — та же сумма, что у исхода', () => {
+    const part = quoted(19.3, { outcome: 'all' }), m = model(state(part));
+    const ids = eventsOf('all', screenEvents(lofi.token!.data, m), m.base);
+    const mine = render(part, { own: { at: inTurn(ids, lastStep), sellAt: lastStep } });
+    expect(ids).toHaveLength(3);
+    expect(main(mine)).toContain('under $20 back');
+    expect(ways(mine).filter((o) => o.on).map((o) => o.sum)).toEqual(['under $20']);
+    // Держатель продаёт больше группы: его предел опущен и в списке, и в строке Holders.
+    const big = model(state(quoted(19.3, { clusters: { data: wide(9) } })));
+    expect(sumOf(big, 'holder')).toBe(19.3);
+    expect(big.sellers!.holder).toEqual({ usd: 19.3, atMost: true });
+  });
+});
+
 const besley = fontWidth('public/fonts/besley-400.ttf'), widths = new Map<string, number>();
 const print = (words: string) => widths.get(words) ?? widths.set(words, besley(words)).get(words)!;
 /** Действует ли правило с таким `@media` на экране этой ширины; без условия — на любом. */
