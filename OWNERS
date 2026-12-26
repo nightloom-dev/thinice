@@ -17,5 +17,5 @@ ai         naezo  lib/ai.ts lib/ai/ tests/ai/
 swap       naezo  lib/swap.ts lib/swap/ tests/swap/
 guard      naezo  move/thinice/
 api        artem  app/api/ lib/cache.ts lib/http.ts lib/resolve.ts lib/card.ts tests/api/
-web        artem  app/page.tsx app/globals.css app/t/ app/w/ app/v/ components/ tests/web/
+web        artem  app/page.tsx app/agents/ app/check/ app/post/ app/privacy/ app/t/ app/v/ app/w/ components/ tests/web/
 tools      naezo  tools/ tests/tools/
