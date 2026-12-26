@@ -112,7 +112,7 @@ export function Pool({ state, m }: FactProps) {
           )}
         </div>
       </div>
-      <Checks checks={checks} error={token.error?.message} held={!!held} apart />
+      <Checks checks={checks} error={token.error?.message} held={!!held} />
       {/* Сутки и 4 часа уже названы в «Entry timing». */}
       {entry && entry.check.status !== 'unknown' && (
         <p className={cx('fine', held)}>

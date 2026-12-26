@@ -52,10 +52,9 @@ export const sentence = (words: string) => words.replace(/\.?$/, '.');
 /**
  * Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина.
  * `none` — чем назвать `unknown`, если дело не в проверке. `held` — проверки прежние, ждём новых: видны только названия.
- * `apart` — источники разные: он назван в каждой строке, и место под него занято до ответа.
  */
-export function Checks({ checks, error, held, apart }: {
-  checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean; apart?: boolean;
+export function Checks({ checks, error, held }: {
+  checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean;
 }) {
   const word = (status?: Check['status'], none = NOT_CHECKED) => {
     if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
@@ -64,13 +63,12 @@ export function Checks({ checks, error, held, apart }: {
   };
   return (
     <ul className="rights">
-      {checks.map(({ title, status, detail = error, source, none }) => (
+      {checks.map(({ title, status, detail = error, none }) => (
         <li key={title}>
           <b>{title}</b>
           <span className={cx('ans', held && 'is-empty')}>{word(status, none)}</span>
           <div className={held ? 'is-empty' : undefined}>
             <p>{detail === undefined ? BLANK : sentence(detail)}</p>
-            {apart && <small>{source ? `Source: ${source}` : BLANK}</small>}
           </div>
         </li>
       ))}
