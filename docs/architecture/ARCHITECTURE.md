@@ -54,7 +54,7 @@ tools ──> любые lib/*
 - `web` не импортирует серверные модули, данные — только через маршруты `contracts/api.md`. Исключение —
   `readCard` из `lib/card.ts` на странице `/v/[id]`. Для отправки свопа `components/swap/` создаёт свой gRPC-клиент
   с постоянным адресом mainnet (A-14).
-- `app/api/` из `components/` берёт два файла: `components/safe.ts` (чистые функции «безопасной суммы нет», одни на экран
+- `app/api/` из `components/` берёт два файла: `components/safe.ts` (чистые функции «безопасной суммы нет» и предела «under $X», ADR-0037, одни на экран
   и на `fullCalc`, то есть на `/api/explain`, `/api/verdict` и `/api/v1/check`, ADR-0035) и
   `components/snapshot/image.tsx` (рисунок картинки для `/api/wallet/card`, ADR-0033).
 - `guard` не зависит ни от одного DEX (ADR-0008).
