@@ -8,6 +8,8 @@ export const LINK_WORDS: Record<Cluster['links'][number]['type'], string> = {
   checkpoint: 'bought at the same moment',
   size: 'bought almost equal amounts',
 };
+/** Мелко под связями, один раз: связь по деньгам не доказывает общего владельца (SPEC §5.3). */
+export const LINK_NOTE = 'A link is a transfer or shared money, not proof of one owner.';
 
 const compact = (raw: bigint, decimals: number) => (Number(raw) / 10 ** decimals).toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 

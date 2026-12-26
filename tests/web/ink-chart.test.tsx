@@ -107,7 +107,7 @@ describe('график «что если»', () => {
 
   test('тесно — уходят вторые строки, а не события; почему продать нельзя, видно сразу после своей продажи', () => {
     const roomy = notesOf(draw(chart({ 'linked-1': 4 }))).map((n) => n.words);
-    expect(roomy.find((w) => w.startsWith(list[0]!.pen))).toMatch(/\nprice -\d+%$/);
+    expect(roomy.find((w) => w.startsWith(list[0]!.pen))).toMatch(/\nsell, price -\d+%$/);
     for (const sellAt of [4, 8, 11]) {
       const crowded = notesOf(draw(chart(EVERYTHING, sellAt, own))).map((n) => n.words);
       // Своя продажа, шесть событий, покупка: пропала хоть одна подпись — вторых строк уже нет ни у кого.
@@ -121,7 +121,30 @@ describe('график «что если»', () => {
   test('на телефоне у обрыва сказано и на сколько упала цена, рядом со свечами', () => {
     const markup = draw(chart({ 'linked-1': 4 }), 335);
     expect(paths(markup, 'ti-candle').join('')).not.toBe('');
-    expect(notesOf(markup).map((n) => n.words)).toContainEqual(expect.stringMatching(/^390 linked wallets\nprice -\d+%$/));
+    expect(notesOf(markup).map((n) => n.words)).toContainEqual(expect.stringMatching(/^390 linked wallets\nsell, price -\d+%$/));
+  });
+
+  test.each([335, 1100])('у каждого продавца есть глагол в своём числе, со второй строкой и без неё: %i px', (width) => {
+    const sale = (id: string, title: string, pen: string) => ({ ...list[0]!, id, title, pen });
+    const sellers = [
+      [list[0]!, 'sell'], [sale('creator-2', 'The creator’s 10 wallets sell', 'the creator’s 10 wallets'), 'sell'],
+      [sale('creator-2', 'The creator sells', 'the creator'), 'sells'], [sale('holder', 'The largest holder sells', 'the largest holder'), 'sells'],
+      [sale('holder', 'The largest among analysed wallets sells', 'largest among analysed'), 'sells'], [sale('supply-1', '1% of supply sells', '1% of supply'), 'sells'],
+    ] as const;
+    for (const [event, verb] of sellers) {
+      // Вместе с продавцом продаёшь и ты — своей цены у него нет, второй строки тоже.
+      for (const [step, words] of [[4, new RegExp(`^${event.pen} ${verb}, price -\\d+%$`)], [8, new RegExp(`^${event.pen} ${verb}$`)]] as const) {
+        const at = { [event.id]: step };
+        const scenario = runScenario({ curves: curve, amountUsd, events: [event], at, sellAt: 8, quoted: () => undefined });
+        const said = notesOf(draw(chart(at, 8, { events: [event], scenario }), width)).map((n) => n.words.replaceAll('\n', ' '));
+        expect(said).toContainEqual(expect.stringMatching(words));
+      }
+    }
+    // Продавцов несколько — глагол никого не вытесняет: в тесноте подпись переносится.
+    const crowd = notesOf(draw(chart({ 'linked-1': 4, 'creator-2': 7 }, 11), width)).map((n) => n.words.replaceAll('\n', ' '));
+    for (const { pen } of list.slice(0, 2)) expect(crowd).toContainEqual(expect.stringMatching(new RegExp(`^${pen} sell`)));
+    // Выпуск — не продажа: глагол у него свой.
+    expect(notesOf(draw(chart({ mint: 4 }), width)).map((n) => n.words).join()).not.toMatch(/mints 1%\s+sell/);
   });
 
   test('подписи без свободного места нет: поверх чужой она не встанет', () => {
@@ -194,7 +217,7 @@ describe('график «что если»', () => {
       const markup = draw({ ...props, scenario: { ...scenario, frames } });
       expect(markup).not.toMatch(/NaN|undefined/);
       expect(rings(markup)).toHaveLength(0);
-      expect(notesOf(markup).map((n) => n.words).slice(0, 2)).toEqual(['you sell\nNot checked', list[0]!.pen]);   // видно и кто оборвал линию
+      expect(notesOf(markup).map((n) => n.words.replaceAll('\n', ' ')).slice(0, 2)).toEqual(['you sell Not checked', `${list[0]!.pen} sell`]);   // видно и кто оборвал линию
       expect(label(markup)).toContain('you sell, Not checked, price Not checked');
       expect(cells(markup)[8]!.price).toBe('Not checked');
       expect(markup).not.toMatch(/you sell, \$/);

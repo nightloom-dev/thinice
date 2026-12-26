@@ -52,7 +52,7 @@ describe('граф кластеров', () => {
     const markup = render();
     const shown = text(markup);
     expect(markup).toContain('role="toolbar" aria-label="10 linked wallets circled as one group, 3% of supply"');
-    expect(shown).toContain('Why 10 wallets are one owner Funded from the same source');
+    expect(shown).toContain('What links 10 wallets Funded from the same source');
     expect(shown).toContain('What links 10 wallets Bought almost equal amounts');
     expect(shown).toContain('What links the creator’s 10 wallets They sent this coin to each other');
     expect(shown).toContain('How we link wallets Checked 30 early buyers.');
@@ -65,7 +65,7 @@ describe('граф кластеров', () => {
   });
 
   test('загрузка, unknown с причиной, ошибка источника, пусто', () => {
-    expect(text(render({}))).toContain('Checking the wallets, looking for one owner');
+    expect(text(render({}))).toContain('Checking the wallets, looking for links between them');
     expect(text(render({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'GraphQL timed out' } }))).toMatch(/not checked .*GraphQL timed out/);
     const unknown = render({ data: { ...REPORT, check: { ...REPORT.check, status: 'unknown', detail: 'launchpad' }, clusters: [] } });
     expect(text(unknown)).toMatch(/not checked .*launchpad/);

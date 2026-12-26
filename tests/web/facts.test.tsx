@@ -4,6 +4,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Facts, type FactId } from '../../components/facts';
 import { Holders, holdersAnswer } from '../../components/facts/holders.tsx';
+import { LINK_NOTE } from '../../components/facts/links.ts';
 import { short } from '../../components/facts/parts.tsx';
 import { sinksUsd } from '../../components/facts/pool.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
@@ -183,23 +184,19 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(fact('Holders', { clusters: { data: two } })).toEqual({ says: 'Holders', tick: false });
   });
 
-  test('две пары, которые сошлись по чекпоинту и размеру, — не один владелец', () => {
-    const pairs: Cluster = {
-      ...LINKED, wallets: [1, 2, 3, 4].map(wallet),
-      links: [
-        { from: wallet(1), to: wallet(2), type: 'funding' }, { from: wallet(3), to: wallet(4), type: 'funding' },
-        { from: wallet(2), to: wallet(3), type: 'checkpoint' }, { from: wallet(2), to: wallet(3), type: 'size' },
-      ],
-    };
-    const part = (group: Cluster) => ({ clusters: { data: report({ clusters: [group] }) } });
-    expect(fact('Holders', part(pairs)).says).toContain('4 linked wallets, 6.7%');
-    const inside = shown(part(pairs), 'holders');
-    expect(inside).toContain('4 linked wallets: what links them');
-    expect(inside).not.toContain('one owner');
-    // Цепочка, где до последнего кошелька доходят через остальных и против направления перевода, — один.
-    const chain: Cluster = { ...pairs, links: [[3, 4], [3, 2], [1, 2]].map(([from, to]) => ({ from: wallet(from!), to: wallet(to!), type: 'transfer' })) };
-    expect(fact('Holders', part(chain)).says).toContain('4 linked wallets, 6.7%');
-    expect(shown(part(chain), 'holders')).toContain('4 linked wallets: why one owner');
+  test('владельца не называем ни при каких связях: пишем, что связывает, и один раз — что это не доказательство', () => {
+    const joined = (...types: Cluster['links'][number]['type'][]): Cluster => ({
+      ...LINKED, links: types.flatMap((type) => [2, 3].map((n) => ({ from: wallet(1), to: wallet(n), type }))),
+    });
+    const groups = [joined('funding'), joined('transfer'), joined('checkpoint', 'size'), joined('funding', 'transfer', 'checkpoint', 'size')];
+    for (const clusters of [...groups.map((group) => [group]), groups.map((group, i) => ({ ...group, id: `g${i}` }))]) {
+      const inside = shown({ clusters: { data: report({ clusters }) }, wider: { data: curve } }, 'holders');
+      expect(inside.match(/linked wallets(, group \d)?: what links them/g)).toHaveLength(clusters.length);
+      expect(inside.split(LINK_NOTE)).toHaveLength(2);
+      expect(inside.replace(LINK_NOTE, '')).not.toMatch(/owner/i);
+    }
+    // Связей на экране нет — и оговаривать нечего.
+    expect(shown({ clusters: { data: report({ clusters: [], largestHolder: HOLDER }) } }, 'holders')).not.toContain(LINK_NOTE);
   });
 
   test('живы и связанные, и создатель — строка называет большую долю, галочка от связанных', () => {
@@ -454,7 +451,7 @@ describe('Holders внутри', () => {
     expect(inside).toContain(`Largest among analysed 2% of supply ${money(queueUsd(curve, 1_000, 2_000_000)!)} Put on the chart`);
     expect(inside).toContain('Out of your $1,000');
     expect(inside).toContain('1 more group holds nothing now.');
-    expect(inside).toContain('3 linked wallets: why one owner Funded from the same source They sent this coin to each other Addresses (3)');
+    expect(inside).toContain('3 linked wallets: what links them Funded from the same source They sent this coin to each other Addresses (3)');
     expect(inside).toContain('Largest among analysed wallets: 0x0909…0909 holds 2% of supply.');
     expect(inside.match(/100 wallets checked|Wallets analysed/g)).toEqual(['100 wallets checked']);   // только в самой строке
     // Как считали — после таблиц и мелко; чего не хватает в проверке — до них.
@@ -492,12 +489,11 @@ describe('Holders внутри', () => {
     expect(inside).not.toMatch(/comes back|Worth|on the chart|Out of your/);
   });
 
-  test('слабые связи и группа создателя одним владельцем не названы', () => {
+  test('чем связаны: у слабых связей и у группы создателя — свои слова', () => {
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'checkpoint' as const }, { from: wallet(1), to: wallet(2), type: 'size' as const }] };
     const inside = shown({ clusters: { data: report({ clusters: [weak, { ...LINKED, id: 'c', kind: 'creator' }] }) }, wider: { data: curve } }, 'holders');
     expect(inside).toContain('3 linked wallets: what links them Bought at the same moment Bought almost equal amounts');
     expect(inside).toContain('The creator’s 3 wallets Funded from the same source');
-    expect(inside).not.toContain('one owner');
   });
 
   test('карта этой монеты; обозреватель — только для настоящих адресов', () => {

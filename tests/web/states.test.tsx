@@ -94,7 +94,7 @@ describe('ждём', () => {
   test.each<[string, string, Partial<Record<Route, () => Promise<Response>>>]>([
     ['reading the pool', POOL, { token: waits, curve: waits, clusters: waits }],
     ['reading the pool', POOL, { token: waits }],
-    ['reading the holders', 'Looking for wallets with one owner.', { curve: waits, clusters: waits }],
+    ['reading the holders', 'Looking for linked wallets.', { curve: waits, clusters: waits }],
     ['selling it on paper', PAPER, { curve: waits }],
     ['selling it on paper', PAPER, { curve: waits, clusters: down }],
   ])('пером — «%s», под ним — «%s»: то, что ещё не пришло', async (said, meanwhile, part) => {

@@ -9,22 +9,8 @@ import { soldOf } from '../safe.ts';
 import { toTokens } from '../token-screen/model.ts';
 import { events } from '../token-screen/scenario.ts';
 import { mapHref, StampLabel } from '../ui';
-import { LINK_WORDS, sinceYesterday } from './links.ts';
+import { LINK_NOTE, LINK_WORDS, sinceYesterday } from './links.ts';
 import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, sentence, Source, useHeld } from './parts.tsx';
-
-/**
- * «One owner» — только если деньги и пересылки соединяют всю группу. Чекпоинт и размер покупки этого не доказывают:
- * две пары, сошедшиеся только по ним, — два владельца.
- */
-export function oneOwner({ wallets, links }: Cluster) {
-  const strong = links.filter(({ type }) => type === 'funding' || type === 'transfer');
-  const reached = new Set(wallets.slice(0, 1));
-  // Set обходит и то, что добавили по ходу.
-  for (const wallet of reached) {
-    for (const { from, to } of strong) if (from === wallet || to === wallet) reached.add(from).add(to);
-  }
-  return wallets.every((wallet) => reached.has(wallet));
-}
 
 /** Почему не проверено, по фразам и без долей: доля из неполной проверки читалась бы как ответ. */
 export const reasons = (detail: string) => detail.split('. ')
@@ -64,7 +50,6 @@ export function holdersAnswer({ counted, rows }: FactProps['m'], error?: string)
   if (sold) return { truth: 'linked wallets hold nothing now', state: 'cracks' };
   const state = GESTURE[rows.holders.tone];
   if (!linked.length) return { truth: 'no links found', state };
-  // Один ли это владелец, сказано внутри строки: «one owner, 6.69%» не говорило, чего эти проценты.
   return { truth: `${wallets} linked wallets, ${sharePct(linkedPct)}`, state };
 }
 
@@ -153,7 +138,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
             {report.clusters.length === 0 && checked && <h3>No linked wallet groups found</h3>}
             {sellers.map(({ id, name, group }) => group && (
               <div key={id} className="why-group">
-                <h3>{name}{group.kind === 'linked' && (oneOwner(group) ? ': why one owner' : ': what links them')}</h3>
+                <h3>{name}{group.kind === 'linked' && ': what links them'}</h3>
                 <ul className="why is-first">
                   {[...new Set(group.links.map((link) => LINK_WORDS[link.type]))].map((words) => <li key={words}>{capital(words)}</li>)}
                 </ul>
@@ -165,6 +150,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                 </details>
               </div>
             ))}
+            {sellers.some(({ group }) => group?.links.length) && <p className="fine">{LINK_NOTE}</p>}
             {empty > 0 && <p className="fine">{`${empty}${sellers.some((s) => s.group) ? ' more' : ''} ${empty === 1 ? 'group holds' : 'groups hold'} nothing now.`}</p>}
             {largestHolder && (
               <p>
