@@ -156,7 +156,8 @@ export interface ScenarioInput {
  * Цена в конце каждого из 12 шагов — долей от цены до покупки; покупка — на шаге 0, к шагу 1 цена вернулась (SPEC §2).
  * Час задаёт только порядок. Событие на одном шаге с твоей продажей — раньше неё: сумму не завышаем.
  * kept — какая доля выручки остаётся: SUI упал — меньше 1, продажи закрыты — 0.
- * atMost — сумма или цена не точная, а предел сверху: продают больше, чем покрывает кривая, или продавцов может быть больше.
+ * atMost — не точное число, а предел сверху: продают больше, чем покрывает кривая. У суммы — и когда продавцов может быть
+ * больше (`more`). Цена шага внутри сетки — оценка за названными продавцами, она не предел: «under» о ней не пишем.
  * stamp — время точной котировки, если сумма из неё; нет — сумма и время из кривой. Цена по шагам — всегда из кривой.
  */
 export function runScenario({ curves, amountUsd, holding, events: all, at, sellAt, tvlUsd = 0, more, quoted }: ScenarioInput) {
@@ -174,7 +175,6 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
   const quote = blocked ? undefined : quoted(who);
   const { usd: back, atMost } = exitOf(curves, amountUsd, soldBefore, tvlUsd, { holding, quote, more });
   const own = holding ?? buy(curves, amountUsd) ?? NaN;
-  const last = curves.sell.at(-1)?.tokens ?? 0;
 
   const frames = Array.from({ length: 12 }, (_, step) => {
     const now = by(step);
@@ -184,7 +184,7 @@ export function runScenario({ curves, amountUsd, holding, events: all, at, sellA
     if (yours) price = out;
     else if (others !== undefined) price = others;
     else price = step === 0 && bought !== undefined ? bought : now.sui;
-    return { step, price, atMost: price !== null && ((!!more && now.sold > 0) || now.sold + (yours ? own : 0) > last) };
+    return { step, price, atMost: price !== null && priceDropPct(curves, now.sold + (yours ? own : 0)) === null };
   });
   return {
     // SUI упал — предел остаётся круглым и не ниже настоящего.

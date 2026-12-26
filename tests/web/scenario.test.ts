@@ -200,6 +200,24 @@ describe('сумма', () => {
     expect(blind.exitUsd).toBeNull();
     expect(blind.frames[2]!.price).toBeNull();
   });
+
+  test('продавцов может быть больше: сумма — предел, а цена внутри сетки — та же оценка, не «under»', () => {
+    const [sure, more] = [run({ 'linked-1': 2 }), run({ 'linked-1': 2 }, 6, { more: true })];
+    expect(more.atMost).toBe(true);
+    expect(more.frames).toEqual(sure.frames);
+    expect(more.frames.some((f) => f.atMost)).toBe(false);
+    // За сеткой цена — предел и здесь.
+    const huge = events({ token: risky, report: { ...report, clusters: [{ ...linked, id: 'linked-1', tokens: raw(1_000_000_000) }] } });
+    expect(run({ 'linked-1': 2 }, 6, { events: huge, more: true }).frames.map((f) => f.atMost)).toEqual([...Array(2).fill(false), ...Array(10).fill(true)]);
+  });
+
+  test('продажа до самого края сетки — ещё оценка, даже если сумма монет больше края на ошибку округления', () => {
+    const top = curve.sell.at(-1)!.tokens;
+    const [seller] = list;
+    const edge = run({ 'linked-1': 2 }, 6, { events: [{ ...seller!, tokens: top * (1 + 1e-12) }] });
+    expect(edge.frames[2]).toEqual({ step: 2, price: 1 - priceDropPct(curve, top)! / 100, atMost: false });
+    expect(edge.frames[6]!.atMost).toBe(true);
+  });
 });
 
 describe('цена по шагам', () => {
