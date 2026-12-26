@@ -86,7 +86,11 @@ For agents его нет. `app/layout.tsx` рисует `<Footer />` всегд�
   X posts) и Developers (API and MCP, Source code).
 - Нижняя строка: «© 2026 THINICE», Privacy, «Made for CLAY Hackathon III», «Not an official Lofi product. Not financial advice.»,
   «Market data by GeckoTerminal», «Back to top» (ссылка `#top`: элемента с таким `id` на страницах быть не должно).
-- Ссылку без адреса не ставим: ждут в `LATER.md`, L-19. Источник цен на экранах без подвала стоит в строках фактов.
+- Ссылку без адреса не ставим: ждут в `LATER.md`, L-19.
+- Источник и время на экранах без подвала — `StampLabel`. Trade: в строках фактов, в панели «Order» и под «Since you bought», под
+  главной суммой и графиком его нет (A-49). Wallet: «In hand now» — под суммой, «How it trades» и страница сделки — внизу. X post:
+  внизу, под долей и безубытком. Map: внизу экрана — цен и проверки кошельков, у крупнейшего держателя — свой. На `/check` у примера только дата, источника нет. В списке Watching — только время; в ответе на `/agents` время цен —
+  `pricesAt`, источник назван у проверок.
 
 ## Экраны и откуда данные
 
