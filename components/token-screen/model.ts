@@ -4,7 +4,7 @@ import { CRACKING_CLUSTER_SUPPLY_PCT, CRACKING_LOSS_PCT, CRACKING_QUEUE_LOSS_PCT
 import { decide } from '../../lib/verdict.ts';
 import type { Remote } from '../load';
 import type { Post } from '../post-memo';
-import { lossLevel, queueLevel, shareOf, withShare } from '../ink/pen.ts';
+import { lossLevel, queueLevel, shareOf, sharePct, withShare } from '../ink/pen.ts';
 import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
 import type {
   Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
@@ -45,6 +45,11 @@ export const OUT_OF_RANGE = 'This amount is outside the measured range.';
 export const outcomeName = (id: OutcomeId) =>
   typeof id === 'number' ? `${id}% of supply sells`
     : { you: 'You sell first', linked: 'Linked wallets sell first', holder: 'Largest holder sells first', all: 'All big sellers sell first' }[id];
+/**
+ * Кошельки проверены не все: сумма за найденными — «under $924», и длинное имя рядом с ней переносится на телефоне и сдвигает всё ниже.
+ * «0.8%+» — доля найденных, продавцов может быть больше; полными словами это говорит фраза.
+ */
+const FOUND = { linked: 'Linked sell', all: 'All sell' };
 
 export type Tone = 'bad' | 'warn' | 'unknown' | 'ok';
 
@@ -286,7 +291,9 @@ export function model(s: ScreenState) {
     const sum = back(tokens, quote, uncounted(id));
     const first = id === 'all' && creatorAlone ? sellsFirst('creator').replace(/^the/, 'The') : outcomeName(id);
     const share = sold(id);
-    const name = share ? withShare(first.replace(/ first$/, ''), share) : first;
+    const part = share && sharePct(share.pct);
+    const name = uncounted(id) && !missing(id) ? `${FOUND[id as keyof typeof FOUND]} ${part && !part.startsWith('under') ? `${part}+` : 'first'}`
+      : share ? withShare(first.replace(/ first$/, ''), share) : first;
     return { id, name, share, tokens, ...sum, quoted: !!quote && !sum.atMost };
   };
   const outcomes = (typeof shown === 'number' ? [...found, shown] : found).map(outcome);
