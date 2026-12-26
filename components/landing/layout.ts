@@ -54,8 +54,9 @@ export const covered = ({ waits, top, height }: Pick<Phrase, 'waits' | 'top' | '
 const largest = <T extends { size: number }>(all: T[], margin = 1) =>
   all.reduce<T | undefined>((best, one) => (best && one.size <= best.size * margin ? best : one), undefined);
 
-/** Остаток к вложенному: две значащие цифры, но не меньше «0.01x». */
-const times = (share: number) => `${Math.max(0.01, share).toLocaleString('en-US', { maximumSignificantDigits: 2 })}x`;
+/** Остаток к вложенному: две значащие цифры, но не меньше «0.01x». Предел сверху (`atMost`) вниз не округляем: «under 0.015x». */
+export const times = (share: number, atMost?: boolean) =>
+  `${atMost ? 'under ' : ''}${Math.max(0.01, share).toLocaleString('en-US', { maximumSignificantDigits: 2, roundingMode: atMost ? 'ceil' : 'halfExpand' })}x`;
 
 /** Чужие слова и правки к ним. Рядом со сливом k — фраза k, её перечёркивает продавец в начале этого слива; последняя — у конца линии. */
 function heard(steps: Step[], putUsd: number, leftUsd: number): { beside: Words[]; last: Words } {

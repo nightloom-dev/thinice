@@ -41,11 +41,15 @@ export function fall({ token, curve, sells }: Snapshot, amountUsd: number): { ba
 
 export interface Row { symbol: string; sumUsd: number | null; atMost?: boolean; ice?: Ice; solid: boolean; reason: string }
 
+/** Монета снимка на экране токена: тот же расчёт. */
+export const check = ({ token, curve, clusters }: Snapshot, amountUsd: number) => model({
+  token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd,
+});
+
 /** Список монет: сумма, вердикт и штрих — те же, что на экране токена, и главная причина потери. */
-export const rows = (coins: Snapshot[], amountUsd: number) => coins.map(({ token, curve, clusters, sells }): Row => {
-  const { answer: { sumUsd, atMost, shown }, ownUsd, verdict } = model({
-    token: { data: token }, curve: { data: curve }, wider: { data: curve }, clusters: { data: clusters }, amountUsd,
-  });
+export const rows = (coins: Snapshot[], amountUsd: number) => coins.map((coin): Row => {
+  const { token, clusters, sells } = coin;
+  const { answer: { sumUsd, atMost, shown }, ownUsd, verdict } = check(coin, amountUsd);
   const solid = verdict?.level === 'solid';
   const linked = count(sells.length, 'linked wallet');
   const creator = clusters.clusters.find((c) => c.kind === 'creator');
