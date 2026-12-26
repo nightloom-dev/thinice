@@ -233,19 +233,32 @@ describe('лёд', () => {
     const POOL = { tokens: 50_000_000, usd: 1_000_000, feePct: 0.25 };
     const linked = { clusterTokens: 40_000_000, clustersSupplyPct: 4 };
     const short = pool({ ...POOL, xMax: 10_000_000 }).curves;
-    const UNCOVERED = 'we can’t tell What you keep if linked wallets sell first is outside the measured range. It needs an exact quote.';
 
-    test.each([100, 1_000, 5_000])('$%d — не solid, причина видна', (amountUsd) => {
+    test.each([[100, 38], [1_000, 374], [5_000, 1_859]])('$%d — сумма сверху, и её хватает на Danger', (amountUsd, atMostUsd) => {
       expect(valueText(render({ curves: short, amountUsd }))).toContain('Safe');
       const markup = render({ curves: short, amountUsd, ...linked });
-      expect(valueText(markup)).toContain('Thin ice');
-      expect(text(markup)).toContain(UNCOVERED);
+      expect(valueText(markup)).toContain('Danger');
+      expect(text(markup)).toContain(`under $${atMostUsd.toLocaleString('en-US')} back`);
+      // Настоящая сумма пула — ниже предела, но рядом с ним.
+      const { buy, sell } = pool({ ...POOL, xMax: linked.clusterTokens });
+      const real = sell(linked.clusterTokens + buy(amountUsd)) - sell(linked.clusterTokens);
+      expect(real).toBeLessThan(atMostUsd);
+      expect(real).toBeGreaterThan(atMostUsd * 0.8);
+    });
+
+    test('предел потери не доказывает — Thin ice, а не Safe', () => {
+      // Группа больше сетки, а пул большой: сверху видна потеря меньше порога, но настоящая может быть больше.
+      const near = pool({ ...POOL, xMax: 100_000 }).curves;
+      const markup = render({ curves: near, amountUsd: 100, clusterTokens: 1_100_000, clustersSupplyPct: 1 });
+      expect(valueText(markup)).toBe('$100, Thin ice');
+      expect(text(markup)).toMatch(/under \$\d+ back/);
+      expect(text(markup)).not.toMatch(/Safe\./);
     });
 
     test('broken по другой причине остаётся broken', () => {
       const markup = render({ curves: short, amountUsd: 100, ...linked, checks: clean({}, { mint: 'danger' }).checks });
       expect(valueText(markup)).toBe('$100, Danger');
-      expect(text(markup)).toContain(UNCOVERED);
+      expect(text(markup)).toContain('under $38 back');
     });
 
     test('кривая дошла до кластера — очередь посчитана: broken без пометки', () => {
@@ -256,12 +269,12 @@ describe('лёд', () => {
     });
   });
 
-  test('кластер за сеткой кривой: вердикт по точной котировке своей суммы', () => {
+  test('кластер за сеткой кривой: точная котировка своей суммы сильнее предела', () => {
     const { curves } = pool({ tokens: 50_000_000, usd: 1_000_000, feePct: 0.25, xMax: 10_000_000 });
     const beyond = { curves, amountUsd: 100, clusterTokens: 40_000_000, clustersSupplyPct: 4 };
     const without = render(beyond);
-    expect(valueText(without)).toBe('$100, Thin ice');
-    expect(text(without)).toContain('exact quote');
+    expect(valueText(without)).toBe('$100, Danger');
+    expect(text(without)).toContain('under $38 back');
 
     const quoted = render({ ...beyond, exact: { amountUsd: 100, queueUsd: 99 } });
     expect(valueText(quoted)).toBe('$100, Safe');

@@ -305,7 +305,8 @@ describe('закрытые строки: хорошо, плохо, не пров
     expect(holder({ scannedAt: at })).toBe(`${sum(2_000_000, 1_000, 'the largest holder sells')} open to run it`);
     expect(fact('Simulation', { outcome: 1 }).says).toBe(`${sum(Number(token().rights.token.supply) / 1e11, 1_000, '1% of supply sells')} open to run it`);
     const partial = report({ check: check('clusters', 'unknown', 'Linked wallets', 'Two wallets did not answer') });
-    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe('Simulation Not run yet, open to run it');
+    // Проверка не дошла до конца: сумма за найденную часть — и сказано, что за найденную.
+    expect(fact('Simulation', { clusters: { data: partial } }).says).toBe(`${sum(4_000_000, 1_000, 'linked wallets we found sell')} open to run it`);
     expect(fact('Simulation', { ...proof(), clusters: { data: partial } }).says).toContain('If linked wallets we found sell first, our formula says $967.74');
     // Крупнейший держатель — внутри группы создателя: назван создатель, а не «largest holder».
     const own = report({ clusters: [{ ...LINKED, id: 'c', kind: 'creator' }] });

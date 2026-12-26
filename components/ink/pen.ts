@@ -17,7 +17,7 @@ export const pct = (share: number) => {
   return p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : '0%';
 };
 /** Сколько потеряно: «−98%», у предела — «−98% or worse». Предел не завышает: дробь отбрасываем. */
-export const lossText = (share: number, atMost?: boolean) => (atMost && share < 0 ? `−${Math.floor(-share * 100)}% or worse` : pct(share));
+export const lossText = (share: number, atMost?: boolean) => (atMost && share < 0 ? `${pct(Math.ceil(share * 100) / 100)} or worse` : pct(share));
 /** Рост, уже в процентах: «18%». От 1000% — во сколько раз станет больше, две значащие цифры: «about 100×». `atLeast` — не меньше: вниз и без «about». */
 export const growth = (percent: number, atLeast?: boolean) => (percent < 1_000 ? `${percent.toLocaleString('en-US')}%`
   : `${atLeast ? '' : 'about '}${(1 + percent / 100).toLocaleString('en-US', { maximumSignificantDigits: 2, roundingMode: atLeast ? 'floor' : 'halfExpand' })}×`);

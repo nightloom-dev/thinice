@@ -186,11 +186,15 @@ describe('сумма', () => {
     expect(run({ 'linked-1': 2 }, 6, { holding: q }).exitUsd).toBeCloseTo(sell(curve, x + q)! - sell(curve, x)!, 9);
   });
 
-  test('за сеткой и без decimals — null, а не число', () => {
+  test('за сеткой — сумма и цена сверху, без decimals — null', () => {
     const huge = { ...report, clusters: [{ ...linked, id: 'linked-1', tokens: raw(1_000_000_000) }] };
     const far = run({ 'linked-1': 2, sui: 1 }, 6, { events: events({ token: risky, report: huge }) });
-    expect(far.exitUsd).toBeNull();
-    expect(far.frames.map((f) => f.price === null)).toEqual([...Array(2).fill(false), ...Array(10).fill(true)]);
+    expect(far.atMost).toBe(true);
+    expect(far.exitUsd).toBeGreaterThan(0);
+    expect(far.exitUsd).toBeLessThan(run({ 'linked-1': 2, sui: 1 }).exitUsd!);
+    expect(far.frames.map((f) => !!f.atMost)).toEqual([...Array(2).fill(false), ...Array(10).fill(true)]);
+    expect(far.frames.every((f) => f.price! > 0)).toBe(true);
+    expect(run({ 'linked-1': 2 }).atMost).toBeFalsy();
 
     const blind = run({ 'linked-1': 2 }, 6, { events: events({ report }) });
     expect(blind.exitUsd).toBeNull();

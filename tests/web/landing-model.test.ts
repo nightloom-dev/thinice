@@ -143,7 +143,16 @@ describe('rows', () => {
     expect(row(empty, 100)).toMatchObject({ reason: 'Linked wallets hold 0%', ice: 'holds', solid: true });
   });
 
+  test('продают больше, чем видит кривая, — сумма сверху, и лёд от неё не держит', () => {
+    const far = row(withGroup(lofi, [1_000_000_000]));
+    expect(far).toMatchObject({ atMost: true, ice: 'through', solid: false });
+    expect(far.sumUsd).toBeGreaterThan(0);
+    expect(far.sumUsd).toBeLessThan(row(lofi).sumUsd!);
+  });
+
   test('суммы нет — нет и штриха', () => {
-    expect(row(withGroup(lofi, [1_000_000_000]))).toMatchObject({ sumUsd: null, ice: undefined, solid: false });
+    const { token } = lofi.token.rights;
+    const blind = { ...lofi, token: { ...lofi.token, rights: { ...lofi.token.rights, token: { ...token, decimals: null } } } };
+    expect(row(blind)).toMatchObject({ sumUsd: null, ice: undefined, solid: false });
   });
 });

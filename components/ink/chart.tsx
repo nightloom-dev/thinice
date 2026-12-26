@@ -94,8 +94,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const frames = run?.frames ?? [];
   const priceAt = (step: number) => frames[step]?.price ?? null;
   const sale = priceAt(sellAt);
-  /** Цена словами; за краем сетки она — предел: «under $0.0002». */
-  const told = (step: number) => `${frames[step]?.atMost ? 'under ' : ''}${say(priceAt(step))}`;
+  /** Цена словами; за краем сетки она — предел: «under $0.0002», а в процентах — «−41.6% or worse». */
+  const told = (step: number) => (!frames[step]?.atMost ? say(priceAt(step)) : known.length ? `under ${say(priceAt(step))}` : `${say(priceAt(step))} or worse`);
   const drawn = run ? events.filter((e) => at[e.id] !== undefined).sort((a, b) => at[a.id]! - at[b.id]!) : [];
   const own = !!onMove && !!run;
   const tags: TimeTag[] = own ? [
@@ -145,7 +145,8 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
     const x = X(at[e.id]!) - step * 0.6;
     // Продают больше, чем видит кривая: событие подписано там, где линия оборвалась.
     if (was === null || is === null) return { e, x, y: broken, fell: '' };
-    const alone = at[e.id] !== sellAt && drawn.every((o) => o === e || at[o.id] !== at[e.id]);
+    // Цена до шага сама предел — на сколько процентов упала от неё, сказать нельзя.
+    const alone = !frames[at[e.id]! - 1]?.atMost && at[e.id] !== sellAt && drawn.every((o) => o === e || at[o.id] !== at[e.id]);
     const change = lossText(is / was - 1, frames[at[e.id]!]!.atMost);
     return { e, x, y: y(was) + (y(is) - y(was)) * 0.4, fell: e.kind === 'sell' && alone && change !== '0%' ? change : '' };
   });
