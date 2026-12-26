@@ -89,7 +89,7 @@ const wallet: WalletReport = {
   mistakesUsd: 420, thinIceNotMeasured: 0, pricesMissing: 0, stamp,
 };
 
-export const TRADE_DIGEST = "2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d";
+export const TRADE_DIGEST = "Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey";
 /** Тот же кошелёк без ошибок: проверено всё, сделка чистая. */
 export const cleanWallet: WalletReport = {
   ...wallet, diagnoses: [], mistakesUsd: 0,

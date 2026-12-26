@@ -23,7 +23,7 @@ export const EXAMPLES = [
   ['A token and an amount', '$LOFI 500'],
   ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
-  ['A past trade', '2BhoZW2HLKnxBEovPj6hG6LGnisuDF8fkFcBG6ZjQ45d'],
+  ['A past trade', 'Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey'],
 ] as const;
 // Четыре разные истории на $2,000 (сверено 2026-12-26): связанная группа продаёт первой, создатель держит 40%,
 // эмитент может остановить продажи, всё хорошо.
