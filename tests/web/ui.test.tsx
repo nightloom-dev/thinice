@@ -133,7 +133,7 @@ describe('цвета', () => {
     expect(contrast(colors[name]!, colors['--paper']!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test.each(['system', 'screens', 'motion'])('%s.css берёт цвета только из tokens.css', (name) => {
+  test.each(['system', 'screens', 'motion', 'scroll'])('%s.css берёт цвета только из tokens.css', (name) => {
     const css = readFileSync(`components/ink/${name}.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|\b(rgb|hsl|oklch)a?\(/i);
   });

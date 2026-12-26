@@ -79,6 +79,7 @@ class Doc extends EventTarget {
   defaultView: unknown;
   activeElement: El | null = null;
   head = this.createElement('head');
+  body = this.createElement('body');
   createElement(name: string) { return new El(name.toUpperCase(), this); }
   // Node снимает слушатель с `true` третьим аргументом как обычный, а не capture; браузеры — правильно.
   removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
