@@ -47,7 +47,8 @@ Env для bd (`BEADS_ACTOR`, пользователь Dolt) ставит `longh
 2. **Сверка после старта/компакта** автоматическая (`hydrate lead`: смерженные PR закрывают задачи,
    протухшие claim возвращаются в очередь). Что осталось в «Сейчас» — разобрать до новой работы.
 3. **Задачи только в bd.** Брать только `bd update <id> --claim`, только с меткой `machine:<своя>`.
-   Ветка — всегда от свежего `origin/main`.
+   Ветка — всегда от свежего `origin/main`. **Просьбы человека лид заводит задачами сразу и все** — до
+   кода и до первой из них; ведёт их диспетчер, параллельно. Себе лид задачу модуля не берёт (`scripts/bd` откажет).
 4. **Done** = verify зелёный на этот коммит + approve ревьюера. `verify = "ci"` (по умолчанию): вне CI
    `scripts/verify` на любой ветке — набор `--fast`, полный — CI на SHA (push, `scripts/hydrate ci`); e2e
    (Playwright) и `verify --local` агенту запрещает хук (`[heavy]`). `"local"` — полный локально (CI не стартует).
@@ -88,7 +89,8 @@ Env для bd (`BEADS_ACTOR`, пользователь Dolt) ставит `longh
 
 Статусы: `open` → `in_progress` → `review` → `approved` → `merging` → `closed`, плюс `blocked`,
 `deferred`. Метаданные: `pr`, `branch`, `review=approved|rejected`, `review_sha` (коммит вердикта),
-`review_rejects`, `review_model`, `peer_approve` (approve соседа на контракт), `dispatch=1|0` (ведёт диспетчер | лид).
+`review_rejects`, `review_model`, `peer_approve` (approve соседа на контракт), `dispatch=1|0` (ведёт диспетчер | лид),
+`by_lead` (почему задачу модуля ведёт лид: `small` — до 20 строк, иначе слова человека или ADR).
 Мок вместо сервера соседа — метка `mock-only`: задача закрыта, но живой проверки ещё не было.
 
 ## Путь задачи

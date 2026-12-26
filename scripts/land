@@ -32,8 +32,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lhlib import (ROOT, bd_json, bd_run, ci_state, common_dir, contract_paths, find_branch, git, load_profile,  # noqa: E402
-                   meta_of, notify_lead, owners, reap, run, same_change, under, verify_mode)
+from lhlib import (ROOT, bd_json, bd_run, ci_state, common_dir, contract_paths, dispatcher_running, find_branch, git,  # noqa: E402
+                   load_profile, meta_of, notify_lead, owners, reap, run, same_change, under, verify_mode)
 
 LEAD_CODE_MAX = 20  # lines of code a lead/human branch lands without review
 NOT_CODE = re.compile(r"(^|/)(docs|e2e)/|\.md$")
@@ -139,12 +139,12 @@ def dropped(p, task_id, num, reason, mergeable):
     die(f"PR #{num} убран из очереди мержа ({reason or 'причина не указана'}) — не смержен")
 
 
-def code_lines(base, head):
-    """Lines of code (not docs/, e2e/, *.md) a branch changes."""
+def code_lines(base, head, paths=None):
+    """Lines of code (not docs/, e2e/, *.md) a branch changes; `paths` — only under them."""
     n = 0
     for line in git("diff", "--numstat", f"{base}..{head}").splitlines():
         a, d, path = (line.split("\t") + ["", "", ""])[:3]
-        if a != "-" and not NOT_CODE.search(path):
+        if a != "-" and not NOT_CODE.search(path) and (paths is None or under(path, paths)):
             n += int(a) + int(d)
     return n
 
@@ -225,6 +225,14 @@ def main(argv):
 
     lead = branch.startswith(("lead/", "human/"))
     code = code_lines(base, head) if lead else 0
+    by_lead = str(meta.get("by_lead") or "")
+    if branch.startswith("lead/") and str(meta.get("dispatch")) != "1" and by_lead in ("", "small") and dispatcher_running():
+        own = code_lines(base, head, [x for _, paths in owners().values() for x in paths])
+        if own > LEAD_CODE_MAX:
+            die(f"{own} строк кода модулей в {branch} > {LEAD_CODE_MAX}: это работа воркера, а диспетчер запущен. Запушь, "
+                f"освободи ветку (`git checkout --detach`) и отдай: `scripts/bd update {task_id} -s review --set-metadata "
+                f"dispatch=1 --set-metadata branch={branch}` (не готово — `-s in_progress`). Человек велел вести тебе, "
+                "скелет M0, решение по ADR — `--set-metadata by_lead=\"<его слова или номер ADR>\"`")
     needs_review = not lead or (code > LEAD_CODE_MAX and not no_review)
     sha = meta.get("review_sha") or ""
     approved = meta.get("review") == "approved" and same_change(sha, head)
@@ -288,7 +296,8 @@ def main(argv):
     if prs:
         num, url = prs[0]["number"], prs[0]["url"]
     else:
-        body = f"bd: {task_id}\n\n" + (f"Без ревью: {no_review}\n\n" if no_review else "") + (t.get("description") or "")[:1500]
+        body = f"bd: {task_id}\n\n" + (f"Без ревью: {no_review}\n\n" if no_review else "") + (
+            f"Вёл лид: {by_lead}\n\n" if by_lead else "") + (t.get("description") or "")[:1500]
         rc, out = run(["gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body],
                       timeout=120)
         m = re.search(r"https://\S+/pull/(\d+)", out)  # not the last line: gh may print hints after the URL
