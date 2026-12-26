@@ -4,16 +4,20 @@ import type { Curves } from '../../src/contracts/curve.ts';
 import { ICE_HOLDS_RATIO, MAX_SPLIT_STEPS } from '../thresholds.ts';
 import { interpolate, linear, type Node } from './interpolate.ts';
 
-export function buy(c: Curves, usd: number): number | null {
-  return interpolate(c.buy.map((p) => [p.usd, p.tokens]), usd);
+// B(0) = S(0) = 0 is known, so below the first point every unit trades at that point's average price: no extrapolation.
+// Both curves are concave, so a smaller trade really gets a price no worse than that (A-50).
+function fromZero(points: Node[], x: number): number | null {
+  const first = points[0];
+  if (first && x > 0 && x < first[0]) return first[1] * (x / first[0]);
+  return interpolate(points, x);
 }
 
-// S(0) = 0 is known, so below the first point every token sells at that point's average price: no extrapolation.
-// B has no such rule: entries under its first point are not supported.
+export function buy(c: Curves, usd: number): number | null {
+  return fromZero(c.buy.map((p) => [p.usd, p.tokens]), usd);
+}
+
 export function sell(c: Curves, tokens: number): number | null {
-  const first = c.sell[0];
-  if (first && tokens > 0 && tokens < first.tokens) return first.usd * (tokens / first.tokens);
-  return interpolate(c.sell.map((p) => [p.tokens, p.usd]), tokens);
+  return fromZero(c.sell.map((p) => [p.tokens, p.usd]), tokens);
 }
 
 // Price held: only the route fee is lost, once on each side.
@@ -96,6 +100,7 @@ export function splitPlan(c: Curves, a: number): { steps: number; stepUsd: numbe
   if (ice === null || a <= ice) return null;
   const steps = Math.min(Math.ceil(a / ice), MAX_SPLIT_STEPS);
   const stepUsd = a / steps;
+  if (stepUsd < c.buy[0]!.usd) return null; // a step is never smaller than the smallest quoted entry
   const perStep = returnedUsd(c, stepUsd);
   const atOnce = returnedUsd(c, a);
   return perStep === null || atOnce === null ? null : { steps, stepUsd, savingUsd: steps * perStep - atOnce };

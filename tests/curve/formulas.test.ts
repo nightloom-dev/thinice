@@ -104,7 +104,7 @@ describe('edges', () => {
   });
 
   test('outside the grid: null, no extrapolation', () => {
-    for (const a of [49, 20_001, -1, NaN]) {
+    for (const a of [20_001, -1, NaN]) {
       expect(buy(c, a)).toBeNull();
       expect(returnedUsd(c, a)).toBeNull();
       expect(breakevenPct(c, a)).toBeNull();
@@ -123,6 +123,29 @@ describe('edges', () => {
     const around = [1e-9, 0.5, 0.999, 1 - 1e-12, 1, 1 + 1e-12, 1.001].map((share) => sell(c, share * tokens)!);
     expect(around).toEqual([...around].sort((a, b) => a - b));
     expect(around[0]).toBeGreaterThan(0);
+  });
+
+  test('below the first point B keeps its average price and meets the grid without a step down', () => {
+    const { usd, tokens } = c.buy[0]!;
+    for (const a of [1, 20]) close(buy(c, a), (tokens * a) / usd, 1e-12);
+    expect(buy(c, 0)).toBe(0);
+    const around = [1e-9, 0.5, 0.999, 1 - 1e-12, 1, 1 + 1e-12, 1.001].map((share) => buy(c, share * usd)!);
+    expect(around).toEqual([...around].sort((a, b) => a - b));
+    expect(around[0]).toBeGreaterThan(0);
+  });
+
+  // On a thin pool the price impact of $50 is visible: the estimate must not promise more than the pool pays.
+  test.each([1, 20])('entry $%d loses the same share as $50, never less than the pool really takes', (a) => {
+    const thin = pool({ tokens: 300_000, usd: 30_000, feePct: 0.25, xMax: 100_000 });
+    close(returnedUsd(thin.curves, a)! / a, returnedUsd(thin.curves, 50)! / 50, 1e-12);
+    expect(buy(thin.curves, a)).toBeLessThan(thin.buy(a));
+    expect(returnedUsd(thin.curves, a)).toBeLessThan(thin.sell(thin.buy(a)));
+  });
+
+  test('a $1 entry has a place in the exit queue', () => {
+    const queue = queueUsd(c, 1, 50_000);
+    expect(queue).toBeGreaterThan(0);
+    expect(queue).toBeLessThan(returnedUsd(c, 1)!);
   });
 
   // A linked group left with a few coins: selling them first changes nothing for the user.
@@ -149,6 +172,15 @@ describe('edges', () => {
 
   test('ice holds over the whole grid: capped at the largest point', () => {
     expect(iceHoldsUsd(pool({ tokens: 1e9, usd: 1e8, feePct: 0.25, xMax: 1e5 }).curves)).toBe(20_000);
+  });
+
+  test('split plan: no steps smaller than the first grid point', () => {
+    const shallow = pool({ tokens: 55_000, usd: 5_500, feePct: 0.25, xMax: 10_000 }).curves;
+    const ice = iceHoldsUsd(shallow)!;
+    expect(ice).toBeGreaterThan(50);
+    expect(ice).toBeLessThan(90);
+    expect(splitPlan(shallow, 90)).toBeNull(); // two steps of $45
+    expect(splitPlan(shallow, 2 * ice)).toMatchObject({ steps: 2, stepUsd: ice });
   });
 
   test('split plan: none below the ice, at most 5 steps', () => {
