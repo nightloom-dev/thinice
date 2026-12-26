@@ -9,7 +9,7 @@ import { largestLinked, toTokens } from '../../components/token-screen/model';
 import { queueUsd } from '../../lib/curve.ts';
 import type { Cluster, Status } from '../../src/contracts';
 
-const [lofi, , turbos, truth] = coins as [Snapshot, Snapshot, Snapshot, Snapshot];
+const [lofi, fud, turbos, truth] = coins as [Snapshot, Snapshot, Snapshot, Snapshot];
 const sums = [500, 3_000, 20_000];
 const said: Say = { early: 'Hidden gem', team: 'No rug', size: 'Aped $3k', moon: '10x soon' };
 const ask = (coin: Snapshot, say: Partial<Say> = {}) => answers(coin, { ...said, ...say });
@@ -75,7 +75,14 @@ describe('moon', () => {
 describe('early', () => {
   test('группа есть — сколько кошельков и какая доля; черта — от порога вердикта', () => {
     expect(ask(lofi).early).toEqual({ pen: `${lofi.sells.length} linked wallets hold ${sharePct(linked.supplyPct)}`, ice: 'cracks' });
-    expect(ask(withGroups(lofi, 'unknown', [{ ...linked, supplyPct: 4.99 }], ['1'])).early).toEqual({ pen: '1 linked wallet holds 4.99%', ice: undefined });
+    expect(ask(withGroups(lofi, 'warn', [{ ...linked, supplyPct: 4.99 }], ['1'])).early).toEqual({ pen: '1 linked wallet holds 4.99%', ice: undefined });
+  });
+
+  test('проверка неполная, но связанные найдены — «at least …» без доли; черта — от того же порога', () => {
+    expect(fud.clusters.check.status).toBe('unknown');
+    expect(ask(fud).early).toEqual({ pen: `at least ${fud.sells.length} linked wallets`, ice: undefined });
+    expect(ask(withGroups(lofi, 'unknown', [{ ...linked, supplyPct: 4.99 }], ['1'])).early).toEqual({ pen: 'at least 1 linked wallet', ice: undefined });
+    expect(ask(withGroups(lofi, 'unknown', [linked], lofi.sells)).early).toEqual({ pen: `at least ${lofi.sells.length} linked wallets`, ice: 'cracks' });
   });
 
   test('«no linked wallets» — только после полной проверки и без единой группы', () => {

@@ -22,16 +22,17 @@ export type Say = Record<Claim, string>;
 /** Ответ пером. `pen` нет — не проверено. `ice` нет — слова не зачёркнуты: снимок им не противоречит, но и не подтверждает. */
 export interface Answer { pen?: string; ice?: Ice; solid?: boolean }
 
-/** Связанные кошельки: сколько их и какая у них доля. Пустая группа и непроверенные кошельки — не «no linked wallets». */
+/** Связанные кошельки: сколько их и какая у них доля; проверка неполная — только «не меньше стольких». Пустая группа и непроверенные кошельки — не «no linked wallets». */
 function early({ clusters, sells }: Snapshot): Answer {
-  const group = largestLinked(clusters);
+  const group = largestLinked(clusters), unfinished = clusters.check.status === 'unknown';
   if (group && sells.length) {
+    const wallets = count(sells.length, 'linked wallet');
     return {
-      pen: `${count(sells.length, 'linked wallet')} hold${sells.length === 1 ? 's' : ''} ${sharePct(group.supplyPct)}`,
+      pen: unfinished ? `at least ${wallets}` : `${wallets} hold${sells.length === 1 ? 's' : ''} ${sharePct(group.supplyPct)}`,
       ice: group.supplyPct >= CRACKING_CLUSTER_SUPPLY_PCT ? 'cracks' : undefined,
     };
   }
-  if (clusters.check.status === 'unknown') return {};
+  if (unfinished) return {};
   return { pen: group ? 'linked wallets hold 0%' : 'no linked wallets' };
 }
 
