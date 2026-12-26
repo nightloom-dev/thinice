@@ -138,7 +138,7 @@ function sourceOf(id: OutcomeId, report?: ClusterReport): QueueSource {
 }
 
 /** Кривая пришла, а суммы покупки на ней нет: ответ даст только точная котировка. */
-function offCurve({ holding, curve, wider, amountUsd }: ScreenState): boolean {
+export function offCurve({ holding, curve, wider, amountUsd }: ScreenState): boolean {
   const curves = wider?.data ?? curve.data;
   return holding === undefined && !curve.error && !!curves && buy(curves, amountUsd) === null;
 }
