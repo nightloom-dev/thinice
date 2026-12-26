@@ -113,6 +113,12 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
     return sold === null && !m.valueLoading ? `Worth: ${NOT_CHECKED.toLowerCase()}` : `Worth ${m.valueLoading ? '…' : backText(sold!, atMost)} if sold at once`;
   };
 
+  // Лендинг называет только тех, у кого монеты остались, заголовок строки — всю группу: здесь видно оба числа.
+  const stillHold = ({ members = [] }: Cluster) => {
+    const holding = members.filter(({ tokens }) => BigInt(tokens) > 0n).length;
+    return holding < members.length && <span>{holding} of {members.length} still {holding === 1 ? 'holds' : 'hold'} coins</span>;
+  };
+
   return (
     <div className="detail pools-at">
       {held && status}
@@ -131,6 +137,7 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                     <div>
                       <b>{name}</b>
                       <span>{sharePct((group ?? largestHolder!).supplyPct)} of supply</span>
+                      {group && stillHold(group)}
                       {group && <span>{group.wallets.length === 1 ? 'Holds' : 'Hold'} {sinceYesterday(group.netChange24h, m.decimals, m.info?.supply)}</span>}
                       {group && !m.unsellable && <span>{worth(group)}</span>}
                     </div>
