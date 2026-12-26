@@ -30,7 +30,8 @@
 - Английский, коротко, доллары: «$707 back», а не «65% price impact». Называй, кто что делает: «6 linked wallets sell first».
 - Печать — с заглавной и с точкой в предложениях. Перо — со строчной, без точки, до 5 слов.
 - Перо не знает `−`, `–`, `—`, `…`: текст пером проходит через `penText`. Кириллицы нет в обоих шрифтах.
-- «Linked wallets», «one owner» — только если есть доказательство связи. Нельзя: scam, insider, snipers, risky, баллы, проценты
+- «Linked wallets» — только если есть доказательство связи. Владельца оно не доказывает: пишем, что связывает кошельки, и мелко, один
+  раз — «A link is a transfer or shared money, not proof of one owner.» Нельзя: scam, insider, snipers, risky, баллы, проценты
   риска. «Largest among analysed wallets» остаётся как есть.
 - Потеря: «If price returns to where it was before you bought» (SPEC §2). Никогда «right away», «immediately».
 - Чужой кошелёк: «This wallet», «it bought». Свой: «Your wallet», «you bought».
@@ -250,7 +251,7 @@ transfer», дальше коротко «by transfer»; в этом ряду «
 раньше тебя или возвращает его, сумма во фразе пересчитывается из кривых. Подсказка «Press a wallet to make it sell before
 you, press a crossed-out one to undo.» — прямо над кругами; под картой, на занятом заранее месте, — ответ про выбранный кошелёк. Tab останавливается в группе один раз, по кружкам ведут
 стрелки. «Check the trade» — сразу под картой, до списков.
-Списки: «If they sell before you», «Why N wallets are one owner» (`links[].type`), «What 390 linked wallets are doing now»
+Списки: «If they sell before you», «What links N wallets» (`links[].type`), «What 390 linked wallets are doing now»
 (обе стоимости с подписями: «On paper $330K», «If sold at once $39,348»; `netChange24h`: «Hold 300K fewer tokens than a day ago
 (0.03% of supply)»; один раз, под последней группой, мелко — «The 24-hour change may be incomplete…», если проверка так сказала). Внизу: как искали связи, без долей, — под «How we link wallets», причина «Not checked» — открыто (связанные найдены — «The check is not complete.» и причина, как в строке Holders), тип монеты — коротко. Оси «почём» нет: цены покупки в ответе нет (LATER L-1).
 

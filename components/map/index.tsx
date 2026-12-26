@@ -1,8 +1,8 @@
 'use client';
 // Карта кошельков: нажатый продаёт раньше тебя, сумма во фразе считается из кривой в браузере, без сети (DESIGN.md «Map»).
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
-import { oneOwner, reasons, unfinished } from '../facts/holders.tsx';
-import { LINK_WORDS, sinceYesterday } from '../facts/links.ts';
+import { reasons, unfinished } from '../facts/holders.tsx';
+import { LINK_NOTE, LINK_WORDS, sinceYesterday } from '../facts/links.ts';
 import { capital, Explorer, NOT_CHECKED, sentence, short, Source } from '../facts/parts.tsx';
 import { Button } from '../ink/forms.tsx';
 import { ScenarioList } from '../ink/lists.tsx';
@@ -84,7 +84,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
     if (dead) return { title: 'Whoever sells first,', say: 'no way out', reason: m.unsellable ? token.data!.sellable.detail : curve.error!.message };
     if (waiting) {
       return clusters.data ? { title: words, say: 'counting what comes back', busy: true, reason: 'Measuring the pools.' }
-        : { title: 'Checking the wallets,', say: 'looking for one owner', busy: true, reason: 'Who sent the first money to each wallet, and when it bought.' };
+        : { title: 'Checking the wallets,', say: 'looking for links between them', busy: true, reason: 'Who sent the first money to each wallet, and when it bought.' };
     }
     if (unchecked !== undefined && !sellers.length) return { title: 'Linked wallets,', say: 'not checked', reason: unchecked, again: true };
     if (counted && !counted.clusters.length && !wallets && unchecked === undefined) {
@@ -148,6 +148,7 @@ export function MapView({ coinType, state, sold: picked, onSold, onRetry }: Prop
         <Fragment key={seller.id}>
           <Proof seller={seller} worth={dead ? undefined : worthOf(coins(seller.tokens))} decimals={decimals} supply={m.info?.supply} />
           {i === lastGroup && incomplete && <p className="fine">{incomplete}</p>}
+          {i === lastGroup && sellers.some(({ group }) => group?.links.length) && <p className="fine">{LINK_NOTE}</p>}
         </Fragment>
       ))}
       {empty > 0 && <p className="fine">{empty} {empty === 1 ? 'group holds' : 'groups hold'} nothing now.</p>}
@@ -176,7 +177,7 @@ function Proof({ seller: { group, wallets, supplyPct, title: sells, pen, known }
   let why = ['Not in any linked group we found'];
   if (group) {
     why = [...new Set(group.links.map(({ type }) => capital(LINK_WORDS[type])))];
-    if (group.kind === 'linked') title = oneOwner(group) ? `Why ${count} wallets are one owner` : `What links ${count} wallets`;
+    if (group.kind === 'linked') title = `What links ${count} wallets`;
     else if (count > 1) title = `What links ${who}`;
     if (!why.length) why = [count === 1 ? 'No linked wallets found' : NOT_CHECKED];
   }

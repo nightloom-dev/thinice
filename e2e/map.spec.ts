@@ -17,7 +17,7 @@ test("карта: три отчёта по одному разу, пока ко�
   const held = new Promise<void>((resolve) => { answer = resolve; });
   await page.route(/\/api\/clusters/, async (route) => { await held; await route.fallback(); });
   await page.goto(mapUrl());
-  await expect(phrase(page)).toContainText("looking for one owner");
+  await expect(phrase(page)).toContainText("looking for links between them");
   await expect(wallets(page)).toHaveCount(0);
   answer();
   await expect(phrase(page)).toContainText(OPENED);

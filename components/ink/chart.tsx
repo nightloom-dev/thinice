@@ -47,6 +47,9 @@ export const lastStep = WOBBLE.length - 1;
 const tagWords: Record<string, string> = { sui: 'SUI', mint: 'mint', freeze: 'block', holder: 'holder' };
 const tagOf = (e: ScenarioEvent) => tagWords[e.id] ?? (e.pen.startsWith('the creator') ? 'creator' : e.pen.split(', ').at(-1)!.replace(' wallets', ''));
 
+/** Что делает продавец, из названия события: без глагола «390 linked wallets, price −99%» читалось как факт о кошельках. */
+const verbOf = (e: ScenarioEvent) => e.title.match(/\bsells?\b/)?.[0];
+
 /** Подпись пером, разбитая на строки не шире `width`. */
 const wrap = (text: string, width: number, size: number) => penText(text).split(' ').reduce((done, word) => {
   const line = `${done.slice(done.lastIndexOf('\n') + 1)} ${word}`;
@@ -164,7 +167,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const box = { x0: nowX + 6, x1: W - (poolW ? 158 : 0), y0: small ? 40 : 30, y1: bottom - 4 };
   const sized = (text: string, least = 0) => ({ text, w: Math.max(penWidth(text, size), least), h: size * 0.8 * text.split('\n').length + 4 });
   const note = (id: string, words: string, x: number, yy: number, side: Note['side'], more = ''): Note => ({
-    id, x, y: yy, side, ...sized(wrap(words, box.x1 - box.x0, size) + (more && `\n${penText(more)}`), printWidth(id === 'sell' ? unknown : '')),
+    id, x, y: yy, side, ...sized(wrap(words, box.x1 - box.x0, size) + (more && `\n${wrap(more, box.x1 - box.x0, size)}`), printWidth(id === 'sell' ? unknown : '')),
   });
   const back = run && (unknown || backText(run.exitUsd!, run.atMost));
   const sold = run?.blocked ? 'you can’t sell' : `you sell, ${back}`;
@@ -175,10 +178,15 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const wanted = (falls: boolean) => (notSent ? [note('sent', notSent.pen, end[0] + 20, end[1], 'right')] : !run ? [] : [
     // Цена упала незадолго до продажи: между линией и краем целой строке тесно, а в две она у своей точки.
     { ...note('sell', unknown ? 'you sell' : sold, end[0], end[1] - 14, 'over', unknown && ' '), narrow: unknown ? undefined : sized(sold.replace(', ', ',\n')) },
-    ...[...marks].sort((a, b) => cause(b) - cause(a)).map((m) => note(m.e.id, m.e.pen, m.x, m.y, 'right', falls && m.fell ? `price ${m.fell}` : '')),
+    ...[...marks].sort((a, b) => cause(b) - cause(a)).map(({ e, x, y, fell }) => {
+      if (falls && fell) return note(e.id, e.pen, x, y, 'right', [verbOf(e), `price ${fell}`].filter(Boolean).join(', '));
+      const words = [e.pen, verbOf(e)].filter(Boolean).join(' ');
+      // С глаголом строка длиннее: рядом с другими продавцами ей хватает места только в две.
+      return { ...note(e.id, words, x, y, 'right'), narrow: sized(wrap(words, penWidth(words, size) * 0.6, size)) };
+    }),
     ...(holding || priceAt(0) === null ? [] : [note('buy', 'you buy', X(0), spot(0, priceAt(0)!)[1] - 6, 'over')]),
   ]);
-  // Тесно — сначала уходят вторые строки «price −17%»: цена есть в таблице, а событие без подписи не узнать.
+  // Тесно — сначала уходят вторые строки «sell, price −17%», глагол остаётся: цена есть в таблице, а событие без подписи не узнать.
   const falls = marks.some((m) => m.fell);
   const full = wanted(falls);
   let notes = placeNotes(full, box, ink, stems);

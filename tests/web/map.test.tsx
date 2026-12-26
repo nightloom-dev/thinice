@@ -3,6 +3,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { MapView } from '../../components/map';
 import { ScenarioList } from '../../components/ink/lists.tsx';
+import { LINK_NOTE } from '../../components/facts/links.ts';
 import { short } from '../../components/facts/parts.tsx';
 import { usd, usdSmall } from '../../components/ink/pen.ts';
 import { WalletMap } from '../../components/ink/wallets.tsx';
@@ -217,20 +218,23 @@ test('имя монеты неизвестно — в причине его пр
 test('«Check the trade» — одна, сразу под картой и до списков', () => {
   const markup = screen(three).markup();
   expect(markup.split('Check the trade')).toHaveLength(2);
-  const order = ['class="map-foot"', 'Check the trade', 'Why 4 wallets are one owner'].map((part) => markup.indexOf(part));
+  const order = ['class="map-foot"', 'Check the trade', 'What links 4 wallets'].map((part) => markup.indexOf(part));
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(order[0]).toBeGreaterThan(0);
 });
 
 describe('почему и что сейчас', () => {
-  test('один владелец — только при сильных связях всей группы', () => {
+  test('что связывает — при любых связях; владельца не называем, и один раз сказано, что связь его не доказывает', () => {
     const seen = screen(three).seen();
-    expect(seen).toContain('Why 4 wallets are one owner Funded from the same source They sent this coin to each other');
+    expect(seen).toContain('What links 4 wallets Funded from the same source They sent this coin to each other');
     expect(seen).toContain('What links the creator’s 2 wallets They sent this coin to each other');
     expect(seen).toContain('What we know about the largest among analysed wallets Not in any linked group we found');
     const weak = { ...LINKED, links: [{ from: wallet(1), to: wallet(2), type: 'size' as const }] };
     expect(screen(report({ clusters: [weak] })).seen()).toContain('What links 4 wallets Bought almost equal amounts');
-    expect(screen(report({ clusters: [weak] })).seen()).not.toContain('one owner');
+    for (const one of [three, report(), report({ clusters: [weak] }), report({ clusters: [CREATOR] })]) {
+      expect(screen(one).seen().split(LINK_NOTE)).toHaveLength(2);
+      expect(screen(one).seen().replace(LINK_NOTE, '')).not.toMatch(/owner/i);
+    }
   });
 
   test('что делают: доля, обе стоимости с подписями и изменение за сутки', () => {
@@ -281,18 +285,18 @@ describe('почему и что сейчас', () => {
     const seen = (is: Check['status'], detail: string, part: Partial<ClusterReport> = {}) => screen(report({ check: status(is, detail), ...part })).seen().replaceAll('&#x27;', "'");
     const held = '6.7% of the supply is held by linked wallets.';
     const one = seen('warn', `${held} ${scope} ${day}.`);
-    expect(one).toContain(`under 0.01% of supply) ${day}. How we link wallets ${scope} LOFI:`);
+    expect(one).toContain(`under 0.01% of supply) ${day}. ${LINK_NOTE} How we link wallets ${scope} LOFI:`);
     expect(one).not.toContain('is held by linked wallets');
     // Фраза в середине, доля создателя рядом: остаётся то, чего группы не говорят.
     const creator = 'The creator is not identified, so there is no creator group.';
     const many = seen('ok', `${held} ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}. ${creator}`, { clusters: three.clusters, largestHolder: OUTSIDE });
     expect(many.split('24-hour')).toHaveLength(2);
     // Держатель вне групп стоит ниже: изменения за сутки у него нет.
-    expect(many).toMatch(new RegExp(`What the creator’s 2 wallets are doing now .*${day} across all groups\\. What we know about the largest among analysed wallets`));
+    expect(many).toMatch(new RegExp(`What the creator’s 2 wallets are doing now .*${day} across all groups\\. ${LINK_NOTE} What we know about the largest among analysed wallets`));
     expect(many).toContain(`How we link wallets ${scope} ${creator} LOFI:`);
     // Проверка не закончена — оговорка там же, причина по-прежнему открыта.
     const partial = seen('unknown', `The check is not complete: 2 wallets could not be checked. ${scope} The creator and the wallets it sent coins to hold 1.7%. ${day}.`);
-    expect(partial).toContain(`under 0.01% of supply) ${day}. The check is not complete. 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
+    expect(partial).toContain(`under 0.01% of supply) ${day}. ${LINK_NOTE} The check is not complete. 2 wallets could not be checked. How we link wallets ${scope} LOFI:`);
     expect(seen('warn', `${held} ${scope}`)).not.toContain('24-hour');
   });
 
@@ -390,7 +394,7 @@ describe('данных нет или мало', () => {
     const map = screen(three, { token: { data: { ...t, sellable: { ...t.sellable, status: 'danger', detail: 'A test sale failed' } } } });
     expect(map.phrase()).toBe('Whoever sells first, no way out');
     expect(map.seen()).toContain('A test sale failed');
-    expect(map.seen()).toContain('Why 4 wallets are one owner');
+    expect(map.seen()).toContain('What links 4 wallets');
     expect(map.seen()).not.toMatch(/\$\d|If they sell before you|Press a wallet/);
     expect(map.markup()).toContain('role="img" aria-label="4 linked wallets circled as one group, 6.7% of supply"');
     expect(map.markup()).not.toContain('w-dot');

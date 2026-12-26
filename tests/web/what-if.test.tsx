@@ -120,7 +120,7 @@ test('за сеткой priceDropPct = null — линия идёт до про�
   // Второй продавец — уже за сеткой, как и цена до него: процента у него нет, у первого — «не меньше».
   const words = notes(chart({ candles: undefined, before: [{ ...linked, pen: 'the group', tokens: 310_000 }, { ...holder, pen: 'a whale' }] })).map((n) => n.words.replaceAll('\n', ' '));
   expect(words).toContainEqual(expect.stringMatching(/^the group .*% or worse$/));
-  expect(words).toContain('a whale');
+  expect(words).toContain('a whale sells');
 });
 
 test('кошельки проверены не до конца: «under» — у суммы, а цены внутри сетки те же, что у названных продавцов', () => {

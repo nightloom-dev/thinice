@@ -205,7 +205,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Чего ждём на самом деле: монета с пулами, потом держатели, последней — кривая, по ней считаем продажу.
   const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'Pool depth first, then the wallets.'] as const
     : clusters.data || clusters.error ? ['selling it on paper', 'Every way it can go, one after another.'] as const
-      : ['reading the holders', 'Looking for wallets with one owner.'] as const;
+      : ['reading the holders', 'Looking for linked wallets.'] as const;
   // Черта под фразой: сколько ответов пришло, а не сколько прошло времени.
   const got = [token, clusters, curve, state.base].filter((answer) => answer?.data || answer?.error).length;
   let phrase, busy = false;
