@@ -2,7 +2,7 @@
 // Перо, которое ведёт прокрутка: вниз — пишет, назад — стирает (docs/design/MOTION.md). Рисует scroll.css, время штрихов — в CSS
 // экрана: `--ink-at` и `--ink-for`. Состояние — `data-both`: нет атрибута — всё на месте. Так приходит HTML сервера и так остаётся
 // при prefers-reduced-motion. Часть со своим моментом ставит `data-both` сама, можно и внутри `Both`; в `Writing` не вкладываем.
-import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { reducedMotion } from './writing';
 
 let gauge: HTMLElement | undefined;
@@ -20,7 +20,8 @@ export function high() {
 export function useScroll(draw: (now: number) => void) {
   const last = useRef(draw), ask = useRef(() => {});
   useLayoutEffect(() => { last.current = draw; });
-  useEffect(() => {
+  // Layout-эффект: очистку useEffect при уходе со страницы React делает отдельной задачей, и кадр успел бы сработать без DOM.
+  useLayoutEffect(() => {
     let frame = 0;
     const next = ask.current = () => {
       frame ||= requestAnimationFrame((now) => {

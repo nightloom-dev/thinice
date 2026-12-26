@@ -16,14 +16,14 @@ const spoken = `You put in $2,000. If 112 linked wallets sell, smallest first, t
 
 const tab = browser();
 /** Окно 1280×720: страница прокручена на `scrollY`, над падением — шапка в 72 px. */
-let scrollY = 0;
+let scrollY = 0, heroTall = 648;
 let swing: ReturnType<typeof vi.fn>;
 const events = new EventTarget();
 const opened: (() => void)[] = [];
 const isA = (el: El, name: string) => (el.attrs.class ?? '').split(' ').includes(name);
 
 beforeEach(() => {
-  scrollY = 0;
+  [scrollY, heroTall] = [0, 648];
   swing = vi.fn();
   Object.assign(window, {
     innerHeight: 720, addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
@@ -37,7 +37,7 @@ beforeEach(() => {
     getPropertyValue: (name: string) => css[name], paddingLeft: '42px', fontSize: isA(el, 'tip-dollar') ? '359px' : '185px',
   }));
   vi.spyOn(El.prototype, 'getBoundingClientRect').mockImplementation(function (this: El) {
-    const box = isA(this, 'tip-dollar') ? { left: 527, top: 418, width: 0, height: 0 } : { left: 42, top: 72, width: 1196, height: isA(this, 'hero') ? 648 : 2600 };
+    const box = isA(this, 'tip-dollar') ? { left: 527, top: 418, width: 0, height: 0 } : { left: 42, top: 72, width: 1196, height: isA(this, 'hero') ? heroTall : 2600 };
     return { ...box, top: box.top - scrollY };
   });
   Object.assign(El.prototype, { animate: swing });
@@ -168,6 +168,26 @@ test('сумма качается на каждом продавце в обе �
     }
   });
   for (const y of heights.toReversed()) expect(swings(y - 1)).toEqual([-4]);
+});
+
+test('новая раскладка посреди падения сумму не качает, следующий продавец — снова качает', () => {
+  const placed: (() => void)[] = [];
+  vi.stubGlobal('ResizeObserver', class { constructor(place: () => void) { placed.push(place); } observe() {} disconnect() {} });
+  const page = open();
+  wait(2500);
+  const third = at(steps[1]!.usd) + 1;
+  scrollTo(third);
+  expect(page.dots()).toHaveLength(3);
+  swing.mockClear();
+  // Первый экран стал выше: продавцы уехали вниз, и конец линии третьего уже не достаёт.
+  heroTall += 100;
+  flushSync(() => placed.forEach((place) => place()));
+  wait(20);
+  expect(page.dots()).toHaveLength(2);
+  expect(swing).not.toHaveBeenCalled();
+  scrollTo(third + 100);
+  expect(page.dots()).toHaveLength(3);
+  expect(swing).toHaveBeenCalledTimes(1);
 });
 
 test('без движения всё на месте сразу: суммы в начале и в конце, все точки и правки', () => {

@@ -1,6 +1,6 @@
 // Перо по прокрутке (components/ink/scroll.tsx): вниз — пишет, назад — стирает, без движения и без скрипта всё на месте.
 import { readFileSync } from 'node:fs';
-import { type ComponentProps, type ReactNode, useRef } from 'react';
+import { type ComponentProps, type ReactNode, startTransition, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -10,6 +10,8 @@ import { Both, useAnew, useScroll } from '../../components/ink/scroll.tsx';
 import { browser, El } from './dom.ts';
 
 const tab = browser();
+/** Настоящий, как у планировщика React: внутри теста setImmediate уже фейковый. */
+const realImmediate = setImmediate;
 /** Окно 800 px: с панелью браузера `innerHeight` меньше, а мерка в 100vh стоит. Блок высотой `tall` лежит на `y` от верха страницы. */
 let scrollY = 0, y = 2000, tall = 100;
 let events: EventTarget, fonts: EventTarget;
@@ -43,7 +45,12 @@ function mount(first: ReactNode) {
   const close = () => flushSync(() => root.unmount());
   show(first);
   opened.push(close);
-  return { box, show, close };
+  /** Как переход Next: коммит — своей задачей, очистка useEffect — ещё одной, после кадра. Ждёт только коммита. */
+  const leave = async () => {
+    startTransition(() => root.render(null));
+    while (box.childNodes.length) await new Promise((done) => realImmediate(done));
+  };
+  return { box, show, close, leave };
 }
 function both(props: Partial<ComponentProps<typeof Both>> = {}) {
   const { box } = mount(<Both {...props}><Struck state="cracks">$2,000</Struck> <Pen>$707 back</Pen></Both>);
@@ -144,6 +151,17 @@ test('useScroll: ушли со страницы — слушатели снят�
   ask();
   vi.runAllTimers();
   expect(draw).not.toHaveBeenCalled();
+});
+
+test('useScroll: переход на другую страницу — кадр отменён вместе с её DOM, а не следующей задачей', async () => {
+  const late = vi.fn();
+  const Page = () => { useEffect(() => late, []); return <Both>You’re rich</Both>; };
+  const page = mount(<Page />);
+  expect(vi.getTimerCount()).toBe(1);
+  await page.leave();
+  // Очистка useEffect ещё впереди: кадр, который ждёт сейчас, сработал бы без DOM.
+  expect(late).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test('useAnew: сменилось слово — на миг его нет и пишется заново; то же слово не трогаем', () => {
