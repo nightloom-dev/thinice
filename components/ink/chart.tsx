@@ -49,12 +49,15 @@ const tagOf = (e: ScenarioEvent) => tagWords[e.id] ?? (e.pen.startsWith('the cre
 
 /**
  * Подпись события: сколько выпуска продают. Продавцов несколько — каждый назван; число кошельков — только рядом с другой
- * группой. Доли нет — кто и что делает: без глагола «390 linked wallets, price −99%» читалось как факт о кошельках.
+ * группой. Кошельков поровну — только номер группы, «found group 2 sells 6.66%»: длиннее — второй группе не хватает места.
+ * Доли нет — кто и что делает: без глагола «390 linked wallets, price −99%» читалось как факт о кошельках.
  */
 const caption = (e: ScenarioEvent, drawn: ScenarioEvent[]) => {
-  const words = [e.pen, e.title.match(/\bsells?\b/)?.[0]].filter(Boolean).join(' ');
+  const group = e.pen.match(/\bgroup \d+$/)?.[0];
+  const words = group ? `${group} sells` : [e.pen, e.title.match(/\bsells?\b/)?.[0]].filter(Boolean).join(' ');
   if (!e.share) return words;
   if (!e.share.found && drawn.filter((o) => o.kind === 'sell').length < 2) return `${sharePct(e.share.pct)} of supply sells`;
+  if (group) return `${e.share.found ? 'found ' : ''}${words} ${sharePct(e.share.pct)}`;
   const linked = (o: ScenarioEvent) => /^\d+ linked/.test(o.title);
   if (!linked(e)) return withShare(words.replace(/^the /, ''), e.share);
   return withShare(drawn.filter(linked).length > 1 ? e.title : e.title.replace(/^\d+ /, ''), e.share);

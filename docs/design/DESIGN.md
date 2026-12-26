@@ -195,7 +195,7 @@ For agents его нет. `app/layout.tsx` рисует `<Footer />` всегд�
 | «Holding» | «Holding LOFI worth $…», потеря от середины цен (A-46). «You paid» — только если покупка сделана в этом браузере | то же |
 | Исходы | `ScenarioList`: You sell first, «Linked wallets sell 6.66%», «Largest holder sells 2.1%», «All big sellers sell 8.76%» (продаёт один создатель с долей от 5 % — «The creator sells 54.44%»; доли нет — «… sell first»), «1% of supply sells»; ещё «SUI falls 10%», «The creator mints 1%», «The creator blocks sales» | `outcomes` из `model()`, `rights.checks` |
 | Свой сценарий | «Before you sell»: галочка на продавца и час; Done возвращает к исходам | `sellers()`; порядок → одна сумма |
-| График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, глубина пула; выноски у событий: продавец один — «6.66% of supply sells», несколько — «linked wallets sell 6.66%», «creator sells 0.01%», ниже «price −99%» | `liquidity.candles`, `lib/curve` |
+| График | свечи за 2 или 7 дней, «сейчас», путь пером по сценарию, глубина пула; выноски у событий: продавец один — «6.66% of supply sells», несколько — «linked wallets sell 6.66%», «creator sells 0.01%», у групп с равным числом кошельков — «group 1 sells 6.66%» (проверка неполная — «found group 1 …»), ниже «price −99%» | `liquidity.candles`, `lib/curve` |
 | Линейка суммы | $100–$20,000, логарифм, штриховка выше `iceHoldsUsd`. Один `input type=range` | `/api/curve`; без сети при движении (AC-4) |
 | Кнопки | «Fix this trade» (держит — «Buy safely», с долей создателя от 5 % — «Buy with limits», а вердикт начинается с «Safe if you sell first.»), «Share» | `components/swap`, карточка |
 | Факты | «Facts / we checked», строки раскрываются | ниже |
