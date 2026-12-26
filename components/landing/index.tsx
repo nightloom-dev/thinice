@@ -6,9 +6,13 @@ import { Button } from '../ink/forms';
 import { Pen, Struck, Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
 import { day, tokenHref, usd } from '../ui';
+import { Anyway } from './anyway';
 import { Crash } from './crash';
 import { Fall, Raised } from './fall';
 import { coins, fall, putUsd, rows } from './model';
+import { Rich } from './rich';
+import { Shill } from './shill';
+import { Who } from './who';
 
 /** Что тебе предлагают купить. Вместо «now» можно поставить имя монеты: больше нигде на странице это слово не стоит. */
 const what = 'now';
@@ -70,6 +74,10 @@ export function Landing() {
         {/* Группы нет — падать нечему. */}
         {steps.length ? <Fall putUsd={putUsd} steps={steps}>{hero}</Fall> : hero}
         <Crash />
+        <Anyway />
+        <Rich />
+        <Shill />
+        <Who />
         <Asked source={`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`} href={check} />
       </main>
     </div>

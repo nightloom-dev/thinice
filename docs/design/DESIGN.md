@@ -104,6 +104,14 @@
   мешает — «3 linked wallets»; группы пустые — «Linked wallets hold 0%»; иначе «No linked wallets». Галочка — только при
   вердикте `solid`, как на всех экранах.
 
+#### «Buy it anyway» — `anyway.tsx`
+
+#### «You’re rich» — `rich.tsx`
+
+#### «Shill us» — `shill.tsx`
+
+#### «Who’s building it?» — `who.tsx`
+
 ### Start `/check`
 
 Вопрос «How much comes back if you buy now?» печатью, большое поле, примеры-ссылки, ниже снимок настоящих проверок с датой

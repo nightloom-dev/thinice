@@ -1,0 +1,14 @@
+/* Перо ведёт прокрутка (scroll.tsx): data-both="on" — штрихи внутри пишутся, "off" — стираются, без атрибута всё на месте.
+   Время — те же --ink-at и --ink-for, что у motion.css. Назад — вдвое быстрее и без очереди: блок уже уходит с экрана. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-both] [data-ink]:not(path) { clip-path: inset(-1em calc(-8% - .2em) -1em calc(-8% - .2em)); transition: clip-path var(--ink-for, 0s) linear var(--ink-at, 0s); }
+  /* Дописан — пунктир без пробелов: у растянутого рисунка (Around) штрих в 1 короче контура, и в кольце осталась бы щель. */
+  [data-both] path[data-ink] { stroke-dasharray: 1 0; stroke-dashoffset: 0; transition: stroke-dashoffset var(--ink-for, 0s) linear var(--ink-at, 0s), stroke-dasharray 0s calc(var(--ink-at, 0s) + var(--ink-for, 0s)); }
+  [data-both="off"] [data-ink]:not(path) { clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); transition: clip-path calc(var(--ink-for, 0s) / 2) linear; }
+  [data-both="off"] path[data-ink] { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; transition: stroke-dashoffset calc(var(--ink-for, 0s) / 2) linear; }
+  /* Слово сменилось (useAnew): на миг его нет, дальше пишет переход. */
+  [data-ink]:not(path):is([data-anew], [data-anew] *) { clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); transition: none; }
+  path[data-ink]:is([data-anew], [data-anew] *) { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; transition: none; }
+}
+/* Мерка для high(). */
+.ti-gauge { position: fixed; top: 0; width: 0; height: 100vh; visibility: hidden; }
