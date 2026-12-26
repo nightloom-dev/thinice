@@ -17,17 +17,18 @@ import { Who } from './who';
 /** Что тебе предлагают купить. Вместо «now» можно поставить имя монеты: больше нигде на странице это слово не стоит. */
 const what = 'now';
 
-function Hero({ lost }: { lost: string }) {
+/** `atMost` — вернётся не больше известного предела: потеря — «over $1,980» (ADR-0037). */
+function Hero({ lost, atMost }: { lost: string; atMost?: boolean }) {
   return (
     <Writing as="section" className="hero" answer="landing hero" cssMs={1500}>
       <h1>
-        <span className="ti-sr">Buy {what}, bye {lost}</span>
+        <span className="ti-sr">Buy {what}, bye {atMost && 'over '}{lost}</span>
         <span className="bye" aria-hidden="true">
           <span>Buy</span>
           <span>{what}</span>
           <Pen>bye</Pen>
-          {/* .tip-dollar — точка в последнем штрихе «$»: отсюда начинается линия падения. */}
-          <Pen><Raised>{lost}</Raised><i className="tip-dollar" /></Pen>
+          {/* .tip-dollar — точка в последнем штрихе «$»: отсюда начинается линия падения. У предела падения нет. */}
+          <Pen>{atMost ? <><small>over </small><b><Raised>{lost}</Raised></b></> : <Raised>{lost}</Raised>}<i className="tip-dollar" /></Pen>
         </span>
       </h1>
       <p className="what print-says">Bad-trade detector for{'\u00a0'}Sui</p>
@@ -37,10 +38,10 @@ function Hero({ lost }: { lost: string }) {
 
 export function Landing() {
   const coin = coins[0]!;
-  const { symbol, sumUsd } = rows([coin], putUsd)[0]!;
+  const { symbol, sumUsd, atMost } = rows([coin], putUsd)[0]!;
   const { steps } = fall(coin, putUsd);
   // Снимок записан с суммой: без неё не проходит tests/web/landing.test.tsx.
-  const hero = <Hero lost={usd(putUsd - sumUsd!)} />;
+  const hero = <Hero lost={usd(putUsd - sumUsd!)} atMost={atMost} />;
   return (
     <div className="land ti-page">
       <Writing as="header" className="top" answer="landing top" cssMs={400}>
