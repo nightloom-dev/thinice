@@ -679,9 +679,9 @@ describe('кошельки проверены не до конца', () => {
       for (const part of [{}, { base: quote }, { outcome: 'linked' as const }, { outcome: 'all' as const }]) {
         const markup = render({ clusters: { data }, ...part });
         const [you, linked, holder, all] = ways(markup);
-        // Доля — только найденных, и так и написано; никого не нашли — доли нет.
-        expect([you, linked, holder, all].map((o) => o!.name)).toEqual(['You sell first', found ? 'Linked wallets we found sell 0.8%' : 'Linked wallets sell first',
-          'Largest holder sells 0.4%', `All big sellers we found sell ${found ? 1.2 : 0.4}%`]);
+        // Доля — только найденных, поэтому «+»; никого не нашли — доли нет.
+        expect([you, linked, holder, all].map((o) => o!.name)).toEqual(['You sell first', found ? 'Linked sell 0.8%+' : 'Linked wallets sell first',
+          'Largest holder sells 0.4%', `All sell ${found ? 1.2 : 0.4}%+`]);
         // Никого не нашли — и предела назвать не из чего.
         expect(linked!.sum).toMatch(found ? /^under \$\d+$/ : /^Not checked$/);
         expect(holder!.sum).toMatch(/^\$\d+$/);
@@ -696,6 +696,29 @@ describe('кошельки проверены не до конца', () => {
         expect(/worst case/i.test(main(markup))).toBe(found);
       }
     }
+  });
+
+  test('на телефоне каждый ряд списка — в одну строку: отчёт пришёл, и ничего ниже не сдвинулось', () => {
+    const css = ['tokens', 'system'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
+    const [, gap, size, tight] = css.match(/^@container \(max-width: \d+px\) \{ \.ti-scenario \{ gap: var\(--space-(\d)\); font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
+    const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
+    const pen = fontWidth('public/fonts/nanum-pen.ttf');
+    const seen = new Set<string>();
+    // Монет у группы столько, сколько значит её доля: 0.8% — миллион. Право выпуска живо — ряд «The creator mints 1%» тоже стоит.
+    for (const pct of [0.002, 0.8, 6.66, 16.69, 54.44]) for (const amountUsd of [100, 1_000, 2_000, 9_999, 20_000]) {
+      const found = partial(coins(pct * 1_250_000)), clusters = { data: { ...found, clusters: [{ ...found.clusters[0]!, supplyPct: pct }] } };
+      const rows = ways(render({ clusters, amountUsd, wider: { data: curve }, token: { data: token('danger') } }));
+      expect(rows.map(({ name }) => name)).toContain('The creator mints 1%');
+      // Ряд о выпуске приходит с монетой, до отчёта о кошельках: его высота от отчёта не зависит.
+      for (const { name, sum } of rows.filter((row) => row.name !== 'The creator mints 1%')) {
+        seen.add(name);
+        const wide = (print(name) - name.length * Number(tight)) * Number(size) + space + pen(sum) * pens;
+        expect([name, sum, wide <= 335]).toEqual([name, sum, true]);   // список на экране 375 px
+      }
+    }
+    // Доля меньше точности отчёта: «under 0.01%+» значило бы и «меньше», и «больше».
+    expect([...seen]).toEqual(expect.arrayContaining(['Linked sell first', 'Linked sell 6.66%+', 'All sell 7.06%+']));
+    expect([...seen].join()).not.toContain('under');
   });
 
   test('предел не смягчает вердикт и галочки не ставит', () => {
@@ -821,10 +844,10 @@ describe('«Worst case» — наименьшая сумма списка спр
       return render({ clusters: { data: { ...data, check: { ...data.check, status: 'unknown' } } }, wider: { data: curve }, outcome: 'you' });
     };
     const small = partial(1_000_000), equal = partial(10_000_000);
-    expect(sumIn(small, 'Linked wallets we found sell 0.8%')).toMatch(/^under \$9/);
+    expect(sumIn(small, 'Linked sell 0.8%+')).toMatch(/^under \$9/);
     expect(worst(small)).toMatch(/^Worst case \$7\d\d if 1% of supply sells first$/);
     // Группа и доля выпуска поровну: предел — та же сумма, округлённая вверх, а продано за ним больше.
-    expect(worst(equal)).toBe(`Worst case ${sumIn(equal, 'Linked wallets we found sell 0.8%')} if linked wallets we found sell their 0.8% of supply first`);
+    expect(worst(equal)).toBe(`Worst case ${sumIn(equal, 'Linked sell 0.8%+')} if linked wallets we found sell their 0.8% of supply first`);
   });
 
   test('записанные монеты: меньше названной суммы в списке нет; предел округлён вверх, поэтому больше точной не дальше доллара', () => {
@@ -1144,7 +1167,7 @@ describe('ответ и причины', () => {
     expect(level(render({ clusters: { data: { ...report(coins(1_000_000), 'creator'), clusters: [{ ...report(coins(1_000_000), 'creator').clusters[0]!, supplyPct: 40 }] } } }))).not.toContain('The creator holds');
   });
 
-  test('продажа создателя видна в исходах: он один — назван он, продавцов несколько или проверка неполная — «All big sellers»', () => {
+  test('продажа создателя видна в исходах: он один — назван он, продавцов несколько — «All big sellers», проверка неполная — «All»', () => {
     const rows = (part: Partial<ScreenState>) => ways(render(part)).map(({ name, sum }) => `${name}: ${sum}`);
     expect(rows(safeDeep())).toContain('The creator sells 54.44%: under $33');
     expect(rows(safeDeep()).join()).not.toContain('All big sellers');
@@ -1159,7 +1182,7 @@ describe('ответ и причины', () => {
     // Рядом есть другой продавец.
     const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
     expect(rows({ ...known, clusters: { data: { ...known.clusters.data, largestHolder: holder } } }).join()).toMatch(/All big sellers sell 40\.4%/);
-    expect(rows(deep)).toContain('All big sellers we found sell 54.44%: under $33');
+    expect(rows(deep)).toContain('All sell 54.44%+: under $33');
   });
 
   test('продать нельзя или нет рынка — No way out и что делать; купить не предлагаем', () => {
