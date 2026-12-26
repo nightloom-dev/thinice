@@ -1,6 +1,6 @@
 'use client';
 // Линейка суммы (ADR-0031) и её шкала: круглые суммы, шаг, aria-valuetext (AC-4).
-import type { CSSProperties } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
 import { usdFloor } from '../ui';
 import { Pen } from './marks.tsx';
@@ -62,6 +62,25 @@ function hatch(from: number, step: number): string {
   return d;
 }
 
+/**
+ * Дорожка: рисунок оси, чёрный ярлык с остриём и один настоящий range поверх — тянут его. Концы оси — под серединой бегунка в 44 px.
+ * `at` — доля пути, 0–1. Функция, а не компонент: своего состояния нет.
+ */
+export function track(at: number, tag: string, drawing: ReactNode, range: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+  const left = `calc(${at.toFixed(4)} * (100% - 44px) + 22px)`;
+  const half = `calc(${(tag.length * 0.31).toFixed(2)}em + var(--tag-pad))`;
+  return (
+    <div className="ti-ruler-track">
+      <svg viewBox={`0 0 ${axis} 70`} preserveAspectRatio="none" aria-hidden="true">{drawing}</svg>
+      {/* У края ярлык останавливается, остриё идёт дальше: точное место показывает оно. */}
+      <span className="ti-ruler-tag print-text" aria-hidden="true"
+        style={{ '--half': half, left: `clamp(var(--half), ${left}, 100% - var(--half))` } as CSSProperties}>{tag}</span>
+      <svg className="ti-ruler-point" viewBox="0 0 22 21" style={{ left }} aria-hidden="true"><path d="M0 0H22L11 21z" /></svg>
+      <input className="ti-range" type="range" {...range} />
+    </div>
+  );
+}
+
 interface Props {
   value: number;
   onChange: (amountUsd: number) => void;
@@ -74,33 +93,24 @@ interface Props {
   word?: string;
 }
 
-/** Один настоящий range поверх рисунка: тянут его, а видны ярлык, остриё и ось. Концы оси — под серединой бегунка в 44 px. */
 export function AmountRuler({ value, onChange, safeUpTo, min = SLIDER_MIN_USD, max = SLIDER_MAX_USD, label = 'Amount', word }: Props) {
   const stops = stopsOf(min, max);
-  const at = `calc(${(place(value, stops) / 100).toFixed(4)} * (100% - 44px) + 22px)`;
   const known = safeUpTo != null;
   const from = known ? (place(safeUpTo, stops) * axis) / 100 : axis;
-  const half = `calc(${(usd(value).length * 0.31).toFixed(2)}em + var(--tag-pad))`;
   // Пока считаем, место под ответ пером уже занято.
   const says = !known ? '\u00a0' : safeUpTo >= max ? 'any amount holds if you sell first' : safeUpTo >= min ? `ice holds up to ${usdFloor(safeUpTo)}` : 'no amount is safe here';
   return (
     <div className="ti-ruler print-base">
-      <div className="ti-ruler-track">
-        <svg viewBox={`0 0 ${axis} 70`} preserveAspectRatio="none" aria-hidden="true">
-          <path className="ti-candle" d={ticks(stops)} />
-          {from < axis && <>
-            <path className="ti-stroke ti-stroke-hatch ti-hatch-wide" d={hatch(from, 13)} />
-            <path className="ti-stroke ti-stroke-hatch ti-hatch-narrow" d={hatch(from, 34)} />
-          </>}
-        </svg>
-        {/* У края ярлык останавливается, остриё идёт дальше: точное место показывает оно. */}
-        <span className="ti-ruler-tag print-text" aria-hidden="true"
-          style={{ '--half': half, left: `clamp(var(--half), ${at}, 100% - var(--half))` } as CSSProperties}>{usd(value)}</span>
-        <svg className="ti-ruler-point" viewBox="0 0 22 21" style={{ left: at }} aria-hidden="true"><path d="M0 0H22L11 21z" /></svg>
-        <input className="ti-range" type="range" min={0} max={stops.length - 1} step={1} value={stopAt(value, stops)}
-          aria-label={label} aria-valuetext={valueText(value, word)}
-          onChange={(event) => onChange(stops[Number(event.target.value)] ?? max)} />
-      </div>
+      {track(place(value, stops) / 100, usd(value), <>
+        <path className="ti-candle" d={ticks(stops)} />
+        {from < axis && <>
+          <path className="ti-stroke ti-stroke-hatch ti-hatch-wide" d={hatch(from, 13)} />
+          <path className="ti-stroke ti-stroke-hatch ti-hatch-narrow" d={hatch(from, 34)} />
+        </>}
+      </>, {
+        min: 0, max: stops.length - 1, step: 1, value: stopAt(value, stops), 'aria-label': label, 'aria-valuetext': valueText(value, word),
+        onChange: (event) => onChange(stops[Number(event.target.value)] ?? max),
+      })}
       <div className="ti-ruler-ends">
         <span>{usd(min)}</span>
         {safeUpTo === null ? <span>Safe amount not checked</span> : <Pen size="small">{says}</Pen>}
