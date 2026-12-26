@@ -71,6 +71,18 @@ const noDecimals = (): TokenResponse => {
   const t = token();
   return { ...t, rights: { ...t.rights, token: { ...t.rights.token, decimals: null, supply: null } } };
 };
+/** Пара не с SUI, а 1% выпуска — всего 10 тысяч монет: худший случай в списке — кто-то из продавцов. */
+const scarce = (): { token: { data: TokenResponse } } => {
+  const { rights, liquidity, ...rest } = token();
+  return { token: { data: { ...rest, rights: { ...rights, token: { ...rights.token, supply: coins(1_000_000) } }, liquidity: { ...liquidity, pools: [{ ...liquidity.pools[0]!, pair: 'LOFI / USDC' }] } } } };
+};
+/** Создатель может закрыть продажи. */
+const freezable = (): { token: { data: TokenResponse } } => {
+  const { rights, ...rest } = token(), [mint, freeze, upgrade] = rights.checks;
+  return { token: { data: { ...rest, rights: { ...rights, checks: [mint, { ...freeze, status: 'warn' }, upgrade] } } } };
+};
+/** «Worst case $706 if 1% of supply sells first» или «This is the worst case»; строки нет — undefined. */
+const worst = (markup: string) => main(markup).match(/Worst case .*$|This is the worst case/)?.[0];
 
 test('порядок блоков макета', () => {
   const markup = render();
@@ -361,8 +373,8 @@ describe('четыре исхода (ADR-0027)', () => {
     const m = model(state({ clusters: { data: both }, outcome: 'all' }));
     expect(m.outcomes.map((o) => o.id)).toEqual(['you', 'linked', 'holder', 'all']);
     expect(m.outcomes.find((o) => o.id === 'all')!.tokens).toBe(1_500_000);
-    expect(m.answer).toMatchObject({ estimate: true, worst: { outcome: 'all' } });
-    expect(main(render({ clusters: { data: both }, outcome: 'all' }))).toMatch(/and all big sellers sell first\..*Estimate · This is the worst case/);
+    expect(m.answer.estimate).toBe(true);
+    expect(main(render({ ...scarce(), clusters: { data: both }, outcome: 'all' }))).toMatch(/and all big sellers sell first\..*Estimate · This is the worst case/);
   });
 
   test('группы нет — её исхода нет; держатель внутри группы — его исхода нет; продавец один — «All» нет', () => {
@@ -715,12 +727,80 @@ test('связанная группа всё продала, как у US: ст�
   expect(model(state({ clusters: { data: report('0') } })).base).toEqual({ source: 'preset', supplyPct: 1 });
 });
 
-test('«Worst case» называет условие: кто продаёт раньше', () => {
+describe('«Worst case» — наименьшая сумма списка справа', () => {
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
-  const worst = (data: ClusterReport) => main(render({ clusters: { data }, outcome: 'you' })).match(/Worst case \$[\d,]+ (if .*? sells? first)/)![1];
-  expect(worst({ ...report(coins(1_000_000)), largestHolder: holder })).toBe('if all big sellers sell first');
-  expect(worst(report(coins(1_000_000)))).toBe('if 3 linked wallets sell first');
-  expect(worst({ ...NONE, largestHolder: holder })).toBe('if 1 wallet sells first');
+  const group = report(coins(1_000_000)), both = { ...group, largestHolder: holder };
+  const lowest = (markup: string) => Math.min(...ways(markup).map(({ sum }) => Number(sum.replace(/\D/g, ''))));
+  const sumIn = (markup: string, name: string) => ways(markup).find((o) => o.name === name)!.sum;
+
+  test('условие — словами строки: кто продаёт раньше', () => {
+    const who = (data: ClusterReport) => worst(render({ ...scarce(), clusters: { data }, outcome: 'you' }))!.replace(/^Worst case \$[\d,]+ /, '');
+    expect(who(both)).toBe('if all big sellers sell first');
+    expect(who(group)).toBe('if linked wallets sell first');
+    expect(who({ ...NONE, largestHolder: holder })).toBe('if the largest holder sells first');
+  });
+
+  test('доля выпуска хуже всех продавцов — названа она, при любом исходе во фразе', () => {
+    for (const data of [both, group, NONE]) for (const outcome of ['you', 'linked', 'all'] as const) {
+      const markup = render({ clusters: { data }, outcome });
+      expect(worst(markup)).toBe(`Worst case ${sumIn(markup, '1% of supply sells first')} if 1% of supply sells first`);
+      expect(sumIn(markup, '1% of supply sells first')).toBe(usd(lowest(markup)));
+    }
+  });
+
+  test('создатель может закрыть продажи — $0, и рядом с пределом «under $…» тоже', () => {
+    for (const part of [{}, { clusters: { data: report(coins(400_000_000)) }, wider: { data: curve } }]) {
+      expect(worst(render({ ...freezable(), ...part }))).toBe('Worst case $0 if the creator blocks sales');
+    }
+    expect(sumIn(render({ ...freezable(), clusters: { data: report(coins(400_000_000)) }, wider: { data: curve } }), 'Linked wallets sell first')).toMatch(/^under \$/);
+  });
+
+  test('падение SUI хуже всех продавцов — названо оно', () => {
+    const { rights } = scarce().token.data;
+    const markup = render({ token: { data: { ...token(), rights } }, clusters: { data: NONE }, outcome: 'you' });
+    expect(worst(markup)).toBe(`Worst case ${sumIn(markup, 'SUI falls 10%')} if SUI falls 10%`);
+    expect(sumIn(markup, 'SUI falls 10%')).toBe(usd(lowest(markup)));
+  });
+
+  test('выбранная строка — худшая: так и написано; из равных сумм названа верхняя', () => {
+    expect(worst(render({ outcome: 1 }))).toBe('This is the worst case');
+    // Выпуск 1% и продажа 1% стоят одинаково.
+    const markup = render({ token: { data: token('danger') }, outcome: 'you' });
+    expect(sumIn(markup, 'The creator mints 1%')).toBe(sumIn(markup, '1% of supply sells first'));
+    expect(worst(markup)).toMatch(/ if 1% of supply sells first$/);
+  });
+
+  test('хоть одна строка считается или «Not checked» — худший случай не назван, даже когда рядом $0', () => {
+    const { rights, ...rest } = freezable().token.data;
+    const noSupply = { data: { ...rest, rights: { ...rights, token: { ...rights.token, supply: null } } } };
+    const queued = { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1' }, data: { returnedUsd: 960, queueUsd: null, stamp: curve.stamp } } as const;
+    for (const part of [{ token: noSupply }, { ...freezable(), base: queued }]) {
+      const markup = render({ ...part, outcome: 'you' });
+      expect(ways(markup).map((o) => o.sum)).toEqual(expect.arrayContaining(['$0', 'Not checked']));
+      expect(worst(markup)).toBeUndefined();
+    }
+    for (const part of [{ clusters: {} }, { clusters: down }, { token: {} }, { token: down }]) expect(worst(render({ ...part, outcome: 'you' }))).toBeUndefined();
+  });
+
+  test('предел «under $…» хуже точной суммы, только пока не больше её', () => {
+    const partial = (tokens: number) => {
+      const data = report(coins(tokens));
+      return render({ clusters: { data: { ...data, check: { ...data.check, status: 'unknown' } } }, wider: { data: curve }, outcome: 'you' });
+    };
+    const small = partial(1_000_000), equal = partial(10_000_000);
+    expect(sumIn(small, 'Linked wallets sell first')).toMatch(/^under \$9/);
+    expect(worst(small)).toMatch(/^Worst case \$7\d\d if 1% of supply sells first$/);
+    // Группа и доля выпуска поровну: предел — та же сумма, округлённая вверх, а продано за ним больше.
+    expect(worst(equal)).toBe(`Worst case ${sumIn(equal, 'Linked wallets sell first')} if linked wallets sell first`);
+  });
+
+  test('записанные монеты: меньше названной суммы в списке нет; предел округлён вверх, поэтому больше точной не дальше доллара', () => {
+    for (const coin of [lofi, deep, safeDeep()]) for (const amountUsd of [100, 2_000, 20_000]) {
+      const markup = render({ ...coin, amountUsd, outcome: 'you' }), said = worst(markup);
+      if (ways(markup).some((o) => o.sum === 'Not checked')) expect(said).toBeUndefined();
+      else expect(Number(said!.match(/\$([\d,]+)/)![1]!.replace(',', '')) - lowest(markup)).toBeLessThanOrEqual(said!.includes('under $') ? 1 : 0);
+    }
+  });
 });
 
 const besley = fontWidth('public/fonts/besley-400.ttf'), widths = new Map<string, number>();
@@ -758,13 +838,16 @@ test('место под фразой — ровно под самый длинн
   // «Safe.» с долей создателя: DEEP со всеми проверками, на любую сумму и при любом исходе.
   const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
   for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply.');
-  const seen = [undefined, group, NONE, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
+  // Держатель 5% выпуска за сеткой: предел и самое длинное условие вместе.
+  const whale = { ...NONE, largestHolder: { ...holder, tokens: coins(50_000_000), supplyPct: 5 } };
+  const seen = [undefined, group, NONE, whale, { ...group, largestHolder: holder }, { ...NONE, largestHolder: holder }, { ...group, check: { ...group.check, status: 'unknown' as const } }]
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
-      const markup = render({ clusters: { data }, token: { data: data2 }, outcome, amountUsd });
+      const markup = render({ clusters: { data }, wider: { data: curve }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
     })))).concat(group390, two, safe);
+  expect(Math.max(...seen.map((s) => lines(s.fine, 16, 280)))).toBeLessThanOrEqual(3);
   // Колонка — экран без полей по 20 px; с 861 px рядом с ней стоят исходы, а поля — 3,33 % экрана. Кроме телефонов — края каждого правила.
-  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [445, 405], [446, 406], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
+  for (const [screen, width] of [[320, 280], [328, 288], [340, 300], [360, 320], [374, 334], [375, 335], [381, 341], [382, 342], [390, 350], [430, 390], [445, 405], [460, 420], [461, 421], [500, 460], [532, 492], [533, 493], [861, 467.6], [887, 491.9], [888, 492.8]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
     // Вердикт — 18 px не меньше двух строк, худший случай — 16 px и 12 px над ним, у обоих line-height 1.35.
     const height = (s: typeof seen[number]) => Math.max(2, lines(s.level, 18, width)) * 24.3 + (s.fine ? 12 + lines(s.fine, 16, width) * 21.6 : 0);
@@ -1037,7 +1120,7 @@ describe('ответ и причины', () => {
     const known = { amountUsd: 100, clusters: { data: { ...rest, clusters: [{ ...creator!, supplyPct: 40 }] } } };
     expect(rows(known)).toContain(`The creator sells first: ${usd(sumOf(model(state(known)), 'all')!)}`);
     expect(answer({ ...known, outcome: 'all' })).toContain(' and the creator sells first.');
-    expect(answer({ ...known, outcome: 'you' })).toMatch(/Worst case \$\d+ if the creator sells first/);
+    expect(answer({ ...known, ...scarce(), outcome: 'you' })).toMatch(/Worst case \$\d+ if the creator sells first/);
     expect(level(render(known))).toBe('Safe if you sell first. The creator holds 40% of supply.');
     // Рядом есть другой продавец.
     const holder = { address: '0xbig', tokens: coins(1_000), supplyPct: 0.4 };
@@ -1062,7 +1145,7 @@ describe('ответ и причины', () => {
     // Причину назвала фраза: у вердикта остаётся слово.
     expect(level(render(trap()))).toBe('No way out.');
     const m = model(state(trap()));
-    expect(m.answer).toMatchObject({ sumUsd: 0, shown: undefined, worst: undefined });
+    expect(m.answer).toMatchObject({ sumUsd: 0, shown: undefined });
     const seen = text(render(trap()));
     for (const o of model(state()).outcomes) expect(seen).not.toContain(usd(o.usd!));
     expect(seen).toContain('you can’t sell');
@@ -1077,22 +1160,21 @@ describe('ответ и причины', () => {
     const m = model(state());
     expect(m.answer.shown).toBe('linked');
     expect(m.answer.sumUsd).toBe(sumOf(m, 'linked'));
-    expect(answer()).toContain('This is the worst case');
-    const you = answer({ outcome: 'you' });
+    expect(answer(scarce())).toContain('This is the worst case');
+    const you = answer({ ...scarce(), outcome: 'you' });
     expect(model(state({ outcome: 'you' })).answer.sumUsd).toBe(sumOf(m, 'you'));
-    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if 3 linked wallets sell first`);
+    expect(you).toContain(`Worst case ${usd(sumOf(m, 'linked')!)} if linked wallets sell first`);
     // Выбор исхода уровень не меняет; без группы исход один.
     expect(model(state({ outcome: 'you' })).verdict).toEqual(m.verdict);
     expect(model(state({ clusters: { data: NONE }, outcome: 'linked' })).answer.shown).toBe('you');
-    // Исход один — сравнивать не с чем, «worst case» не пишем. Пока кластеры считаются — тоже.
-    expect(answer({ clusters: { data: NONE } })).not.toMatch(/worst case/i);
+    // Пока кластеры считаются, «worst case» не пишем.
     expect(answer({ clusters: {} })).not.toMatch(/worst case/i);
   });
 
   test('суммы после округления равны — второй раз ту же сумму худшей не называем', () => {
     const x = { source: 'cluster', clusterId: 'g1' } as const;
     const quoted = (returnedUsd: number, queueUsd: number) =>
-      answer({ outcome: 'you', base: { amountUsd: 1_000, x, data: { returnedUsd, queueUsd, stamp: curve.stamp } } });
+      answer({ ...scarce(), outcome: 'you', base: { amountUsd: 1_000, x, data: { returnedUsd, queueUsd, stamp: curve.stamp } } });
     expect(quoted(900.3, 899.8)).toContain('This is the worst case');
     expect(quoted(900.3, 899.8)).not.toContain('Worst case $');
     expect(quoted(704, 264)).toContain('Worst case $264');
