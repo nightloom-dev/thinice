@@ -1,4 +1,5 @@
 // Падение на лендинге (DESIGN.md «Лендинг `/`»): линия, сумма на её конце, точки и фразы идут за прокруткой. Геометрия — в landing-layout.test.ts.
+import { readFileSync } from 'node:fs';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
@@ -55,7 +56,14 @@ function open() {
     one,
     sum: () => one('fall-sum')!.textContent,
     dots: () => box.querySelectorAll('.is-on').map((el) => el.textContent),
-    crossed: () => box.querySelectorAll('.heard').filter((el) => el.querySelector('.is-crossed')).length,
+    crossed: () => box.querySelectorAll('.heard').filter((el) => isA(el, 'is-crossed')).length,
+    count: () => one('count')!.textContent,
+    /** Где стоят продавцы, которых линия ещё не дошла. */
+    riding: () => box.querySelectorAll('.seller').filter((el) => !isA(el, 'is-on')).map((el) => {
+      const { attrs } = el.childNodes[0]!, [x, y] = (el.style as unknown as { translate: string }).translate.split(' ').map(parseFloat) as [number, number];
+      return [Number(attrs.cx) + x, Number(attrs.cy) + y] as const;
+    }),
+    clips: () => box.querySelectorAll('.heard').map((el) => (el.style as unknown as { clipPath: string }).clipPath),
     /** Сколько линии нарисовано, px. */
     drawn: () => parseFloat((one('fall-line')!.childNodes.find((el) => el.nodeName === 'path')?.style as { strokeDasharray?: string })?.strokeDasharray ?? '0'),
   };
@@ -111,10 +119,55 @@ test('прокрутка доводит сумму до последней ст�
 
   scrollTo(at(steps[0]!.usd) - 40);
   expect(page.dots()).toEqual(labels.slice(0, 1));
-  expect([page.crossed(), swing.mock.calls.length]).toEqual([0, 6]);
+  expect(page.crossed()).toBe(1);
   expect(page.drawn()).toBeLessThan(lengths[1]!);
   scrollTo(0);
-  expect([page.sum(), page.dots()]).toEqual(['$2,000in', []]);
+  expect([page.sum(), page.dots(), page.crossed()]).toEqual(['$2,000in', [], 0]);
+});
+
+test('вниз и обратно страница проходит одни и те же состояния: сумма, продавцы, фразы и счётчик', () => {
+  const page = open();
+  wait(2500);
+  const state = () => [page.sum(), page.dots(), page.crossed(), page.count(), page.clips(), page.drawn()];
+  const stops = Array.from({ length: 45 }, (_, i) => at(putUsd) - 200 + i * 40), down = stops.map((y) => (scrollTo(y), state()));
+  // Каждая фраза перечёркнута в свой черёд, а не все разом.
+  expect([...new Set(down.map(([, , crossed]) => crossed))]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(stops.toReversed().map((y) => (scrollTo(y), state()))).toEqual(down.toReversed());
+});
+
+test('счётчик у «HODL» — сколько кошельков продали к этому шагу', () => {
+  const page = open();
+  wait(2500);
+  expect(page.count()).toBe(String(steps[0]!.sold));
+  const heights = steps.map((_, k) => at(steps[k - 1]?.usd ?? putUsd));
+  const down = heights.map((y) => (scrollTo(y + 1), page.count()));
+  expect(down).toEqual(steps.map(({ sold }) => String(sold)));
+  // Перед своим продавцом — ещё прежнее число.
+  expect(heights.slice(1).toReversed().map((y) => (scrollTo(y - 1), page.count()))).toEqual(down.slice(0, -1).toReversed());
+  scrollTo(0);
+  expect(page.count()).toBe(String(steps[0]!.sold));
+});
+
+test('сумма качается на каждом продавце в обе стороны, непродавшие едут с концом линии', () => {
+  const page = open();
+  wait(2500);
+  const heights = steps.map((_, k) => at(steps[k - 1]?.usd ?? putUsd));
+  const swings = (y: number) => {
+    swing.mockClear();
+    scrollTo(y);
+    return swing.mock.calls.map(([{ rotate }]) => parseFloat(rotate[1]));
+  };
+  heights.forEach((y, k) => {
+    expect(swings(y + 1)).toEqual([8]);
+    // Все вместе — в одной точке, на высоте конца линии.
+    const ends = page.riding();
+    expect(ends).toHaveLength(5 - k);
+    for (const [x, tip] of ends) {
+      expect(x).toBeCloseTo(ends[0]![0], 0);
+      expect(tip).toBeCloseTo(scrollY + 0.52 * 720 - 72, 0);
+    }
+  });
+  for (const y of heights.toReversed()) expect(swings(y - 1)).toEqual([-4]);
 });
 
 test('без движения всё на месте сразу: суммы в начале и в конце, все точки и правки', () => {
@@ -122,7 +175,13 @@ test('без движения всё на месте сразу: суммы в �
   const page = open();
   expect(page.one('fall-put')!.textContent).toBe('$2,000 in');
   expect(page.sum()).toBe(`${usd(steps.at(-1)!.usd)}back`);
-  expect([page.dots().length, page.crossed()]).toEqual([6, 6]);
+  expect([page.dots().length, page.crossed(), page.count(), page.riding()]).toEqual([6, 6, String(steps[0]!.sold), []]);
+  // Ни одна фраза не ждёт, пока мимо пройдёт сумма.
+  for (const clip of page.clips()) expect(clip).toMatch(/^inset\(-1em -3em -\d/);
+  // Переходы — только для тех, кому движение не мешает.
+  const [plain, moving] = readFileSync('components/landing/fall.css', 'utf8').split('@media (prefers-reduced-motion: no-preference) {');
+  expect(plain).not.toContain('transition:');
+  expect(moving!.slice(moving!.indexOf('\n  }'))).not.toContain('transition:');
   const all = page.drawn();
   expect(all).toBeGreaterThan(1500);
   wait(3000);

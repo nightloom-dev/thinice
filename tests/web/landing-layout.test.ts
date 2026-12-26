@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { hang, layout, type Measure, type Measured } from '../../components/landing/layout.ts';
+import { covered, digit, hang, layout, type Measure, type Measured } from '../../components/landing/layout.ts';
 import type { Step } from '../../components/landing/model.ts';
 import { fontWidth } from './font';
 
@@ -9,11 +9,14 @@ const besley = fontWidth('public/fonts/besley-800.ttf'), nanum = fontWidth('publ
 const measure: Measure = (text, font) => (font === 'pen' ? nanum(text) : besley(text) - 0.03 * text.length);
 
 const dollar = { lean: 0.158, reach: 0.12, ink: 0.061 };
-/** Размеры первого экрана в окнах 1280×720, 390×844 и в стоячих 1024×1366 и 1440×2560. */
-const desktop: Measured = { width: 1195, edge: 42.6, hero: 648, sum: 185.6, level: 374, narrow: false, portrait: false, still: false, tip: { x: 485, y: 346, em: 359, ...dollar } };
-const phone: Measured = { width: 350, edge: 20, hero: 780, sum: 96, level: 506, narrow: true, portrait: true, still: false, tip: { x: 40.7, y: 373, em: 176.7, ...dollar } };
-const tablet: Measured = { width: 956, edge: 34.1, hero: 1294, sum: 148.5, level: 710, narrow: false, portrait: true, still: false, tip: { x: 107, y: 951, em: 464, ...dollar } };
-const monitor: Measured = { width: 1344, edge: 48, hero: 2488, sum: 208.8, level: 1331, narrow: false, portrait: true, still: false, tip: { x: 150.4, y: 1325, em: 652.6, ...dollar } };
+/** Размеры первого экрана в окнах 1280×720, 1200×800, 390×844, 375×812, 320×568 и в стоячих 1024×1366 и 1440×2560. */
+const desktop: Measured = { width: 1195, edge: 42.6, hero: 648, sum: 185.6, level: 374, window: 720, narrow: false, portrait: false, still: false, tip: { x: 485, y: 346, em: 359, ...dollar } };
+const laptop: Measured = { width: 1120, edge: 40, hero: 728, sum: 174, level: 416, window: 800, narrow: false, portrait: false, still: false, tip: { x: 454.7, y: 327.7, em: 336.9, ...dollar } };
+const phone: Measured = { width: 350, edge: 20, hero: 780, sum: 96, level: 506, window: 844, narrow: true, portrait: true, still: false, tip: { x: 40.7, y: 373, em: 176.7, ...dollar } };
+const small: Measured = { width: 335, edge: 20, hero: 748, sum: 96, level: 487, window: 812, narrow: true, portrait: true, still: false, tip: { x: 39.1, y: 358.7, em: 170, ...dollar } };
+const least: Measured = { width: 280, edge: 20, hero: 504, sum: 96, level: 341, window: 568, narrow: true, portrait: true, still: false, tip: { x: 32.9, y: 298.4, em: 142.8, ...dollar } };
+const tablet: Measured = { width: 956, edge: 34.1, hero: 1294, sum: 148.5, level: 710, window: 1366, narrow: false, portrait: true, still: false, tip: { x: 107, y: 951, em: 464, ...dollar } };
+const monitor: Measured = { width: 1344, edge: 48, hero: 2488, sum: 208.8, level: 1331, window: 2560, narrow: false, portrait: true, still: false, tip: { x: 150.4, y: 1325, em: 652.6, ...dollar } };
 
 const steps = (...pairs: [sold: number, usd: number][]): Step[] => pairs.map(([sold, usd]) => ({ sold, usd }));
 const lofi = steps([84, 1507], [87, 1110], [91, 644], [95, 379], [103, 120], [112, 19]);
@@ -21,13 +24,16 @@ const pair = steps([1, 1100], [2, 707]);
 const groups: [string, Step[]][] = [['LOFI', lofi], ['группа из двух', pair], ['крошечный первый слив', steps([1, 1990], [2, 1000], [3, 950])]];
 const fall = (page: Measured, sold: Step[]) => layout(page, 2_000, sold, measure)!;
 
+/** Рядом со сливом k — фраза k. */
+const names = ['Alerts', 'Holders', 'X posts', 'Bad price', 'Agents'];
+
 interface Box { left: number; top: number; width: number; height: number }
 const overlap = (a: Box, b: Box) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 /** Расстояние от точки до ближайшего места прямоугольника. */
 const away = ({ left, top, width, height }: Box, x: number, y: number) =>
   Math.hypot(Math.max(left - x, 0, x - left - width), Math.max(top - y, 0, y - top - height));
 
-describe.each([['1280 px', desktop], ['390 px', phone], ['1024×1366', tablet], ['1440×2560', monitor]])('падение, %s', (_, page) => {
+describe.each([['1280 px', desktop], ['1200 px', laptop], ['390 px', phone], ['375 px', small], ['320 px', least], ['1024×1366', tablet], ['1440×2560', monitor]])('падение, %s', (_, page) => {
   describe.each(groups)('%s', (_name, sold) => {
     const g = fall(page, sold);
 
@@ -79,12 +85,9 @@ describe.each([['1280 px', desktop], ['390 px', phone], ['1024×1366', tablet], 
     test('крупная сумма по пути вниз не закрывает фразу, которую уже видно', () => {
       for (let y = page.hero; y <= g.end; y++) {
         const { from, to } = g.endAt(y), sum: Box = { left: from, top: y + hang, width: to - from, height: page.sum * 0.8 };
-        for (const { name, way, plain, struck, shownAt, crossedAt, ...box } of g.phrases) {
-          if (y < shownAt) continue;
-          // До слива видна только печать, правка под ней появляется вместе со штрихом.
-          const rows = way === 'tall' ? (plain ? 2 : struck.length) : 1;
-          const height = y < crossedAt ? (name ? g.lead * 1.5 : 0) + box.size * rows : box.height;
-          expect(overlap(sum, { ...box, height }), `${struck.join(' ')} на высоте ${y}`).toBe(false);
+        for (const phrase of g.phrases) {
+          const height = phrase.height - Math.max(0, covered(phrase, y));
+          if (height > 0) expect(overlap(sum, { ...phrase, height }), `${phrase.struck.join(' ')} на высоте ${y}`).toBe(false);
         }
       }
     });
@@ -101,23 +104,51 @@ describe.each([['1280 px', desktop], ['390 px', phone], ['1024×1366', tablet], 
       expect(g.length).toBeGreaterThan(g.endAt(g.end).length);
     });
 
-    test('фразу перечёркивают не раньше, чем её видно, и до конца линии', () => {
-      for (const { shownAt, crossedAt } of g.phrases) {
-        expect(crossedAt).toBeGreaterThanOrEqual(shownAt);
-        expect(crossedAt).toBeLessThan(g.end);
+    test('фразу перечёркивает продавец в начале её слива — когда она в окне, открыта целиком, и до следующего продавца', () => {
+      g.phrases.slice(0, -1).forEach((phrase) => {
+        const { name, top, height, crossedAt } = phrase, k = names.indexOf(name!), onScreen = page.level + top - crossedAt;
+        expect(crossedAt).toBeGreaterThanOrEqual(g.dots[k]!.y);
+        // У последнего продавца своей фразы нет: предыдущей можно спуститься до конца линии.
+        expect(crossedAt).toBeLessThan(k === sold.length - 2 ? g.end : g.dots[k + 1]!.y);
+        expect(covered(phrase, crossedAt)).toBeLessThanOrEqual(0);
+        expect(onScreen).toBeGreaterThanOrEqual(0);
+        expect(onScreen + height).toBeLessThanOrEqual(page.window);
+      });
+      expect(g.phrases.at(-1)!.crossedAt).toBe(g.end - 1);
+    });
+
+    test('ждущая фраза открывается сверху вниз вслед за суммой и закрывается обратно, остальные видны всегда', () => {
+      for (const phrase of g.phrases) {
+        const from = covered(phrase, page.hero), to = covered(phrase, g.end - 1);
+        expect(to).toBeLessThanOrEqual(0);
+        if (!phrase.waits) expect(from).toBeLessThanOrEqual(0);
+        else {
+          expect(from).toBeGreaterThanOrEqual(phrase.height);
+          const half = phrase.top + phrase.height / 2 - hang + 12;
+          expect(covered(phrase, half)).toBeCloseTo(phrase.height / 2, 6);
+        }
       }
     });
   });
 
   test('LOFI: все шесть фраз и наши правки к ним', () => {
     expect(fall(page, lofi).phrases.map((p) => [p.name, [p.plain, ...p.struck].filter(Boolean).join(' '), p.truth])).toEqual([
-      ['Alerts', 'HODL', '87 of 112 sold'], ['Holders', 'You’re early', 'last'], ['X posts', 'Trust me, bro', 'fact-checked'],
+      ['Alerts', 'HODL', '84 of 112 sold'], ['Holders', 'You’re early', 'last'], ['X posts', 'Trust me, bro', 'fact-checked'],
       ['Bad price', 'Buy the dip', 'cancelled'], ['Agents', 'Let AI trade', 'ask us first'], [undefined, '100x', '0.01x'],
     ]);
   });
 
+  test('счётчику у «HODL» хватает места на любом шаге', () => {
+    const { pen, size, way, width, struck } = fall(page, lofi).phrases[0]!;
+    for (const { sold } of lofi) {
+      const said = pen * (String(sold).length * digit + measure(' of 112 sold', 'pen'));
+      expect(said + (way === 'row' ? measure(struck[0]!, 'print') * size : 0)).toBeLessThanOrEqual(width + 1e-6);
+    }
+    for (const c of '0123456789') expect(measure(c, 'pen')).toBeLessThanOrEqual(digit);
+  });
+
   test('шагов меньше — фраз меньше, «100x» всегда у конца', () => {
-    expect(fall(page, pair).phrases.map((p) => p.truth)).toEqual(['2 of 2 sold', '0.35x']);
+    expect(fall(page, pair).phrases.map((p) => p.truth)).toEqual(['1 of 2 sold', '0.35x']);
     expect(fall(page, steps([2, 900])).phrases.map((p) => p.struck)).toEqual([['100x']]);
     for (const sold of [lofi, pair]) expect(fall(page, sold).phrases.at(-1)!.top).toBeGreaterThan(fall(page, sold).end);
   });
@@ -138,7 +169,7 @@ describe.each([['1280 px', desktop], ['390 px', phone], ['1024×1366', tablet], 
   });
 });
 
-describe.each([['1280×720', desktop], ['390×844', phone], ['1024×1366', tablet], ['1440×2560', monitor]])('без движения, %s', (_, page) => {
+describe.each([['1280×720', desktop], ['1200×800', laptop], ['390×844', phone], ['375×812', small], ['320×568', least], ['1024×1366', tablet], ['1440×2560', monitor]])('без движения, %s', (_, page) => {
   test.each([...groups, ['один кошелёк', steps([2, 900])]] as typeof groups)('%s: обе суммы, подпись и фразы не налезают друг на друга, на точки и линию', (_name, sold) => {
     const g = fall({ ...page, still: true }, sold), put = g.put!, rest = g.endAt(g.end);
     expect(put.width).toBeCloseTo(measure('$2,000 in', 'pen') * put.size, 6);

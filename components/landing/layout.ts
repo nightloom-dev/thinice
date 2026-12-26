@@ -12,6 +12,7 @@ export interface Measured {
   hero: number;        // высота первого экрана
   sum: number;         // размер крупной суммы на конце линии
   level: number;       // на какой высоте окна стоит конец линии
+  window: number;      // высота окна
   narrow: boolean;     // телефон
   portrait: boolean;   // стоячий экран
   still: boolean;      // без движения: всё нарисовано сразу
@@ -20,7 +21,8 @@ export interface Measured {
 }
 
 type Point = [x: number, y: number];
-interface Words { name?: string; plain?: string; struck: string[]; truth: string }
+/** `live` — правка со счётчиком: её самый широкий вид. Число растёт, а место под него занято сразу. */
+interface Words { name?: string; plain?: string; struck: string[]; truth: string; live?: string }
 
 /** Фраза в одну строку с правкой, правка под фразой или каждая часть фразы на своей строке. */
 type Way = 'row' | 'stack' | 'tall';
@@ -29,7 +31,7 @@ interface Fitted { way: Way; size: number; pen: number; indent: number; width: n
 export interface Phrase extends Words, Omit<Fitted, 'printBottom'> {
   left: number;
   top: number;
-  shownAt: number;     // высота конца линии, с которой видна печать; 0 — сразу: крупная сумма мимо не проходит
+  waits: boolean;      // стоит на пути крупной суммы: видна только та часть, которую сумма уже прошла, — `covered`
   crossedAt: number;   // высота конца линии, на которой фразу перечёркивают
 }
 
@@ -38,8 +40,16 @@ const penScale = 1.3, gap = 0.3, penLine = 0.82;
 /** Как висит сумма: насколько ниже линии, где у неё «$», сколько занимают «in» и «back», высота цифр. То же — в fall.css. */
 export const hang = 34;
 const dollar = 0.23, small = 0.97, digits = 0.8;
+/** Самая широкая цифра пера, «4»: столько места у каждой цифры счётчика, и слова за ним не сдвигаются. */
+export const digit = 0.464;
+/** Просвет между открытой частью фразы и суммой, которая её открывает; запас на то, что вылезает за рамку фразы. */
+const reveal = 12, spare = 60;
 
 const clamp = (min: number, n: number, max: number) => Math.max(min, Math.min(max, n));
+/** Сколько пикселей снизу у фразы ещё закрыто, когда конец линии на высоте `tip`. Меньше нуля — открыта вся, с запасом на хвосты букв. */
+export const covered = ({ waits, top, height }: Pick<Phrase, 'waits' | 'top' | 'height'>, tip: number) =>
+  (waits ? clamp(-spare, top + height + reveal - hang - tip, height + spare) : -spare);
+
 /** Самый крупный; следующий по списку должен быть крупнее в `margin` раз. */
 const largest = <T extends { size: number }>(all: T[], margin = 1) =>
   all.reduce<T | undefined>((best, one) => (best && one.size <= best.size * margin ? best : one), undefined);
@@ -47,11 +57,11 @@ const largest = <T extends { size: number }>(all: T[], margin = 1) =>
 /** Остаток к вложенному: две значащие цифры, но не меньше «0.01x». */
 const times = (share: number) => `${Math.max(0.01, share).toLocaleString('en-US', { maximumSignificantDigits: 2 })}x`;
 
-/** Чужие слова и правки к ним. Рядом со сливом k — фраза k, её перечёркивает следующий; последняя — у конца линии. */
+/** Чужие слова и правки к ним. Рядом со сливом k — фраза k, её перечёркивает продавец в начале этого слива; последняя — у конца линии. */
 function heard(steps: Step[], putUsd: number, leftUsd: number): { beside: Words[]; last: Words } {
-  const total = steps.at(-1)!.sold;
+  const total = steps.at(-1)!.sold, sold = (n: number | string) => `${n} of ${total} sold`;
   const beside = [
-    { name: 'Alerts', struck: ['HODL'], truth: `${steps[1]?.sold ?? total} of ${total} sold` },
+    { name: 'Alerts', struck: ['HODL'], truth: sold(steps[0]!.sold), live: sold(String(total).replace(/\d/g, '4')) },
     { name: 'Holders', plain: 'You’re', struck: ['early'], truth: 'last' },
     { name: 'X posts', struck: ['Trust', 'me, bro'], truth: 'fact-checked' },
     { name: 'Bad price', struck: ['Buy', 'the dip'], truth: 'cancelled' },
@@ -94,7 +104,7 @@ function trace(start: Point) {
 /** Самый крупный размер до `cap`, при котором фраза с правкой входит в место. Почти `cap` в одну строку лучше, чем ровно `cap` в две. */
 function fit(words: Words, room: { width: number; height: number }, cap: number, lead: number, penMost: number, measure: Measure): Fitted {
   const print = (text: string) => measure(text, 'print');
-  const { name, plain, struck } = words, truth = measure(words.truth, 'pen');
+  const { name, plain, struck } = words, truth = measure(words.live ?? words.truth, 'pen');
   const parts = plain ? [plain, struck.join(' ')] : struck;
   const all = print(parts.join(' ')), widest = Math.max(...parts.map(print)), above = name ? lead * 1.5 : 0;
   const under = (rows: number) => rows + penScale * penLine;
@@ -180,11 +190,9 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   };
 
   // Без движения крупная сумма стоит у остатка, а вложенная — отдельно, справа от начала падения.
-  const putSize = clamp(44, screen * 0.05, 80);
-  const put = page.still ? {
-    left: Math.max(along(top + 90).x + half, dots[0]!.x + dots[0]!.r) + 16, top: top + 16, size: putSize,
-    width: putSize * measure(`${usd(putUsd)} in`, 'pen'), height: putSize * digits,
-  } : null;
+  const putLeft = Math.max(along(top + 90).x + half, dots[0]!.x + dots[0]!.r) + 16, putWide = measure(`${usd(putUsd)} in`, 'pen');
+  const putSize = Math.min(clamp(44, screen * 0.05, 80), (width - putLeft) / putWide);
+  const put = page.still ? { left: putLeft, top: top + 16, size: putSize, width: putSize * putWide, height: putSize * digits } : null;
 
   const { beside, last } = heard(steps, putUsd, final.usd);
   const lead = narrow ? 17 : clamp(18, screen * 0.0167, 28), most = clamp(84, width * 0.13, 230), view = page.level - 20;
@@ -198,7 +206,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
     /** Место сбоку от линии. `clear` — и в стороне от крупной суммы: такая печать видна сразу, а не когда сумма прошла. */
     const place = (side: 'left' | 'right', clear: boolean) => {
       const right = side === 'right';
-      const roof = Math.max(right ? y0 : y0 - dots[k]!.r, taken[side] + 1.5 * airy, y1 - view);   // к своему сливу фраза ещё в окне
+      const roof = Math.max(right ? y0 : y0 - dots[k]!.r, taken[side] + 1.5 * airy, y1 - view);   // пока идёт её слив, фраза в окне
       const floor = right ? y1 - half - 14 : k === beside.length - 1 ? end : y1 + 8;
       // Слева чем ниже начать, тем шире место, но тем оно ниже: пробуем разные высоты. Справа ширина одна.
       const tries = right ? 1 : 12;
@@ -217,8 +225,9 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
     if (!best) return [];
     const { side, clear, printBottom, ...box } = best, bottom = box.top + box.height;
     taken[side] = bottom;
-    const shownAt = clear ? 0 : box.top + printBottom - hang + 18;
-    return [{ ...words, ...box, shownAt, crossedAt: Math.min(Math.max(y1, shownAt, clear ? 0 : bottom - hang + 4), end - 1) }];
+    // Вместе с продавцом, но не раньше, чем сумма прошла мимо фразы или фраза вошла в окно и печать подошла к концу линии.
+    const ready = clear ? Math.max(box.top + printBottom - box.size / 2 - page.window * 0.22, bottom + 12 - (page.window - page.level)) : bottom + reveal - hang;
+    return [{ ...words, ...box, waits: !clear, crossedAt: Math.min(Math.max(y0, ready), end - 1) }];
   });
 
   // Последняя — рядом с остатком, а если там тесно — под ним.
@@ -228,7 +237,7 @@ export function layout(page: Measured, putUsd: number, steps: Step[], measure: M
   const under = free < 52, size = under ? Math.min(width / lastWide, most) : Math.min(free, page.sum * 0.62);
   phrases.push({
     ...last, way: 'row', size, pen: size * penScale, indent: 0, left: 0, top: end + hang + sumTall + (under ? 30 : -size * 1.2),
-    width: size * lastWide, height: size * 1.12, shownAt: 0, crossedAt: end - 1,
+    width: size * lastWide, height: size * 1.12, waits: false, crossedAt: end - 1,
   });
 
   // Линия уходит за край страницы: падение кончилось, остаток — нет.
