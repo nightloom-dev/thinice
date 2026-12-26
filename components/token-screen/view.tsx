@@ -251,7 +251,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   // Суммы на кривой нет, и без котировки считать не из чего. «Рынка нет» — ответ: повтор его не изменит.
   const off = offCurve(state);
   const unquoted = off && [m.x, m.base].some((x) => { const error = answerFor(state, state.amountUsd, x)?.error; return error && error.code !== 'NO_MARKET'; });
-  const again = reasons.length > 0 && (token.error || clusters.error || m.partial || unquoted);   // остальное повтор не изменит
+  // Остальное повтор не изменит. Отказавшую котировку повторяем и тогда, когда у всех строк уже есть пределы.
+  const again = !noAnswer && !busy && (unquoted || (reasons.length > 0 && (token.error || clusters.error || m.partial)));
   // Строки и причины ещё придут — ссылки под ними сдвинулись бы: до ответа их не видно, а место занято.
   const unseen = busy || !sellersIn ? { visibility: 'hidden' } as const : undefined;
 

@@ -1021,6 +1021,23 @@ describe('предел не выше суммы за меньшей продаж
     expect(outcomeOf(deep, 'all')).toMatchObject({ usd: 33, atMost: true });
   });
 
+  test.each([[30_000, 182.4, 'under $183'], [1, 0.0102, 'under $0.02']])(
+    'суммы за всеми на кривой нет ($%s) — предел по меньшей продаже',
+    (amountUsd, queueUsd, said) => {
+      const stamp = curve.stamp, x = { source: 'cluster', clusterId: 'linked-1' } as const;
+      // Сетка обрезана: за всеми продавцами она ничего не считает, а покупки на $30,000 нет и на полной.
+      const cut = amountUsd === 1 ? { data: { ...lofi.curve!.data!, sell: lofi.curve!.data!.sell.filter((p) => p.tokens < 40_000_000) } } : lofi.curve!;
+      const answered = (queue: number | null) => ({
+        ...quoted(null, { amountUsd, curve: cut, wider: cut }), base: { amountUsd, x, data: { returnedUsd: 0.5 * amountUsd, queueUsd: queue, stamp } },
+      });
+      const part = answered(queueUsd);
+      expect(outcomeOf(part, 'all')).toMatchObject({ usd: queueUsd, atMost: true });
+      expect(rows(part)['All big sellers sell 11.45%']).toBe(said);
+      // Меньшей продажи с суммой нет — как было.
+      expect(outcomeOf(answered(null), 'all').usd).toBe(model(state(answered(null))).sellers!.holder!.usd);
+    },
+  );
+
   test('за связанными уже $0 — и за всеми $0, а не «under $0»', () => {
     expect(rows(quoted(0))).toMatchObject({ 'Linked wallets sell 6.69%': '$0', 'All big sellers sell 11.45%': '$0' });
   });
