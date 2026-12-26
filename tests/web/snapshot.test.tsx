@@ -38,7 +38,7 @@ const hrefOf = (markup: string, label: string) =>
   markup.match(new RegExp(`<a [^>]*href="([^"]+)"[^>]*>${label}</a>`))?.[1]?.replaceAll('&amp;', '&') ?? '';
 
 describe('страница', () => {
-  test('токен, сумма, вердикт, три цифры с источником и временем цен', () => {
+  test('токен, сумма, вердикт, три цифры; источника и времени под ними нет', () => {
     const markup = page();
     const seen = text(markup);
     expect(seen).toContain(CARD.coinType);
@@ -46,10 +46,7 @@ describe('страница', () => {
     expect(seen).toContain('$812 back −19% if price returns to where it was before you bought and linked wallets sell first.');
     expect(seen).toContain('Thin ice. If linked wallets sell first, you lose $188 of your $1,000.');
     expect(seen).not.toContain('Exit queue');
-    const stamp = 'Cetus Aggregator · 2026-12-22 09:10 UTC';
-    expect(seen).toContain(`Ice holds up to No amount is safe ${stamp}`);
-    expect(seen).toContain(`You keep if price returns $968 To where it was before you bought ${stamp}`);
-    expect(seen).toContain(`You keep if linked wallets sell first $812 ${stamp}`);
+    expect(seen).toContain('Ice holds up to No amount is safe You keep if price returns $968 To where it was before you bought You keep if linked wallets sell first $812 Snapshot from');
     expect(seen).not.toContain('Preliminary');
   });
 
@@ -74,15 +71,15 @@ describe('страница', () => {
     [undefined, 'broken', 928, `$928 ${MOST}`, '$928 if you sell first'],
   ] as const)('предел входа — по полю safe, а не по вердикту: safe %s, %s, порог %s', (safe, level, iceHoldsUsd, shown, brief) => {
     const card: CardSnapshot = { ...CARD, safe, iceHoldsUsd, verdict: { ...CARD.verdict, level } };
-    // Дальше на странице источник, на картинке — следующая цифра: лишней сноски между ними нет.
-    expect(text(page(card))).toContain(`Ice holds up to ${shown} Cetus Aggregator`);
+    // Дальше и на странице, и на картинке — следующая цифра: лишней сноски между ними нет.
+    expect(text(page(card))).toContain(`Ice holds up to ${shown} You keep if price returns`);
     expect(drawn(card)).toContain(`Ice holds up to ${brief} If price returns`);
   });
 
-  test('дата, чекпоинт и время цен', () => {
-    expect(text(page())).toMatch(/Snapshot from 2026-12-22 14:32 UTC · Sui checkpoint 123456789 · prices from 2026-12-22 09:10 UTC/);
-    // Без <time> дата и время рвутся при переносе: запрет стоит на нём (screens.css).
-    expect(page()).toMatch(/Snapshot from <time [^>]*>2026-12-22 14:32 UTC<\/time>[^]* from <time [^>]*>2026-12-22 09:10 UTC<\/time>/);
+  test('внизу — только день снимка: ни времени, ни источника, ни чекпоинта; ниже адрес монеты', () => {
+    // Без <time> день рвётся при переносе: запрет стоит на нём (screens.css).
+    expect(page()).toContain(`Snapshot from <time dateTime="${CARD.createdAt}">22 Dec 2026</time>. The numbers do not update.<br/><code>`);
+    expect(text(page())).not.toMatch(/UTC|checkpoint|Cetus Aggregator/);
   });
 
   test('полный тип монеты переносится: на 375 px страница не едет вбок', () => {
@@ -198,14 +195,14 @@ const sizes = (markup: string) => {
   return found;
 };
 /**
- * В ленте телефона картинка в 3.5 раза меньше: мельче 30 px — только тип монеты, время и чекпоинт, и те не мельче 20.
- * Всё, что должно стоять в одну строку, в неё влезает: цифры — в свою колонку, штамп — в ширину картинки, сайт и тип — слева от знака.
+ * В ленте телефона картинка в 3.5 раза меньше: мельче 30 px — только тип монеты и день, и те не мельче 20.
+ * Всё, что должно стоять в одну строку, в неё влезает: цифры — в свою колонку, сайт и тип — слева от знака.
  */
 function readable(drawing: Drawing) {
   const markup = html(<CardImage drawing={drawing} colors={{}} site="thinice-one.vercel.app" />);
   const lines = sizes(markup);
   expect(lines.length).toBeGreaterThan(5);
-  for (const { size, line } of lines) expect(size, line).toBeGreaterThanOrEqual(/^(0x|Checked )/.test(line) ? 20 : 30);
+  for (const { size, line } of lines) expect(size, line).toBeGreaterThanOrEqual(/^(0x|\d+ \w{3} \d{4}$)/.test(line) ? 20 : 30);
   const [regular, bold] = [fontWidth('public/fonts/besley-400.ttf'), fontWidth('public/fonts/besley-800.ttf')];
   const columns = [...markup.matchAll(/width:(\d+)px"><div>([^<]+)<\/div><div style="[^"]*font-size:(\d+)px[^"]*">([^<]+)<\/div>(?:<div>([^<]+)<\/div>)?/g)];
   expect(columns).toHaveLength(drawing.figures?.length ?? 0);
@@ -214,7 +211,6 @@ function readable(drawing: Drawing) {
   }
   expect(columns.reduce((sum, [, width]) => sum + Number(width) + 28, -28)).toBeLessThanOrEqual(1084);
   for (const { size, line } of lines) {
-    if (line.startsWith('Checked ')) expect(regular(line) * size, line).toBeLessThanOrEqual(1084);
     if (/^0x|Not financial advice$/.test(line)) expect(regular(line) * size, line).toBeLessThanOrEqual(810);
   }
 }
@@ -264,17 +260,17 @@ describe('картинка', () => {
 
   test('на картинке всё из §11.3', () => {
     const seen = drawn(CARD);
-    // Обе суммы, условие, вердикт, три цифры, тип монеты и времена.
+    // Обе суммы, условие, вердикт, три цифры, день и тип монеты.
     for (const part of ['Buying LOFI for $1,000 $812 back', 'Thin ice. −19% if price returns to where it was before you bought and linked wallets sell first.',
-      'Ice holds up to No amount is safe If price returns $968 back If linked wallets sell first $812 back Checked',
-      '0xf22d…7503::LOFI::LOFI', 'Checked 2026-12-22 14:32 UTC', 'Sui checkpoint 123456789', 'prices from 2026-12-22 09:10 UTC']) {
+      'Ice holds up to No amount is safe If price returns $968 back If linked wallets sell first $812 back 22 Dec 2026 0xf22d…7503::LOFI::LOFI']) {
       expect(seen).toContain(part);
     }
+    expect(seen).not.toMatch(/UTC|checkpoint|prices from/);
     const none = drawn(NO_FIGURES);
     expect(none).toContain('Ice doesn’t hold If price returns');
     // Кошельков могло и не быть: одно «Not checked» было бы неправдой. Проверка не удалась — о ней уже сказал вердикт.
-    expect(none).toContain('If linked wallets sell first Not checked or none were found Checked');
-    expect(drawn({ ...NO_FIGURES, verdict: { ...CARD.verdict, preliminary: true } })).toContain('If linked wallets sell first Not checked Checked');
+    expect(none).toContain('If linked wallets sell first Not checked or none were found 22 Dec 2026');
+    expect(drawn({ ...NO_FIGURES, verdict: { ...CARD.verdict, preliminary: true } })).toContain('If linked wallets sell first Not checked 22 Dec 2026');
   });
 
   const because = (checkId: CardSnapshot['verdict']['reason']['checkId'], reason: string, change: Partial<CardSnapshot> = {}, preliminary = false): CardSnapshot =>
@@ -395,9 +391,10 @@ describe('картинка кошелька', () => {
   };
   const seen = (hide: boolean) => text(html(<CardImage drawing={walletDrawing(report, hide)} colors={{}} site="thinice.example" />));
 
-  test('обе суммы, условие, время и оговорки; адрес короткий, а спрятанного нет ни на картинке, ни в тексте', () => {
+  test('обе суммы, условие, день и оговорки; адрес короткий, а спрятанного нет ни на картинке, ни в тексте', () => {
     expect(seen(false)).toContain('This wallet shows $5,300 $3,378 back −36% if everything is sold right now. 1 coin not checked and not in these sums.');
-    expect(seen(false)).toContain('Wallet 0xab12…ab12 Each coin is priced as if sold on its own. LP positions, staking and lending are not counted. Checked 2026-12-22 14:32 UTC');
+    expect(seen(false)).toContain('Wallet 0xab12…ab12 Each coin is priced as if sold on its own. LP positions, staking and lending are not counted. 22 Dec 2026');
+    expect(seen(false)).not.toMatch(/UTC|Sui GraphQL/);
     expect(seen(true)).toContain('Address hidden.');
     expect(seen(true) + walletDrawing(report, true).reply).not.toContain('ab12');
     expect(walletDrawing(report, true).reply)

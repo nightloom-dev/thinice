@@ -1,9 +1,9 @@
-// Абзац Explanation под фактами (SPEC §8.2, §8.3). Текст пишет сервер по своей кривой (ADR-0029): время цен — его.
+// Абзац Explanation под фактами (SPEC §8.2, §8.3). Текст пишет сервер по своей кривой (ADR-0029).
 import type { ExplainResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
 import { Pen } from '../ink/marks.tsx';
 import { UNKNOWN } from '../smart-input';
-import { BADGES, DOT, usdSmall, utc } from '../ui';
+import { BADGES, usdSmall } from '../ui';
 import { BLANK, type FactProps } from './parts.tsx';
 
 const LABEL: Record<ExplainResponse['by'], string> = { ai: 'written by AI', template: 'written by rules' };
@@ -38,7 +38,6 @@ export function Explanation({ state: { explain, amountUsd }, m: { verdict }, onE
       )}
       {/* Шаблон разделяет предложения переводом строки. */}
       {data && noCents(data.text).split('\n').map((line, i) => <p key={i}>{line}</p>)}
-      {data?.pricesAt && <p className="fine">Prices in this text{DOT}<time dateTime={data.pricesAt}>{utc(data.pricesAt)}</time></p>}
     </section>
   );
 }

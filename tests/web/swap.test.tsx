@@ -9,7 +9,7 @@ import { chosenPlan, DEFAULT_LIMITS, dontBuy, openSheet, planOptions, swapAmount
 import { STROKE, usdSmall } from '../../components/ink/pen.ts';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 const grid = (from: number, to: number) => Array.from({ length: 12 }, (_, i) => from * (to / from) ** (i / 11));
 const tokensFor = (usd: number) => (60_000_000 * usd) / (60_000 + usd);
@@ -48,11 +48,12 @@ test('пределы ещё не дошли до котировки — кноп
   expect(button(false)).not.toContain('disabled');
 });
 
-test('дата и время под планом и под котировкой не рвутся: они в <time> внутри .stamp, и размер слова пером к ним не относится', () => {
-  const label = (source: string) => `<span class="stamp">${source}\u00a0· <time dateTime="2026-12-22T12:00:00Z">2026-12-22 12:00 UTC</time></span>`;
-  expect(html(<FixTrade limits={DEFAULT_LIMITS} onLimits={() => {}} curve={CURVE} amountUsd={500} token={TOKEN} />)).toContain(label('Cetus aggregator'));
-  expect(step({ status: 'ready', quote: QUOTE })).toContain(label('Swap simulation'));
-  expect(readFileSync('components/ink/screens.css', 'utf8')).not.toMatch(/\.slip \.stamp\b/);
+test('«Loading swap quote…» — только пока котировки нет; слова ушли, а кнопка стоит: они занимали зазор над ней', () => {
+  expect(step({ status: 'building' })).toContain('</dl><p class="fine">Loading swap quote…</p><button');
+  expect(step({ status: 'ready', quote: QUOTE })).toContain('</dl><button');
+  const css = readFileSync('components/ink/screens.css', 'utf8');
+  const [, gap] = css.match(/\.slip > dl \+ \.ti-btn \{ margin-top: ([^;]+); \}/)!;
+  expect(css).toContain(`.slip > dl + .fine { margin: 0; line-height: ${gap}; }`);
 });
 
 describe('план без кошелька', () => {
@@ -60,13 +61,13 @@ describe('план без кошелька', () => {
     expect(plan(100, { ...CURVE, iceHoldsUsd: 149.6 })).toContain('Ice holds up to $149.');
   });
 
-  test('A > N: сумма, разбиение, проскальзывание, источник и кнопка кошелька без подписи', () => {
+  test('A > N: сумма, разбиение, проскальзывание и кнопка кошелька без подписи; источника и времени нет', () => {
     const shown = plan(3_000);
     expect(shown).toContain('Ice holds up to $928. Your $3,000 is more than that.');
     expect(shown).toContain('Four buys of $750');
     expect(shown).toContain('if price recovers between steps');
     expect(shown).toMatch(/Price can move − 1% \+ Fee at most − 1% \+/);
-    expect(shown).toContain('Cetus aggregator · 2026-12-22 12:00 UTC');
+    expect(shown).not.toMatch(SOURCE_LABEL);
     expect(shown).toContain('Connect wallet');
     expect(shown).not.toContain('Buy for');
     expect(swapAmountUsd(CURVE, 3_000)).toBe(750);
@@ -165,7 +166,7 @@ describe('панель', () => {
         lost(3_000, queueUsd(CURVE, 3_000, SOLD)!), lost(928, queueUsd(CURVE, 928, SOLD)!),
         lost(3_000, sell(CURVE, SOLD + all)! - sell(CURVE, SOLD)!),
       ]);
-      expect(text(markup({ tokens: SOLD, kept: 1, story }))).toContain(`At risk: what you don’t get back ${story}. Cetus`);
+      expect(text(markup({ tokens: SOLD, kept: 1, story }))).toContain(`At risk: what you don’t get back ${story}.`);
     });
 
     test('никто не продаёт раньше — прежние числа; SUI упал — выручка меньше', () => {
@@ -239,7 +240,7 @@ describe('подпись', () => {
     vi.useFakeTimers({ now: Date.parse(QUOTE.quotedAt) + 5_000 });
     const ready = step({ status: 'ready', quote: QUOTE });
     expect(text(ready)).toContain('You get about 495,000 LOFI At least 490,000 LOFI Through cetus, fee 0.25%');
-    expect(text(ready)).toContain('Swap simulation · 2026-12-22 12:00 UTC');
+    expect(text(ready)).not.toMatch(SOURCE_LABEL);
     expect(text(ready)).toContain('Buy for $500');
 
     const signer = fakeSigner();

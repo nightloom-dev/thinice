@@ -5,7 +5,7 @@ import { type Holding, HoldingsTable } from '../ink/lists';
 import { count, iceState, sharePct } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { WalletCard } from '../snapshot/dialog';
-import { CoinType, StampLabel, tokenHref } from '../ui';
+import { CoinType, tokenHref } from '../ui';
 import { whose } from './tabs';
 
 function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
@@ -41,7 +41,7 @@ const NO_PRICE = 'No price or no exit quote right now';
 
 /** `report` нет — отчёт ещё в пути. */
 export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
-  const { paperUsd = 0, handUsd = 0, positions = [], unpriced = [], stamp } = report ?? {};
+  const { paperUsd = 0, handUsd = 0, positions = [], unpriced = [] } = report ?? {};
   const row = (coinType: string, symbol: string) => ({
     id: coinType, token: symbol, address: <CoinType>{coinType}</CoinType>, href: tokenHref(coinType, DEFAULT_AMOUNT_USD),
   });
@@ -70,8 +70,7 @@ export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
             </>} />
         )}
       <p className="fine">
-        Each coin is priced as if sold on its own. LP positions, staking and lending are not counted.<br />
-        {stamp ? <StampLabel stamp={stamp} /> : '\u00a0'}
+        Each coin is priced as if sold on its own. LP positions, staking and lending are not counted.
       </p>
       {(!report || rows.length > 0) && <HoldingsTable rows={report ? rows : BLANK} waiting={!report} />}
       {positions.some(exitDays) && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume a day.</p>}

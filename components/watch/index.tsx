@@ -9,7 +9,7 @@ import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
 import { count, inPen, usd, usdSmall } from '../ink/pen.ts';
 import { Notice, Verdict } from '../ink/text.tsx';
 import { Writing } from '../ink/writing.tsx';
-import { CoinType, StampLabel, tokenHref, utc } from '../ui';
+import { CoinType, tokenHref, utc } from '../ui';
 import { useBusy } from './busy';
 import { checkCoins, compare, type Difference, inWords, newsOf, type Reports, settled, snapshot } from './checks';
 import { closeNews, type Coin, forget, readCoins, type Snapshot, unwatch, useCoins, watch } from './store';
@@ -82,7 +82,6 @@ const COUNTED = 'Only buys made on this site. Sales are not subtracted.';
 export function Since({ coin }: { coin: Coin }) {
   const { coinType, amountUsd, boughtAt, was, now } = coin;
   const found = was && now && compare(was, now);
-  const last = now ?? was;
   // Сумму узнали позже покупки: дата покупки к ней не относится.
   const late = boughtAt && was && was.backUsd !== null && Date.parse(was.stamp.at) > Date.parse(boughtAt);
   return (
@@ -98,7 +97,7 @@ export function Since({ coin }: { coin: Coin }) {
           ? { id: 'now', when: utc(now.stamp.at), what: inWords(found, now.why), ...worth(now), state: 'now' }
           : { id: 'now', what: was ? 'No new check yet' : unchecked(coin), state: 'next' },
       ]} /></Writing>
-      <p className="fine">If you sell first. We check when you open this page. {last && <StampLabel stamp={last.stamp} />}</p>
+      <p className="fine">If you sell first. We check when you open this page.</p>
     </section>
   );
 }

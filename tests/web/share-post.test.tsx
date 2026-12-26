@@ -6,7 +6,7 @@ import { model, type ScreenState } from '../../components/token-screen/model';
 import { TokenView } from '../../components/token-screen/view';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import type { ExplainResponse } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
 afterEach(() => vi.unstubAllGlobals());
@@ -71,9 +71,9 @@ const render = (part: Partial<ScreenState>) => html(
     onAmount={() => {}} onSettled={() => {}} onOutcome={() => {}} onHolding={() => {}} onCheck={() => {}} onFix={() => {}} onClose={() => {}} onExplain={() => {}} onRetry={() => {}} onOwn={() => {}} />);
 
 describe('объяснение и обещания на экране токена', () => {
-  test('из поста: статусы, источник и время, пометка об обрезке', () => {
+  test('из поста: статусы и пометка об обрезке, времени цен нет', () => {
     const seen = text(render({ explain: { amountUsd: 500, post: { claims, truncated: true }, data } }));
-    expect(seen).toContain('Prices in this text · 2026-12-22 11:58 UTC');
+    expect(seen).not.toMatch(SOURCE_LABEL);
     expect(seen).not.toContain('Checks on this screen');
     expect(seen).toContain('no one can mint more supported');
     expect(seen).toContain('longer than 4,000 characters');

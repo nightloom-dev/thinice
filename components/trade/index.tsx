@@ -13,7 +13,7 @@ import { load } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { useOpened } from '../top-bar/opened';
-import { StampLabel, utc } from '../ui';
+import { utc } from '../ui';
 import { DIAGNOSES, LOST_TO, NEEDS, NEXT_TIME, WHY } from '../wallet/diagnoses';
 import { WalletTabs } from '../wallet/tabs';
 
@@ -142,7 +142,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
   }
   if (!report) return screen(<Verdict title="Past trade" say="reading it" busy reason="Loading trade…" />);
 
-  const { digest, sender, at, swap, diagnoses, unchecked, detail, stamp } = report;
+  const { digest, sender, at, swap, diagnoses, unchecked, detail } = report;
   const who = mine ? 'you' : 'it';
   const { say, note, cost, told } = finding(report, mine);
   const amount = swap?.usd ?? null;
@@ -199,12 +199,9 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
         </div>
       )}
 
-      <div className="trade-end">
-        <p className="fine"><StampLabel stamp={stamp} /></p>
-        <div className="btns">
-          {swap && <Button variant="primary" href="/check">Check your next trade</Button>}
-          <Button variant="text" href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">View transaction</Button>
-        </div>
+      <div className="btns trade-end">
+        {swap && <Button variant="primary" href="/check">Check your next trade</Button>}
+        <Button variant="text" href={`https://suiscan.xyz/mainnet/tx/${encodeURIComponent(digest)}`} target="_blank" rel="noreferrer">View transaction</Button>
       </div>
     </>,
   );

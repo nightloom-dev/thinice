@@ -1,12 +1,12 @@
 // Карточка `/v/[id]` (SPEC §11.3): снимок из readCard, цифры не пересчитываются. Всё приходит аргументом.
 import { CRACKING_LOSS_PCT } from '../../lib/thresholds.ts';
-import type { CardSnapshot, Stamp } from '../../src/contracts';
+import type { CardSnapshot } from '../../src/contracts';
 import { REASON_NAMES } from '../figures';
 import { Button } from '../ink/forms.tsx';
 import { type Ice, iceOf } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { outcomeLevel } from '../token-screen/model';
-import { BADGES, DOT, outcomeText, StampLabel, tokenHref, typeParts, usd, usdFloor, utc } from '../ui';
+import { BADGES, day, outcomeText, tokenHref, typeParts, usd, usdFloor } from '../ui';
 
 /** Символ — недоверенный ввод: бывает пустым и любой длины, а текст с ним уходит в пост и в заголовок ответа. */
 export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${symbol.slice(0, 40)}…` : symbol || 'Token');
@@ -91,8 +91,6 @@ export function Snapshot({ card, error, url }: Props) {
       </>
     );
   }
-  // Все цифры карточки — с одной кривой (ADR-0023), её источник — lib/curve/build.ts.
-  const stamp: Stamp = { source: 'Cetus Aggregator', at: card.pricesAt };
   const { sumUsd, state } = mainSum(card);
   const symbol = symbolOf(card);
   return (
@@ -106,13 +104,11 @@ export function Snapshot({ card, error, url }: Props) {
             <dt>{label}</dt>
             <dd className="print-field">{value}</dd>
             {note && <dd className="fine">{note}</dd>}
-            <dd className="fine"><StampLabel stamp={stamp} /></dd>
           </div>
         ))}
       </dl>
       <p className="fine lost-name">
-        Snapshot from <time dateTime={card.createdAt}>{utc(card.createdAt)}</time>{DOT}Sui checkpoint {card.checkpoint}{DOT}prices
-        from <time dateTime={card.pricesAt}>{utc(card.pricesAt)}</time>. The numbers do not update.<br />
+        Snapshot from <time dateTime={card.createdAt}>{day(card.createdAt)}</time>. The numbers do not update.<br />
         <code>{typeParts(card.coinType)}</code>
       </p>
       <div className="btns after">

@@ -5,7 +5,7 @@ import { penWidth } from '../../components/ink/marks.tsx';
 import { STROKE } from '../../components/ink/pen.ts';
 import { loadTrade, Trade } from '../../components/trade';
 import type { Candle, Diagnosis, TradeReport } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 // Мок по контракту wallet.
 const REPORT: TradeReport = {
@@ -26,12 +26,12 @@ const headline = (patch: Partial<TradeReport> = {}) => /<h1.*?<\/h1>/.exec(marku
 const [FOMO] = REPORT.diagnoses as [Diagnosis];
 
 describe('разбор сделки', () => {
-  test('диагноз есть: сделка, кошелёк, цена ошибки, источник и время', () => {
+  test('диагноз есть: сделка, кошелёк, цена ошибки; источника и времени отчёта нет', () => {
     const out = screen();
     expect(out).toContain('Bought LOFI for $900 $420 lost to FOMO');
     expect(out).toContain('As it went Buy LOFI When 2026-12-01 10:00 UTC Wallet This wallet 0xa1…0xa1 Paid $900');
     expect(out).toMatch(/what we see FOMO It bought near the top of the day’s range, right after a fast price rise\. Next time, look at the day’s range before buying\. \$420 lost/);
-    expect(out).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
+    expect(out).not.toMatch(SOURCE_LABEL);
     expect(out).not.toContain('Not checked');
     expect(out).toMatch(/^In hand now How it trades Wallet 0xa1…0xa1 Bought/);
     expect(markup()).toMatch(/<a href="\/w\/0xa1">In hand now<.*<a aria-current="page" href="\/w\/0xa1\?tab=trades">How it trades</);

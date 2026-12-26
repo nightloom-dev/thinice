@@ -8,9 +8,9 @@ import { backText, inPen, sharePct, shortAddress, usd } from '../ink/pen.ts';
 import { soldOf } from '../safe.ts';
 import { toTokens } from '../token-screen/model.ts';
 import { events } from '../token-screen/scenario.ts';
-import { mapHref, StampLabel } from '../ui';
+import { mapHref } from '../ui';
 import { LINK_NOTE, LINK_WORDS, sinceYesterday } from './links.ts';
-import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, sentence, Source, useHeld } from './parts.tsx';
+import { type Answer, BLANK, capital, Explorer, type FactProps, GESTURE, NOT_CHECKED, sentence, useHeld } from './parts.tsx';
 
 /** Почему не проверено, по фразам и без долей: доля из неполной проверки читалась бы как ответ. */
 export const reasons = (detail: string) => detail.split('. ')
@@ -131,7 +131,6 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
                 ))}
               </ul>
               {!m.unsellable && <p className="fine">Out of your {m.amountUsd === null ? 'coins' : usd(m.amountUsd)}, if only this one sells first.</p>}
-              {!m.unsellable && <Source stamp={m.curves?.stamp} />}
             </div>
           )}
           <div>
@@ -155,14 +154,12 @@ export function Holders({ coinType, state: { clusters, amountUsd }, m, shown, on
             {largestHolder && (
               <p>
                 {largestHolder.scannedAt ? 'Largest holder' : 'Largest among analysed wallets'}:{' '}
-                <Explorer kind="account" id={largestHolder.address}>{shortAddress(largestHolder.address)}</Explorer> holds {sharePct(largestHolder.supplyPct)} of supply.{' '}
-                {largestHolder.scannedAt && <StampLabel stamp={{ source: 'Full holder scan', at: largestHolder.scannedAt }} />}
+                <Explorer kind="account" id={largestHolder.address}>{shortAddress(largestHolder.address)}</Explorer> holds {sharePct(largestHolder.supplyPct)} of supply.
               </p>
             )}
             <div className="strip-go">
               <Button href={mapHref(coinType, amountUsd)} prefetch={false} size="sm">Open the map</Button>
             </div>
-            <Source stamp={report.stamp} />
           </div>
         </div>
         {checked && <p className="fine">{sentence(check.detail)}</p>}

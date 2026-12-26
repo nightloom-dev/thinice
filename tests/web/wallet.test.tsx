@@ -10,7 +10,7 @@ import { loadWallet } from '../../components/wallet/report';
 import { mistakesUsd } from '../../lib/wallet/diagnose';
 import type { WalletReport } from '../../src/contracts';
 import { elements } from './elements';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 // Роутера вне Next нет, а подключённый кошелёк даёт расширение браузера: подставляем только их.
 const wallet = vi.hoisted((): { account?: string; waiting: boolean } => ({ waiting: false }));
@@ -89,12 +89,12 @@ const EMPTY: WalletReport = {
 };
 
 describe('кошелёк', () => {
-  test('свой кошелёк: сколько на экране и сколько вернётся, с источником и оговоркой', () => {
+  test('свой кошелёк: сколько на экране и сколько вернётся, с оговоркой, без источника и времени', () => {
     const out = view({ ...REPORT, unpriced: [] }, { own: true });
     expect(out.match(/<h1/g)).toHaveLength(1);
     expect(text(out)).toContain('Your wallet shows $5,300 $3,378 back −36% if you sell everything now. The rest only exists on the screen.');
     expect(text(out)).toContain('LP positions, staking and lending are not counted.');
-    expect(text(out)).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
+    expect(text(out)).not.toMatch(SOURCE_LABEL);
     expect(text(out)).toContain('Your wallet is the market: your own sale drops the price by more than 50%');
     expect(text(out)).toMatch(/In hand now How it trades Watching Wallet 0xa1a1…a1a1/);
   });
@@ -434,7 +434,7 @@ describe('кошелёк', () => {
     // Счётчик — за всю прочитанную историю, какой бы период ни выбрали: сноска так и говорит.
     for (const days of [7, 30]) {
       expect(footnote(habits({ ...REPORT, thinIceNotMeasured: 0, pricesMissing: 3 }, days)))
-        .toMatch(/^Across all 90 days: 3 trades were only partly checked because price data was missing\. Sui GraphQL/);
+        .toMatch(/^Across all 90 days: 3 trades were only partly checked because price data was missing\.$/);
     }
     expect(footnote(habits({ ...REPORT, thinIceNotMeasured: 1, pricesMissing: 1 }, 30)))
       .toContain('Across all 90 days: 1 trade was only partly checked because price data was missing. And 1 trade was outside Cetus pools, where');

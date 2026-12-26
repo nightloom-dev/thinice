@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import CheckPage from '../../app/check/page';
 import { ask, hrefFor, ResolveAnswer } from '../../components/smart-input';
 import type { ErrorCode, ResolveResult } from '../../src/contracts';
-import { gluedText as text } from './text';
+import { SOURCE_LABEL, gluedText as text } from './text';
 
 // Только роутер: вне приложения Next его нет, а проверяем разметку.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }));
@@ -41,7 +41,7 @@ describe('виды ответа', () => {
     expect(text(done(result))).toContain(address);
   });
 
-  test('choose: не больше пяти, у каждого адрес, ликвидность, возраст; источник и время', () => {
+  test('choose: не больше пяти, у каждого адрес, ликвидность, возраст; источника и времени нет', () => {
     const result: ResolveResult = { kind: 'choose', amountUsd: 500, stamp, options: [1, 2, 3, 4, 5, 6].map(hit) };
     const markup = done(result);
     expect(hrefFor(result)).toBeNull();
@@ -49,7 +49,7 @@ describe('виды ответа', () => {
     expect(markup).toContain(`href="/t/${encodeURIComponent(hit(1).coinType)}?amount=500"`);
     expect(text(markup)).toContain(hit(5).coinType);
     expect(text(markup)).toContain('Liquidity $120,000\u00a0· created 2026-11-01');
-    expect(text(markup)).toContain('GeckoTerminal\u00a0· 2026-12-22 12:00 UTC');
+    expect(text(markup)).not.toMatch(SOURCE_LABEL);
   });
 
   test('choose без вариантов — unknown с причиной', () => {

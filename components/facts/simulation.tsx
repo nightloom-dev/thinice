@@ -5,7 +5,7 @@ import { iceState, shortAddress, usd } from '../ink/pen.ts';
 import type { FactRow } from '../ink/lists.tsx';
 import { sameRequest, type ScreenState } from '../token-screen/model';
 import { sellsFirst } from '../ui';
-import { BLANK, Explorer, type FactProps, NOT_CHECKED, Source } from './parts.tsx';
+import { BLANK, Explorer, type FactProps, NOT_CHECKED } from './parts.tsx';
 
 const cents = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
@@ -69,7 +69,7 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
         <span role="status">{status}</span>
       </div>
       {/* До запуска показывать нечего. Список стоит под кнопкой: появится — кнопка останется на месте. */}
-      {proof && <>
+      {proof && (
         <ul className="sums">
           <li>Our formula, same pool <b>{sum(done?.curveUsd)}</b></li>
           <li>The network {done?.leftUsd == null ? <b>{none}</b> : <Pen size="value">{cents(done.leftUsd)}</Pen>}</li>
@@ -77,8 +77,7 @@ export function Simulation({ state, m, onCheck }: FactProps & { onCheck: () => v
           <li>Checkpoint <span>{done ? done.checkpoint.toLocaleString('en-US') : none}</span></li>
           <li>Pool <span>{done ? <Explorer kind="object" id={done.pool}>{shortAddress(done.pool)}</Explorer> : none}</span></li>
         </ul>
-        <Source stamp={done && { source: 'Sui GraphQL simulation', at: done.at }} />
-      </>}
+      )}
     </section>
   );
 }

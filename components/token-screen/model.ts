@@ -7,7 +7,7 @@ import type { Post } from '../post-memo';
 import { lossLevel, queueLevel } from '../ink/pen.ts';
 import { NO_QUEUE_QUOTE, NO_SELL_ROUTE, sellsFirst, usd } from '../ui';
 import type {
-  Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, Stamp, StressResponse, TokenResponse, Verdict,
+  Check, Cluster, ClusterReport, CurveResponse, Curves, ExplainResponse, QueueSource, SimulateResponse, StressResponse, TokenResponse, Verdict,
 } from '../../src/contracts';
 import { type Exit, exitOf, exitUsd, noSafeAmount, proven, safetyOf } from '../safe';
 
@@ -33,8 +33,7 @@ export interface ScreenState {
 }
 
 /** Сколько вернётся, если продавец выйдет первым. */
-interface IfFirst extends Exit { stamp?: Stamp }
-interface Sellers { groups: Record<string, IfFirst>; holder?: IfFirst }
+interface Sellers { groups: Record<string, Exit>; holder?: Exit }
 
 /** Четыре исхода (ADR-0027) и доля выпуска (SPEC §6.3). */
 export type OutcomeId = 'you' | 'linked' | 'holder' | 'all' | (typeof QUEUE_PRESETS_PCT)[number];
@@ -234,11 +233,9 @@ export function model(s: ScreenState) {
   };
   const afterOthers = (tokens: number) => (curves ? exitUsd(curves, amountUsd, tokens, holding) : null);
   const tvlUsd = token.data?.liquidity.tvlUsd ?? 0;
-  const back = (tokens: number, quote?: { usd: number | null; stamp: Stamp }, more?: boolean): IfFirst => {
-    const sum = curves ? exitOf(curves, amountUsd, tokens, tvlUsd, { holding, quote, more }) : { usd: quote?.usd ?? null };
-    // Предел считает кривая, даже когда котировка пришла: она отказала.
-    return { ...sum, stamp: (sum.atMost && quote?.usd == null ? undefined : quote?.stamp) ?? curves?.stamp };
-  };
+  const back = (tokens: number, quote?: { usd: number | null }, more?: boolean): Exit => (
+    curves ? exitOf(curves, amountUsd, tokens, tvlUsd, { holding, quote, more }) : { usd: quote?.usd ?? null }
+  );
   // Вердикт от переключателя не зависит: только базовая котировка, пока её нет — кривая.
   const judged = quoteFor(base);
   const noMarket = s.curve.error?.code === 'NO_MARKET';
@@ -331,7 +328,6 @@ export function model(s: ScreenState) {
     atMost: !unsellable && chosen.atMost,
     reason: unsellable ? undefined : reason,
     estimate: !unsellable && shown === 'all',
-    stamp: chosen.stamp,
     queueGap: unsellable ? undefined : queueGap,
     analysedOnly: !holder?.scannedAt, // без полного обхода держатель — только среди разобранных (ADR-0024)
   };

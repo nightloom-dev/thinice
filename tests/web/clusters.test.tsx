@@ -6,7 +6,7 @@ import { model, type ScreenState } from '../../components/token-screen/model';
 import { sell } from '../../lib/curve.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Cluster, ClusterReport } from '../../src/contracts';
-import { text } from './text';
+import { SOURCE_LABEL, text } from './text';
 
 const wallet = (n: number) => `0x${String(n).repeat(64)}`;
 const LINKED: Cluster = {
@@ -36,22 +36,22 @@ const render = (report?: ClusterReport, part: Partial<ScreenState> = {}) => {
 const BIG = shortAddress(wallet(9));
 
 describe('список кластеров', () => {
-  test('группы: цифры, связи словами, ссылки, крупнейший держатель, источник', () => {
+  test('группы: цифры, связи словами, ссылки, крупнейший держатель; источника и времени нет', () => {
     const markup = render(REPORT);
     const shown = text(markup);
     expect(shown).toContain(`3 linked wallets 12.35% of supply Hold 1.5K fewer tokens than a day ago (under 0.01% of supply) Worth ${usd(sell(curve, 4_000_000)!)} if sold at once`);
     expect(shown).toContain('3 linked wallets: what links them Funded from the same source They sent this coin to each other Addresses (3)');
     expect(shown).toContain(`Largest among analysed wallets: ${BIG} holds 7.5% of supply.`);
-    expect(shown).toContain('Sui GraphQL · 2026-12-22 14:32 UTC');
+    expect(shown).not.toMatch(SOURCE_LABEL);
     expect(shown).toContain('One group holds 12% of supply');
     expect(markup).toContain('href="https://suiscan.xyz/mainnet/account/' + wallet(1) + '"');
     expect(shown).not.toMatch(/insider|scam/i);
   });
 
-  test('держатель из полного обхода: «Largest holder» и время обхода', () => {
+  test('держатель из полного обхода: «Largest holder», времени обхода нет', () => {
     const largestHolder = { ...REPORT.largestHolder!, scannedAt: '2026-12-21T09:15:40Z' };
     const shown = text(render({ ...REPORT, largestHolder }));
-    expect(shown).toContain(`Largest holder: ${BIG} holds 7.5% of supply. Full holder scan · 2026-12-21 09:15 UTC`);
+    expect(shown).toContain(`Largest holder: ${BIG} holds 7.5% of supply. Open the map`);
     expect(shown).not.toContain('among analysed');
   });
 

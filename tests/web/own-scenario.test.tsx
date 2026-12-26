@@ -295,7 +295,7 @@ describe('панель «Order» считает по сценарию фразы
     page.click('ti-btn', 'Take off the chart');
     expect(page.said()).toContain(`${back(0, PAID)} back`);
     for (const words of risk(returnedUsd(curve, PAID)!, 4 * returnedUsd(curve, 750)!)) expect(page.slip()).toContain(words);
-    expect(page.slip()).toContain(`${BUYING}. `);
+    expect(page.slip()).toContain(`${BUYING}.`);
     expect(page.slip()).toContain('if price recovers between steps');
     page.quiet();
   });

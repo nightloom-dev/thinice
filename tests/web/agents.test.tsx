@@ -363,11 +363,11 @@ describe('страница /agents', () => {
     expect(css.match(/\.json wbr \{[^}]*\}/g)).toEqual(['.json wbr { display: none; }', '.json wbr { display: inline; }']);
   });
 
-  test('дата в ответе и в подписи к нему не рвётся посередине: она в <time>', () => {
+  test('дата в ответе не рвётся посередине: она в <time>; в подписи к нему времени нет', () => {
     expect(html(<>{breakable('"generatedAt": "2026-12-23T17:51:05.123Z",')}</>)).toBe('&quot;generatedAt&quot;: &quot;<time>2026-12-23T17:51:05.123Z</time>&quot;,');
     const page = html(<AgentsPage />);
     expect(page).toContain(`<time>${example.generatedAt}</time>`);
-    expect(page).toMatch(/of LOFI, <time [^>]*>2026-\d\d-\d\d \d\d:\d\d UTC<\/time>\. Press/);
+    expect(page).toContain('a real answer for $2,000 of LOFI. Press');
   });
 
   test('на телефоне кнопки — во всю ширину, как на /check и /w', () => {
@@ -413,9 +413,9 @@ describe('страница /agents', () => {
     }
   });
 
-  test('пример ответа проходит контракт и подписан датой', () => {
+  test('пример ответа проходит контракт и подписан суммой и монетой', () => {
     expect(contract.parse(example)).toEqual(example);
-    expect(text(html(<Answer />))).toContain(`Example: a real answer for $2,000 of LOFI, ${example.generatedAt.slice(0, 10)}`);
+    expect(text(html(<Answer />))).toContain('Example: a real answer for $2,000 of LOFI. Press');
     // Пометки не меняют сам JSON.
     expect(JSON.parse(noted(example).map((line) => line.text).join('\n'))).toEqual(example);
   });

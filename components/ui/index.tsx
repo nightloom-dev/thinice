@@ -1,6 +1,6 @@
 // Общие слова, суммы и адреса экранов. Вид — части components/ink/ (ADR-0031).
 import { Fragment } from 'react';
-import type { Stamp, Status, Verdict } from '../../src/contracts';
+import type { Status, Verdict } from '../../src/contracts';
 import { shortAddress, usd, usdSmall } from '../ink/pen.ts';
 
 /** Слова статусов и вердиктов: на всех экранах одни и те же. */
@@ -55,17 +55,8 @@ export const utc = (at: string) => `${at.slice(0, 16).replace('T', ' ')} UTC`;
 export const day = (at: string) =>
   new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-/** Разделитель в строке источника. Неразрывный пробел держит точку у прошлого слова: новая строка с неё не начинается. */
+/** Разделитель в строке. Неразрывный пробел держит точку у прошлого слова: новая строка с неё не начинается. */
 export const DOT = '\u00a0· ';
-
-/** «источник · время». */
-export function StampLabel({ stamp }: { stamp: Stamp }) {
-  return (
-    <span className="stamp">
-      {stamp.source}{DOT}<time dateTime={stamp.at}>{utc(stamp.at)}</time>
-    </span>
-  );
-}
 
 /** Тип монеты целиком. Не помещается — переносится перед «::», а не посреди имени; длинный адрес рвётся внутри. */
 export const typeParts = (type: string) => type.split('::').map((part, i) => <Fragment key={i}>{i > 0 && <><wbr />::</>}{part}</Fragment>);

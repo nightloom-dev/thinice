@@ -1,14 +1,14 @@
-// Общие части раскрытой строки: ссылка в обозреватель, проверки списком, подпись источника.
+// Общие части раскрытой строки: ссылка в обозреватель, проверки списком.
 import { isValidStructTag, isValidSuiAddress } from '@mysten/sui/utils';
 import { type ReactNode, useState } from 'react';
-import type { Check, Stamp } from '../../src/contracts';
+import type { Check } from '../../src/contracts';
 import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
 import { cx, shortAddress, STROKE } from '../ink/pen.ts';
 import type { Remote } from '../load';
 import type { model, ScreenState, Tone } from '../token-screen/model';
-import { BADGES, StampLabel } from '../ui';
+import { BADGES } from '../ui';
 
 export { NOT_CHECKED };
 /** Место под ответ: у пустой строки высоты нет. */
@@ -46,15 +46,13 @@ export function Explorer({ kind, id, children }: { kind: 'account' | 'object' | 
   );
 }
 
-export const Source = ({ stamp }: { stamp?: Stamp }) => <p className="fine">{stamp ? <StampLabel stamp={stamp} /> : BLANK}</p>;
-
 /** Предложение на экране кончается точкой; в текстах `lib/` её может не быть. */
 export const sentence = (words: string) => words.replace(/\.?$/, '.');
 
 /**
  * Проверки списком. Без `status` — место под проверку: ждём — пусто, источник отказал (`error`) — «Not checked» и причина.
  * `none` — чем назвать `unknown`, если дело не в проверке. `held` — проверки прежние, ждём новых: видны только названия.
- * `apart` — источники разные: он назван в каждой строке, и место под него занято до ответа. Иначе его называют под списком.
+ * `apart` — источники разные: он назван в каждой строке, и место под него занято до ответа.
  */
 export function Checks({ checks, error, held, apart }: {
   checks: (Pick<Check, 'title'> & Partial<Check> & { none?: string })[]; error?: string; held?: boolean; apart?: boolean;

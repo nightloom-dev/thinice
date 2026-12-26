@@ -7,10 +7,10 @@ import { ImageResponse } from 'next/og';
 import type { CSSProperties } from 'react';
 import type { CardSnapshot, WalletReport } from '../../src/contracts';
 import { count, type Ice, iceState, inPen, pct, shortAddress, STROKE, usd, usdSmall } from '../ink/pen.ts';
-import { shortType, utc } from '../ui';
+import { day, shortType } from '../ui';
 import { BEFORE, condition, type Figure, figures, mainSum, preliminaryText, reasonText, summary, symbolOf, wordOf } from './index';
 
-/** Всё, что на картинке. `stamps` — время с чекпоинтом и тип монеты: только им можно быть мельче 30 px. `reply` — текст поста к ней. */
+/** Всё, что на картинке. `stamps` — день проверки и тип монеты: только им можно быть мельче 30 px. `reply` — текст поста к ней. */
 export interface Drawing {
   title: string; lead?: string; amountUsd: number; backUsd: number; state: Ice;
   says: string; why?: string; figures?: Figure[]; foot?: string[]; stamps: string[]; reply: string;
@@ -41,7 +41,7 @@ export function tokenDrawing(card: CardSnapshot): Drawing {
     says: `${wordOf(card)}. ${told ? loss : cause}`,
     why: `${told ? '' : cause.includes(place) ? loss.replace(place, '') : loss}${preliminaryText(card)}`.trim(),
     figures: figures(card).map((figure) => brief(figure, card)),
-    stamps: [`Checked ${utc(card.createdAt)} · Sui checkpoint ${card.checkpoint} · prices from ${utc(card.pricesAt)}`, shortType(card.coinType)],
+    stamps: [day(card.createdAt), shortType(card.coinType)],
     reply: summary(card),
   };
 }
@@ -55,7 +55,7 @@ export function walletDrawing({ address, paperUsd, handUsd, unpriced, stamp }: W
       hide ? 'Address hidden.' : `Wallet ${shortAddress(address)}`,
       'Each coin is priced as if sold on its own. LP positions, staking and lending are not counted.',
     ],
-    stamps: [`Checked ${utc(stamp.at)} · ${stamp.source}`],
+    stamps: [day(stamp.at)],
     reply: `This wallet shows ${usd(paperUsd)}. What it can take out right now: ${usdSmall(handUsd)}.${skipped}`,
   };
 }
