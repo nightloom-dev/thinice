@@ -18,6 +18,8 @@
   «ушло» или «нельзя».
 - **Галочка только при вердикте `solid`.** Вердикт хуже (право выпуска, непроверенная заморозка) — `blocked`: даже при малой
   потере сумма перечёркнута одной чертой, а причина написана рядом. Нет суммы назад — жеста нет, стоит «Not checked».
+- **Точной суммы нет, но известно, больше чего не дадут, — «under $33»** (ADR-0037): потеря — «−98% or worse», безубыток — «at
+  least 60×», под риском — «over $X». Жест не мягче одной черты, галочки у предела не бывает.
 - Жест показывает потерю показанного исхода по тем же порогам, что и вердикт. «Продаёшь первым» — 3 и 15 %, `lossLevel`;
   сначала продают другие — 15 и 50 %, `queueLevel(amount, back, свой уровень)`. Второй случай рисуй так:
   `<Struck state={iceOf(level, verdict.level !== 'solid')}>`.
@@ -32,7 +34,7 @@
   риска. «Largest among analysed wallets» остаётся как есть.
 - Потеря: «If price returns to where it was before you bought» (SPEC §2). Никогда «right away», «immediately».
 - Чужой кошелёк: «This wallet», «it bought». Свой: «Your wallet», «you bought».
-- Нет данных — «Not checked» и кнопка «Try again». Не ноль, не прочерк, не пустое место.
+- Нет данных — «Not checked» и кнопка «Try again». Не ноль, не прочерк, не пустое место. Есть предел сверху — пишем его.
 - Рядом с суммой назад — безубыток: «To break even, the price has to rise 18%». От 1000% — во сколько раз: «rise about 100×».
 - Подвал: «Not an official Lofi product. Not financial advice.» и Privacy.
 
@@ -152,7 +154,7 @@ fee», когда комиссию главного пула источник н
 answer», «So we can’t say how much comes back. No number is better than a wrong one.», Try again; лимит запросов — «too
 many checks», «Try again in a minute». В обоих случаях нет ни вердикта, ни графика, ни линейки с кнопками. Рынка нет: «no
 exit market», причина и «No way out», графика и линейки с кнопками тоже нет, факты на месте. Кошельки проверены не до
-конца: исход — «You sell first», у «Linked wallets» и «All big sellers» — «Not checked». Старше
+конца: исход — «You sell first», у «Linked wallets» и «All big sellers» — «under $X» за найденными; не нашли никого — «Not checked». Старше
 `SCREEN_STALE_MS`: полоса «Checked 14 minutes ago» и «Check again» вместо покупки. Часть проверок упала — «Not checked» в строке.
 
 ### Order — правая колонка `.slip` на экране токена

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/curve.ts`, `lib/curve/`, `tests/curve/`
 - Контракты: `contracts/curve.md`
-- Связанные ADR: ADR-0006, ADR-0012 (`depthUsd`), ADR-0015 (`sell` для стоимости группы), ADR-0027 (цены графика, `X_max`), ADR-0030
+- Связанные ADR: ADR-0006, ADR-0012 (`depthUsd`), ADR-0015 (`sell` для стоимости группы), ADR-0027 (цены графика, `X_max`), ADR-0030, ADR-0037 (предел за сеткой)
 - Для карточки: `read: docs/spec/SPEC.md#1.1, docs/spec/SPEC.md#6.1, docs/spec/SPEC.md#6.2, docs/spec/SPEC.md#7.1, docs/spec/ACCEPTANCE.md#AC-11, docs/architecture/contracts/common.md#Контракт`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`buildCurves` — на сервере, по `Quoter`. Остальное — чистые функции от `Curves`, работают в браузере: суммы — `lib/curve/formulas.ts`; глубина и цены графика (`depthUsd`, `priceDropPct`, `priceRisePct`, `priceBands`) — `lib/curve/price.ts`.
+`buildCurves` — на сервере, по `Quoter`. Остальное — чистые функции от `Curves`, работают в браузере: суммы — `lib/curve/formulas.ts`; глубина и цены графика (`depthUsd`, `priceDropPct`, `priceRisePct`, `priceBands`) — `lib/curve/price.ts`. Пределы за сеткой — `soldAtMostUsd`, `exitAtMostUsd`, `priceDropAtLeastPct`: внутри сетки они `null`.
 
 ## Зависит от
 

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `lib/verdict.ts`, `tests/verdict/`
 - Контракты: `contracts/verdict.md`, `contracts/common.md`
-- Связанные ADR: ADR-0007, ADR-0027 (слова на экране), ADR-0031 (жесты пера)
+- Связанные ADR: ADR-0007, ADR-0027 (слова на экране), ADR-0031 (жесты пера), ADR-0037 (сумма как предел)
 - Для карточки: `read: docs/spec/SPEC.md#10. Правила, docs/spec/SPEC.md#1.5, docs/architecture/contracts/common.md#Контракт, docs/spec/ACCEPTANCE.md#AC-13`
 
 ## Назначение
@@ -12,7 +12,7 @@
 
 ## Публичный API
 
-`decide(input)` → уровень, причина, признак «предварительный». Чистая функция, работает и в браузере.
+`decide(input, atMost?)` → уровень, причина, признак «предварительный»; `atMost` — какие суммы известны только как предел сверху. Чистая функция, работает и в браузере.
 
 ## Зависит от
 
