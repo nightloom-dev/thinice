@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import CheckPage from '../../app/check/page';
@@ -50,6 +51,12 @@ describe('виды ответа', () => {
     expect(text(markup)).toContain(hit(5).coinType);
     expect(text(markup)).toContain('Liquidity $120,000\u00a0· created 2026-11-01');
     expect(text(markup)).not.toMatch(SOURCE_LABEL);
+  });
+
+  test('адрес в списке переносится и набран шрифтом страницы и под полем /check, и в верхней панели', () => {
+    const rule = /^:is\(\.hint, \.ti-topbar \.drop\) code \{([^}]*)\}/m.exec(readFileSync('components/ink/screens.css', 'utf8'))?.[1];
+    expect(rule).toContain('font: inherit;');
+    expect(rule).toContain('overflow-wrap: anywhere;');
   });
 
   test('choose без вариантов — unknown с причиной', () => {

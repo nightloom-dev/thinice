@@ -512,7 +512,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 :is(.hint, .ti-topbar .drop) li:last-child { padding-bottom: 0; border: 0; }
 .hint li a { display: block; min-height: 44px; text-decoration: none; }
 .hint li a:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.hint code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
+:is(.hint, .ti-topbar .drop) code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
 
 /* start */
 .big.find { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); max-width: 920px; margin-top: var(--space-4); }
