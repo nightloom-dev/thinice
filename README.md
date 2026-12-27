@@ -14,7 +14,10 @@
     Paste a ticker, coin, wallet, transaction, or X post — THINICE stress-tests your position size, replays the exit queue on live Sui state, and wraps your swap in an immutable Move guard.
   </p>
 
-  <p>Website: <a href="https://thinice-nine.vercel.app"><strong>thinice-nine.vercel.app</strong></a></p>
+  <p>
+    Website: <a href="https://thinice-nine.vercel.app"><strong>thinice-nine.vercel.app</strong></a> ·
+    Demo video: <a href="https://youtu.be/fIJw384LdKM"><strong>youtu.be/fIJw384LdKM</strong></a>
+  </p>
 
   <p>
     <a href="https://github.com/nightloom-dev/thinice/actions/workflows/verify.yml"><img src="https://img.shields.io/github/actions/workflow/status/nightloom-dev/thinice/verify.yml?branch=main&label=CI" alt="CI" /></a>
