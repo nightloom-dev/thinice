@@ -4,12 +4,10 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import HomePage from '../../app/page';
 import { Rich } from '../../components/landing/rich';
 import wallet from '../../components/landing/wallet.json';
 import { backText, lossLevel, usd, usdSmall } from '../../components/ink/pen.ts';
 import { EXAMPLES } from '../../components/smart-input';
-import { day } from '../../components/ui';
 import { Hand } from '../../components/wallet/hand';
 import type { WalletReport } from '../../src/contracts';
 import { browser, El } from './dom.ts';
@@ -110,10 +108,6 @@ test('без скрипта видно всё: сумма «last», ни сос�
   expect(new Set(css.match(/var\(--hatched[^)]*\)/g))).toEqual(new Set(['var(--hatched, 2)']));
   expect(css).toMatch(/@media screen and \(prefers-reduced-motion: no-preference\) \{\s*\.hatch \{\s*--shown: .*--hatched.*\s*clip-path: .*--shown/);
   expect(css).not.toMatch(/visibility|opacity|@keyframes|transition/);
-});
-
-test('дата записи — на странице, рядом с тем, чего в суммах нет', () => {
-  expect(text(html(<HomePage />))).toContain(`A real wallet on ${day(wallet.stamp.at)}. Not counted: LP positions, staking, lending and ${wallet.unpriced} coins with no price or no exit quote. “Last” is after each coin’s biggest linked group.`);
 });
 
 test('запись: кошелёк из примера «A wallet», итог — сумма монет, до 10 КБ', () => {

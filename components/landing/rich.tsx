@@ -8,7 +8,6 @@ import { Pen, Struck } from '../ink/marks';
 import { backText, lossLevel, usd, usdSmall } from '../ink/pen.ts';
 import { Both, high, useScroll } from '../ink/scroll';
 import { reducedMotion } from '../ink/writing';
-import { day } from '../ui';
 import { Raised } from './fall';
 import wallet from './wallet.json';
 
@@ -62,7 +61,7 @@ function Coin({ coin }: { coin: Part }) {
 const part = (share: number) => Math.max(0, Math.min(1, share));
 
 export function Rich() {
-  const { paperUsd, handUsd, lastUsd, atMost, unpriced, stamp } = wallet, coins = parts();
+  const { paperUsd, handUsd, lastUsd, atMost, unpriced } = wallet, coins = parts();
   const bar = useRef<HTMLUListElement>(null), drawn = useRef<number>(null), before = useRef(0);
   // Сколько второй стадии пройдено: 0 — «first», 1 — «last». В HTML сервера и при prefers-reduced-motion — конец.
   const [late, setLate] = useState(1);
@@ -100,10 +99,6 @@ export function Rich() {
           </Pen>
         </Both>
       </div>
-      <p className="print-text">
-        A real wallet on {day(stamp.at)}. Not counted: LP positions, staking, lending
-        {unpriced > 0 && ` and ${unpriced} coin${unpriced === 1 ? '' : 's'} with no price or no exit quote`}. “Last” is after each coin’s biggest linked group.
-      </p>
     </section>
   );
 }

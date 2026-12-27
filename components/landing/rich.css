@@ -19,7 +19,6 @@
   .rich-sum .ti-pen { --ink-at: .4s; --ink-for: .45s; display: flex; align-items: center; gap: .22em; font-size: clamp(92px, 13.5vw, 200px); line-height: .74; white-space: nowrap; }
   .rich-sum small { width: 3.6em; font-size: .36em; line-height: .8; white-space: normal; }
   .rich-sum .under { font-size: .36em; }
-  .rich > .print-text { margin-top: clamp(28px, 3vw, 44px); color: var(--ink-soft); }
 
   /* Уже — подписи в строке налезают друг на друга: полоса стоит столбиком, подписи справа от неё. */
   @media (max-width: 900px) {

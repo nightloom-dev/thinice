@@ -1,12 +1,11 @@
 // Лендинг `/`: своего сценария в ACCEPTANCE.md нет, поведение — DESIGN.md «Лендинг `/`». Сумма меняется вместе со снимком.
 import { expect, test } from "@playwright/test";
-import { LOFI, mockApi } from "./mocks";
+import { mockApi } from "./mocks";
 
 test("лендинг: заголовок одной фразой, «Check a trade» ведёт на /check", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /^Buy now, bye \$[\d,]+$/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Real sums from/ })).toHaveAttribute("href", `/t/${encodeURIComponent(LOFI)}?amount=2000`);
   await page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Check a trade" }).click();
   await expect(page).toHaveURL(/\/check$/);
 });

@@ -1,11 +1,10 @@
 // Лендинг `/` (docs/design/DESIGN.md «Лендинг `/`»): печатью — что говорят тебе, пером — что посчитали мы. Числа — из снимка, в сеть
 // страница не ходит. Время штрихов — в landing.css: первый экран пишет HTML сервера, до скрипта и без него.
 import './landing.css';
-import Link from 'next/link';
 import { Button } from '../ink/forms';
 import { Pen, Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
-import { day, tokenHref, usd } from '../ui';
+import { usd } from '../ui';
 import { Anyway } from './anyway';
 import { Crash } from './crash';
 import { Fall, Raised } from './fall';
@@ -38,7 +37,7 @@ function Hero({ lost, atMost }: { lost: string; atMost?: boolean }) {
 
 export function Landing() {
   const coin = coins[0]!;
-  const { symbol, sumUsd, atMost } = rows([coin], putUsd)[0]!;
+  const { sumUsd, atMost } = rows([coin], putUsd)[0]!;
   const { steps } = fall(coin, putUsd);
   // Снимок записан с суммой: без неё не проходит tests/web/landing.test.tsx.
   const hero = <Hero lost={usd(putUsd - sumUsd!)} atMost={atMost} />;
@@ -60,7 +59,6 @@ export function Landing() {
         <Shill />
         <Who />
         <div className="last">
-          <p className="print-text"><Link href={tokenHref(coin.coinType, putUsd)} prefetch={false}>{`Real sums from ${day(coin.curve.stamp.at)}: ${symbol}, ${usd(putUsd)}`}</Link></p>
           <Button variant="primary" href="/check">Check a trade</Button>
         </div>
       </main>
