@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Check, CheckId, Explanation, ParsedInput, Status, TokenResponse } from '../../src/contracts';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Pen, Tick } from '../ink/marks.tsx';
-import { count, STROKE } from '../ink/pen.ts';
+import { count } from '../ink/pen.ts';
 import { type Post, POST_CUT } from '../post-memo';
 
 type Claim = ParsedInput['claims'][number];
@@ -10,7 +10,7 @@ type ClaimStatus = Explanation['claims'][number]['status'];
 
 const MARK: Record<ClaimStatus, ReactNode> = {
   supported: <><Pen size="small">supported</Pen><Tick /></>,
-  contradicted: <span className="ringed"><Pen size="small">contradicted</Pen><Over d={STROKE.ring} ring /></span>,
+  contradicted: <span className="ringed"><Pen size="small">contradicted</Pen><Over how="ring" /></span>,
   'not checkable': <Pen size="small">not checkable</Pen>,
 };
 

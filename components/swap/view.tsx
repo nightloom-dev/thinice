@@ -8,7 +8,7 @@ import {
 } from '../../lib/thresholds';
 import { Button } from '../ink/forms.tsx';
 import { Over, Pen, Struck, Tick } from '../ink/marks.tsx';
-import { backText, cx, iceOf, shortAddress, STROKE } from '../ink/pen.ts';
+import { backText, cx, iceOf, shortAddress } from '../ink/pen.ts';
 import { Writing } from '../ink/writing.tsx';
 import { type Exit, exitOf, type noSafeAmount } from '../safe';
 import { outcomeLevel } from '../token-screen/model';
@@ -172,7 +172,7 @@ function Outcome({ token, amountUsd, stamp, mark, rows, children }: Pick<SwapPro
           <Row name="Buy">{token.symbol}</Row>
           <Row name="Pay">{usd(amountUsd)}</Row>
           {rows}
-          {mark === 'cross' && <Over d={STROKE.cross} width="6px" />}
+          {mark === 'cross' && <Over how="cross" width="6px" />}
         </dl>
         <Pen as="p" size="total" className="stamp">{stamp}{mark === 'tick' && <Tick />}</Pen>
       </Writing>
@@ -300,7 +300,7 @@ function DontBuy({ curve, scenario, token, amountUsd, blocked, old, onAnyway, on
         <Row name="Buy">{token.symbol}</Row>
         <Row name="Pay">{usd(amountUsd)}</Row>
         <Row name="Comes back">{counted(comesBack(curve, { id: 'yours', usd: amountUsd, steps: 1 }, scenario))}</Row>
-        <Over d={STROKE.cross} width="6px" />
+        <Over how="cross" width="6px" />
       </dl>
       <Pen as="p" size="total" className="stamp">don’t buy it</Pen>
       <p>{none ? 'The ice does not hold even the smallest entry. We recommend no amount.' : 'No amount is safe here.'}</p>

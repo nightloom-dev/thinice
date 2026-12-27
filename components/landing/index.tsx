@@ -2,12 +2,13 @@
 // the first screen before any script runs.
 import './landing.css';
 import { Button } from '../ink/forms';
-import { Pen, Wordmark } from '../ink/marks';
+import { Wordmark } from '../ink/marks';
 import { Writing } from '../ink/writing';
 import { usd } from '../ui';
 import { Anyway } from './anyway';
+import { Bye } from './bye';
 import { Crash } from './crash';
-import { Fall, Raised } from './fall';
+import { Fall } from './fall';
 import { coins, fall, putUsd, rows } from './model';
 import { Rich } from './rich';
 import { Shill } from './shill';
@@ -17,16 +18,10 @@ const what = 'now';
 
 function Hero({ lost, atMost }: { lost: string; atMost?: boolean }) {
   return (
-    <Writing as="section" className="hero" answer="landing hero" cssMs={1500}>
+    <Writing as="section" className="hero" answer="landing hero" cssMs={1700}>
       <h1>
         <span className="ti-sr">Buy {what}, bye {atMost && 'over '}{lost}</span>
-        <span className="bye" aria-hidden="true">
-          <span>Buy</span>
-          <span>{what}</span>
-          <Pen>bye</Pen>
-          {/* The line falls from .tip-dollar, the last stroke of "$". With a bound there is no fall. */}
-          <Pen>{atMost ? <><small>over </small><b><Raised>{lost}</Raised></b></> : <Raised>{lost}</Raised>}<i className="tip-dollar" /></Pen>
-        </span>
+        <Bye what={what} lost={lost} atMost={atMost} />
       </h1>
       <p className="what print-says">Bad-trade detector for{'\u00a0'}Sui</p>
     </Writing>
@@ -42,7 +37,7 @@ export function Landing() {
   return (
     <div className="land ti-page">
       <Writing as="header" className="top" answer="landing top" cssMs={400}>
-        <Wordmark />
+        <Wordmark served />
         <nav className="print-row" aria-label="Site">
           <a href="https://github.com/nightloom-dev/thinice">Code</a>
           <Button variant="primary" size="sm" href="/check">Check a trade</Button>

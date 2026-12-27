@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Over, Pen, Struck, Tick } from './marks.tsx';
-import { crossAt, cx, type Ice, iceState, inPen, STROKE, usd } from './pen.ts';
+import { crossAt, cx, type Ice, iceState, inPen, usd } from './pen.ts';
 import { Writing } from './writing.tsx';
 
 export const NOT_CHECKED = 'Not checked';
@@ -23,7 +23,7 @@ export function ScenarioList<Id extends string | number>({ items, value, onChang
         <button key={id} type="button" className="ti-scenario print-row" aria-pressed={id === value} onClick={() => onChange(id)}>
           <span>{name}</span>
           <Pen size="value" ink={false}>{inPen(back)}</Pen>
-          {id === value && <Over d={STROKE.ring} ring />}
+          {id === value && <Over how="ring" />}
         </button>
       )))}
     </div>
@@ -167,7 +167,7 @@ function LogValue({ pen, unit, state, print, before, small, mark = 'cracks', ok,
   return (
     <Pen as="td" size={state === 'now' ? 'now' : 'total'} ink={false}>
       <span className="ti-log-sum" data-ink={stood ? undefined : 'word'}>
-        {inPen(pen)}{(state === 'now' || state === 'old') && <Over d={state === 'now' ? STROKE.ring : STROKE.old} ring />}
+        {inPen(pen)}{(state === 'now' || state === 'old') && <Over how={state === 'now' ? 'ring' : 'old'} />}
       </span>
       {caption}
     </Pen>

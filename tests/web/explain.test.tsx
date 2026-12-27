@@ -2,7 +2,6 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Claims, Tweet } from '../../components/claims';
 import { Explanation } from '../../components/facts/explanation.tsx';
-import { STROKE } from '../../components/ink/pen.ts';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { curve, token } from '../../e2e/mocks';
 import type { ExplainResponse, Verdict } from '../../src/contracts';
@@ -76,7 +75,7 @@ describe('claims', () => {
       'liquidity is deep contradicted',
     ]);
     // A tick means supported, a ring means it contradicts the network, "not checkable" has no gesture.
-    expect(items.map((item) => (item.includes('ti-tick') ? 'tick' : item.includes(`d="${STROKE.ring}"`) ? 'ring' : null))).toEqual([null, 'tick', 'ring']);
+    expect(items.map((item) => (item.includes('ti-tick') ? 'tick' : item.includes('data-how="ring"') ? 'ring' : null))).toEqual([null, 'tick', 'ring']);
     // The word is in pen: it is our answer.
     expect(items.map((item) => item.match(/<span class="ti-pen pen-small"[^>]*>(.*?)<\/span>/)?.[1])).toEqual(['not checkable', 'supported', 'contradicted']);
     expect(text(markup)).toContain('1 of 3 claims doesn’t match the chain');

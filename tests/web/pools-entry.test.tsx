@@ -1,7 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Pool as PoolFact } from '../../components/facts/pool.tsx';
-import { STROKE } from '../../components/ink/pen.ts';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { LOFI, token } from '../../e2e/mocks';
 import type { Check, Curves, LiquidityReport, Pool, Status, TokenResponse } from '../../src/contracts';
@@ -92,7 +91,7 @@ describe('LP concentration and volume', () => {
       for (const id of ['lp', 'volume']) {
         const row = item(out, `title ${id}`)!;
         expect(text(row)).toBe(`title ${id} ${word} detail ${id}.`);
-        expect(row.includes('ti-tick') ? 'tick' : row.includes(`d="${STROKE.ring}"`) ? 'ring' : null).toBe(gesture);
+        expect(row.includes('ti-tick') ? 'tick' : row.includes('data-how="ring"') ? 'ring' : null).toBe(gesture);
       }
     });
 

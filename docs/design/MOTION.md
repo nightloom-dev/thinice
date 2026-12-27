@@ -11,8 +11,11 @@ not drawn before your eyes" is cancelled, "numbers do not run" stays.
 - **While a person drags, there is no animation.** The line and the amount follow the finger without a delay.
 - **Nothing is waited for.** The buttons work at once, any action instantly finishes the rest.
 - **Nothing jumps.** The space for the answer is reserved in advance.
-- **Speed:** crossing out 0.2 s, a ring 0.3 s, a word 0.2–0.6 s (about 35 ms per letter), the pause between strokes 0.08
-  s.
+- **A hand writes, a mask does not open** (the owner chose this on 27 December, ADR-0038). Every letter is written
+  stroke by stroke. The pen slows down in the bends and is lifted between strokes. No two scribbles next to each other
+  are the same.
+- **Speed:** crossing out 0.2 s, a ring 0.3 s, a word 0.2–0.6 s (about 60 ms per letter), the pause between strokes 0.08
+  s. Rows that come onto the screen together start 0.13 s apart, the last one at most 0.65 s after the first.
 
 ## First priority
 
@@ -38,7 +41,7 @@ not drawn before your eyes" is cancelled, "numbers do not run" stays.
 | Trades of a month | The rings and ticks appear when the row comes onto the screen | 0.8 s |
 | "Facts" | The corrections are written on scrolling, a row expands in 0.18 s | 0.2–0.6 s |
 | Tabs | The underline moves to the new tab | 0.16 s |
-| Landing page | Scrolling draws the price line, the amount at its end is the one that the line has reached. The amount swings at every seller, the quote next to it is crossed out. Scrolling back runs everything in reverse: the line gets shorter, the correction and the stroke are erased. So these are CSS transitions and not `Writing` | led by the scroll; the first descent 0.6 s |
+| Landing page | The upright of the "$" in "bye $1,980" is written last and goes on down the page as the price line. Scrolling draws it, the amount at its end is the one that the line has reached. The amount swings at every seller, the quote next to it is crossed out. Scrolling back runs everything in reverse: the line gets shorter, the correction and the stroke are erased. So these are CSS transitions and not `Writing` | led by the scroll; the first descent 0.6 s |
 
 ## Not allowed
 
@@ -50,10 +53,17 @@ not drawn before your eyes" is cancelled, "numbers do not run" stays.
 
 ## How it is done
 
-- **Words:** the text is in the page from the start and opens from left to right through `clip-path`.
+- **Words:** the text is in the page from the start, transparent until its last stroke. Over it `follow.ts` puts the
+  strokes of the letters, `letters.ts` holds their lines and `hand.ts` their order and speed. The strokes exist only
+  while the word is being written or erased. A word with a letter that the hand doesn't know, a word with less than 90
+  ms and print inside a pen line open from left to right through `clip-path`.
+- **One number, `--ink-p`,** goes from 0 (clean paper) to 1 (written). Everything is drawn from it, so writing can stop
+  halfway and go back.
+- **The first screen** has its strokes in the server HTML (`Hand` in `marks.tsx`): the pen doesn't wait for the scripts.
 - **The line of the chart and the rings on the map:** `stroke-dashoffset` with `pathLength="1"`.
-- **Strokes stretched to the width of a word** (`Over`): also `clip-path`, because with `non-scaling-stroke` the dashes
-  are computed wrong.
+- **Strokes stretched to the width of a word** (`Over`) and the tick are cut into short pieces that appear one after
+  another, because with `non-scaling-stroke` the dashes are computed wrong. A slow piece is thicker than a fast one.
+  There are 12 drawings of every kind.
 - **The order** comes from a single wrapper, `Writing` from `components/ink/writing.tsx`: it starts when the answer
   changes (coin, amount, scenario) and is off while dragging. The screens have no timers or `@keyframes` of their own.
 - **Landing page, the pen on scroll:** `Both` from `components/ink/scroll.tsx` writes on the way down and erases on the

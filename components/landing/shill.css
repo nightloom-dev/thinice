@@ -10,7 +10,7 @@
   .shill-answer .ti-pen { font-size: min(7.8vw, 108px, 100cqw / var(--n)); line-height: .74; white-space: nowrap; }
   .shill-line .ti-mark { --ink-for: .2s; }
   .shill-line .ti-tick { --ink-at: .2s; --ink-for: .1s; }
-  .shill-line .ti-pen { --ink-at: .22s; --ink-for: .36s; }
+  .shill-line .ti-pen { --ink-at: .22s; --ink-for: .5s; }
 
   .choose { position: relative; display: inline-block; }
   .chosen { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
@@ -22,8 +22,7 @@
   .choices button { min-height: max(var(--row), 1.9em); padding: 0 1.1em; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
   .choices button + button { border-top: var(--stroke-line) solid var(--line); }
   .choices button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-  .choices .ti-mark { --ink-for: .22s; left: -.42em; top: -.14em; width: calc(100% + .84em); height: calc(100% + .28em); }
-  .choices .ti-stroke { stroke-width: var(--stroke-ring); }
+  .choices .ti-mark { --wide: var(--stroke-ring); --ink-for: .22s; left: -.42em; top: -.14em; width: calc(100% + .84em); height: calc(100% + .28em); }
   .chosen:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   .choices button:focus-visible { outline: 3px solid var(--focus); outline-offset: -6px; }
 

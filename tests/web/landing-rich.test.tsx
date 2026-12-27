@@ -44,7 +44,7 @@ test("the amounts are the same as 'In hand now' shows for this recording", () =>
   const paper = inside(page, /<p class="paper">(.*?)<\/p>/), spoken = inside(page, /<p class="ti-sr">(.*?)<\/p>/);
   expect(text(says!)).toBe(`Your wallet shows ${paper} ${spoken.match(/If you sell first, (.*?) comes back/)![1]} back`);
   // And the same stroke.
-  const stroke = (markup: string) => markup.match(/<path class="ti-stroke" d="([^"]+)"/)![1];
+  const stroke = (markup: string) => markup.match(/<svg class="ti-mark"[^>]* data-how="([^"]+)"/)![1];
   expect(stroke(page.slice(page.indexOf('class="paper"')))).toBe(stroke(says!));
   // By coin: for the screen reader on the landing page and in the table rows.
   const rows = [...hand.matchAll(/<tr><th scope="row">.*?<\/tr>/gs)].map(([row]) => text(row));

@@ -1,17 +1,25 @@
 'use client';
-// A stroke is an element with `data-ink`; motion.css draws it. A `<path>` needs `pathLength={1}`, and with
-// the class `ti-stroke` also a 1:1 SVG scale: non-scaling-stroke measures length in screen pixels.
+// A stroke is an element with `data-ink`; motion.css draws it, and follow.ts puts the strokes of the letters over a word.
+// A `<path>` needs `pathLength={1}`, and with the class `ti-stroke` also a 1:1 SVG scale: non-scaling-stroke measures
+// length in screen pixels.
 // Don't nest wrappers, except in one that is itself waiting (`answer={null}`).
 // `data-ink-whole`: the strokes inside are one gesture; a number in it is its time in ms.
 // `data-ink-on`: starts when that share (0-1) of the `line` is drawn.
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useServed } from '../use-served';
+import { follow } from './follow.ts';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot' | 'slide';
 
 const pause = 80;
 const strokeMs = { strike: 200, ring: 300, line: 1000, dot: 1000, slide: 180 };
-const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length * 35));
+/** A caption next to the line: it must not hold the line up. */
+const noteMs = 320;
+const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length * 60));
+/** In less time than this the strokes of the letters can't be seen: the word is opened from left to right. */
+const briefMs = 90;
+/** Rows that come onto the screen together are written one after another, but the last one doesn't wait longer than this. */
+const rowMs = 130, rowsMs = 650;
 
 function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
   const inks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')];
@@ -36,22 +44,25 @@ function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
   for (const mark of all) {
     if (mark.on === undefined) continue;
     mark.at = line.at + Number(mark.on) * line.ms;
-    mark.ms = strokeMs.strike;
+    mark.ms = mark.ink === 'word' ? noteMs : strokeMs.strike;
     total = Math.max(total, mark.at + mark.ms);
   }
   const scale = Math.min(1, budgetMs / total);
-  for (const { el, at, ms } of all) {
+  for (const { el, ink, at, ms } of all) {
+    if (ink === 'word' && ms * scale < briefMs) el.setAttribute('data-ink-brief', '');
+    else el.removeAttribute('data-ink-brief');
     el.style.setProperty('--ink-at', `${Math.round(afterMs + at * scale)}ms`);
     el.style.setProperty('--ink-for', `${Math.round(ms * scale)}ms`);
   }
   return afterMs + total * scale;
 }
 
-const waiting = new Map<Element, () => void>();
+const waiting = new Map<Element, (afterMs: number) => void>();
 let observer: IntersectionObserver | undefined;
-function watch(root: HTMLElement, start: () => void) {
+function watch(root: HTMLElement, start: (afterMs: number) => void) {
   observer ??= new IntersectionObserver((entries) => {
-    for (const { isIntersecting, target } of entries) if (isIntersecting) waiting.get(target)?.();
+    const seen = entries.flatMap(({ isIntersecting, target }) => (isIntersecting && waiting.get(target)) || []);
+    seen.forEach((write, i) => write(i * Math.min(rowMs, rowsMs / seen.length)));
   });
   waiting.set(root, start);
   observer.observe(root);
@@ -80,18 +91,20 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart,
   budgetMs: number; afterMs: number; cssMs?: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
 }) {
   const total = cssMs ?? plan(root, budgetMs, afterMs);
-  let cancel = () => {};
+  let cancel = () => {}, leave = () => {};
   const stop = () => {
     cancel();
     unwatch(root);
     root.removeAttribute('data-writing');
+    leave();
   };
-  const start = () => {
+  const start = (lateMs = 0) => {
     unwatch(root);
     onStart();
+    root.style.setProperty('--ink-row', `${Math.round(lateMs)}ms`);
     root.setAttribute('data-writing', 'on');
     // With a margin, because the animation starts on the next frame.
-    cancel = until(total + 100, () => {
+    cancel = until(lateMs + total + 100, () => {
       stop();
       onDone();
     });
@@ -102,6 +115,7 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart,
     root.setAttribute('data-writing', 'wait');
     watch(root, start);
   } else start();
+  leave = follow(root);
   return stop;
 }
 

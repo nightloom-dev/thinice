@@ -31,12 +31,12 @@ function mount(first: Props, strict = false) {
 }
 
 test('new answer: delays follow the document order, at the end a single timer clears everything', () => {
-  const w = mount({ answer: 'order', children: <><Struck amountUsd={2000} state="cracks" /><Pen>$707 back</Pen><Over d="" ring /><Pen>ok</Pen><Tick /></> });
+  const w = mount({ answer: 'order', children: <><Struck amountUsd={2000} state="cracks" /><Pen>$707 back</Pen><Over how="ring" /><Pen>ok</Pen><Tick /></> });
   expect(w.state()).toBe('on');
-  // 9 letters at 35 ms; a word is never shorter than 0.2 s; an 80 ms pause.
-  expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '315ms'], ['675ms', '300ms'], ['1055ms', '200ms'], ['1335ms', '200ms']]);
+  // 9 letters at 60 ms; a word is never shorter than 0.2 s; an 80 ms pause.
+  expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '540ms'], ['900ms', '300ms'], ['1280ms', '200ms'], ['1560ms', '200ms']]);
   expect(vi.getTimerCount()).toBe(1);
-  vi.advanceTimersByTime(1534);
+  vi.advanceTimersByTime(1759);
   expect(w.state()).toBe('on');
   vi.advanceTimersByTime(200);
   expect(w.state()).toBeUndefined();
@@ -158,7 +158,7 @@ test('still: the stroke kind of the ruler amount changed: only that one is drawn
   vi.runAllTimers();
   expect(drawn(w)).toEqual([]);
   const css = readFileSync(new URL('../../components/ink/motion.css', import.meta.url), 'utf8');
-  expect(css).toMatch(/\[data-ink-now\] \{ animation: ti-write/);
+  expect(css).toMatch(/\[data-ink-now\] \{ animation: ti-pen/);
 });
 
 test('still and cssMs: the stroke is drawn at once and the screen CSS keeps its duration', () => {
@@ -221,9 +221,9 @@ test.each(['pointerdown', 'keydown'])('%s finishes the rest and is not cancelled
 });
 
 test('budgetMs compresses strokes and pauses in the same proportion and does not stretch a short answer', () => {
-  // 200 + 80 + 315 = 595 ms.
-  expect(mount({ answer: 'tight', budgetMs: 297.5 }).times()).toEqual([['0ms', '100ms'], ['140ms', '158ms']]);
-  expect(mount({ answer: 'loose', budgetMs: 5000 }).times()).toEqual([['0ms', '200ms'], ['280ms', '315ms']]);
+  // 200 + 80 + 540 = 820 ms.
+  expect(mount({ answer: 'tight', budgetMs: 410 }).times()).toEqual([['0ms', '100ms'], ['140ms', '270ms']]);
+  expect(mount({ answer: 'loose', budgetMs: 5000 }).times()).toEqual([['0ms', '200ms'], ['280ms', '540ms']]);
 });
 
 test('data-ink-on: the stroke waits for its part of the line and neither lengthens nor moves the queue', () => {
@@ -240,9 +240,9 @@ test('data-ink-on: the stroke waits for its part of the line and neither lengthe
 });
 
 test('afterMs: the queue starts later and the budget does not compress it', () => {
-  const w = mount({ answer: 'after', budgetMs: 297.5, afterMs: 700 });
-  expect(w.times()).toEqual([['700ms', '100ms'], ['840ms', '158ms']]);
-  vi.advanceTimersByTime(1_090);
+  const w = mount({ answer: 'after', budgetMs: 410, afterMs: 700 });
+  expect(w.times()).toEqual([['700ms', '100ms'], ['840ms', '270ms']]);
+  vi.advanceTimersByTime(1_200);
   expect(w.state()).toBe('on');
   vi.advanceTimersByTime(10);
   expect(w.state()).toBeUndefined();
@@ -309,7 +309,7 @@ test('answer={null} waits for an answer: nothing is written, and an answer shown
 test('onDone: once, at the end, on a press or at once when there is nothing to write', () => {
   const onDone = vi.fn();
   const w = mount({ answer: 'end', onDone });
-  vi.advanceTimersByTime(594);
+  vi.advanceTimersByTime(819);
   expect(onDone).not.toHaveBeenCalled();
   vi.runAllTimers();
   expect(onDone).toHaveBeenCalledTimes(1);
@@ -329,28 +329,31 @@ test('reduced motion: ready at once', () => {
   expect([w.state(), vi.getTimerCount()]).toEqual([undefined, 0]);
   const css = readFileSync(new URL('../../components/ink/motion.css', import.meta.url), 'utf8');
   const [, media, rest] = css.match(/@media screen and \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}([\s\S]*)/)!;
-  expect(media).toContain('animation: ti-write');
+  expect(media).toContain('animation: ti-pen');
   expect(rest).not.toMatch(/animation/);
 });
 
+/** Kept for the whole file: writing.tsx creates its observer once. */
+const observers: { seen: (isIntersecting: boolean, ...targets: El[]) => void; targets: Set<unknown> }[] = [];
+const observe = () => vi.stubGlobal('IntersectionObserver', class {
+  targets = new Set<unknown>();
+  constructor(callback: (entries: unknown[]) => void) {
+    observers.push({ targets: this.targets, seen: (isIntersecting, ...targets) => callback(targets.map((target) => ({ target, isIntersecting }))) });
+  }
+  observe(el: unknown) { this.targets.add(el); }
+  unobserve(el: unknown) { this.targets.delete(el); }
+});
+
 test('whenSeen: a row waits until it is shown, all wrappers share one observer', () => {
-  const observers: { seen: (target: El, isIntersecting: boolean) => void; targets: Set<unknown> }[] = [];
-  vi.stubGlobal('IntersectionObserver', class {
-    targets = new Set<unknown>();
-    constructor(callback: (entries: unknown[]) => void) {
-      observers.push({ targets: this.targets, seen: (target, isIntersecting) => callback([{ target, isIntersecting }]) });
-    }
-    observe(el: unknown) { this.targets.add(el); }
-    unobserve(el: unknown) { this.targets.delete(el); }
-  });
+  observe();
   const [a, b] = [mount({ answer: 'row-a', whenSeen: true }), mount({ answer: 'row-b', whenSeen: true })];
   expect(observers).toHaveLength(1);
   const { seen, targets } = observers[0]!;
-  seen(a.el, false);
+  seen(false, a.el);
   // A press (scrolling with a finger starts with one too) does not touch a waiting row.
   tab.doc.dispatchEvent(new Event('pointerdown'));
   expect([a.state(), b.state(), vi.getTimerCount()]).toEqual(['wait', 'wait', 0]);
-  seen(a.el, true);
+  seen(true, a.el);
   expect([a.state(), b.state()]).toEqual(['on', 'wait']);
   vi.runAllTimers();
   expect([a.state(), b.state()]).toEqual([undefined, 'wait']);
@@ -358,6 +361,23 @@ test('whenSeen: a row waits until it is shown, all wrappers share one observer',
   b.unmount();
   expect(targets.size).toBe(0);
   expect(mount({ answer: 'row-b', whenSeen: true }).state()).toBe('wait');
+});
+
+test('rows shown together are written one after another, the last one starts within 0.65 s', () => {
+  observe();
+  for (const [count, last] of [[3, 260], [10, 585]] as const) {
+    const rows = Array.from({ length: count }, (_, i) => mount({ answer: `together ${count} ${i}`, whenSeen: true }));
+    observers[0]!.seen(true, ...rows.map(({ el }) => el));
+    const starts = rows.map(({ el }) => parseInt(el.vars['--ink-row']!));
+    expect([starts[0], starts.at(-1)]).toEqual([0, last]);
+    starts.slice(1).forEach((at, i) => expect(at).toBeGreaterThan(starts[i]!));
+    // The order inside a row stays the same: its delay is added to all of its strokes.
+    expect(rows.map((row) => row.times())).toEqual(rows.map(() => [['0ms', '200ms'], ['280ms', '540ms']]));
+    vi.advanceTimersByTime(starts[0]! + 920);
+    expect([rows[0]!.state(), rows.at(-1)!.state()]).toEqual([undefined, 'on']);
+    vi.advanceTimersByTime(last);
+    expect(rows.at(-1)!.state()).toBeUndefined();
+  }
 });
 
 test('whenSeen from server HTML: what was not scrolled to waits to be shown, what is already on screen is left alone', () => {

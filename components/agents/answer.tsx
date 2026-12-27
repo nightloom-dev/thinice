@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import type { Check, CheckId, CheckResult } from '../../src/contracts';
 import { Button } from '../ink/forms';
 import { Over, Pen } from '../ink/marks';
-import { cx, STROKE } from '../ink/pen';
+import { cx } from '../ink/pen';
 import type { Remote } from '../load';
 import { safetyOf } from '../safe';
 import { BADGES, typeParts, usdCents } from '../ui';
@@ -80,7 +80,7 @@ export function Code({ title, lines, folds, children }: { title: string; lines: 
             <div key={i} style={{ '--pad': line.text.search(/\S|$/) } as CSSProperties}>
               <code>
                 {before ? breakable(before) : ' '}
-                {line.ring && <><span className="ringed"><b>{line.ring}</b><Over d={STROKE.ring} ring /></span>{after}</>}
+                {line.ring && <><span className="ringed"><b>{line.ring}</b><Over how="ring" /></span>{after}</>}
               </code>
               {line.note && <Pen size="small">{line.note}</Pen>}
             </div>

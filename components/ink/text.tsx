@@ -55,7 +55,7 @@ function Said({ busy, done, children }: { busy?: boolean; done?: number; childre
       {done === undefined ? children : <>
         <span data-ink="word">{penText(children)}</span>
         <svg className="ti-mark ti-progress" style={{ clipPath: `inset(-1em ${100 - done * 100}% -1em -1em)` }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path className="ti-stroke" d={STROKE.holds} />
+          <path d={STROKE.holds} />
         </svg>
       </>}
     </Pen>

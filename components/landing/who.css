@@ -3,10 +3,9 @@
   .who .big { font-size: 7.7vw; }
   .who figcaption { margin-bottom: .5em; font-size: clamp(18px, 2.2vw, 32px); }
   .who .ti-struck { padding: .1em .16em .24em; margin: .1em 0 0 -.16em; }
-  .who .ti-mark { --ink-for: .35s; left: 0; width: 100%; }
-  .who .ti-stroke { stroke-width: clamp(5px, .7vw, 10px); }
+  .who .ti-mark { --wide: clamp(5px, .7vw, 10px); --ink-for: .4s; left: 0; width: 100%; }
   .who .did { margin-top: .06em; font-size: 14vw; line-height: .46; text-align: right; }
-  .who .did .ti-pen { --ink-at: .08s; --ink-for: .3s; font-size: 1em; line-height: inherit; }
+  .who .did .ti-pen { --ink-at: .08s; --ink-for: .42s; font-size: 1em; line-height: inherit; }
   .who .ti-wordmark { --ink-at: .1s; --ink-for: .6s; display: flex; margin-top: .3em; font-size: 20.1vw; }
 
   @media (max-width: 700px) {

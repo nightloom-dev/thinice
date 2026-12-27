@@ -18,7 +18,7 @@ export const lossInPen = (costUsd: number) => (costUsd === 0 ? 'cost nothing' : 
 export function Mistake({ kind, detail, costUsd }: { kind: Diagnosis['kind']; detail: ReactNode; costUsd?: number | null }) {
   return (
     <div className="ti-mistake print-base">
-      <svg data-ink="ring" viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} /></svg>
+      <svg viewBox="0 0 92 84" aria-hidden="true"><path className="ti-stroke ti-stroke-pen" d={DRAWINGS[kind]} pathLength={1} data-ink="ring" /></svg>
       <p>
         <b className="print-event">{DIAGNOSES[kind]}</b>
         {detail}

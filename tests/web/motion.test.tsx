@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { FactList, type FactRow, ScenarioList } from '../../components/ink/lists.tsx';
-import { STROKE } from '../../components/ink/pen.ts';
 import { TimeRuler } from '../../components/ink/time.tsx';
 import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
@@ -334,7 +333,7 @@ describe('token screen', () => {
     // is wider and would wrap.
     const css = ['tokens', 'system', 'screens'].map((name) => readFileSync(`components/ink/${name}.css`, 'utf8')).join('\n');
     for (const name of names) expect(list(name).replace(/<svg.*?<\/svg>/, '').replace('aria-pressed="true"', 'aria-pressed="false"')).toBe(list());
-    expect(css).toMatch(/^\.ti-mark \{ position: absolute;/m);
+    expect(css).toMatch(/^\.ti-mark \{.* position: absolute;/m);
     expect(css.match(/\.ti-scenario(\[aria-pressed|:has)[^{]*\{[^}]*\}/g)).toBeNull();
     // The list is 335 on a 375 px screen and 320 on 360 px.
     const [, gap, size, tight] = css.match(/^@container \(max-width: \d+px\) \{ \.ti-scenario \{ gap: var\(--space-(\d)\); font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
@@ -673,9 +672,8 @@ describe('order', () => {
       drawn: () => outcome()!.querySelectorAll('[data-ink]').sort((a, b) => ms(a, '--ink-at') - ms(b, '--ink-at')),
     };
   };
-  /** A word, a tick or a cross: the sign is recognised by the stroke itself. */
-  const signs = (marks: El[]) => marks.map((el) => (el.attrs['data-ink'] === 'word' ? 'word'
-    : Object.entries(STROKE).find(([, d]) => el.querySelector('.ti-stroke')?.attrs.d === d)?.[0]));
+  /** A word, a tick or a cross. */
+  const signs = (marks: El[]) => marks.map((el) => (el.attrs['data-ink'] === 'word' ? 'word' : el.attrs.class === 'ti-tick' ? 'tick' : el.attrs['data-how']));
 
   test('the wallet is asking: no word; signed: sending; the network accepted: sent with a tick in 0.6 s', async () => {
     const order = await buy();

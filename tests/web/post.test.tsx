@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { whyOf } from '../../components/claims';
 import { PostScreen } from '../../components/post';
 import { type Checked, PostTitle, PostView, splitPost } from '../../components/post/view';
-import { STROKE } from '../../components/ink/pen.ts';
 import { POST_EXAMPLE, ResolveAnswer } from '../../components/smart-input';
 import { CLAIMS, curve, LOFI, token } from '../../e2e/mocks';
 import { AI_MAX_CHARS } from '../../lib/thresholds.ts';
@@ -467,10 +466,10 @@ describe('first line', () => {
     expect(text(markup)).toMatch(/Follow it with \$5,000 and \$[\d,]+ comes back\./);
     expect(text(rows(markup).at(-1)!)).toMatch(/^I just put in 5k , you should too \$[\d,]+ back$/);
     // "5k" is unreadable under a full flourish, "5,000" is visible.
-    const strokes = (typed: string) => /ti-struck">[^<]*<svg.*? d="([^"]*)"/.exec(rows(render({
+    const strokes = (typed: string) => /ti-struck">[^<]*<svg[^>]* data-how="([^"]*)"/.exec(rows(render({
       text: `LFG. Aped ${typed}`, coin: { ...coin, amountUsd: 5_000 }, claims: [], state: { ...state, amountUsd: 5_000, curve: { data: { ...curve, sell: curve.sell.map((p) => ({ ...p, usd: p.usd / 3 })) } } },
     })).at(-1)!)![1];
-    expect(['5k', '$5k', '5000', '5,000'].map(strokes)).toEqual([STROKE.throughSmall, STROKE.throughSmall, STROKE.throughSmall, STROKE.through]);
+    expect(['5k', '$5k', '5000', '5,000'].map(strokes)).toEqual(['throughSmall', 'throughSmall', 'throughSmall', 'through']);
   });
 
   test('the card button is named as on the token screen', () => {

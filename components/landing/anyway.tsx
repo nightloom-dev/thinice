@@ -7,7 +7,7 @@ import { SLIPPAGE_PCT } from '../../lib/thresholds.ts';
 import { Pen } from '../ink/marks';
 import { curveDots, type Point, usd } from '../ink/pen.ts';
 import { track } from '../ink/ruler';
-import { high, useAnew, useScroll } from '../ink/scroll';
+import { high, useAnew, useHand, useScroll } from '../ink/scroll';
 import { reducedMotion } from '../ink/writing';
 import { Raised } from './fall';
 import { coins, putUsd } from './model.ts';
@@ -59,6 +59,7 @@ export function Anyway() {
   const lines = useMemo(() => strokes(size), [size]);
   const out = at === undefined || at === 1, along = out ? 0 : at;
   const [says, scale] = answers[Math.min(Math.max(tries, 1), answers.length) - 1]!;
+  useHand(root, at !== undefined);
   useAnew(word, says);
 
   useLayoutEffect(() => {

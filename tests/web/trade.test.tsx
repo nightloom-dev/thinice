@@ -2,7 +2,6 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TradeDay } from '../../components/ink/chart.tsx';
 import { penWidth } from '../../components/ink/marks.tsx';
-import { STROKE } from '../../components/ink/pen.ts';
 import { loadTrade, Trade } from '../../components/trade';
 import type { Candle, Diagnosis, TradeReport } from '../../src/contracts';
 import { SOURCE_LABEL, text } from './text';
@@ -186,9 +185,9 @@ describe('trade breakdown', () => {
 
   test('the gesture follows the share of the loss: a small one is a single line without a tick, a large one is crossed out', () => {
     const small = headline({ diagnoses: [{ ...FOMO, costUsd: 2 }] });
-    expect(small).toContain(`d="${STROKE.cracks}"`);
+    expect(small).toContain('data-how="cracks"');
     expect(small).not.toContain('ti-tick');
-    expect(headline()).toContain(`d="${STROKE.through}"`);
+    expect(headline()).toContain('data-how="through"');
   });
 
   test('fractional amounts: the heading and the receipt have the same number', () => {
@@ -304,7 +303,7 @@ describe('trade details', () => {
     const fee = (diagnoses: Diagnosis[]) => /Pool fee<\/th>(.*?)<\/td>/.exec(markup({ ...patch, diagnoses }))![1]!;
     expect(fee([FOMO])).not.toContain('<path');
     const overpaid = fee([{ ...FOMO, kind: 'overpaid_pool', costUsd: 2 }]);
-    expect(overpaid).toContain(`d="${STROKE.cracks}"`);
+    expect(overpaid).toContain('data-how="cracks"');
     expect(text(overpaid)).toBe('0.25% another takes less');
   });
 

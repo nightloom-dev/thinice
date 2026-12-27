@@ -39,7 +39,7 @@ test('outcomes: selecting gives the id, the selected one is marked with aria-pre
   press(list, 1);
   expect(onChange.mock.calls).toEqual([['all']]);
   const shown = html(list);
-  expect(shown.match(/ti-stroke-ring/g)).toHaveLength(1);
+  expect(shown.match(/ti-mark-ring/g)).toHaveLength(1);
   expect(text(shown)).toContain('You sell first $940');
   // Less than a dollar is not zero.
   expect(text(shown)).toContain('All big sellers sell first $0.40');
@@ -50,7 +50,7 @@ test("an outcome without an amount cannot be pressed: empty while waiting, 'Not 
   expect(buttons(list)).toEqual([]);
   const shown = html(list);
   expect(shown).not.toContain('aria-pressed');
-  expect(shown).not.toContain('ti-stroke-ring');
+  expect(shown).not.toContain('ti-mark-ring');
   expect(text(shown.replaceAll('\u00a0', ' '))).toBe('Largest holder sells first Not checked 5% of supply sells first');
 });
 
@@ -91,7 +91,7 @@ test('a fact expands and collapses', () => {
 test("a fact without truth is 'Not checked' without a gesture and empty while waiting; only holds has a tick", () => {
   const [pool, contract, holders] = rows(html(<FactList rows={FACTS} onOpen={() => {}} />), '<div class="ti-fact"');
   expect(text(holders!)).toBe('Holders 120 wallets Not checked');
-  expect(holders).not.toContain('ti-stroke');
+  expect(holders).not.toContain('ti-mark');
   expect(pool).not.toContain('ti-tick');
   expect(contract).toContain('ti-tick');
   const waiting = html(<FactList rows={[FACTS[2]!]} onOpen={() => {}} waiting />);
@@ -145,7 +145,7 @@ test('log: a table with headings, the old amount is crossed out, the current one
   expect(head!.match(/<th scope="col"/g)).toHaveLength(3);
   expect(text(old!)).toBe('Dec 1 You bought $480');
   expect(old).toContain('ti-mark');
-  expect(now).toMatch(/pen-now.*\$310.*ti-stroke-ring/);
+  expect(now).toMatch(/pen-now.*\$310.*ti-mark-ring/);
   expect(now).toContain('<a href="/t/x">Linked wallets sold</a>');
   expect(now).toContain('Check again');
   expect(text(next!)).toBe('They sell the rest');

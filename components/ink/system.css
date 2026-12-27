@@ -9,12 +9,15 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 /* .22em from the sum: .28em is the space written before the word */
 .ti-back { font-size: .62em; margin-left: -.06em; }
 .ti-struck { position: relative; display: inline-block; white-space: nowrap; }
-.ti-mark { position: absolute; left: -4%; top: 0; width: 108%; height: 100%; overflow: visible; pointer-events: none; }
+.ti-mark { --wide: var(--stroke-strike); position: absolute; left: -4%; top: 0; width: 108%; height: 100%; overflow: visible; pointer-events: none; }
+.ti-mark-ring { --wide: var(--stroke-ring); }
+/* hand.ts draws in pieces: --at is the turn of a piece, --press how hard the pen is pressed. */
+:is(.ti-mark, .ti-tick) > path { fill: none; stroke: var(--pen); stroke-width: calc(var(--wide) * var(--press, 1)); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: calc((var(--ink-p, 1) - var(--at, -1)) * 999); }
 .ti-stroke { fill: none; stroke: var(--pen); stroke-width: var(--stroke-strike); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ti-stroke-ring { stroke-width: var(--stroke-ring); }
 .ti-stroke-pen { stroke-width: var(--stroke-pen); }
 .ti-stroke-hatch { stroke-width: var(--stroke-hatch); }
-.ti-tick { display: inline-block; width: .5em; height: .575em; margin: -.6em 0 -.1em .16em; vertical-align: -.04em; overflow: visible; }
+.ti-tick { --wide: var(--stroke-strike); display: inline-block; width: .5em; height: .575em; margin: -.6em 0 -.1em .16em; vertical-align: -.04em; overflow: visible; }
 
 .ti-wordmark { display: inline-flex; align-items: baseline; font-family: var(--font-print); font-weight: 900; line-height: 1; color: var(--ink); text-decoration: none; }
 .ti-wordmark .ti-pen { font-size: 1.533em; line-height: .6; margin-right: .1em; }
@@ -119,7 +122,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-chart > p { position: absolute; margin: 0; white-space: nowrap; }
 .ti-chart-head { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-3); }
 .ti-chart-head > p { margin: 0; white-space: nowrap; }
-.ti-chart > .ti-chart-note { white-space: pre; text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper); }
+/* The light around the letters comes together with them. */
+.ti-chart > .ti-chart-note { --light: color-mix(in srgb, var(--paper) calc(var(--ink-p) * 100%), transparent); white-space: pre; text-shadow: 0 0 2px var(--light), 0 0 3px var(--light), 0 0 4px var(--light); }
 .ti-chart-tools { margin-top: -4px; }
 .ti-chart-tools .ti-tabs { gap: var(--space-3); }
 .ti-chart-tools .ti-tabs button { min-height: 30px; }
@@ -231,7 +235,8 @@ button.ti-fact-row:hover .ti-down { stroke-width: 3; }
 .ti-nowrap { white-space: nowrap; }
 @media (max-width: 720px) { .ti-notice .ti-row { width: 100%; } }
 
-:is(.ti-box, .ti-holdings, .ti-log, .ti-fact) .ti-tick .ti-stroke { stroke-width: 10px; vector-effect: none; }
+:is(.ti-box, .ti-holdings, .ti-log, .ti-fact) .ti-tick { --wide: 10px; }
+:is(.ti-box, .ti-holdings, .ti-log, .ti-fact) .ti-tick > path { vector-effect: none; }
 
 .ti-mistake { display: flex; align-items: center; gap: 18px; }
 .ti-mistake svg { flex: none; width: 92px; height: 84px; }

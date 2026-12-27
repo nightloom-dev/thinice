@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FixTrade } from '../../components/swap';
 import { build, frozenInput, heldLimit, received, signAndSend, type Quote, type Signer, type SwapState } from '../../components/swap/send';
 import { chosenPlan, DEFAULT_LIMITS, dontBuy, openSheet, planOptions, swapAmountUsd, SwapPlan, SwapStep, WalletList, type Limits, type PlanScenario } from '../../components/swap/view';
-import { STROKE, usdSmall } from '../../components/ink/pen.ts';
+import { usdSmall } from '../../components/ink/pen.ts';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import type { CurveResponse, SwapInput, SwapResult } from '../../src/contracts';
 import { SOURCE_LABEL, text } from './text';
@@ -130,7 +130,7 @@ describe('panel', () => {
     expect(shown).toContain('Don’t buy, keep $3,000');
     expect(shown).toContain('Buy anyway, with limits');
     expect(shown).not.toMatch(/Connect wallet|Buy for|Price can move|Ice holds up to/);
-    expect(markup).toContain(STROKE.cross);
+    expect(markup).toContain('data-how="cross"');
 
     // A small entry does not hold either, so buying is not offered at all.
     const none = text(html(<FixTrade {...props} curve={{ ...CURVE, iceHoldsUsd: null }} />));
@@ -194,8 +194,8 @@ describe('panel', () => {
 
     test('your own amount is crossed out by the queue thresholds, as in the heading: a 30% loss is one line', () => {
       const pay = (tokens: number) => markup({ tokens, kept: 1, story, backUsd: 2_100 }).match(/<dt>Pay<\/dt>.*?<\/dd>/)![0];
-      expect(pay(SOLD)).toContain(`d="${STROKE.cracks}"`);
-      expect(pay(0)).toContain(`d="${STROKE.throughSmall}"`);
+      expect(pay(SOLD)).toContain('data-how="cracks"');
+      expect(pay(0)).toContain('data-how="throughSmall"');
     });
   });
 
@@ -325,7 +325,7 @@ describe('signature', () => {
     // The gas was charged, so "nothing was lost" would be untrue here.
     expect(shown).toContain('Your $500 never left your wallet. Only the network fee was charged.');
     expect(shown).not.toContain('nothing is lost');
-    expect(step(state)).toContain(STROKE.cross);
+    expect(step(state)).toContain('data-how="cross"');
     expect(step(state)).toContain(DIGEST);
     const wide = { slippagePct: 2.5, maxPoolFeePct: 0.7 };
     expect(text(step(state, wide))).toContain('more than 2.5%');

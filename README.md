@@ -226,7 +226,7 @@ All checks run in CI ([`verify.yml`](.github/workflows/verify.yml)):
 ## Documentation
 
 - [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — module boundaries, data flows, Redis layout, measured RPC/API limits
-- [`docs/architecture/adr/`](docs/architecture/adr/) — 19 Architecture Decision Records
+- [`docs/architecture/adr/`](docs/architecture/adr/) — 20 Architecture Decision Records
 - [`docs/spec/SPEC.md`](docs/spec/SPEC.md) & [`docs/spec/ACCEPTANCE.md`](docs/spec/ACCEPTANCE.md) — technical specification and acceptance criteria (AC-1…AC-24)
 - [`docs/design/DESIGN.md`](docs/design/DESIGN.md) — "Print & Pen" editorial design system
 - [`docs/submission/video.md`](docs/submission/video.md) — 3-minute walkthrough script

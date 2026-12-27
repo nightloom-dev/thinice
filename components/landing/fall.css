@@ -27,20 +27,21 @@
   /* fall.tsx sets the width, so that the counter doesn't push the words after it. */
   .count { display: inline-block; text-align: center; }
 
-  :is(.heard, .fall-note) [data-ink] { clip-path: inset(-1em calc(-8% - .2em)); }
-  :is(.heard, .fall-note):not(.is-crossed) [data-ink] { visibility: hidden; clip-path: inset(-1em calc(108% + .2em) -1em calc(-8% - .2em)); }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.heard, .fall-note):not(.is-crossed) [data-ink] { visibility: hidden; }
+  }
   /* Transitions, not Writing: the fall runs both ways. */
   @media (prefers-reduced-motion: no-preference) {
     .seller { transition: scale .2s ease-in, visibility 0s .2s; }
     .seller.is-on { transition: scale .26s cubic-bezier(.3, 1.9, .6, 1), visibility 0s; }
-    :is(.heard, .fall-note) [data-ink] { transition: clip-path var(--ink-for, .2s) linear var(--ink-at, 0s), visibility 0s var(--ink-at, 0s); }
-    .heard .ti-pen { --ink-at: .28s; --ink-for: .35s; }
+    :is(.heard, .fall-note) [data-ink] { --ink-p: 1; transition: --ink-p var(--ink-for, .2s) linear var(--ink-at, 0s); transition-timing-function: var(--pace, linear); }
+    .heard .ti-pen { --ink-at: .28s; --ink-for: .45s; }
     .is-twice .phrase > :last-child { --ink-at: .28s; }
     .is-twice .ti-pen { --ink-at: .56s; }
-    .fall-note .ti-pen { --ink-for: .5s; }
-    .fall-note .ti-pen + .ti-pen { --ink-at: .58s; }
-    :is(.heard, .fall-note):not(.is-crossed) .ti-pen { transition: clip-path .2s linear, visibility 0s .2s; }
-    .heard:not(.is-crossed) .ti-mark { transition: clip-path .2s linear .2s, visibility 0s .4s; }
+    .fall-note .ti-pen { --ink-for: .6s; }
+    .fall-note .ti-pen + .ti-pen { --ink-at: .68s; }
+    :is(.heard, .fall-note):not(.is-crossed) [data-ink] { --ink-p: 0; transition: --ink-p .2s linear; }
+    .heard:not(.is-crossed) .ti-mark { transition-delay: .2s; }
   }
   @media (scripting: none) {
     .fall { display: none; }

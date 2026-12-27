@@ -4,7 +4,7 @@ import type { Check } from '../../src/contracts';
 import type { FactRow } from '../ink/lists.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
 import { Over, Tick } from '../ink/marks.tsx';
-import { cx, shortAddress, STROKE } from '../ink/pen.ts';
+import { cx, shortAddress } from '../ink/pen.ts';
 import type { Remote } from '../load';
 import type { model, ScreenState, Tone } from '../token-screen/model';
 import { BADGES } from '../ui';
@@ -49,7 +49,7 @@ export function Checks({ checks, error, held }: {
 }) {
   const word = (status?: Check['status'], none = NOT_CHECKED) => {
     if (status === 'ok') return <>{BADGES.ok.word}<Tick /></>;
-    if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over d={STROKE.ring} ring /></span>;
+    if (status === 'warn' || status === 'danger') return <span className="ringed">{BADGES[status].word}<Over how="ring" /></span>;
     return status || error !== undefined ? none : BLANK;
   };
   return (

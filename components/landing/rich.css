@@ -1,7 +1,7 @@
 /* --hatched (rich.tsx): up to 1 is «first», up to 2 is «last». */
 .land {
   .rich { padding-top: clamp(120px, 14vw, 210px); }
-  .rich .big .ti-pen { --ink-at: .15s; --ink-for: .4s; display: block; width: max-content; margin-top: .1em; font-size: 1.32em; line-height: .5; }
+  .rich .big .ti-pen { --ink-at: .15s; --ink-for: .5s; display: block; width: max-content; margin-top: .1em; font-size: 1.32em; line-height: .5; }
 
   .bar { display: flex; height: clamp(150px, 15vw, 230px); margin-top: clamp(76px, 7.6vw, 120px); }
   .bar li { position: relative; flex: 0 1 0; min-width: 0; border: solid var(--line); border-width: 1.5px 0 1.5px 1.5px; }
@@ -15,7 +15,7 @@
   .rich-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 40px; margin-top: clamp(52px, 4.6vw, 72px); }
   .rich-sum .paper { font: 800 clamp(38px, 5.6vw, 84px)/1 var(--font-print); letter-spacing: -.03em; }
   .rich-sum .ti-mark { --ink-for: .4s; }
-  .rich-sum .ti-pen { --ink-at: .4s; --ink-for: .45s; display: flex; align-items: center; gap: .22em; font-size: clamp(92px, 13.5vw, 200px); line-height: .74; white-space: nowrap; }
+  .rich-sum .ti-pen { --ink-at: .4s; --ink-for: .6s; display: flex; align-items: center; gap: .22em; font-size: clamp(92px, 13.5vw, 200px); line-height: .74; white-space: nowrap; }
   .rich-sum small { width: 3.6em; font-size: .36em; line-height: .8; white-space: normal; }
   .rich-sum .under { font-size: .36em; }
 

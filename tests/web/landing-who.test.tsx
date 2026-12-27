@@ -49,7 +49,7 @@ test('word order; a screen reader gets the question, the answer and the name, wi
 });
 
 test("the question is ringed, 'we did' is in pen, the question itself is in print", () => {
-  expect(page).toMatch(/<span class="ti-struck">Who’s building it\?<svg [^>]*><path [^>]*data-ink="ring"/);
+  expect(page).toMatch(/<span class="ti-struck">Who’s building it\?<svg [^>]*data-ink="ring"/);
   expect([...page.matchAll(/<span class="ti-pen[^>]*data-ink="word"[^>]*>(.*?)<\/span>/g)].map(([, words]) => words)).toEqual(['we did', 'thin']);
 });
 

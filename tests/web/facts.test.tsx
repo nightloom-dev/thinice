@@ -9,7 +9,6 @@ import { short } from '../../components/facts/parts.tsx';
 import { sinksUsd } from '../../components/facts/pool.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Button } from '../../components/ink/forms.tsx';
-import { STROKE } from '../../components/ink/pen.ts';
 import { model, type ScreenState } from '../../components/token-screen/model';
 import { events } from '../../components/token-screen/scenario.ts';
 import { depthUsd, priceDropPct, queueUsd } from '../../lib/curve.ts';
@@ -76,7 +75,7 @@ function fact(name: string, part: Partial<ScreenState> = {}) {
 const judged = (part: Partial<ScreenState>) => holdersAnswer(model(state(part))).state;
 /** Which gesture crosses out someone else's words. */
 const gesture = (name: string, part: Partial<ScreenState>) =>
-  (['holds', 'cracks', 'through'] as const).filter((how) => [STROKE[how], how === 'through' && STROKE.throughSmall].some((d) => d && cells(name, part).includes(`d="${d}"`)));
+  (['holds', 'cracks', 'through'] as const).filter((how) => cells(name, part).includes(`data-how="${how}`));
 const region = (whole: string, name: string) => {
   const from = whole.indexOf(`aria-label="${name}"`);
   expect(from).toBeGreaterThan(-1);
@@ -252,7 +251,7 @@ describe('closed rows: good, bad, not checked', () => {
     expect(fact('Pool', { curve: {} })).toEqual({ says: 'Pool Trackers show $120K', tick: false });
     // The curve answered before the token: the pen does not cross out an empty space.
     expect(fact('Pool', { token: {} })).toEqual({ says: 'Pool Trackers show', tick: false });
-    expect(cells('Pool', { token: {} })).not.toContain('ti-stroke');
+    expect(cells('Pool', { token: {} })).not.toContain('ti-mark');
     expect(cells('Pool', { token: down })).not.toContain('ti-struck');
     // Rights did not answer but the curve is there: TVL is unknown, not zero; no tick because LP and volume are not
     // checked.

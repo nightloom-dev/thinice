@@ -59,28 +59,28 @@ test('the pen has no minus, dash or ellipsis', () => {
   expect(penText('−65% – 7 — wait…')).not.toMatch(/[−–—…]/);
 });
 
-test('a small amount under a flourish is readable: the pen is thinner than a single line, the swing is below the digits, the number of bends is the same', () => {
-  const drawn = (state: 'cracks' | 'through', small: boolean) => {
-    const markup = renderToStaticMarkup(<Struck amountUsd={6424} state={state} small={small} />);
-    const d = / d="([^"]*)"/.exec(markup)![1]!;
-    const ys = [...d.matchAll(/-?\d+ (-?\d+)/g)].map(([, y]) => Number(y));
-    return { d, pen: Number(/stroke-width:([\d.]+)px/.exec(markup)?.[1]), reach: Math.max(...ys) - Math.min(...ys), top: Math.min(...ys), bottom: Math.max(...ys) };
+test('a small amount under a flourish is readable: the pen is thinner than a single line, the swing is below the digits, however it is drawn', () => {
+  const drawn = (state: 'cracks' | 'through', small: boolean, attempt: number) => {
+    const markup = renderToStaticMarkup(<Struck amountUsd={6424} state={state} small={small} attempt={attempt} />);
+    const ys = [...markup.matchAll(/ d="M\S+ (\S+)Q\S+ \S+ \S+ ([\d.-]+)"/g)].flatMap(([, from, to]) => [Number(from), Number(to)]);
+    const thickest = Math.max(...[...markup.matchAll(/--press:([\d.]+)/g)].map(([, press]) => Number(press)));
+    return { how: /data-how="(\w+)"/.exec(markup)![1], pen: parseFloat(/--wide:([\d.]+px)/.exec(markup)?.[1] ?? '') * thickest, reach: Math.max(...ys) - Math.min(...ys), top: Math.min(...ys), bottom: Math.max(...ys) };
   };
-  const small = drawn('through', true);
-  expect(small.d).toBe(STROKE.throughSmall);
-  expect(small.pen).toBeLessThan(drawn('cracks', true).pen);
-  // A digit takes about 28 to 78% of the line height: its top and bottom are open.
-  expect(small.top).toBeGreaterThan(35);
-  expect(small.bottom).toBeLessThan(72);
-  expect(small.reach).toBeLessThan(drawn('through', false).reach * 0.6);
-  // The same gesture: three rises and two returns.
-  expect(small.d.match(/C/g)).toHaveLength(5);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const small = drawn('through', true, attempt);
+    expect(small.how).toBe('throughSmall');
+    expect(small.pen).toBeLessThan(drawn('cracks', true, attempt).pen);
+    // A digit takes about 28 to 78% of the line height: its top and bottom are open.
+    expect(small.top).toBeGreaterThan(31);
+    expect(small.bottom).toBeLessThan(76);
+    expect(small.reach).toBeLessThan(drawn('through', false, attempt).reach * 0.7);
+  }
 });
 
 test('narrow word: a flourish with fewer bends in the same pen, the single line and the underline stay the same', () => {
   const drawn = (state: 'holds' | 'cracks' | 'through', narrow: boolean) => renderToStaticMarkup(<Struck state={state} narrow={narrow}>5k</Struck>);
-  expect(drawn('through', true)).toContain(`d="${STROKE.throughSmall}"`);
-  expect(drawn('through', true)).not.toContain('stroke-width');
+  expect(drawn('through', true)).toContain('data-how="throughSmall"');
+  expect(drawn('through', true)).not.toContain('--wide');
   expect(STROKE.throughSmall.match(/C/g)!.length).toBeLessThan(STROKE.through.match(/C/g)!.length);
   for (const state of ['holds', 'cracks'] as const) expect(drawn(state, true)).toBe(drawn(state, false));
 });

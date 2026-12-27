@@ -12,13 +12,13 @@ import { tokenHref, usd } from '../ui';
 import { Raised } from './fall';
 import { coins, putUsd, type Row, rows } from './model';
 
-function Coin({ href, amountUsd, symbol, sumUsd, atMost, ice, solid, reason }: Row & { href: string; amountUsd: number }) {
+function Coin({ href, amountUsd, symbol, sumUsd, atMost, ice, solid, reason, attempt }: Row & { href: string; amountUsd: number; attempt: number }) {
   // `still` only for a finished row: one not scrolled to yet is waiting for its turn.
   const [written, setWritten] = useState(false);
   return (
-    <Writing as="li" answer={`landing crash ${symbol}`} cssMs={750} whenSeen still={written} onDone={() => setWritten(true)}>
+    <Writing as="li" answer={`landing crash ${symbol}`} cssMs={920} whenSeen still={written} onDone={() => setWritten(true)}>
       <Link className="coin" href={href} prefetch={false}>{symbol}</Link>
-      <span className="put">{ice ? <Struck amountUsd={amountUsd} state={ice} live /> : usd(amountUsd)}{solid && <Tick />}</span>
+      <span className="put">{ice ? <Struck amountUsd={amountUsd} state={ice} live attempt={attempt} /> : usd(amountUsd)}{solid && <Tick />}</span>
       {sumUsd === null ? <span className="print-lead">{NOT_CHECKED}</span> : <Pen><Raised>{backText(sumUsd, atMost)}</Raised><Back /></Pen>}
       <span className="print-lead reason">{reason}</span>
     </Writing>
@@ -33,7 +33,7 @@ export function Crash() {
       <AmountRuler label="You put in" value={amountUsd} onChange={setAmountUsd} />
       <ul>
         {rows(coins, amountUsd).map((row, i) => (
-          <Coin key={row.symbol} href={tokenHref(coins[i]!.coinType, amountUsd)} amountUsd={amountUsd} {...row} />
+          <Coin key={row.symbol} href={tokenHref(coins[i]!.coinType, amountUsd)} amountUsd={amountUsd} attempt={i + 3} {...row} />
         ))}
       </ul>
     </section>

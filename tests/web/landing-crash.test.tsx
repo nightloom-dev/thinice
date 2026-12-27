@@ -85,7 +85,7 @@ test('being shown writes a row, one not scrolled to waits even under a finger; a
   expect(state()).toEqual(['wait', 'wait', 'wait', 'wait']);
   page.seen(turbos);
   expect(state()[turbos]).toBe('on');
-  wait(1000);
+  wait(1100);
   expect(state().map((at, i) => at === (i === turbos ? undefined : 'wait'))).toEqual([true, true, true, true]);
 
   page.drag(1000);   // the kind is the same
@@ -93,7 +93,7 @@ test('being shown writes a row, one not scrolled to waits even under a finger; a
   page.drag(500);
   expect(now()).toEqual(coins.map((_, i) => i === turbos));
   expect(state().filter((at) => at === 'wait')).toHaveLength(3);
-  wait(1000);
+  wait(1100);
   expect(now()).toEqual([false, false, false, false]);
   page.close();
 });

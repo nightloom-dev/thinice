@@ -2,6 +2,7 @@
 // Without `data-both` everything is in place: that is how the server's HTML arrives and how it stays with
 // prefers-reduced-motion. Don't set it inside `Writing`.
 import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { follow } from './follow.ts';
 import { reducedMotion } from './writing';
 
 let gauge: HTMLElement | undefined;
@@ -42,6 +43,11 @@ export function useScroll(draw: (now: number) => void) {
   return useCallback(() => ask.current(), []);
 }
 
+/** For words that are written and erased by scrolling. */
+export function useHand(ref: RefObject<HTMLElement | null>, on: boolean) {
+  useLayoutEffect(() => (on && !reducedMotion() ? follow(ref.current!) : undefined), [ref, on]);
+}
+
 /** Only inside a written `data-both`. */
 export function useAnew(ref: RefObject<HTMLElement | null>, says?: string | number | boolean) {
   const before = useRef(says);
@@ -66,6 +72,7 @@ export function Both({ as: As = 'div', at = 0.92, part = 1, says, className, chi
 }) {
   const root = useRef<HTMLElement>(null);
   const [state, setState] = useState<'on' | 'off'>();
+  useHand(root, state !== undefined);
   useAnew(root, says);
   useScroll(() => {
     if (reducedMotion()) return;

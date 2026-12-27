@@ -187,14 +187,14 @@ test('useAnew: a changed word disappears for a moment and is written again; the 
   }
 });
 
-test('CSS: only off and anew hide strokes, the time comes from --ink-at and --ink-for, everything is inside no-preference', () => {
+test('CSS: only off and anew take the ink away, the time comes from --ink-at and --ink-for, everything is inside no-preference', () => {
   const css = readFileSync('components/ink/scroll.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const [, media, rest] = css.match(/@media screen and \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}([\s\S]*)/)!;
-  expect(rest).not.toMatch(/data-|transition|clip-path/);
+  expect(rest).not.toMatch(/data-|transition|--ink-p/);
   const rules = [...media!.matchAll(/^\s*(\S.*?) \{ (.*) \}$/gm)].map(([, selector, body]) => ({ selector: selector!, body: body! }));
-  expect(rules).toHaveLength(6);
+  expect(rules).toHaveLength(3);
   for (const { selector, body } of rules) {
-    const hides = /inset\(-1em calc\(108%|dashoffset: 1\.01/.test(body);
+    const hides = body.startsWith('--ink-p: 0;');
     expect([selector, hides]).toEqual([selector, /="off"|data-anew/.test(selector)]);
     expect(body).toMatch(selector.includes('data-anew') ? /transition: none;/ : hides ? /calc\(var\(--ink-for, 0s\) \/ 2\) linear;/ : /var\(--ink-for, 0s\) linear var\(--ink-at, 0s\)/);
   }

@@ -5,13 +5,14 @@ import { memo, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { heavyWidth, Pen, penWidth, Struck, useFonts } from '../ink/marks';
 import { cx, usd } from '../ink/pen.ts';
-import { useScroll } from '../ink/scroll';
+import { useHand, useScroll } from '../ink/scroll';
 import { reducedMotion } from '../ink/writing';
 import { covered, digit, hang, layout, type Measure, type Measured, type Phrase } from './layout.ts';
 import type { Step } from './model.ts';
 
 /** The comma of the handwritten font hangs too low in a large amount. */
-export const Raised = ({ children }: { children: string }) => children.split(',').flatMap((part, i) => (i ? [<span key={i} className="comma">,</span>, part] : [part]));
+export const raised = (text: string) => text.split(',').flatMap((part, i) => (i ? [<span key={i} className="comma">,</span>, part] : [part]));
+export const Raised = ({ children }: { children: string }) => raised(children);
 
 const measure: Measure = (text, font) => (font === 'pen' ? penWidth(text, 100) / 100 : heavyWidth(text, 100) / 100 - 0.03 * text.length);
 const levelOf = (box: Element) => (parseFloat(getComputedStyle(box).getPropertyValue('--at')) / 100) * window.innerHeight;
@@ -50,6 +51,14 @@ const Said = memo(function Said({ phrase: { name, plain, struck, truth, live, wa
   );
 });
 
+/** Time for the line to leave the first screen. */
+const leaveMs = 600;
+/** The timer of Writing starts with the script, the stroke starts before it. Counts the frame that is being drawn. */
+const isWritten = (box: Element) => {
+  const dollar = box.querySelector('.tip-dollar')!.parentElement!;
+  return !!dollar.getAnimations && dollar.getAnimations().every(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime) < 1000 / 60);
+};
+
 /** steps must not be empty. */
 export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), sum = useRef<HTMLParagraphElement>(null), leftAt = useRef<number>(null), hits = useRef<number>(undefined);
@@ -70,9 +79,10 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
   const ask = useScroll((now) => {
     if (!page || page.put) return;
     const el = box.current!, y = levelOf(el) - el.getBoundingClientRect().top, tip = Math.max(page.hero, Math.min(y, page.end)), { length } = page.endAt(tip);
-    // The line leaves the first screen once that is written: after 1.5 s (cssMs in index.tsx) or on a press.
-    if (!el.querySelector('.hero')!.hasAttribute('data-writing')) leftAt.current ??= now;
-    const out = leftAt.current === null ? 0 : Math.min(1, (now - leftAt.current) / 600);
+    // The line goes on from the upright of "$" without a stop, or at once after a press.
+    // The beginning of the line, about two of its widths, is under the upright: it is there at once.
+    if (leftAt.current === null && (!el.querySelector('.hero')!.hasAttribute('data-writing') || isWritten(el))) leftAt.current = now - (leaveMs * 2 * page.stroke) / length;
+    const out = leftAt.current === null ? 0 : Math.min(1, (now - leftAt.current) / leaveMs);
     // Before flushSync, which may also apply a new layout and restart the count.
     const before = hits.current, after = hits.current = passed(page.dots, tip);
     // flushSync: in React's next task the line would lag another frame behind the scroll.
@@ -92,6 +102,7 @@ export function Fall({ putUsd, steps, children }: { putUsd: number; steps: Step[
     ask();
   }, [page, ask]);
 
+  useHand(box, !!page && !page.put);
   const put = page?.put, still = !!put, tip = still ? page!.end : scrolled, length = still ? page!.length : drawn, end = page?.endAt(tip);
   const { sold } = steps[page && !still ? Math.max(0, passed(page.dots, tip) - 1) : 0]!;
   return (
