@@ -29,7 +29,7 @@ export function tokenDrawing(card: CardSnapshot): Drawing {
   const { sumUsd, outcome, state } = mainSum(card);
   const cause = reasonText(card);
   const loss = `${pct(sumUsd / card.amountUsd - 1)}${condition(card)}.`;
-  const told = card.verdict.reason.checkId === (outcome ? { linked: 'queue', you: 'exit' }[outcome] : 'sellable');
+  const told = card.verdict.reason.checkId === (outcome ? { linked: 'queue', you: 'exit', 1: '' }[outcome] : 'sellable');
   const place = ` ${BEFORE.toLowerCase()}`;
   return {
     title: `Buying ${symbolOf({ ...card, symbol: card.symbol.replace(EMOJI, '').trim() })}`, lead: 'for ',

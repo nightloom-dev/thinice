@@ -16,16 +16,16 @@ export type Answer =
   | { status: 'done'; result: ResolveResult; text?: string };
 
 export const LABEL = 'Token, wallet, trade or X post';
-export const POST_EXAMPLE = '$LOFI going to 10x this week, no one can mint more. Aping $500';
+export const POST_EXAMPLE = '$HIPPO going to 10x this week, no one can mint more. Aping $500';
 export const EXAMPLES = [
-  ['A token and an amount', '$LOFI 500'],
+  ['A token and an amount', '$HIPPO 500'],
   ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
   ['A past trade', 'Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey'],
 ] as const;
-// Four different stories at $2,000, checked 2026-12-26.
+// Four different stories at $2,000, checked 2026-12-30.
 export const TOKENS = {
-  LOFI: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
+  UNI: '0xaf9e228fd0292e2a27b4859bc57a2f3a9faedb9341b6307c84fef163e44790cc::uni::UNI',
   US: '0xee962a61432231c2ede6946515beb02290cb516ad087bb06a731e922b2a5f57a::us::US',
   XMN: '0x97c7571f4406cdd7a95f3027075ab80d3e9c937c2a567690d31e14ab1872ccee::xmn::XMN',
   MAGMA: '0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA',

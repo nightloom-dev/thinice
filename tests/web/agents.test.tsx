@@ -138,7 +138,7 @@ describe('/agents page', () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
-  describe("the phrase 'Check LOFI for $2,000'", () => {
+  describe("the phrase 'Check UNI for $2,000'", () => {
     beforeEach(() => { live.on = true; live.cells.length = 0; });
 
     const tree = () => { live.next = 0; return elements(Agents); };
@@ -159,7 +159,7 @@ describe('/agents page', () => {
     test('the amount and a custom coin from the phrase get into the request on the screen, the POST body and the link', async () => {
       const request = reply(200, example);
       vi.stubGlobal('fetch', request);
-      expect(phrase()).toBe('Check LOFI for $2,000');
+      expect(phrase()).toBe('Check UNI for $2,000');
       press();
       type(OWN);
       sum().props.onChange(700);
@@ -187,10 +187,10 @@ describe('/agents page', () => {
       expect(seen()).toContain('Error: Wait');
       const third = send();
       expect(seen()).toContain('Until then, the example stays below.');
-      expect(seen()).toContain('"symbol": "LOFI"');
+      expect(seen()).toContain(`"symbol": "${example.symbol}"`);
       answer(Response.json(example));
       await third;
-      expect(seen()).toContain('Live answer for $2,000 of LOFI');
+      expect(seen()).toContain(`Live answer for $2,000 of ${example.symbol}`);
     });
 
     test('a long name of a custom coin wraps instead of stretching the page', () => {
@@ -199,7 +199,7 @@ describe('/agents page', () => {
 
     test('the coin is a real button: Enter and Space open the field with focus in it, Escape closes it', () => {
       expect(coin().type).toBe('button');
-      expect(coin().props).toMatchObject({ type: 'button', 'aria-expanded': false, 'aria-label': 'Token, LOFI. Change' });
+      expect(coin().props).toMatchObject({ type: 'button', 'aria-expanded': false, 'aria-label': 'Token, UNI. Change' });
       expect(coin().props.tabIndex).toBeUndefined();
       expect(field()).toBeUndefined();
       press();
@@ -371,7 +371,7 @@ describe('/agents page', () => {
     expect(html(<>{breakable('"generatedAt": "2026-12-23T17:51:05.123Z",')}</>)).toBe('&quot;generatedAt&quot;: &quot;<time>2026-12-23T17:51:05.123Z</time>&quot;,');
     const page = html(<AgentsPage />);
     expect(page).toContain(`<time>${example.generatedAt}</time>`);
-    expect(page).toContain('a real answer for $2,000 of LOFI. Press');
+    expect(page).toContain(`a real answer for $2,000 of ${example.symbol}. Press`);
   });
 
   test('on a phone the buttons are full width, as on /check and /w', () => {
@@ -420,7 +420,7 @@ describe('/agents page', () => {
 
   test('the answer example passes the contract and is captioned with the amount and the coin', () => {
     expect(contract.parse(example)).toEqual(example);
-    expect(text(html(<Answer />))).toContain('Example: a real answer for $2,000 of LOFI. Press');
+    expect(text(html(<Answer />))).toContain(`Example: a real answer for $2,000 of ${example.symbol}. Press`);
     // The notes do not change the JSON itself.
     expect(JSON.parse(noted(example).map((line) => line.text).join('\n'))).toEqual(example);
   });
@@ -520,6 +520,6 @@ describe('/agents page', () => {
     expect(markup).toContain('<p role="alert">Error: No exit price for this amount</p>');
     expect(text(markup)).toContain('NO_MARKET');
     // The old answer is not shown next to the error.
-    expect(text(markup)).not.toContain('LOFI');
+    expect(text(markup)).not.toContain(example.symbol);
   });
 });

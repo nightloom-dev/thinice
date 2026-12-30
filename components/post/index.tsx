@@ -6,6 +6,7 @@ import { Button } from '../ink/forms.tsx';
 import { load, loadClusters } from '../load';
 import { type Answer, ask, hrefFor, POST_EXAMPLE, remember, ResolveAnswer } from '../smart-input';
 import { model, type ScreenState } from '../token-screen/model';
+import { firstOutcome } from '../token-screen/reports';
 import { type Checked, PostTitle, PostView } from './view';
 
 type Found = Pick<Checked, 'text' | 'claims'> & { coin: NonNullable<Checked['coin']> };
@@ -18,7 +19,7 @@ export async function checkCoin({ coin: { coinType, amountUsd }, claims }: Found
   const clusters = await loadClusters(`/api/clusters${query}`, token, request);
   const explained = claims?.length
     ? load<ExplainResponse>('/api/explain', { coinType, amountUsd, claims }, request).then((explain) => put({ explain })) : undefined;
-  const state: ScreenState = { token: await token, curve: await curve, clusters, amountUsd };
+  const state: ScreenState = { token: await token, curve: await curve, clusters, amountUsd, outcome: firstOutcome(coinType) };
   if (model(state).recurve) state.wider = await load<CurveResponse>(`/api/curve${query}`, undefined, request);
   put({ state });
   await explained;

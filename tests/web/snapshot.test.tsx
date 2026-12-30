@@ -103,6 +103,16 @@ describe('page', () => {
     expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/\.lost-name \{ overflow-wrap: anywhere; \}/);
   });
 
+  test('with the amount after 1% of supply the card leads with it and still names linked wallets', () => {
+    const card = { ...CARD, supplyUsd: 900 };
+    const seen = text(page(card));
+    expect(seen).toMatch(/^Buying LOFI for \$1,000 \$900 back .*bought and 1% of supply sells first\./);
+    expect(seen).toContain('If linked wallets sell first, you lose $188 of your $1,000.');
+    const image = drawn(card);
+    for (const part of ['$900 back', '1% of supply sells first', 'you lose $188', 'If linked wallets sell first $812 back']) expect(image).toContain(part);
+    expect(summary(card)).toContain('$900 comes back if price returns to where it was before you bought and 1% of supply sells first.');
+  });
+
   test('Post on X, Save image, Check again', () => {
     const markup = page();
     const post = new URL(hrefOf(markup, 'Post on X'));

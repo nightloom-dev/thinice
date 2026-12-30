@@ -6,6 +6,7 @@ import { Button } from '../ink/forms.tsx';
 import { type Ice, iceOf } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
 import { outcomeLevel } from '../token-screen/model';
+import { SUPPLY } from '../token-screen/scenario';
 import { BADGES, day, outcomeText, tokenHref, typeParts, usd, usdFloor, usdSmall } from '../ui';
 
 /**
@@ -18,8 +19,11 @@ export const symbolOf = ({ symbol }: CardSnapshot) => (symbol.length > 40 ? `${s
 const unsellable = ({ verdict }: CardSnapshot) => verdict.level === 'broken' && verdict.reason.checkId === 'sellable';
 export const wordOf = (card: CardSnapshot) => (unsellable(card) ? 'No way out' : BADGES[card.verdict.level].word);
 
-export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: 'you' | 'linked'; state: Ice } {
+export function mainSum(card: CardSnapshot): { sumUsd: number; outcome?: 'you' | 'linked' | typeof SUPPLY; state: Ice } {
   if (unsellable(card)) return { sumUsd: 0, state: 'through' };
+  if (card.supplyUsd !== undefined) {
+    return { sumUsd: card.supplyUsd, outcome: SUPPLY, state: iceOf(outcomeLevel(card.amountUsd, card.supplyUsd, card.returnedUsd, true), card.verdict.level !== 'solid') };
+  }
   const linked = card.queueUsd !== null && usdSmall(card.queueUsd) !== usdSmall(card.returnedUsd);
   const outcome = linked ? 'linked' : 'you';
   const sumUsd = linked ? card.queueUsd! : card.returnedUsd;

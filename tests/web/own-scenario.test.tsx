@@ -10,7 +10,7 @@ import { inPen, usd } from '../../components/ink/pen.ts';
 import { savePost } from '../../components/post-memo';
 import { buy, queueUsd, returnedUsd, sell } from '../../lib/curve.ts';
 import { EXACT_QUOTE_DELAY_MS, SUI_DROP_PCT } from '../../lib/thresholds.ts';
-import { curve, LOFI, token } from '../../e2e/mocks';
+import { COIN, curve, token } from '../../e2e/mocks';
 import type { ClusterReport, ResolveResult, Status } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 
@@ -59,7 +59,7 @@ beforeEach(() => {
  * already new. `down` is the route that failed.
  */
 async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, down = '' }: { mint?: Status; amountUsd?: number; served?: number; down?: string } = {}) {
-  const url = new URL(`https://thinice.test/t/${encodeURIComponent(LOFI)}?amount=${amountUsd}${own && `&own=${own}`}`);
+  const url = new URL(`https://thinice.test/t/${encodeURIComponent(COIN)}?amount=${amountUsd}${own && `&own=${own}`}`);
   search = url.search;
   const location = { href: url.href, origin: url.origin };
   // As in Next: window.location changes at once, useSearchParams later (transition), and the server does not rebuild
@@ -79,7 +79,7 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
   });
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  const render = () => flushSync(() => root.render(<><Find /><TokenScreen coinType={LOFI} initialAmountUsd={served} /></>));
+  const render = () => flushSync(() => root.render(<><Find /><TokenScreen coinType={COIN} initialAmountUsd={served} /></>));
   render();
   opened.push(() => flushSync(() => root.unmount()));
   const settle = async (ms = 0) => {
@@ -419,7 +419,7 @@ describe('transitions inside the app', () => {
 
   test('a ticker from the bar field: the screen is opened again once, with one explanation', async () => {
     const page = await open(OWN);
-    flushSync(() => savePost(LOFI, undefined, 1_000));
+    flushSync(() => savePost(COIN, undefined, 1_000));
     await page.go('?amount=1000');
     expect(page.said()).toContain(`${back(GROUP)} back`);
     expect(page.tags()).toEqual([]);
@@ -533,7 +533,7 @@ describe('the address is written after a stop', () => {
   test('a link from the coin list: the choice is stored after the click and the screen is opened again, the transition is still not cancelled', async () => {
     const { page, write } = await moved();
     clickOn(link(page.location.href.replace(/&own=.*/, '')));
-    flushSync(() => savePost(LOFI, undefined, 1_000));
+    flushSync(() => savePost(COIN, undefined, 1_000));
     expect(page.tags()).toEqual([]);
     write.mockClear();
     page.click('own-open', 'Make your own');
@@ -572,7 +572,7 @@ describe('the address is written after a stop', () => {
     await page.go('?amount=1000&from=x');
     const before = page.location.href;
     const to = before.replace('&from=x', '');
-    if (way === 'search') await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+    if (way === 'search') await page.seek({ kind: 'token', coinType: COIN, amountUsd: 1_000 });
     else clickOn(link(to));
     await page.go(to);
     await page.go(before);
@@ -606,7 +606,7 @@ describe('the address is written after a stop', () => {
 
   test('a ticker from the bar field before the pause: the old scenario is no longer written to the address', async () => {
     const { page, write } = await moved();
-    flushSync(() => savePost(LOFI, undefined, 1_000));
+    flushSync(() => savePost(COIN, undefined, 1_000));
     await page.settle(5_000);
     expect(write).not.toHaveBeenCalled();
     expect(page.tags()).toEqual([]);
@@ -642,7 +642,7 @@ describe('the address is written after a stop', () => {
     test("the same coin and amount: the scenario is removed, there is one explanation; after the transition and 'Back' the address is written again", async () => {
       const { page, write } = await moved();
       const before = page.location.href;
-      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      await page.seek({ kind: 'token', coinType: COIN, amountUsd: 1_000 });
       expect(push).toHaveBeenCalledOnce();
       expect(write).not.toHaveBeenCalled();
       await page.go(push.mock.calls[0]![0]);
@@ -668,7 +668,7 @@ describe('the address is written after a stop', () => {
       page.click('own-open', 'Make your own');
       page.click('ti-event', 'SUI falls');
       expect(page.tags()).not.toEqual([]);
-      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      await page.seek({ kind: 'token', coinType: COIN, amountUsd: 1_000 });
       expect(new URL(push.mock.calls[0]![0], page.location.href).href).toBe(page.location.href);
       expect(page.tags()).toEqual([]);
       await page.settle(5_000);
@@ -681,7 +681,7 @@ describe('the address is written after a stop', () => {
     test('a transition started and the same page was found right away, so we stayed: the address is written again', async () => {
       const page = await open('', { served: 500 });
       await page.seek(wallet);
-      await page.seek({ kind: 'token', coinType: LOFI, amountUsd: 1_000 });
+      await page.seek({ kind: 'token', coinType: COIN, amountUsd: 1_000 });
       expect(push).toHaveBeenCalledTimes(2);
       page.click('own-open', 'Make your own');
       page.click('ti-event', 'SUI falls');

@@ -3,7 +3,7 @@ import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import type { Snapshot } from '../../components/demo';
-import recorded from '../../components/demo/snapshot.json';
+import recorded from '../fixtures/web/screens.json';
 import { Chart, WhatIfChart, type WhatIfChartProps } from '../../components/ink/chart.tsx';
 import { start } from '../../components/ink/candles.ts';
 import { Tabs } from '../../components/ink/forms.tsx';
@@ -16,11 +16,10 @@ import type { Candle, ClusterReport, TokenResponse } from '../../src/contracts';
 import { elements } from './elements';
 import { text } from './text';
 
-// Live route responses for LOFI. The snapshot gets overwritten, so expectations are computed from it instead of
-// hardcoded.
+// Route responses recorded for LOFI on 2026-12-24, not the landing snapshot: the seller sizes below fit this pool.
 const { token: bare, curve, clusters } = (recorded as unknown as Snapshot[])[0]!;
 const amountUsd = 1000;
-// The snapshot has no candles or addresses: these are made up, with a LOFI-like price.
+// The recording has no candles or addresses: these are made up, with a LOFI-like price.
 const wave = (i: number) => 0.0047 * (1 + Math.sin(i / 5) / 20);
 const candles: Candle[] = Array.from({ length: 96 }, (_, i) => ({
   at: new Date(Date.UTC(2026, 11, 19, 9 + i)).toISOString(),
