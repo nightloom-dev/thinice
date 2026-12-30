@@ -4,9 +4,9 @@ import { writeFileSync } from 'node:fs';
 
 const base = process.argv[2];
 if (!base) throw new Error('usage: node components/demo/record.mjs <base url>');
-// LOFI is first: the example and the fall on the landing page use it.
+// Uni is first: the example and the fall on the landing page use it.
 const coinTypes = [
-  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
+  '0xaf9e228fd0292e2a27b4859bc57a2f3a9faedb9341b6307c84fef163e44790cc::uni::UNI',
   '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::FUD',
   '0x5d1f47ea69bb0de31c313d7acf89b890dbb8991ea8e03c6c355171f84bb1ba4a::turbos::TURBOS',
   '0x0a48f85a3905cfa49a652bdb074d9e9fabad27892d54afaa5c9e0adeb7ac3cdf::swarm_network_token::SWARM_NETWORK_TOKEN',

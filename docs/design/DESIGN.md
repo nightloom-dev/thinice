@@ -122,35 +122,35 @@ requests.
 | Part | What it shows | Source |
 | --- | --- | --- |
 | Header | The logo, on the right "Code" and the black button "Check a trade" to `/check` (`nav` "Site"), without search or a wallet | Code is the repository |
-| First screen | In print "Buy now", in pen "bye $1,980"; "Bad-trade detector for Sui" | the amount minus `answer.sumUsd` of LOFI at $2,000; if it is a bound (`atMost`), "bye over $1,980" |
-| The fall | The last stroke of "$" goes down the page and becomes the price: one dollar is always the same number of pixels, scrolling draws the line. A dot is how many wallets sell at this step ("84", "+3"), below it the line falls to what is left; the rest hangs at the end of the line and swings at every seller. Next to it are six quotes of others, and a seller crosses each one out at the start of its dump. Scrolling back runs everything in reverse: the line takes the sellers with it, the correction and the stroke are erased | the real LOFI group, `queueUsd` |
-| Check | "Crash-test it before you buy": an amount ruler and four coins, with a stroke by `iceState`, how much comes back in pen, the reason on the right | LOFI, FUD, TURBOS, TRUTH from the snapshot: at $2,000 the amounts differ noticeably, the reasons are different, the last one holds |
+| First screen | In print "Buy now", in pen "bye $1,726"; "Bad-trade detector for Sui" | the amount minus `answer.sumUsd` of Uni at $2,000; if it is a bound (`atMost`), "bye over $1,726" |
+| The fall | The last stroke of "$" goes down the page and becomes the price: one dollar is always the same number of pixels, scrolling draws the line. A dot is how many wallets sell at this step ("36", "+6"), below it the line falls to what is left; the rest hangs at the end of the line and swings at every seller. Next to it are six quotes of others, and a seller crosses each one out at the start of its dump. Scrolling back runs everything in reverse: the line takes the sellers with it, the correction and the stroke are erased | the real Uni group, `queueUsd` |
+| Check | "Crash-test it before you buy": an amount ruler and four coins, with a stroke by `iceState`, how much comes back in pen, the reason on the right | Uni, FUD, TURBOS, TRUTH from the snapshot: the first three lose 15% of $2,000 or more, the last one holds |
 | Who builds it | A quote of @lofitheyeti from 6 December, the question is ringed, the answer is "we did" in pen and the logo | the @lofitheyeti post of 6 December |
 | Last line | the "Check a trade" button | — |
 
-- **Order of the sales** is from the smallest balance to the largest, and the caption says so: "if 112 linked wallets
+- **Order of the sales** is from the smallest balance to the largest, and the caption says so: "if 59 linked wallets
   sell, smallest first". If the largest one sold first, the whole fall would be one cliff; the result does not depend on
   the order.
 - **Six dots** are chosen by the code so that the steps are as equal as possible. In a group of up to six wallets a dot
   is one wallet.
-- **The quotes** are other people's words, not data. There is a number only in two corrections: "HODL" → "84 of 112
-  sold" and "100x" → "0.01x" (what is left to the amount), the code computes both. The first is a counter: how many
+- **The quotes** are other people's words, not data. There is a number only in two corrections: "HODL" → "36 of 59
+  sold" and "100x" → "0.14x" (what is left to the amount), the code computes both. The first is a counter: how many
   wallets have sold by this step; without motion it is the number at its dump. The word "snipers" is not used: it is not
   proved, we write "linked wallets".
 - **A quote in the way of the amount** opens from top to bottom when the amount has passed, and only then is crossed
   out. The others are visible at once.
 - **Without motion** (`prefers-reduced-motion`) the whole fall is drawn at once, there are no transitions. Without a
   script, the amounts are in words in its place.
-- **The coin is not named in the heading.** LOFI is named in small print at the bottom, where the amount can be checked.
+- **The coin is not named in the heading.** Uni is named in small print at the bottom, where the amount can be checked.
 - **The reason in a list row** is the first one that fits: a group sells and its share of the loss is larger than your
-  own – "112 linked wallets"; a creator right in "danger" – "Can mint more"; your own loss – "Thin pool"; the wallets
+  own – "59 linked wallets"; a creator right in "danger" – "Can mint more"; your own loss – "Thin pool"; the wallets
   are not checked – "Linked wallets not checked"; the creator has 5% of supply or more (`CRACKING_CLUSTER_SUPPLY_PCT`) –
   "Creator holds 40%"; there is a group, but it hardly matters – "3 linked wallets"; the groups are empty – "Linked
   wallets hold 0%"; otherwise "No linked wallets". A tick only with a `solid` verdict, as on all screens.
 
 #### "Buy it anyway": `anyway.tsx`
 
-A price limit cancels the trade. The money ($2,000 into LOFI) moves to the purchase with the scroll or with the slider,
+A price limit cancels the trade. The money ($2,000 into Uni) moves to the purchase with the scroll or with the slider,
 above it the price goes in pen, the line is "Your limit, 1%" (`SLIPPAGE_PCT`). Near the end the price jumps above the
 limit, and the same stroke crosses out the heading; the tag goes back, in pen are "cancelled" and "you keep $2,000".
 
@@ -196,7 +196,7 @@ print; the pen rings the chosen word, then the list closes.
 
 | Phrase | Answer | Line |
 | --- | --- | --- |
-| "Hidden gem" | "112 linked wallets hold 6.66%"; no groups – "no linked wallets", the group sold everything – "linked wallets hold 0%"; the check is incomplete but linked ones were found – "at least 2 linked wallets", without a share | a share of 5% or more (`CRACKING_CLUSTER_SUPPLY_PCT`), for an incomplete check the share of those found |
+| "Hidden gem" | "59 linked wallets hold 15.76%"; no groups – "no linked wallets", the group sold everything – "linked wallets hold 0%"; the check is incomplete but linked ones were found – "at least 2 linked wallets", without a share | a share of 5% or more (`CRACKING_CLUSTER_SUPPLY_PCT`), for an incomplete check the share of those found |
 | "Based team", "No rug" | "can mint more", otherwise "creator holds 40%" from the same 5%, otherwise "can’t be checked" | something was found |
 | "Doxxed dev" | always "can’t be checked": we do not check the name | no |
 | "Aped $3k" | "$29 back", "under $12 back", like the row "Crash-test it" | as there, with a tick |

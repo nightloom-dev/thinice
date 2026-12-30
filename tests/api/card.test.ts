@@ -95,6 +95,15 @@ test("a snapshot with the server's numbers is stored for 90 days and does not ch
   expect(await readCard(body.id, store)).toBeNull();
 });
 
+test("a LOFI card also stores the amount after 1% of supply is sold", async () => {
+  const { store, send } = await setup();
+  const { returnedUsd, supplyUsd, queueUsd } = (await readCard((await send()).body.id, store))!;
+  // 10M of the 1B supply against a 10M pool: more than the 3M coin cluster sells, so less is left.
+  expect(supplyUsd).toBeGreaterThan(0);
+  expect(supplyUsd).toBeLessThan(queueUsd!);
+  expect(queueUsd).toBeLessThan(returnedUsd);
+});
+
 test("x in the request is INVALID_INPUT, the queue source cannot be chosen", async () => {
   const { send } = await setup();
   for (const x of [{ source: "cluster" }, { source: "holder" }, { source: "preset", supplyPct: 0.2 }, null]) {

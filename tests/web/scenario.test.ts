@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'vitest';
-import recorded from '../../components/demo/snapshot.json';
+import recorded from '../fixtures/web/screens.json';
 import type { Snapshot } from '../../components/demo';
 import { model, type OutcomeId, type ScreenState } from '../../components/token-screen/model';
 import { events, inWords, runScenario, type ScenarioInput } from '../../components/token-screen/scenario';
 import { buy, priceDropPct, priceRisePct, sell } from '../../lib/curve.ts';
 import type { ClusterReport, QueueSource, Status, TokenResponse } from '../../src/contracts';
 
-// Live route responses for LOFI (components/demo/record.mjs): the curve and the rights are real. The snapshot gets
-// overwritten, so expectations are computed from it instead of hardcoded.
+// Route responses recorded for LOFI on 2026-12-24: the curve and the rights are real. Not the landing snapshot: the
+// seller sizes below fit this pool.
 const { token, curve, clusters } = (recorded as unknown as Snapshot[])[0]!;
 const amountUsd = 1000;
 const decimals = token.rights.token.decimals!;
 const raw = (coins: number) => String(BigInt(coins) * 10n ** BigInt(decimals));
 
-// The snapshot has no addresses: these are made up.
+// The recording has no addresses: these are made up.
 const linked = { ...clusters.clusters.find((c) => c.kind === 'linked')!, wallets: Array.from({ length: 390 }, (_, i) => `0xb${i}`) };
 /** Three sellers that together with the buy fit in the grid of this curve. */
 const report: ClusterReport = {

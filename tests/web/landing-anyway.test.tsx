@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Anyway, strokes } from '../../components/landing/anyway.tsx';
+import { coins } from '../../components/landing/model.ts';
 import { SLIPPAGE_PCT } from '../../lib/thresholds.ts';
 import { browser, El } from './dom.ts';
 import { fontWidth } from './font.ts';
@@ -79,7 +80,7 @@ test('server HTML: everything has already happened and is visible without a scri
   const page = html(<Anyway />);
   expect(page).not.toMatch(/data-both|visibility|dasharray|demo/i);
   expect(gluedText(page)).toContain(`Your limit, ${SLIPPAGE_PCT}%`);
-  for (const words of ['Buy it anyway', '+6%', 'Example', 'LOFI', 'cancelled', 'you keep $2,000', `if the price moves more than ${SLIPPAGE_PCT}%`]) expect(gluedText(page)).toContain(words);
+  for (const words of ['Buy it anyway', '+6%', 'Example', coins[0]!.token.rights.token.symbol, 'cancelled', 'you keep $2,000', `if the price moves more than ${SLIPPAGE_PCT}%`]) expect(gluedText(page)).toContain(words);
   expect(page).toMatch(/aria-live="polite"><\/p>/);
 });
 
@@ -189,7 +190,7 @@ test('the tag flies out from the start after scrolling, and is in place at once 
 test('keyboard: the slider has a name, ten arrows lead to the cancellation, a held key does not start again', () => {
   const page = open();
   scrollTo(limit + 1);
-  expect(page.range.attrs['aria-label']).toBe('Push $2,000 into LOFI');
+  expect(page.range.attrs['aria-label']).toBe(`Push $2,000 into ${coins[0]!.token.rights.token.symbol}`);
   page.key('ArrowLeft');
   expect(page.state()).toBe('on');
   for (let i = 1; i < 10; i++) {

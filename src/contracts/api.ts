@@ -34,6 +34,7 @@ export interface CardSnapshot {
   id: string; coinType: string; symbol: string; amountUsd: number;
   verdict: Verdict; iceHoldsUsd: number | null; returnedUsd: number;
   queueUsd: number | null;            // the largest linked cluster sells first; null: there is none
+  supplyUsd?: number;                 // 1% of supply sells first: the main amount, only for LOFI
   safe?: "none" | "unknown";          // no safe amount | not checked; missing: iceHoldsUsd is valid
   checkpoint: number; createdAt: string;
   pricesAt: string;                   // the curve's stamp.at: a cached curve can be older than the card

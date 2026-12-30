@@ -11,7 +11,7 @@ import { browser, El } from './dom.ts';
 import { gluedText } from './text';
 
 const { steps } = fall(coins[0]!, putUsd);
-const spoken = `You put in $2,000. If 112 linked wallets sell, smallest first, this much comes back: ${steps.map((s) => usd(s.usd)).join(', ')}.`;
+const spoken = `You put in $2,000. If ${steps.at(-1)!.sold} linked wallets sell, smallest first, this much comes back: ${steps.map((s) => usd(s.usd)).join(', ')}.`;
 
 const tab = browser();
 /** A 1280×720 window: the page is scrolled to `scrollY`, a 72 px header is above the fall. */

@@ -38,7 +38,7 @@
   </p>
 
   <a href="https://thinice-nine.vercel.app">
-    <img src="docs/submission/preview.png" alt="THINICE — Buy now, bye $1,980. Bad-trade detector for Sui" width="100%" />
+    <img src="docs/submission/preview.png" alt="THINICE — Buy now, bye $1,726. Bad-trade detector for Sui" width="100%" />
   </a>
 </div>
 
@@ -51,7 +51,7 @@ Most token scanners check the contract and give a green badge. Traders still los
 | What trackers show | What actually happens | What THINICE shows before you buy |
 | --- | --- | --- |
 | *"Pool has $217K liquidity"* (`$HIPPO`, recorded 26 Dec) | A $5,000 buy pushes the price up; if it returns to pre-buy level, only **$3,543** comes back (−$1,457, +41% to break even) | Two-curve stress test ($100–$20,000 slider) and **`iceHoldsUsd`** — the max size that stays safe ($307 on that pool; $298 risks $9) |
-| *"Fixed supply, no freeze"* (`$LOFI`, recorded 25 Dec) | Contract is clean, but 390 linked early wallets hold 6.66% of supply — if they exit first, **$2,000 returns ~$20** | **Exit-queue replay on live Sui state** in a single simulated transaction, stamped with its checkpoint number |
+| *"Fixed supply, no freeze"* (`$UNI`, recorded 30 Dec) | Contract is clean, but 59 linked wallets hold 15.76% of supply — if they exit first, **$2,000 returns ~$274** | **Exit-queue replay on live Sui state** in a single simulated transaction, stamped with its checkpoint number |
 | *"Clean post on X, 20x easy, aping $5k"* | Three contract claims are true, yet the position size fails the pool | Line-by-line claim audit (`supported`, `contradicted`, `not checkable`) paired with the dollar outcome of your trade |
 | *"Swap signed at quoted price"* | Slippage, fee changes, or delay eat the fill between signature and execution | **`thinice::guard` Move hot-potato ticket** aborts the whole transaction on-chain if output, pool fee, or deadline breaks |
 
@@ -139,7 +139,7 @@ The full pre-trade check is exposed over HTTP (no API key needed) and as a nativ
 ```bash
 curl -X POST https://thinice-nine.vercel.app/api/v1/check \
   -H 'content-type: application/json' \
-  -d '{"coinType":"0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI","amountUsd":1000}'
+  -d '{"coinType":"0xaf9e228fd0292e2a27b4859bc57a2f3a9faedb9341b6307c84fef163e44790cc::uni::UNI","amountUsd":1000}'
 ```
 
 Key response fields:

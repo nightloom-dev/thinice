@@ -10,7 +10,9 @@ import type {
 export const LOFI = "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI";
 export const WALLET = "0x" + "a1".repeat(32);
 export const CHECKPOINT = 191_234_567;
-export const tokenUrl = (amount = 1_000) => `/t/${encodeURIComponent(LOFI)}?amount=${amount}`;
+/** An ordinary coin: LOFI opens on another outcome. */
+export const COIN = `0x${"a".repeat(64)}::coin::COIN`;
+export const tokenUrl = (amount = 1_000, coinType = COIN) => `/t/${encodeURIComponent(coinType)}?amount=${amount}`;
 export const mapUrl = (amount = 1_000) => `/t/${encodeURIComponent(LOFI)}/map?amount=${amount}`;
 
 const CREATOR = "0x" + "c0".repeat(32);

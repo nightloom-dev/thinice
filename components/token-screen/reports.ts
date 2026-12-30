@@ -2,12 +2,17 @@
 import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { CurveResponse } from '../../src/contracts';
+import { LOFI } from '../../src/contracts/network';
 import { askReports, load } from '../load';
 import { remember } from '../watch/checks';
 import { model, type ScreenState } from './model';
+import { SUPPLY } from './scenario';
+
+/** The middle outcome. The verdict doesn't depend on it. */
+export const firstOutcome = (coinType: string) => (coinType === LOFI ? SUPPLY : undefined);
 
 export function useReports(coinType: string, amountUsd: number) {
-  const [state, setState] = useState<ScreenState>({ token: {}, curve: {}, clusters: {}, amountUsd });
+  const [state, setState] = useState<ScreenState>({ token: {}, curve: {}, clusters: {}, amountUsd, outcome: firstOutcome(coinType) });
   const [attempt, setAttempt] = useState(0);
   const query = `?type=${encodeURIComponent(coinType)}`;
 

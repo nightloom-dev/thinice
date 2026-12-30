@@ -189,7 +189,7 @@ test('an empty field shows examples and tokens, with a word a single row; a pres
   const bar = panel();
   expect(bar.list()).toBeUndefined();
   bar.focus();
-  expect(bar.list()).toContain('Sample tokensLOFI');
+  expect(bar.list()).toContain('Sample tokensUNI');
   expect(bar.list()).toContain('You can pasteA token and an amount');
   bar.type('$LOFI 500');
   expect(bar.list()).toBe('Token$LOFI 500Enter');

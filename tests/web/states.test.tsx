@@ -14,7 +14,7 @@ import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
 import { EXACT_QUOTE_DELAY_MS, SCREEN_STALE_MS } from '../../lib/thresholds';
-import { curve, LOFI, token, WALLET } from '../../e2e/mocks';
+import { COIN, curve, LOFI, token, WALLET } from '../../e2e/mocks';
 import type { ErrorCode } from '../../src/contracts';
 import { browser, click, type El } from './dom.ts';
 import { gluedText, text } from './text';
@@ -58,11 +58,11 @@ afterEach(() => { unmount(); unmount = () => {}; });
 
 const all = (box: El, name: string): El[] => box.childNodes.flatMap((c) => [...(c.nodeName === name ? [c] : []), ...all(c, name)]);
 const visible = (el: El): boolean => !('hidden' in el.attrs) && (!el.parentNode || visible(el.parentNode));
-async function open(part: Partial<typeof routes> = {}, amountUsd = 1_000) {
+async function open(part: Partial<typeof routes> = {}, amountUsd = 1_000, coinType = COIN) {
   Object.assign(routes, part);
   const box = tab.doc.createElement('div');
   const root = createRoot(box as unknown as Element);
-  flushSync(() => root.render(<HTTPAccessFallbackBoundary notFound={<NotFound />}><TokenScreen coinType={LOFI} initialAmountUsd={amountUsd} /></HTTPAccessFallbackBoundary>));
+  flushSync(() => root.render(<HTTPAccessFallbackBoundary notFound={<NotFound />}><TokenScreen coinType={coinType} initialAmountUsd={amountUsd} /></HTTPAccessFallbackBoundary>));
   unmount = () => flushSync(() => root.unmount());
   await settle();
   const buttons = (name: string) => all(box, 'BUTTON').filter((b) => b.textContent === name && visible(b));
@@ -92,6 +92,19 @@ async function open(part: Partial<typeof routes> = {}, amountUsd = 1_000) {
   };
 }
 const pass = async (ms: number) => { vi.advanceTimersByTime(ms); await settle(); };
+
+test('LOFI opens on the middle outcome, any other coin on linked wallets; the verdict is the same', async () => {
+  const main = async (coinType: string) => {
+    const screen = await open({}, 1_000, coinType);
+    const said = [screen.part('main'), screen.part('level').split('.')[0]];
+    unmount();
+    return said;
+  };
+  const [[lofi, level], [other, same]] = [await main(LOFI), await main(COIN)];
+  expect(lofi).toContain('bought and 1% of supply sells first.');
+  expect(other).toContain('bought and linked wallets sell their 0.4% of supply first.');
+  expect(level).toBe(same);
+});
 
 describe('waiting', () => {
   const POOL = 'Pool depth first, then the wallets.';
