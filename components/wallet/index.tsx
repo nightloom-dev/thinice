@@ -8,6 +8,7 @@ import { shortAddress } from '../ink/pen';
 import { Verdict } from '../ink/text';
 import { Connect, useAccount } from '../swap';
 import { useOpened } from '../top-bar/opened';
+import { walletHref } from '../ui';
 import { Watching } from '../watch';
 import { Habits } from './habits';
 import { Hand } from './hand';
@@ -18,7 +19,7 @@ function AddressForm() {
   const router = useRouter();
   const go = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    router.push(`/w/${encodeURIComponent(String(new FormData(event.currentTarget).get('address')).trim())}`);
+    router.push(walletHref(String(new FormData(event.currentTarget).get('address')).trim()));
   };
   return (
     <form className="wallet-find" onSubmit={go}>
@@ -43,7 +44,7 @@ interface WalletProps extends Answer {
 
 export function Wallet({ address, own, tab, home, connect, report, error, onRetry }: WalletProps) {
   const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[1]);
-  const base = home || !address ? '/w' : `/w/${encodeURIComponent(address)}`;
+  const base = home || !address ? '/w' : walletHref(address);
   const id: Tab = tab === 'trades' || (own && tab === 'watching') ? tab : 'hand';
 
   return (

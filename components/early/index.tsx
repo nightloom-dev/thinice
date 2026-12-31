@@ -1,0 +1,122 @@
+'use client';
+// The page of a coin or a wallet needs only its address from the server. So the browser draws it as soon as the
+// address is known, over the old page. When the server answers, the same page stays: nothing is asked or written twice.
+import { usePathname } from 'next/navigation';
+import { Component, createRef, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
+import { readAmount, tokenHref, walletHref } from '../ui';
+import { type Failed, HereContext, onNavigate } from './here';
+
+const token = () => import('../token-screen/page');
+const wallet = () => import('../wallet/page');
+
+/** Undefined for all other pages. The server checks the address in full, and "not found" replaces the early page. */
+function pageOf({ pathname, searchParams }: URL): { at: string; draw: () => Promise<ReactNode> } | undefined {
+  const [, kind, name = ''] = /^\/([tw])\/([^/]+)$/.exec(pathname) ?? [];
+  const asked = decodeURIComponent(name);
+  if (kind === 't' && /^0x[\da-f]+::\w+::\w/i.test(asked)) {
+    const props = { coinType: asked, amountUsd: readAmount(searchParams.get('amount')) ?? DEFAULT_AMOUNT_USD };
+    return { at: tokenHref(props.coinType, props.amountUsd), draw: () => token().then(({ TokenPage }) => <TokenPage {...props} />) };
+  }
+  if (kind === 'w' && /^0x[\da-f]{64}$/i.test(asked)) {
+    return { at: walletHref(asked), draw: () => wallet().then(({ WalletPage }) => <WalletPage address={asked} />) };
+  }
+  return undefined;
+}
+
+/** width: of the old page. Without its scroll bar it would wrap differently, and "Back" would find another place. */
+interface Drawn { at: string; url: URL; page: ReactNode; width: number; arrived?: true }
+/** here: the page that the router shows. */
+interface State { here?: string; drawn: Drawn[]; failed?: Failed }
+
+/** The router did not get to them. */
+const dropEarly = (s: State): State => ({ ...s, drawn: s.drawn.filter(({ arrived }) => arrived) });
+const stays = (here?: string) => ({ at, arrived }: Drawn) => !arrived || at === here;
+
+/** early: its address, until the router gets to it. */
+function Inside({ early, children }: { early?: URL; children: ReactNode }) {
+  const here = useMemo(() => ({ drawn: [], early }), [early]);
+  return <HereContext value={here}>{children}</HereContext>;
+}
+interface SheetProps {
+  early?: URL;
+  /** The width to keep while another early page is over this one. */
+  under?: number;
+  onError: (error: unknown) => void;
+  children: ReactNode;
+}
+/** A class, because only a class can catch an error and look at the page right before it changes. */
+class Sheet extends Component<SheetProps> {
+  state = { failed: false };
+  box = createRef<HTMLDivElement>();
+  static getDerivedStateFromError = () => ({ failed: true });
+  componentDidCatch(error: unknown) { this.props.onError(error); }
+  /** The page's own scroll becomes the window's. */
+  getSnapshotBeforeUpdate({ early }: SheetProps) { return early && !this.props.early ? this.box.current?.scrollTop ?? null : null; }
+  componentDidUpdate(...[, , top]: [SheetProps, object, number | null]) {
+    if (top !== null) window.scrollTo({ top, behavior: 'instant' });
+  }
+  render() {
+    const { early, under, children } = this.props;
+    return !this.state.failed && (
+      <div ref={this.box} className={early && 'ti-early'} inert={!!under} style={{ width: under }}><Inside early={early}>{children}</Inside></div>
+    );
+  }
+}
+
+export function Early({ children }: { children: ReactNode }) {
+  const [{ here, drawn, failed }, setState] = useState<State>({ drawn: [] });
+  const pathname = usePathname();
+  /** What the router is asking the server for. */
+  const next = useRef<string>(undefined);
+
+  // Before the effects of the page: its search field asks to warm up there.
+  useLayoutEffect(() => onNavigate({
+    warm: () => void Promise.all([token(), wallet()]).catch(() => {}),
+    open(href) {
+      const url = href === undefined ? undefined : new URL(href, window.location.href);
+      const page = url?.origin === window.location.origin ? pageOf(url) : undefined;
+      next.current = page?.at;
+      // The early page waits for the router together with the user, unless the router stays where it is.
+      if (!page && url && url.pathname !== window.location.pathname) return;
+      setState((s) => (!page || page.at === s.here ? dropEarly(s) : s));
+      page?.draw().then((view) => {
+        if (next.current !== page.at) return;
+        const drawing = { at: page.at, url: url!, page: view, width: document.documentElement.clientWidth };
+        setState((s) => (page.at === s.here || s.drawn.some(({ at, arrived }) => at === page.at && !arrived) ? s
+          : { ...s, drawn: [...dropEarly(s).drawn.filter(stays(s.here)), drawing] }));
+      }, () => {});   // the router loads the same files, and its error is the one to show
+    },
+  }), []);
+
+  const arrive = useCallback((at: string) => {
+    next.current = undefined;
+    setState((s) => ({ here: at, drawn: s.drawn.filter((one) => one.at === at).map((one) => ({ ...one, arrived: true })) }));
+    return () => setState((s) => (s.here === at ? { ...s, here: undefined } : s));
+  }, []);
+  // The router got to another page: "not found", an error or a page that the browser does not draw.
+  useLayoutEffect(() => {
+    next.current = undefined;
+    setState(dropEarly);
+  }, [pathname]);
+  // Not on leaving: in development React runs every effect twice.
+  useEffect(() => setState((s) => ({ ...s, drawn: s.drawn.filter(stays(s.here)) })), [here]);
+
+  const shown = drawn.filter(stays(here));
+  const early = shown.find(({ arrived }) => !arrived);
+  const addresses = shown.map(({ at }) => at).join(' ');
+  const sent = useMemo(() => ({ drawn: addresses.split(' '), arrive, failed }), [addresses, arrive, failed]);
+  return (
+    <>
+      {/* The old page stays in place under the early one, so that "Back" finds it scrolled as it was. */}
+      <div inert={!!early} style={{ width: early?.width }}><HereContext value={sent}>{children}</HereContext></div>
+      {shown.map(({ at, url, page, arrived }) => (
+        // If an early page fails, the router's own page is drawn in its turn.
+        <Sheet
+          key={at} early={arrived ? undefined : url} under={arrived && early?.width}
+          onError={(error) => setState((s) => ({ ...s, drawn: s.drawn.filter((one) => one.at !== at), failed: arrived && { at, error } }))}
+        >{page}</Sheet>
+      ))}
+    </>
+  );
+}

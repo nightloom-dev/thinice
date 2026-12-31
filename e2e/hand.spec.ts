@@ -28,12 +28,14 @@ test("hand: the amount is written with strokes, the text stays the same, nothing
   // "$" and "k" alone take more than one stroke each, and at most one is begun.
   expect(back.ahead).toBeGreaterThan("$852back".length);
   await expect(heading.locator(".ti-hand, [data-hand]")).toHaveCount(0);
-  expect(await heading.locator("[data-ink='word']").evaluate((el) => getComputedStyle(el).webkitTextFillColor)).toBe("rgb(35, 80, 208)");
+  expect(await heading.locator("[data-ink='word']", { hasText: "back" }).evaluate((el) => getComputedStyle(el).webkitTextFillColor)).toBe("rgb(35, 80, 208)");
 });
 
 test("hand: a press puts everything in its place at once", async ({ page }) => {
   await mockApi(page);
   await page.goto(tokenUrl());
+  // The answer, not the phrase before it: its strokes are in the HTML from the server.
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$852 back");
   await expect(page.locator("h1 .ti-hand").first()).toBeAttached();
   await page.keyboard.press("Shift");
   expect(await page.locator("h1 .ti-hand").count()).toBe(0);

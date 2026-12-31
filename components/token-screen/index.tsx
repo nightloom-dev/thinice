@@ -1,8 +1,8 @@
 'use client';
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { EXACT_QUOTE_DELAY_MS } from '../../lib/thresholds';
 import type { ExplainResponse, SimulateResponse, StressResponse } from '../../src/contracts';
+import { useEarly, useQuery } from '../early/here';
 import { lastStep } from '../ink/chart.tsx';
 import { load } from '../load';
 import { onPost, readPost } from '../post-memo';
@@ -17,7 +17,8 @@ interface Address { amountUsd: number; own?: Plan }
 
 /** The URL is newer than initialAmountUsd: the user's own scenario changes it without the server. */
 export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) {
-  const query = useSearchParams();
+  const query = useQuery();
+  const early = useEarly();
   const read = (params: Pick<URLSearchParams, 'get'>): Address =>
     ({ amountUsd: readAmount(params.get('amount')) ?? initialAmountUsd, own: readPlan(params.get('own'), lastStep) });
   const [opened, setOpened] = useState(() => read(query));
@@ -39,7 +40,7 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
   /** `from` is the URL it will replace. */
   const late = useRef<{ from: string; url: URL; timer: ReturnType<typeof setTimeout> }>(undefined);
   /** The URL a started navigation is leaving: until it changes, any write would cancel that navigation. */
-  const left = useRef<string>(undefined);
+  const left = useRef(early && window.location.href);
   function keep(plan: Plan | undefined, amountUsd = state.amountUsd) {
     setOwn(plan);
     const from = window.location.href;
@@ -95,6 +96,11 @@ export function TokenScreen({ coinType, initialAmountUsd }: { coinType: string; 
       document.removeEventListener('click', click, true);
     };
   }, [initialAmountUsd]);
+
+  // While the page was early, nothing could be written: the URL was still the one of the previous page.
+  useEffect(() => {
+    if (!early && JSON.stringify(own) !== JSON.stringify(opened.own)) keep(own);
+  }, [early]);
 
   function reopen(next: Address) {
     drop();

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { CurveResponse } from '../../src/contracts';
 import { LOFI } from '../../src/contracts/network';
+import { useEarly } from '../early/here';
 import { askReports, load } from '../load';
 import { remember } from '../watch/checks';
 import { model, type ScreenState } from './model';
@@ -32,7 +33,9 @@ export function useReports(coinType: string, amountUsd: number) {
   }, [coinType, attempt]);
 
   // The curve returns the same code for a coin without decimals.
-  if (['TOKEN_NOT_FOUND', 'INVALID_INPUT'].includes(state.token.error?.code ?? '')) notFound();
+  const lost = ['TOKEN_NOT_FOUND', 'INVALID_INPUT'].includes(state.token.error?.code ?? '');
+  // "Not found" names the address of the router: an early page waits for it.
+  if (!useEarly() && lost) notFound();
 
   const { recurve } = model(state);
   const askedWider = useRef(false);
@@ -47,5 +50,5 @@ export function useReports(coinType: string, amountUsd: number) {
     setState((s) => ({ ...s, token: {}, curve: {}, clusters: {}, wider: undefined }));
     setAttempt((n) => n + 1);
   };
-  return { state, setState, retry };
+  return { state: lost ? { ...state, token: {}, curve: {}, clusters: {} } : state, setState, retry };
 }

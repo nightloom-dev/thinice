@@ -32,14 +32,12 @@ test("a trade is mentioned in the placeholder, the aria-label and the 'not under
 
 describe('kinds of answers', () => {
   test.each([
-    [{ kind: 'token', coinType: COIN, amountUsd: 500 }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
-    [{ ...post, coinType: COIN }, `/t/${encodeURIComponent(COIN)}?amount=500`, COIN],
-    [{ kind: 'wallet', address: '0xa1' }, '/w/0xa1', '0xa1'],
-    [{ kind: 'trade', digest: '9xYz' }, '/w/tx/9xYz', '9xYz'],
-  ] as const)('%o is a transition, the address is visible', (result, href, address) => {
+    [{ kind: 'token', coinType: COIN, amountUsd: 500 }, `/t/${encodeURIComponent(COIN)}?amount=500`],
+    [{ ...post, coinType: COIN }, `/t/${encodeURIComponent(COIN)}?amount=500`],
+    [{ kind: 'wallet', address: '0xa1' }, '/w/0xa1'],
+    [{ kind: 'trade', digest: '9xYz' }, '/w/tx/9xYz'],
+  ] as const)('%o is a transition', (result, href) => {
     expect(hrefFor(result)).toBe(href);
-    expect(done(result)).toContain(`href="${href}"`);
-    expect(text(done(result))).toContain(address);
   });
 
   test('choose: at most five, each with an address, liquidity and age; no source or time', () => {
@@ -75,10 +73,6 @@ describe('kinds of answers', () => {
   test('a cut post without a token: it says that only the start was read', () => {
     expect(text(done({ ...post, coinType: null, truncated: true }))).toContain('Only its beginning was read');
     expect(text(done({ ...post, coinType: null }))).not.toContain('Only its beginning was read');
-  });
-
-  test('loading', () => {
-    expect(text(html(<ResolveAnswer answer={{ status: 'loading' }} />))).toBe('Loading answer…');
   });
 
   test.each([

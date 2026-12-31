@@ -1,17 +1,9 @@
 import { isValidSuiAddress } from '@mysten/sui/utils';
 import { notFound } from 'next/navigation';
-import { TopBar } from '../../../components/top-bar';
-import { WalletScreen } from '../../../components/wallet';
+import { WalletPage } from '../../../components/wallet/page';
 
-export default async function WalletPage({ params, searchParams }: {
-  params: Promise<{ address: string }>; searchParams: Promise<{ tab?: string | string[] }>;
-}) {
-  const [{ address }, { tab }] = await Promise.all([params, searchParams]);
+export default async function Wallet({ params }: { params: Promise<{ address: string }> }) {
+  const { address } = await params;
   if (!isValidSuiAddress(address)) notFound();
-  return (
-    <div className="ti-page frame">
-      <TopBar />
-      <main><WalletScreen key={address} address={address} tab={tab} /></main>
-    </div>
-  );
+  return <WalletPage address={address} />;
 }

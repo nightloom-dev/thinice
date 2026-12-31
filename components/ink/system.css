@@ -26,7 +26,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-btn-sm { height: var(--control); padding: 0 var(--space-3); }
 .ti-btn:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .ti-btn-primary { padding: 0 28px; background: var(--ink); color: var(--on-ink); font-weight: 600; }
-.ti-btn-primary:hover { box-shadow: none; background: var(--ink-soft); border-color: var(--ink-soft); }
+/* After a tap a phone keeps :hover, and the button would stay pale for the whole wait. */
+@media (hover: hover) { .ti-btn-primary:hover { box-shadow: none; background: var(--ink-soft); border-color: var(--ink-soft); } }
 .ti-page a.ti-btn, .ti-page a.ti-btn:hover { color: var(--ink); }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); }
 .ti-btn:disabled { background: var(--paper); color: var(--ink-soft); border-style: dashed; box-shadow: none; cursor: not-allowed; }

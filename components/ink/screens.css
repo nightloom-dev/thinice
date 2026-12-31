@@ -1,5 +1,8 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* A page drawn before the router gets to it. The old one keeps its place under it. */
+.ti-early { position: fixed; z-index: 10; inset: 0; overflow: hidden auto; overscroll-behavior: contain; background: var(--paper); }
+html:has(.ti-early) { overflow: hidden; }
 /* What gets the focus never ends up under the pinned bar. */
 main :is(a, button, input, select) { scroll-margin-top: calc(var(--bar) + 12px); }
 h1, h2, h3, p, dl, dd, ul, ol, pre, figure, blockquote { margin: 0; padding: 0; }
@@ -375,7 +378,9 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .lens { flex: none; width: 24px; height: 24px; }
 .lens path { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: square; }
 .q-kind { flex: none; margin-right: -6px; color: var(--ink-soft); }
-.q input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: 700; text-overflow: ellipsis; }
+.q-in { position: relative; flex: 1; min-width: 0; height: 100%; font-weight: 700; }
+.q input { width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: inherit; text-overflow: ellipsis; }
+.q .ti-asked { position: absolute; inset: 0; align-content: center; }
 .q input::placeholder { color: var(--ink-soft); opacity: 1; font-weight: 400; }
 .q kbd { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); font: inherit; font-size: 16px; }
 .q-back { flex: none; font-size: 46px; line-height: .6; white-space: nowrap; }
@@ -457,6 +462,14 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 :is(.hint, .ti-topbar .drop) code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
 
 .big.find { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); max-width: 920px; margin-top: var(--space-4); }
+/* The question that the pen underlines lies exactly over the one in the field, in one line. */
+.ti-asked { display: grid; grid-template-columns: fit-content(100%); min-width: 0; pointer-events: none; }
+.ti-asked > span { position: relative; min-width: 0; }
+.ti-asked > span > span { display: block; overflow: hidden; white-space: nowrap; visibility: hidden; }
+.ti-asked .ti-mark { --wide: 3px; left: -1%; width: 102%; top: .3em; }
+.big :is(.ti-input, .ti-asked) { grid-area: 1 / 1; }
+.big .ti-asked { padding: 10px 15px; }
+.big:has(.ti-asked) .ti-input { white-space: nowrap; }
 .big .ti-input { margin: 0; padding-block: 9px; resize: none; overflow: hidden; white-space: pre-wrap; }
 .tries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); max-width: 920px; margin-top: var(--space-2); }
 .demo { display: block; margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--line); text-decoration: none; }
@@ -465,7 +478,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .demo-sums { display: flex; flex-wrap: wrap; gap: var(--space-3) calc(var(--space-5) * 2); margin-top: var(--space-3); }
 @media (max-width: 600px) {
   .big.find, .tries { grid-template-columns: minmax(0, 1fr); }
-  .big .ti-input { font-size: 18px; line-height: 38px; }
+  .big :is(.ti-input, .ti-asked) { font-size: 18px; line-height: 38px; }
 }
 
 .card { width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }

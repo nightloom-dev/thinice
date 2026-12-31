@@ -114,7 +114,7 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
     /** Search in the bar: typed, pressed Enter, the response arrived. */
     seek: async (result: ResolveResult) => {
       found = result;
-      const field = all('q')[0]!.childNodes.find((el) => el.nodeName === 'INPUT')!;
+      const field = all('q-in')[0]!.childNodes.find((el) => el.nodeName === 'INPUT')!;
       on(field, 'onFocus', {});
       on(field, 'onChange', { target: { value: 'x' } });
       on(all('find')[0]!, 'onSubmit', { preventDefault() {} });

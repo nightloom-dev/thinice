@@ -1,5 +1,5 @@
 // Reported by the screen: neither the ticker nor the amount on the ruler can be read from the URL.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { stored } from '../stored';
 
 export interface Opened {
@@ -22,12 +22,10 @@ const isChecked = (v: unknown): v is Checked => {
 };
 export const lately = stored('checked', isChecked);
 
-let now: Opened | undefined;
+/** Two at once while the browser draws the next page over the old one: the last one is on the screen. */
+let screens: { opened?: Opened }[] = [];
 const listeners = new Set<() => void>();
-function tell(next: Opened | undefined) {
-  now = next;
-  listeners.forEach((notify) => notify());
-}
+const tell = () => listeners.forEach((notify) => notify());
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
   return () => void listeners.delete(notify);
@@ -35,17 +33,23 @@ const subscribe = (notify: () => void) => {
 
 export function useOpened(next: Opened | undefined) {
   const key = JSON.stringify(next);
+  const screen = useRef<{ opened?: Opened }>({});
   useEffect(() => {
-    const opened = key ? JSON.parse(key) as Opened : undefined;
-    tell(opened);
+    const { current } = screen;
+    screens.push(current);
+    return () => {
+      screens = screens.filter((one) => one !== current);
+      tell();
+    };
+  }, []);
+  useEffect(() => {
+    const opened = screen.current.opened = key ? JSON.parse(key) as Opened : undefined;
+    tell();
     const { coin, back, own } = opened ?? {};
     const settled = coin && typeof back === 'number' && !own
       ? setTimeout(() => lately.keep((all) => [{ ...coin, backUsd: back }, ...all.filter(({ coinType }) => coinType !== coin.coinType)].slice(0, remembered)), settledMs)
       : undefined;
-    return () => {
-      clearTimeout(settled);
-      tell(undefined);
-    };
+    return () => clearTimeout(settled);
   }, [key]);
 }
-export const useNowOpened = () => useSyncExternalStore(subscribe, () => now, () => undefined);
+export const useNowOpened = () => useSyncExternalStore(subscribe, () => screens.at(-1)?.opened, () => undefined);

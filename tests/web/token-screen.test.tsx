@@ -1379,15 +1379,12 @@ describe('map link and another coin', () => {
   });
 
   test('the triangle at the coin moves focus to the search field in the header', () => {
+    // Of its own page: the old one can still be under it.
     const focus = vi.fn();
-    vi.stubGlobal('document', { querySelector: (path: string) => (path === '.ti-topbar input' ? { focus } : null) });
-    try {
-      const phrase = elements(() => TokenView({ ...handlers, state: state() })).find((e) => e.type === Verdict)!;
-      const button = elements(() => phrase.props.title as ReactNode).find((e) => e.props['aria-label'] === 'Check another token')!;
-      button.props.onClick!({} as never);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const page = { querySelector: (path: string) => (path === '.ti-topbar input' ? { focus } : null) };
+    const phrase = elements(() => TokenView({ ...handlers, state: state() })).find((e) => e.type === Verdict)!;
+    const button = elements(() => phrase.props.title as ReactNode).find((e) => e.props['aria-label'] === 'Check another token')!;
+    button.props.onClick!({ currentTarget: { closest: (path: string) => (path === '.ti-page' ? page : null) } } as never);
     expect(focus).toHaveBeenCalledOnce();
   });
 });

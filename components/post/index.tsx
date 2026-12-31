@@ -62,10 +62,10 @@ export function PostScreen() {
       const { coinType, amountUsd } = result;
       return check({ text, claims: result.kind === 'post' ? result.claims : undefined, coin: { coinType, amountUsd } });
     }
+    const href = result && hrefFor(result);
+    if (href) return router.push(href);
     setChecked(null);
     setAnswer(next.status === 'done' ? { ...next, text } : next);
-    const href = result && hrefFor(result);
-    if (href) router.push(href);
   }
 
   function pick(coinType: string) {

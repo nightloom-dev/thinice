@@ -561,7 +561,7 @@ describe('nothing found', () => {
     await expect(coin('LOFI')).rejects.toMatchObject(none);
     await expect(coin('0x12')).rejects.toMatchObject(none);
     await expect(coin(encodeURIComponent(LOFI))).resolves.toMatchObject({ coinType: LOFI });
-    const wallet = (address: string) => WalletPage({ params: Promise.resolve({ address }), searchParams: Promise.resolve({}) });
+    const wallet = (address: string) => WalletPage({ params: Promise.resolve({ address }) });
     await expect(wallet('0x12')).rejects.toMatchObject(none);
     await expect(wallet(WALLET)).resolves.toBeTruthy();
   });

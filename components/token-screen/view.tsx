@@ -176,7 +176,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
       )}{' '}
       <span className="ti-pick ti-pick-coin">
         {symbol}<Triangle />
-        <button type="button" aria-label="Check another token" onClick={() => document.querySelector<HTMLElement>('.ti-topbar input')?.focus()} />
+        <button type="button" aria-label="Check another token" onClick={({ currentTarget }) => currentTarget.closest('.ti-page')?.querySelector<HTMLElement>('.ti-topbar input')?.focus()} />
       </span>
     </>
   );
