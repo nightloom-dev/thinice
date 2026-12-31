@@ -1,5 +1,8 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* A page drawn before the router gets to it. The old one keeps its place under it. */
+.ti-early { position: fixed; z-index: 10; inset: 0; overflow: hidden auto; overscroll-behavior: contain; outline: 0; background: var(--paper); }
+html:has(.ti-early) { overflow: hidden; }
 /* What gets the focus never ends up under the pinned bar. */
 main :is(a, button, input, select) { scroll-margin-top: calc(var(--bar) + 12px); }
 h1, h2, h3, p, dl, dd, ul, ol, pre, figure, blockquote { margin: 0; padding: 0; }
@@ -92,7 +95,6 @@ div.ti-scenario { cursor: default; } div.ti-scenario:hover span:first-child { te
 .detail .strip-go .ti-btn:not(.ti-btn-sm) { height: auto; min-height: var(--control-lg); white-space: normal; }
 .check.old > :not(.slip, .from-post), .slip.old { --pen: var(--ink-soft); }
 .ti-notice + .check { margin-top: var(--space-4); }
-main > .check .print-headline > br:has(+ .ti-busy) { display: none; }
 main > .check .ti-busy.ti-pen { margin-left: .2em; font-size: .58em; }
 @container (max-width: 870px) {
   main > .check .print-headline { min-height: 3.7em; }
@@ -107,10 +109,12 @@ main > .check > .main .print-lead { min-height: calc(3 * 1.35em + 8px); }
 @container (max-width: 640px) { main > .check > .main .print-lead { min-height: calc(4 * 1.35em + 8px); } }
 @container (max-width: 452px) { main > .check > .main .print-lead { min-height: calc(6 * 1.35em + 8px); } }
 @container (max-width: 344px) { main > .check > .main .print-lead { min-height: calc(7 * 1.35em + 8px); } }
+/* What is checked now stands in the room of the verdict, above it only the word of the preliminary one. */
+.level[data-room] { min-height: 0; } .level + .ti-boxes { margin-top: var(--space-2); }
 /* Room for the longest verdict with the worst case (token-screen.test.tsx counts the lines). */
 .under { min-height: 5lh; }
-@media (max-width: 519px), (min-width: 861px) and (max-width: 874px) { .under { min-height: 6lh; } }
-@media (max-width: 376px) { .under { min-height: 7.1lh; } }
+@media (max-width: 545px), (min-width: 861px) and (max-width: 900px) { .under { min-height: 6lh; } }
+@media (max-width: 395px) { .under { min-height: 7.1lh; } }
 @media (max-width: 344px) { .under { min-height: 8.1lh; } }
 /* Six rows, up to two reasons with “Try again” and two links with their margins, 12 + 18 + 24
    (token-screen.test.tsx counts the lines). */
@@ -232,11 +236,17 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .post-ask.find .ti-input { height: auto; min-height: calc(3lh + 20px); max-height: calc(10lh + 20px); overflow-y: auto; field-sizing: content; }
 .post-ask > .hint { position: static; grid-column: 1 / -1; max-height: none; overflow: visible; padding: 0; border: 0; }
 .post-ask + .post { margin-top: var(--space-5); }
+/* The bold word needs more room: the field next to the button would grow when the answer comes. */
+.post-ask > .ti-btn { min-width: 124px; }
 .post-from { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 48px; } .post-from .ti-pen { line-height: 48px; }
+/* The phrase of the wait on a line of its own. */
+p.ti-busy { position: relative; width: max-content; } p.ti-busy > .ti-progress { top: auto; bottom: 0; height: .5em; }
 :is(.post-title, .post-sum) { display: grid; grid-template-columns: minmax(0, 1fr); }
-:is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; } :is(.post-from, .post-title, .post-sum) > .held { visibility: hidden; }
+:is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; }
 :is(.post-from, .post-title) .pen-value { line-height: .5; vertical-align: -.1em; } .post-title .pen-value { font-size: 1.4em; }
 .tw-line { white-space: pre-line; overflow-wrap: anywhere; }
+/* The post before its claims are known: the first line is where the first claim will be. */
+.post ul:empty + .tw-line { padding-top: 14px; }
 .tw-line.is-long { font-size: 24px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 /* The space after a word belongs to its stroke, so the strokes of a quote meet. */
 .tw .ti-struck { max-width: 100%; white-space: break-spaces; }
@@ -263,18 +273,21 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .wallet > :is(.ti-holdings-box, .wallet-find) { margin-top: var(--space-4); }
 .wallet .ti-holdings :is(thead, tbody), .wallet .ti-holdings { display: block; }
 .wallet .ti-holdings tr { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 0 var(--space-3); align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.wallet .ti-holdings tr > * { width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+.wallet .ti-holdings tr > * { width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; } .wallet .ti-holdings td.ti-pen { white-space: nowrap; }
 .wallet .ti-holdings tbody th { display: contents; }
-.wallet .ti-holdings th > a { display: flex; align-items: center; min-height: var(--control); }
+.wallet .ti-holdings th > :is(a, span) { display: flex; align-items: center; min-height: var(--control); }
 .wallet .ti-holdings code { font: 400 16px/1.35 var(--font-print); color: var(--ink-soft); } .wallet .ti-holdings th > code { grid-area: 2 / 1 / 3 / -1; }
+/* --n is the width of the amount in ems: a large one gets smaller, it is never wrapped. */
 @container not (max-width: 620px) {
   .wallet .ti-holdings tbody tr { grid-template-rows: auto 1fr; }
+  .wallet .ti-holdings td.ti-pen { font-size: min(38px, calc((100cqw - 3 * var(--space-3)) / 5 / var(--n))); }
   .wallet .ti-holdings-why th > code { grid-column-end: 4; align-self: start; }
   .wallet .ti-holdings-why tbody td:nth-child(4) { grid-area: 1 / 4 / 3 / 5; align-self: start; padding-top: calc((var(--control) - 1lh) / 2); }
 }
 @container (max-width: 620px) {
   .wallet .ti-holdings tr { grid-template-columns: 1.2fr 1fr 1fr; gap: 0 10px; }
-  .wallet .ti-holdings-why :is(th, td):nth-child(4) { display: block; grid-column: 1 / -1; }
+  .wallet .ti-holdings-why :is(th, td):nth-child(4) { display: grid; grid-column: 1 / -1; }
+  .wallet .ti-holdings td.ti-pen { font-size: min(34px, calc((100cqw - 20px) / 3.2 / var(--n))); }
   .wallet .ti-holdings-why thead th:nth-child(4) { display: none; }
   .wallet .ti-holdings th > code { grid-row: 3 / 4; }
 }
@@ -294,7 +307,20 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .wallet .ti-holdings td:last-child { white-space: pre-line; }
 .wallet .ti-holdings-more { grid-column: 1 / -1; } .ti-holdings-more summary { padding: 11px 0; cursor: pointer; }
 .ti-holdings-more li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); } .ti-holdings-more a { display: flex; align-items: center; min-height: var(--control); }
-.wallet > .ti-verdict + .fine { max-width: none; }
+.wallet > .in-hand + .fine { max-width: none; }
+/* The amounts come later than the page, so there is room for $9,999,999 on the line of "shows", and on a wide screen for what
+   comes back too. The words of the map come later as well: "wallets sell first," is one line. */
+@container (max-width: 321px) { :is(.in-hand, .holders) .ti-long.print-headline { --h: 11.2cqw; } }
+/* The longest sentence is one line on a laptop. */
+@container (min-width: 1150px) { .in-hand .print-lead { font-size: min(22px, 1.77cqw); } }
+/* On a phone the phrase is as wide as the screen. */
+@container (max-width: 560px) { .in-hand .ti-busy.ti-pen { font-size: min(2.05em, calc(98cqw / var(--n))) !important; } }
+@container not (max-width: 870px) {
+  .in-hand .ti-long.print-headline { --h: min(7.2cqw, 82px); }
+  /* The phrase is on that line as well: small, behind the empty line or behind an amount that is longer. */
+  .in-hand .ti-shown { position: relative; display: inline-block; } .in-hand .print-headline .ti-blank { width: 4.7em; }
+  .in-hand .ti-busy.ti-pen { left: calc(max(100%, 7.58em) + .3em); margin-top: .98em; font-size: .62em; }
+}
 
 .trade .outs .print-text { margin-top: var(--space-3); }
 .receipt { width: min(100%, 780px); border-collapse: collapse; text-align: left; }
@@ -374,7 +400,9 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .lens { flex: none; width: 24px; height: 24px; }
 .lens path { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: square; }
 .q-kind { flex: none; margin-right: -6px; color: var(--ink-soft); }
-.q input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: 700; text-overflow: ellipsis; }
+.q-in { position: relative; flex: 1; min-width: 0; height: 100%; font-weight: 700; }
+.q input { width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-weight: inherit; text-overflow: ellipsis; }
+.q .ti-asked { position: absolute; inset: 0; align-content: center; }
 .q input::placeholder { color: var(--ink-soft); opacity: 1; font-weight: 400; }
 .q kbd { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); font: inherit; font-size: 16px; }
 .q-back { flex: none; font-size: 46px; line-height: .6; white-space: nowrap; }
@@ -395,6 +423,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .ti-topbar .drop li { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
 .ti-topbar .drop li a { display: block; min-height: 44px; text-decoration: none; }
 .purse { position: relative; flex: none; margin-left: auto; }
+/* The address comes after the page: the field next to the button keeps its width. */
+.has-wallet .p-text { min-width: 6.4em; } .has-wallet .if-none, :root:not(.has-wallet) .if-wallet { display: none; }
 .p-btn { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 18px; border: 2px solid var(--ink); background: var(--paper); font-size: 19px; white-space: nowrap; cursor: pointer; }
 .g-purse { flex: none; width: 28px; height: 24px; }
 .g-purse path { fill: none; stroke: currentColor; stroke-width: 2.2; }
@@ -428,6 +458,9 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
   .q { gap: 0 8px; height: 50px; padding: 0 10px; font-size: 18px; }
   .lens { width: 22px; }
   .q-kind, .q-back .ti-back, .hit em { display: none; }
+  /* The server doesn't know the width, so the short hint of a phone is here until the scripts run. */
+  .q-in:has(> [placeholder^="Paste"])::before { content: "Search"; content: "Search" / ""; position: absolute; inset: 0; align-content: center; color: var(--ink-soft); font-weight: 400; }
+  .q-in > [placeholder^="Paste"]::placeholder { opacity: 0; }
   .q-back { font-size: 38px; }
   .p-btn { height: 50px; }
   .ti-topbar:has(.find.is-deep) .ti-wordmark, .ti-topbar:has(.find.is-on) :is(.ti-wordmark, .purse), .find.is-deep:not(.is-on) .lens { display: none; }
@@ -456,6 +489,14 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 :is(.hint, .ti-topbar .drop) code { display: block; font: inherit; color: var(--ink-soft); overflow-wrap: anywhere; }
 
 .big.find { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); max-width: 920px; margin-top: var(--space-4); }
+/* The question that the pen underlines lies exactly over the one in the field, in one line. */
+.ti-asked { display: grid; grid-template-columns: fit-content(100%); min-width: 0; pointer-events: none; }
+.ti-asked > span { position: relative; min-width: 0; }
+.ti-asked > span > span { display: block; overflow: hidden; white-space: nowrap; visibility: hidden; }
+.ti-asked .ti-mark { --wide: 3px; left: -1%; width: 102%; top: .3em; }
+.big :is(.ti-input, .ti-asked) { grid-area: 1 / 1; }
+.big .ti-asked { padding: 10px 15px; }
+.big:has(.ti-asked) .ti-input { white-space: nowrap; }
 .big .ti-input { margin: 0; padding-block: 9px; resize: none; overflow: hidden; white-space: pre-wrap; }
 .tries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); max-width: 920px; margin-top: var(--space-2); }
 .demo { display: block; margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--line); text-decoration: none; }
@@ -464,7 +505,7 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .demo-sums { display: flex; flex-wrap: wrap; gap: var(--space-3) calc(var(--space-5) * 2); margin-top: var(--space-3); }
 @media (max-width: 600px) {
   .big.find, .tries { grid-template-columns: minmax(0, 1fr); }
-  .big .ti-input { font-size: 18px; line-height: 38px; }
+  .big :is(.ti-input, .ti-asked) { font-size: 18px; line-height: 38px; }
 }
 
 .card { width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
@@ -478,6 +519,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 @media (max-width: 600px) { .card { width: 100%; max-width: 100%; border-inline: 0; } .card-picture { box-sizing: content-box; margin-inline: -24px; border-inline: 0; } }
 .card-text { min-height: 2.7em; overflow-wrap: anywhere; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+/* As high without the note of the first figure as with it. */
+@media (min-width: 680px) { .figures { grid-auto-rows: minmax(115px, auto); } }
 
 .blank { display: inline-block; height: .9em; border-bottom: 3px solid var(--ink); vertical-align: -.12em; }
 .ti-verdict .is-busy.ti-pen { font-size: .58em; line-height: .5; vertical-align: 0; margin-left: .2em; }
@@ -587,10 +630,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
   .watching .ti-log :is(th, td) { width: auto; border: 0; } .watching .ti-log thead td { display: none; }
   .watching .ti-log .ti-log-do { grid-column: 2 / -1; width: auto; padding-top: 0; }
 }
-/* Room for the longest phrase. Pen words shrunk to one line keep the height of the big ones. */
+/* Room for the longest phrase. */
 @container (max-width: 1110px) { .watching .print-lead { min-height: 2lh; } }
-@container (max-width: 870px) { .watching .ti-say.ti-pen-tilt { height: calc(1.428 * max(40px, 9.6cqw) - .34em); } }
-@container (max-width: 560px) { .watching .ti-say.ti-pen-tilt { height: calc(1.64 * max(40px, 9.6cqw) - .3em); } }
 @container (max-width: 465px) { .watching .print-lead { min-height: 3lh; } }
 @container (max-width: 310px) { .watching .print-lead { min-height: 4lh; } }
 :is(.watching, .after, .explained):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }
@@ -604,6 +645,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .log.is-receipt .is-now th small { display: block; margin-top: 4px; letter-spacing: 0; } .log.is-receipt .went .ti-tick { width: 24px; height: 28px; margin: -4px 0 0 10px; }
 .stale { margin-bottom: var(--space-4); padding-top: 0; }
 .lost-name { overflow-wrap: anywhere; } .lost-name code { font: inherit; }
+/* Keeps the space of what comes with the answer. */
+.held { visibility: hidden; }
 .coins th a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .outs .map-open + .map-open { display: block; width: max-content; margin-top: 16px; }
 @media (max-width: 860px) {

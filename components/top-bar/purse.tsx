@@ -1,11 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import { usePath } from '../early/here';
 import { Button, Triangle } from '../ink/forms';
 import { count, cx, inPen, shortAddress } from '../ink/pen';
-import { type Answer, loadWallet, within } from '../wallet/report';
+import { type Answer, handOf, loadWallet, within } from '../wallet/report';
 import { useNews } from '../watch';
 import { useCoins } from '../watch/store';
 import { useAway } from './use-away';
@@ -13,17 +13,20 @@ import { useAway } from './use-away';
 const pen = (words: string | number) => <span className="ti-pen">{inPen(words)}</span>;
 const soft = (words: string) => <span className="soft">{words}</span>;
 
-function notes({ report, error }: Answer) {
-  if (error) return { hand: soft('not checked'), trades: soft('not checked') };
-  if (!report) return { hand: soft('checking'), trades: soft('checking') };
-  const { positions, unpriced, handUsd, diagnoses, trades, pricesMissing, stamp } = report;
+function coins(answer: Answer) {
+  const hand = handOf(answer);
+  if (!hand) return soft(answer.error ? 'not checked' : 'checking');
+  return hand.positions.length ? pen(hand.handUsd) : soft(hand.unpriced.length ? 'not checked' : 'no coins');
+}
+
+function habits({ report, error }: Answer) {
+  if (!report) return soft(error ? 'not checked' : 'checking');
+  const { diagnoses, trades, pricesMissing, stamp } = report;
   const recent = within(stamp, WALLET_PERIODS_DAYS[1]);
   const wrong = diagnoses.filter(recent).length;
+  if (wrong) return pen(count(wrong, 'mistake'));
   const partly = trades ? trades.filter(recent).some(({ checked }) => !checked) : pricesMissing > 0;
-  return {
-    hand: positions.length ? pen(handUsd) : soft(unpriced.length ? 'not checked' : 'no coins'),
-    trades: wrong ? pen(count(wrong, 'mistake')) : soft(partly ? 'not fully checked' : 'no mistakes'),
-  };
+  return soft(partly ? 'not fully checked' : 'no mistakes');
 }
 
 interface Props {
@@ -33,7 +36,7 @@ interface Props {
   onDisconnect?: () => void;
 }
 export function Purse({ address, connect = <Button variant="primary" disabled>Connect wallet</Button>, onDisconnect }: Props) {
-  const path = usePathname();
+  const path = usePath();
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<Answer & { of?: string }>({});
   const box = useRef<HTMLDivElement>(null);
@@ -52,7 +55,7 @@ export function Purse({ address, connect = <Button variant="primary" disabled>Co
   useEffect(() => {
     if (!open || !address || (answer.of === address && !answer.error)) return;
     setAnswer({ of: address });
-    void loadWallet(address).then((next) => setAnswer((last) => (last.of === address ? { of: address, ...next } : last)));
+    void loadWallet(address, (next) => setAnswer((last) => (last.of === address ? { ...next(last), of: address } : last)));
   }, [open, address]);
 
   const tab = open && new URLSearchParams(window.location.search).get('tab');
@@ -60,7 +63,7 @@ export function Purse({ address, connect = <Button variant="primary" disabled>Co
   const row = (href: string, label: string, note?: ReactNode) => (
     <li><Link href={href} prefetch={false} aria-current={href === here ? 'page' : undefined}><span>{label}</span>{note}</Link></li>
   );
-  const { hand, trades } = notes(answer.of === address ? answer : {});
+  const known = answer.of === address ? answer : {};
   const listed = watching > 0 && (news ? pen(`${news} new`) : soft(count(watching, 'coin')));
   return (
     <div
@@ -83,8 +86,8 @@ export function Purse({ address, connect = <Button variant="primary" disabled>Co
       <div className="p-list" id="purse-list" hidden={!open} onClick={(event) => { if ((event.target as Element).closest('a')) setOpen(false); }}>
         {address ? (
           <ul>
-            {row('/w', 'In hand now', hand)}
-            {row('/w?tab=trades', 'How it trades', trades)}
+            {row('/w', 'In hand now', coins(known))}
+            {row('/w?tab=trades', 'How it trades', habits(known))}
             {row('/w?tab=watching', 'Watching', listed)}
           </ul>
         ) : (

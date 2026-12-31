@@ -1,5 +1,11 @@
 @font-face { font-family: "Besley"; src: url("/fonts/besley.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: "Nanum Pen Script"; src: url("/fonts/nanum-pen.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+/* Until Besley comes, or if it never does: a font of the system, as wide and as high as Besley, so the lines stay where they are.
+   Georgia is on Windows and Apple, Noto Serif on Android. */
+@font-face { font-family: "Besley Georgia"; src: local("Georgia"); font-weight: 400 599; size-adjust: 112.3%; ascent-override: 111.3%; descent-override: 37.8%; line-gap-override: 0%; }
+@font-face { font-family: "Besley Georgia"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 600 900; size-adjust: 109.2%; ascent-override: 114.5%; descent-override: 38.9%; line-gap-override: 0%; }
+@font-face { font-family: "Besley Noto"; src: local("Noto Serif"), local("NotoSerif"), local("Noto Serif Regular"), local("NotoSerif-Regular"); font-weight: 400 599; size-adjust: 104.4%; ascent-override: 119.7%; descent-override: 40.7%; line-gap-override: 0%; }
+@font-face { font-family: "Besley Noto"; src: local("Noto Serif Bold"), local("NotoSerif-Bold"); font-weight: 600 900; size-adjust: 111.2%; ascent-override: 112.4%; descent-override: 38.2%; line-gap-override: 0%; }
 :root {
   --paper: #ffffff;
   --ink: #141414;
@@ -8,7 +14,7 @@
   --on-ink: var(--paper);
   --line: var(--ink);
   --focus: var(--ink);
-  --font-print: Besley, "Clarendon LT Std", Rockwell, Georgia, serif;
+  --font-print: Besley, "Besley Georgia", "Besley Noto", "Clarendon LT Std", Rockwell, Georgia, serif;
   --font-pen: "Nanum Pen Script", "Segoe Print", "Bradley Hand", cursive;
   --space-1: 6px;
   --space-2: 12px;

@@ -21,6 +21,10 @@ export const MEANS: Record<Diagnosis['kind'], string> = {
   overpaid_pool: 'Another pool of the pair charges less.',
 };
 
+/** The same in one sentence: until the trades are read, nobody knows which of them were found. */
+export const LOOKING_FOR = 'We look for four mistakes: a buy too large for its pool, a buy right after a fast price rise, '
+  + 'buying again soon after a loss, and a pool that charges more than another one.';
+
 export const WHY: Record<Diagnosis['kind'], (who: 'you' | 'it') => string> = {
   thin_ice: () => 'The buy was large for this pool and pushed its own price up.',
   fomo: (who) => `${who === 'you' ? 'You' : 'It'} bought near the top of the day’s range, right after a fast price rise.`,

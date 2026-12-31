@@ -1,12 +1,13 @@
 'use client';
 // Checks run only while the page is open, and the text says so.
-import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
+import { usePath } from '../early/here';
 import { Button } from '../ink/forms.tsx';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
 import { count, inPen, roundUsd, usd, usdSmall } from '../ink/pen.ts';
-import { Notice, Verdict } from '../ink/text.tsx';
+import { Notice, Verdict, type Wait } from '../ink/text.tsx';
+import { phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { CoinType, tokenHref, utc } from '../ui';
 import { useBusy } from './busy';
@@ -43,7 +44,7 @@ const subscribeListed = (notify: () => void) => {
 export function News() {
   const latest = useCoins()?.find(newsOf);
   const busy = useBusy();
-  const path = usePathname();
+  const path = usePath();
   const hidden = useSyncExternalStore(subscribeListed, () => listed, () => false);
   const [coin, setCoin] = useState<Coin>();
   if (!busy && coin !== latest) setCoin(latest);
@@ -70,6 +71,7 @@ const worth = (check: Snapshot | null): Pick<LogRow, 'pen' | 'print' | 'unit'> =
 const unchecked = ({ boughtAt }: Coin) => (boughtAt ? 'Not checked since you bought' : 'Not checked yet');
 /** The wallet isn't read: coins may have been sold or bought elsewhere. */
 const COUNTED = 'Only buys made on this site. Sales are not subtracted.';
+const KEPT = 'The list is kept only in this browser.';
 
 export function Since({ coin }: { coin: Coin }) {
   const { coinType, amountUsd, boughtAt, was, now } = coin;
@@ -102,15 +104,28 @@ function losses(found: (Difference | null | undefined)[]) {
   return [worse && `rights got worse on ${worse}`, less && `less comes back from ${less}`].filter((words) => words !== 0);
 }
 
+/** In seconds: the browser's list, and one coin whose reports are not in the server's cache. */
+const usual = { list: 1, coin: 11 };
+
+/** The same place for all states of the list: the pen writes over what it has written before. say null: not known yet. */
+function Headline({ about = '', wait, ...verdict }: { about?: string; title: string; say: string | null; reason: ReactNode; wait?: Wait }) {
+  const waits = verdict.say === null;
+  return (
+    <Writing answer={waits ? wait!.say : `watching ${about} ${verdict.say}`} waits={waits} keep cssMs={waits ? phraseMs : undefined} budgetMs={700}>
+      <Verdict {...verdict} wait={wait} />
+    </Writing>
+  );
+}
+
 export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForget }: {
   coins?: Coin[]; progress?: Progress; onCheck?: () => void;
   onStop?: (coinType: string) => void; onClose?: (coinType: string) => void; onForget?: (coinType: string) => void;
 }) {
-  if (!coins) return <Verdict title="Watching" say="reading the list" busy />;
+  if (!coins) return <><Headline title="Watching" say={null} wait={{ say: 'reading the list', line: { usual: [usual.list], got: 0 } }} reason={KEPT} /></>;
   if (!coins.length) {
     return (
       <>
-        <Verdict title="Watching" say="nothing yet" reason="This browser is not watching any coins. Open a coin and press Watch." />
+        <Headline title="Watching" say="nothing yet" reason="This browser is not watching any coins. Open a coin and press Watch." />
         <div className="btns"><Button variant="primary" href="/check">Check a coin</Button></div>
       </>
     );
@@ -124,16 +139,18 @@ export function WatchingList({ coins, progress, onCheck, onStop, onClose, onForg
   const more = moves.length - less;
   // Losses and gains together: name the loss, and call the total "in total" so the two don't conflict.
   const say = losses(rows.map(({ found }) => found))[0] ?? (more ? `more comes back from ${more}` : changed ? `${changed} changed`
-    : quiet ? 'all quiet' : progress ? 'checking them now' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet');
+    : quiet ? 'all quiet' : rows.some(({ found }) => found) ? 'not fully checked' : 'no new check yet');
   // Compared with the last closed news, not with the first check, so the numbers may differ from the pen's.
   const news = coins.flatMap((coin) => newsOf(coin) ?? []);
   const named = losses(news).join(', ');
   const closed = coins.some(({ seen }) => seen);
-  const told = !news.length || (named === say && !closed) ? 'The list is kept only in this browser.'
+  const told = !news.length || (named === say && !closed) ? KEPT
     : !named ? `${count(news.length, 'coin')} changed.` : closed ? `New: ${named}.` : `${named[0]!.toUpperCase()}${named.slice(1)}.`;
+  const busy = !changed && !quiet && !!progress;
   return (
     <>
-      <Verdict title={`Watching ${count(coins.length, 'coin')},`} say={say} busy={!changed && !quiet && !!progress}
+      <Headline about={coins.map(({ coinType }) => coinType).join(' ')} title={`Watching ${count(coins.length, 'coin')},`} say={busy ? null : say}
+        wait={{ say: 'checking them now', line: { usual: coins.map(() => usual.coin), marks: coins.map((_, i) => (i + 1) / coins.length), got: busy ? progress.done : coins.length } }}
         reason={difference === 0 ? told
           : <><b>{usdSmall(difference)} {total < 0 ? 'less' : 'more'}</b> comes back {less > 0 && more > 0 && 'in total '}than at first. {told}</>} />
       <div className="btns"><Button variant="primary" disabled={!!progress} onClick={onCheck}>Check now</Button></div>

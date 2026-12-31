@@ -1,6 +1,6 @@
 // The field of the top bar: sending, cancelling and the list under it. The real react-dom mounts it, requests go to
 // fetch.
-import type { ReactNode } from 'react';
+import { type ReactNode, use, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { lately, type Opened, useNowOpened, useOpened } from '../../components/t
 import { curve, token } from '../../e2e/mocks';
 import { browser, type El } from './dom.ts';
 
-const nav = vi.hoisted(() => ({ push: vi.fn(), path: '/' }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), path: '/', open: undefined as unknown as (page: Promise<string>) => void }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => nav.path }));
 // Next link prefetching needs a real browser.
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
@@ -53,6 +53,12 @@ function Screen({ opened }: { opened?: Opened }) {
   useOpened(opened);
   return null;
 }
+/** Like the real router: the old page stays until the new one has come. */
+function Router() {
+  const [page, setPage] = useState<Promise<string>>();
+  nav.open = setPage;
+  return page ? use(page) : null;
+}
 /** The bar and the screen under it. `opened` is what the screen called itself. */
 function panel(opened?: Opened) {
   const box = tab.doc.createElement('div');
@@ -60,7 +66,7 @@ function panel(opened?: Opened) {
   let now = opened;
   const render = (next = now) => {
     now = next;
-    flushSync(() => root.render(<><Find /><Screen opened={next} /></>));
+    flushSync(() => root.render(<><Find /><Screen opened={next} /><Router /></>));
     flushSync(() => {});   // the screen names itself in an effect: the bar learns about it in the next pass
   };
   render();
@@ -87,6 +93,10 @@ function panel(opened?: Opened) {
     press: (target: El) => flushSync(() => { tab.doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: target })); }),
     field: () => one('INPUT'),
     list: () => box.querySelector('.drop')?.textContent,
+    /** What the pen underlines. */
+    asked: () => box.querySelector('.ti-asked')?.textContent,
+    line: () => box.querySelector('.ti-progress')?.attrs['data-got'],
+    says: () => nodes(box).find((el) => el.attrs.role === 'status')!.textContent,
     kind: () => box.querySelector('.q-kind')?.textContent,
   };
 }
@@ -95,11 +105,39 @@ test('sending from the bar: a transition, the field and the answer are cleared',
   const bar = panel();
   bar.type('0xa1');
   bar.submit();
-  expect(bar.list()).toBeTruthy();
+  expect([bar.asked(), bar.list(), bar.says()]).toEqual(['0xa1', undefined, 'Loading answer…']);
   await reply(0);
   expect(nav.push).toHaveBeenCalledExactlyOnceWith('/w/0xa1');
   expect(bar.value()).toBe('');
-  expect(bar.list()).toBeUndefined();
+  expect([bar.asked(), bar.list(), bar.says()]).toEqual([undefined, undefined, '']);
+});
+
+test('the question stays in the field, underlined, until the page has opened', async () => {
+  const bar = panel();
+  let opens: (text: string) => void;
+  nav.push.mockImplementationOnce(() => nav.open(new Promise((resolve) => { opens = resolve; })));
+  bar.type('0xa1');
+  bar.submit();
+  await reply(0);
+  expect(nav.push).toHaveBeenCalledOnce();
+  expect([bar.value(), bar.asked(), bar.list()]).toEqual(['0xa1', '0xa1', undefined]);
+  bar.submit();
+  bar.press(tab.doc.head);
+  expect([bar.value(), asked]).toEqual(['0xa1', ['0xa1']]);
+  opens!('');
+  await settle();
+  expect([bar.value(), bar.asked(), bar.list()]).toEqual(['', undefined, undefined]);
+});
+
+test('an answer to choose from opens the list, and the line is gone', async () => {
+  answers(() => ({ kind: 'unclear' }));
+  const bar = panel();
+  bar.type('hm');
+  bar.submit();
+  await reply(0);
+  expect(bar.list()).toContain('could not tell what this is');
+  expect(bar.says()).toBe('');
+  expect(bar.line()).toBe('all');
 });
 
 test("no coin has this ticker: the 'nothing found' page; the answer to the question stays under the field", async () => {
@@ -201,12 +239,15 @@ test('an empty field shows examples and tokens, with a word a single row; a pres
   expect(asked).toEqual([]);   // nothing is requested before Enter
 });
 
-test('while waiting for a response a press outside does not hide the list: the answer must be visible', async () => {
+test('while waiting for a response a press outside does not close the field: the answer must be visible', async () => {
+  answers(() => ({ kind: 'unclear' }));
   const bar = panel();
-  bar.type('0xa1');
+  bar.type('hm');
   bar.submit();
   await settle();
   bar.press(tab.doc.head);
+  expect([bar.value(), bar.asked()]).toEqual(['hm', 'hm']);
+  await reply(0);
   expect(bar.list()).toBeTruthy();
 });
 

@@ -26,7 +26,8 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-btn-sm { height: var(--control); padding: 0 var(--space-3); }
 .ti-btn:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .ti-btn-primary { padding: 0 28px; background: var(--ink); color: var(--on-ink); font-weight: 600; }
-.ti-btn-primary:hover { box-shadow: none; background: var(--ink-soft); border-color: var(--ink-soft); }
+/* After a tap a phone keeps :hover, and the button would stay pale for the whole wait. */
+@media (hover: hover) { .ti-btn-primary:hover { box-shadow: none; background: var(--ink-soft); border-color: var(--ink-soft); } }
 .ti-page a.ti-btn, .ti-page a.ti-btn:hover { color: var(--ink); }
 .ti-page a.ti-btn-primary, .ti-page a.ti-btn-primary:hover { color: var(--on-ink); }
 .ti-btn:disabled { background: var(--paper); color: var(--ink-soft); border-style: dashed; box-shadow: none; cursor: not-allowed; }
@@ -62,25 +63,51 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .ti-verdict { container-type: inline-size; }
-.ti-verdict .print-headline { margin: 0; min-height: 2.34em; font-size: clamp(40px, 9.6cqw, 92px); }
+.ti-verdict .print-headline { --h: clamp(40px, 9.6cqw, 92px); margin: 0; min-height: 2.34em; font-size: var(--h); }
 .ti-verdict .ti-pen { display: inline-block; line-height: .5; vertical-align: -.12em; white-space: nowrap; }
 .ti-verdict .print-lead { margin: 26px 0 0; font-size: clamp(18px, 2.3cqw, 22px); }
 .ti-verdict .ti-pen .ti-back { display: inline; line-height: inherit; vertical-align: baseline; }
+/* The words of the pen always fit one line: --n is their width in em, --used the width of the print before them. On a narrow
+   screen they have a line of their own, and smaller ones leave it as high. */
+.ti-verdict .ti-answer { font-size: min(var(--size), calc((100cqw - var(--used)) / var(--n))); }
 @container (max-width: 870px) {
-  .ti-verdict .ti-pen-tilt { display: block; width: max-content; height: .5em; margin-top: .34em; font-size: 1.7em !important; }
+  .ti-verdict .ti-pen-tilt { display: block; width: max-content; height: calc(1.428 * var(--h) - .34em); margin-top: .34em; font-size: min(1.7em, calc(98cqw / var(--n))) !important; }
 }
 @container (max-width: 560px) {
-  .ti-verdict .ti-pen-tilt { margin-top: .3em; font-size: 2.05em !important; }
-  .ti-verdict .ti-wide.ti-pen-tilt { font-size: 1.72em !important; }
+  .ti-verdict .ti-pen-tilt { height: calc(1.64 * var(--h) - .3em); margin-top: .3em; font-size: min(2.05em, calc(98cqw / var(--n))) !important; }
 }
-.ti-long.print-headline { font-size: clamp(36px, 8.6cqw, 82px); }
+.ti-long.print-headline { --h: clamp(36px, 8.6cqw, 82px); }
+/* --n is the width of the line in em, --and what stays as wide when the letters get smaller: the triangles of a coin. */
+.one-line { display: inline-block; max-width: 100%; font-size: clamp(16px, calc((100cqw - var(--and, 0px)) / var(--n)), 1em); overflow-wrap: anywhere; }
+.one-line:has(.ti-pick) { --and: 60px; } .one-line .ti-pick { line-height: inherit; }
+@container (max-width: 560px) { .one-line:has(.ti-pick) { --and: 40px; } }
 .ti-even { display: block; margin-top: 8px; }
 .ti-even .pen-value { font-size: 1.75em; line-height: .5; vertical-align: -.1em; }
-/* --n is the width of the words in ems, so they always fit one line */
+/* On a phone the number has a line of its own, also when it is short: a longer one can come after it. */
+@container (max-width: 452px) { .ti-verdict .ti-even .ti-nowrap { display: block; } }
+/* The form: the page of the answer with empty lines. */
+.ti-blank { position: relative; display: inline-block; width: 2.9em; }
+.ti-blank::after { content: ""; position: absolute; left: 0; right: 0; bottom: .22em; border-bottom: var(--stroke-chart) solid var(--ink); }
+.ti-blank[data-like] { width: auto; } .ti-blank[data-like]::before { content: attr(data-like); visibility: hidden; }
+.print-headline .ti-blank { width: min(4em, 40cqw); } .print-headline .ti-blank::after { bottom: .34em; }
+/* The space of the longest text is kept, in the same cell and out of sight. */
+[data-room] { display: grid; grid-template-columns: minmax(0, 1fr); } [data-room]::after { content: attr(data-room); padding-right: .3em; visibility: hidden; }
+[data-room] > *, [data-room]::after { grid-area: 1 / 1; }
+.ti-boxes { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 0 28px; max-width: 560px; margin: var(--space-3) 0 0; font-size: 17px; }
+.ti-boxes dt { white-space: nowrap; }
+.ti-boxes dd { position: relative; height: 46px; margin: 0; border-bottom: var(--stroke-chart) solid var(--ink); }
+/* Outside the flow: a long value gets smaller and doesn't push the other boxes. */
+.ti-found { position: absolute; inset: 0 0 5px; display: flex; align-items: end; container-type: inline-size; line-height: 1.2; }
+.ti-found .ti-pen { font-size: min(40px, calc(100cqw / var(--n))); white-space: nowrap; }
+.ti-boxes .ti-progress { --wide: 3px; left: 0; top: auto; bottom: -1px; width: 100%; height: 26px; }
+@media (max-width: 640px) { .ti-boxes { gap: 0 14px; font-size: 15px; letter-spacing: -.02em; } }
 .ti-verdict .ti-say { font-size: 1.32em; }
-.ti-verdict .ti-busy { font-size: 1.1em; }
-@container (max-width: 870px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(1.7em, calc(98cqw / var(--n))) !important; } }
-@container (max-width: 560px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(2.05em, calc(98cqw / var(--n))) !important; } }
+/* The phrase takes no room: the answer has its own there. The line is right under the phrase, however high that room is. */
+.ti-verdict .ti-busy { position: absolute; font-size: .9em; width: calc(var(--n) * 1em - .1em); min-height: .5em; }
+.ti-verdict .ti-progress { height: .5em; }
+@container not (max-width: 870px) { .print-headline > .ti-busy { margin-top: .2em; } }
+@container (max-width: 870px) { .ti-verdict .ti-busy.ti-pen { font-size: min(1.05em, calc(98cqw / var(--n))) !important; } }
+@container (max-width: 560px) { .ti-verdict .ti-busy.ti-pen { font-size: min(1.35em, calc(98cqw / var(--n))) !important; } }
 
 .ti-amount { display: inline-flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .ti-amount p { margin: 0; }

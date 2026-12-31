@@ -1,4 +1,4 @@
-import type { Stamp } from "./common";
+import type { ApiError, Stamp } from "./common";
 import type { Candle } from "./market";
 
 export interface WalletReport {
@@ -19,6 +19,19 @@ export interface Position { coinType: string; symbol: string; amount: string;
   paperUsd: number; handUsd: number;
   supplyPct?: number | null; volume24hUsd?: number | null;
   note: "no exit market" | "This wallet is the market" | null }
+/** A position on paper: nobody has asked yet what it sells for. */
+export type PaperPosition = Omit<Position, "handUsd" | "note">;
+/** The report without the trades. */
+export type WalletHand = Pick<WalletReport, "address" | "paperUsd" | "handUsd" | "positions" | "unpriced" | "stamp">;
+/**
+ * `GET /api/wallet?live=1` answers with a line of JSON for each part as soon as it is known. The last line is the whole
+ * report or an error. A report from the cache has no parts: it is the usual answer.
+ */
+export type WalletPart =
+  | { coins: PaperPosition[]; unpriced: WalletReport["unpriced"] }   // first of all, in the order of the report
+  | { position: Position }                                           // in any order
+  | { hand: WalletHand };                                            // the trades may take longer
+export type WalletLine = WalletPart | { report: WalletReport } | ApiError;
 export interface Diagnosis { kind: "thin_ice" | "fomo" | "tilt" | "overpaid_pool";
   digest: string; at: string; symbol: string; estimate: boolean;
   costUsd: number | null }               // null: loss not calculated, only for tilt in TradeReport

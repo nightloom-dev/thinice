@@ -45,6 +45,40 @@ export function failure(error: unknown): { status: number; body: ApiError } {
   return { status: STATUS[code], body: { error: { code, message } } };
 }
 
+/**
+ * For an answer that is known in parts: a line of JSON for each of them, and then `{ [name]: the whole answer }` or an
+ * error. Without a single part (it was in the cache, or it failed at once) it is the usual answer.
+ */
+export function inParts<P>(name: string, work: (say: (part: P) => void) => Promise<unknown>): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const encoder = new TextEncoder();
+    let lines: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let left = false;   // the reader has closed the page, or a part comes after a failure: the work goes on for the cache
+    const write = (line: unknown) => {
+      if (!left) lines?.enqueue(encoder.encode(`${toJson(line)}\n`));
+    };
+    const end = (line: unknown) => {
+      write(line);
+      if (!left) lines?.close();
+      left = true;
+    };
+    const say = (part: P) => {
+      if (!lines) {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) { lines = controller; },
+          cancel() { left = true; },
+        });
+        resolve(new Response(body, { headers: { "content-type": "application/x-ndjson" } }));
+      }
+      write(part);
+    };
+    work(say).then(
+      (whole) => (lines ? end({ [name]: whole }) : resolve(whole)),
+      (error: unknown) => (lines ? end(failure(error).body) : reject(error as Error)),
+    );
+  });
+}
+
 export function checkInput<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;

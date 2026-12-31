@@ -5,9 +5,10 @@ import { headline, whyOf } from '../claims';
 import { lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button } from '../ink/forms.tsx';
 import { NOT_CHECKED } from '../ink/lists.tsx';
-import { Pen, Struck, Tick } from '../ink/marks.tsx';
+import { Pen, Struck, Tick, Word } from '../ink/marks.tsx';
 import { backText, cx, type Ice, iceOf, inPen, lossText } from '../ink/pen.ts';
 import { Amount, Back, evenLine, parseUsd } from '../ink/text.tsx';
+import { type Awaited, Blank, Line, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import type { Remote } from '../load';
 import { POST_CUT } from '../post-memo';
@@ -30,7 +31,7 @@ export interface Checked {
 const BLANK = '\u00a0';
 const usualLength = 280;
 
-interface Line { claim?: number; sum?: string; before: string; after: string }
+interface PostLine { claim?: number; sum?: string; before: string; after: string }
 
 // A dot in "1.5", "x.com" or after a list number doesn't end a sentence. Don't put a "+" on the first class:
 // on "!!!…" it would backtrack and hang the page.
@@ -40,6 +41,9 @@ const DOLLARS = /(?<![\p{L}\p{N}_])(?:\$ ?\d+(?:[.,]\d+)*k?|\d+(?:[.,]\d+)*k? ?\
 // The same without "$": "put in 5k, …". A function word or the end of the phrase must follow: "5k
 // holders" and "5k LOFI" are not dollars.
 const BARE = /(?<![\p{L}\p{N}\p{Sc}_.,:/#@+-])\d+(?:[.,]\d+)*k?(?![\p{L}\p{N}\p{Sc}_%+/–-]|[.,:]\d|[^\S\n]+(?!(?:in|into|on|at|for|from|and|but|because|so|now|today|already|this|here|before|after|usdc?|dollars|bucks)(?![\p{L}\p{N}_-]))[\p{L}\p{N}\p{Sc}])/giu;
+
+/** Before the answer: an amount that the post names, so the phrase about it has its space at once. */
+const namedUsd = (text: string) => [...text.matchAll(DOLLARS)].map(([words]) => Math.round(parseUsd(words))).find(Boolean);
 
 /** `lost`: quotes that aren't in the text word for word or whose place another one took. */
 export function splitPost(text: string, quotes: string[], amountUsd?: number) {
@@ -64,7 +68,7 @@ export function splitPost(text: string, quotes: string[], amountUsd?: number) {
     .find(({ words, from, to }) => usdCents(parseUsd(words)) === usdCents(amountUsd) && spans.every((span, i) => to <= span.from || ends[i]! <= from));
   const stops = [...text.matchAll(SENTENCE_END)].map(({ index, 0: words }) => index + words.length);
 
-  const lines: Line[] = [];
+  const lines: PostLine[] = [];
   let done = 0;
   const plain = (to: number) => {
     const before = text.slice(done, to).trim();
@@ -134,11 +138,19 @@ const Failed = ({ children, onRetry }: { children: ReactNode; onRetry: () => voi
   </div>
 );
 
-function Pending({ checked: { coin, claims, explain }, onRetry }: { checked: Checked; onRetry: () => void }) {
-  if (!coin) return <Pen as="p">reading the post</Pen>;
-  if (!claims) return <Failed onRetry={onRetry}>We could not read the claims in this text.</Failed>;
+const Busy = ({ children, ...line }: Awaited & { children: string }) => (
+  <Writing answer={children} waits cssMs={phraseMs}>
+    <Pen as="p" className="ti-busy" ink={false}><Word served>{children}</Word><Line {...line} /></Pen>
+  </Writing>
+);
+/** In seconds, how long it usually takes to read the text, then the pool and the wallets, then to compare the claims with them. */
+const wait = { usual: [3, 11, 2], marks: [0.3, 0.85, 1] };
+/** One phrase and one line for the whole check. */
+function Pending({ checked: { coin, claims, explain, state }, onRetry }: { checked: Checked; onRetry: () => void }) {
+  if (coin && !claims) return <Failed onRetry={onRetry}>We could not read the claims in this text.</Failed>;
   if (explain?.error) return <Failed onRetry={onRetry}>{explain.error.message}</Failed>;
-  return claims.length && !explain ? <Pen as="p">checking the claims</Pen> : null;
+  if (coin && (explain || !claims!.length) && (explain || state)) return null;
+  return <Busy {...wait} got={!coin ? 0 : state ? 2 : 1}>checking the post</Busy>;
 }
 
 const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
@@ -147,6 +159,8 @@ const Follow = ({ amountUsd, back }: { amountUsd: number; back: string }) => (
 const LONGEST = `${outcomeText('linked', false, false, 1_000)}.`;
 /** "Consistent" next to a large loss would read as approval. */
 const NOT_PRICE = ' It says nothing about the price.';
+/** The longest result for a coin that can't be sold, whatever claims there are. */
+const LONGEST_MATCH = `The network blocks selling it. ${headline([...Array<Status>(10).fill('supported'), 'not checkable'])}${NOT_PRICE}`;
 const shortly = (why: string) => (why.startsWith('The network rejects') ? 'The network blocks selling it' : why);
 
 type Model = ReturnType<typeof model>;
@@ -160,30 +174,44 @@ function exitOf({ token, curve, amountUsd }: ScreenState, { verdict, answer, own
   return { back: answer.sumUsd, atMost: answer.atMost, state: iceOf(level, verdict.level !== 'solid' || answer.atMost), why };
 }
 
-/** Equals breakevenPct(), but also works when others sell first. */
-function BreakEven({ amountUsd, back, atMost, unchecked, coinType }: { amountUsd: number; back: number; atMost?: boolean; unchecked: boolean; coinType: string }) {
+/** Equals breakevenPct(), but also works when others sell first. back missing: not known yet, its numbers are empty lines. */
+function BreakEven({ amountUsd, back, atMost, unchecked, coinType }: { amountUsd: number; back?: number; atMost?: boolean; unchecked?: boolean; coinType: string }) {
   return (
     <>
-      <p><b>{lossText(back / amountUsd - 1, atMost)}</b> of your {usd(amountUsd)} {evenLine((amountUsd / back - 1) * 100, atMost)}</p>
+      <p aria-hidden={back === undefined || undefined}>
+        <b>{back === undefined ? <Blank like="−50%" /> : lossText(back / amountUsd - 1, atMost)}</b> of your {usd(amountUsd)} {evenLine(back === undefined ? null : (amountUsd / back - 1) * 100, atMost)}
+      </p>
       {unchecked && <p>Linked wallets were not checked.</p>}
       <p className="fine"><CoinType>{coinType}</CoinType></p>
     </>
   );
 }
 
+/** The longest condition has its space, so the amount under it stands where it has stood in the form. */
+const Condition = ({ coinType, children }: { coinType: string; children: string }) => (
+  <span data-room={`Buying ${coinType.split('::').at(-1)}. ${LONGEST}`}><span>{children}</span></span>
+);
+
 function LongestMoney({ coinType, amountUsd, above }: { coinType: string; amountUsd: number; above: boolean }) {
   return (
     <>
-      {!above && <Amount label={`Buying ${coinType.split('::').at(-1)}. ${LONGEST}`} amount={amountUsd} back={amountUsd} state="through" />}
+      {!above && <Amount label={<Condition coinType={coinType}>{BLANK}</Condition>} amount={amountUsd} back={amountUsd} state="through" />}
       <BreakEven amountUsd={amountUsd} back={amountUsd / 10_000} unchecked coinType={coinType} />
     </>
   );
 }
 
-function Money({ coinType, state, m, above, waiting, onRetry }: {
-  coinType: string; state?: ScreenState; m?: Model; above: boolean; waiting: boolean; onRetry: () => void;
+/** alone: the claims have failed, so nothing above says that the pool is still being read. */
+function Money({ coinType, amountUsd: asked, state, m, above, waiting, alone, onRetry }: {
+  coinType: string; amountUsd: number; state?: ScreenState; m?: Model; above: boolean; waiting: boolean; alone: boolean; onRetry: () => void;
 }) {
-  if (!state || !m) return <Pen as="p">reading the pool</Pen>;
+  const form = (
+    <>
+      {!above && <Amount label={<Condition coinType={coinType}>{`Buying ${coinType.split('::').at(-1)}.`}</Condition>} amount={asked} />}
+      <BreakEven amountUsd={asked} coinType={coinType} />
+    </>
+  );
+  if (!state || !m) return alone ? <Busy usual={[11]} got={0}>reading the pool</Busy> : form;
   const { amountUsd } = state;
   const { info, noMarket, unsellable } = m;
   const { back, atMost, state: ice, why } = exitOf(state, m);
@@ -192,7 +220,7 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
     const said = `${buying} ${shortly(why!)}`;
     return (
       <>
-        {above ? <p>{said}</p> : <Amount label={said} amount={amountUsd} back={0} state={ice} />}
+        {above ? <p>{said}</p> : <Amount label={<Condition coinType={coinType}>{said}</Condition>} amount={amountUsd} back={0} state={ice} />}
         {shortly(why!) !== why && <details><summary>What the network answered</summary><p>{why}</p></details>}
       </>
     );
@@ -200,10 +228,10 @@ function Money({ coinType, state, m, above, waiting, onRetry }: {
   if (noMarket) return <p>{why}</p>;
   if (state.curve.error) return <Failed onRetry={onRetry}>{why}</Failed>;
   if (back === undefined) return <p><b>{NOT_CHECKED}</b> {why}</p>;
-  if (waiting) return <Pen as="p">checking the claims</Pen>;
+  if (waiting) return form;
   return (
     <>
-      {!above && <Amount label={`${buying} ${why}:`} amount={amountUsd} back={back} atMost={atMost} state={ice} />}
+      {!above && <Amount label={<Condition coinType={coinType}>{`${buying} ${why}:`}</Condition>} amount={amountUsd} back={back} atMost={atMost} state={ice} />}
       <BreakEven amountUsd={amountUsd} back={back} atMost={atMost} unchecked={(state.clusters.data?.check.status ?? 'unknown') === 'unknown'} coinType={coinType} />
     </>
   );
@@ -286,15 +314,16 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
   });
   const size = cx('tw-line', text.length > usualLength && 'is-long');
   const waiting = hasSum && !ready;
+  const named = coin && hasSum ? coin.amountUsd : namedUsd(text);
   return (
     <>
       <section className="post" aria-label="Claims in the post">
         <div className="post-from print-lead" role="status">
           <div><Pending checked={{ ...checked, explain }} onRetry={onRetry} /> {note}</div>
-          {coin && hasSum && (
+          {named && (
             <>
-              <p className="held" aria-hidden="true"><Follow amountUsd={coin.amountUsd} back={usd(coin.amountUsd)} /> {LONGEST}</p>
-              <p className="held" aria-hidden="true">{shortly('The network rejects')}. {headline([...claims.map(() => 'supported' as const), 'not checkable'])}{NOT_PRICE}</p>
+              <p className="held" aria-hidden="true"><Follow amountUsd={named} back={usd(named)} /> {LONGEST}</p>
+              <p className="held" aria-hidden="true">{LONGEST_MATCH}</p>
             </>
           )}
         </div>
@@ -327,12 +356,14 @@ export function PostView({ checked, onRetry }: { checked: Checked; onRetry: () =
           )}
         </Writing>
         {checked.text.length > AI_MAX_CHARS && <p className="fine">{POST_CUT}</p>}
-        {explain?.data && <p className="fine">Statuses come from the checks we ran for this post.</p>}
+        {coin && claims.length > 0 && (
+          <p className={cx('fine', !explain?.data && 'held')} aria-hidden={!explain?.data || undefined}>Statuses come from the checks we ran for this post.</p>
+        )}
       </section>
       {coin && (
         <section className="post-end" aria-label="What comes back">
           <div className="post-sum print-row" role="status">
-            <div><Money coinType={coin.coinType} state={state} m={m} above={hasSum} waiting={waiting} onRetry={onRetry} /></div>
+            <div><Money {...coin} state={state} m={m} above={hasSum} waiting={waiting} alone={!checked.claims} onRetry={onRetry} /></div>
             <div className="held" aria-hidden="true"><LongestMoney {...coin} above={hasSum} /></div>
           </div>
           <div>

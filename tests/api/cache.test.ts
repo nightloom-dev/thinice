@@ -29,6 +29,25 @@ test("two simultaneous requests share one computation, different inputs do not",
   expect(compute).toHaveBeenCalledTimes(2);
 });
 
+test("the parts of an answer: a later caller hears them from the start, a cached answer has none", async () => {
+  const store = memoryStore();
+  let end = () => {};
+  const compute = (say: (part: string) => void) => new Promise<number>((resolve) => {
+    say("first");
+    end = () => { say("second"); resolve(1); };
+  });
+  const heard: Record<string, string[]> = { early: [], late: [], cached: [] };
+  const read = (who: string) => cached<number, string>(store, "wallet", "a", 60, compute, undefined, (part) => heard[who]!.push(part));
+  const early = read("early");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(heard.early).toEqual(["first"]);
+  const late = read("late");
+  expect(heard.late).toEqual(["first"]);
+  end();
+  expect([(await early).value, (await late).value, (await read("cached")).value]).toEqual([1, 1, 1]);
+  expect(heard).toEqual({ early: ["first", "second"], late: ["first", "second"], cached: [] });
+});
+
 test("source failure with an old cache entry returns the old data with its time", async () => {
   const store = memoryStore();
   await cached(store, "token", "a", 60, async () => "old");

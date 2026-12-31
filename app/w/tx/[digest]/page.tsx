@@ -1,14 +1,11 @@
+import { Page } from '../../../../components/early/page';
+import { tradeUrl } from '../../../../components/load';
 import { TradeScreen } from '../../../../components/trade';
-import { TopBar } from '../../../../components/top-bar';
+import { tradeHref } from '../../../../components/ui';
+import { ahead } from '../../../ahead';
 
 export default async function TradePage({ params }: { params: Promise<{ digest: string }> }) {
   const { digest } = await params;
-  return (
-    <div className="ti-page frame">
-      <TopBar />
-      <main>
-        <TradeScreen key={digest} digest={digest} />
-      </main>
-    </div>
-  );
+  await ahead(tradeUrl(digest));
+  return <Page at={tradeHref(digest)}><TradeScreen key={digest} digest={digest} /></Page>;
 }

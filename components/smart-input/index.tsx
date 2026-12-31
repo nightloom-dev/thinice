@@ -1,19 +1,21 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
+import { usePath, warm } from '../early/here';
 import { Button } from '../ink/forms';
+import { cx } from '../ink/pen';
+import { Line } from '../ink/wait';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
-import { DOT, tokenHref, typeParts } from '../ui';
+import { DOT, tokenHref, tradeHref, typeParts, walletHref } from '../ui';
 import { usePush } from '../use-push';
 
 export type Answer =
-  | { status: 'loading' }
   | { status: 'failed'; error: ApiError['error'] }
   | { status: 'done'; result: ResolveResult; text?: string };
+interface Asking { status: 'loading' }
 
 export const LABEL = 'Token, wallet, trade or X post';
 export const POST_EXAMPLE = '$UNI going to 10x this week, no one can mint more. Aping $500';
@@ -47,8 +49,8 @@ export function looksLike(text: string) {
 export function hrefFor(result: ResolveResult): string | null {
   if (result.kind === 'token') return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'post' && result.coinType) return tokenHref(result.coinType, result.amountUsd);
-  if (result.kind === 'wallet') return `/w/${encodeURIComponent(result.address)}`;
-  if (result.kind === 'trade') return `/w/tx/${encodeURIComponent(result.digest)}`;
+  if (result.kind === 'wallet') return walletHref(result.address);
+  if (result.kind === 'trade') return tradeHref(result.digest);
   return null;
 }
 
@@ -70,8 +72,19 @@ export function remember(result: ResolveResult, text?: string) {
 export const rememberChoice = (result: Extract<ResolveResult, { kind: 'choose' }>, coinType: string, text?: string) =>
   savePost(coinType, result.claims && { claims: result.claims, truncated: result.truncated, text: text?.slice(0, AI_MAX_CHARS) }, result.amountUsd);
 
+/** While the answer is on its way, the pen underlines the question. A field can't hold a drawing: the same text lies over it. */
+export function Asked({ text, answer, className }: { text: string; answer: Asking | Answer | null; className?: string }) {
+  const loading = answer?.status === 'loading';
+  const ref = useRef<HTMLSpanElement>(null);
+  // A long question is shown from its start: the line begins there.
+  useLayoutEffect(() => { if (loading) ref.current!.previousElementSibling?.scrollTo(0, 0); }, [loading]);
+  return answer && (
+    <span ref={ref} className={cx('ti-asked', className)} aria-hidden="true"><span><span>{text}</span><Line usual={[1]} got={Number(!loading)} /></span></span>
+  );
+}
+
+/** Only for what stays on the page: hrefFor() is empty. */
 export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onRetry?: () => void; onPick?: (coinType: string) => void }) {
-  if (answer.status === 'loading') return <p role="status">Loading answer…</p>;
   if (answer.status === 'failed') {
     const { code, message } = answer.error;
     if (UNKNOWN.includes(code)) return <p role="status"><b>Nothing to check</b> {message}</p>;
@@ -113,15 +126,6 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
     );
   }
 
-  const href = hrefFor(result);
-  if (href) {
-    const address = result.kind === 'wallet' ? result.address : result.kind === 'trade' ? result.digest : 'coinType' in result ? result.coinType : null;
-    return (
-      <p role="status">
-        Opening <Link href={href}><code>{address}</code></Link>
-      </p>
-    );
-  }
   if (result.kind === 'paste_text') return <p role="status">{PASTE_TEXT}</p>;
   if (result.kind === 'post') {
     return (
@@ -136,9 +140,9 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
 
 export function useQuestion() {
   const push = usePush();
-  const pathname = usePathname();
+  const pathname = usePath();
   const [text, setText] = useState('');
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [answer, setAnswer] = useState<Asking | Answer | null>(null);
   const loading = answer?.status === 'loading';
   const pending = useRef<AbortController>(null);
 
@@ -155,25 +159,28 @@ export function useQuestion() {
   // unmounted, or the path changed under the same bar
   useEffect(() => dismiss, [pathname]);
 
-  /** true: navigated to the answer. */
-  async function submit(value: string, asked = value): Promise<boolean> {
-    if (loading || !value.trim()) return false;
+  async function submit(value: string, asked = value, leave = () => type('')) {
+    if (loading || !value.trim()) return;
     setText(value);
     setAnswer({ status: 'loading' });
     const { signal } = (pending.current = new AbortController());
     const next = await ask(asked.trim(), (url, init) => fetch(url, { ...init, signal }));
-    if (signal.aborted) return false;
-    setAnswer(next.status === 'done' ? { ...next, text: value.trim() } : next);
+    if (signal.aborted) return;
     if (next.status === 'done') remember(next.result, value.trim());
     const href = next.status === 'done' ? hrefFor(next.result) ?? lostHref(next.result, value.trim()) : null;
-    if (href) push(href);
-    return href !== null;
+    if (!href) return setAnswer(next.status === 'done' ? { ...next, text: value.trim() } : next);
+    // One transition: the question stays in the field, underlined, until the page has opened.
+    startTransition(() => {
+      push(href);
+      leave();
+    });
   }
   return { text, answer, loading, type, dismiss, submit };
 }
 
 export function SmartInput() {
   const { text, answer, loading, type, dismiss, submit } = useQuestion();
+  useEffect(warm, []);
   const send = (event: FormEvent) => {
     event.preventDefault();
     void submit(text);
@@ -187,8 +194,10 @@ export function SmartInput() {
       <form className="find big" role="search" onSubmit={send} onKeyDown={(event) => { if (event.key === 'Escape') dismiss(); }}>
         <textarea className="ti-input print-field" aria-label={LABEL} placeholder={LABEL} rows={1} autoComplete="off" spellCheck={false}
           value={text} onChange={(event) => type(event.target.value)} onKeyDown={enter} />
-        <Button type="submit" variant="primary" disabled={loading}>Check</Button>
-        {answer && (
+        <Asked className="print-field" text={text} answer={answer} />
+        <Button type="submit" variant="primary" aria-disabled={loading}>Check</Button>
+        <p role="status" className="ti-sr">{loading && 'Loading answer…'}</p>
+        {answer && answer.status !== 'loading' && (
           <div className="hint" onClick={(event) => { if ((event.target as Element).closest('a')) dismiss(); }}>
             <ResolveAnswer answer={answer} onRetry={() => void submit(text)} />
           </div>

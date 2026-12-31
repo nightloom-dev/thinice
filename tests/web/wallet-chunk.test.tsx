@@ -25,7 +25,9 @@ beforeEach(() => {
   vi.doMock('@mysten/dapp-kit-react', () => {
     kit.asked = true;
     if (kit.broken) throw new Error('Failed to load chunk');
-    return { createDAppKit: () => ({}), useCurrentAccount: () => null, useWallets: () => [], useWalletConnection: () => ({}) };
+    return {
+      createDAppKit: () => ({ stores: { $connection: { subscribe() {} } } }), useCurrentAccount: () => null, useWallets: () => [], useWalletConnection: () => ({}),
+    };
   });
 });
 

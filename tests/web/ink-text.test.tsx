@@ -3,7 +3,9 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Button, Down, Field, Pick, Tabs } from '../../components/ink/forms.tsx';
-import { Amount, Back, Notice, Sum, Verdict } from '../../components/ink/text.tsx';
+import { inPen, usdSmall } from '../../components/ink/pen.ts';
+import { Amount, Back, Notice, OneLine, printed, Sum, Verdict } from '../../components/ink/text.tsx';
+import { fontWidth } from './font';
 import { gluedText, text } from './text';
 
 // The tests have no DOM: while `live.on` is set the Sum state lives in an array, and calling the component re-renders
@@ -132,8 +134,42 @@ describe('Verdict', () => {
     expect(markup).toMatch(/^<div class="ti-verdict"><h1 /);
   });
 
+  test('the pen gets the rest of the line: neither the print before it nor its own words are wider than the styles are told', () => {
+    const print = fontWidth('public/fonts/besley-800.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+    const tight = Number(readFileSync('components/ink/tokens.css', 'utf8').match(/^\.print-headline \{.* letter-spacing: -([\d.]+)em;/m)![1]);
+    for (const verb of ['for', 'worth', 'shows'] as const) {
+      for (const amount of [2, 50, 222, 2_000, 20_000, 222_222, 9_999_999]) {
+        for (const share of [0.01, 0.6, 0.99]) {
+          const markup = html(<Verdict title="Uni" verb={verb} amount={amount} back={amount * share} />);
+          const [, used, ems] = markup.match(/--used:([\d.]+)em;[^"]*--n:([\d.]+)/)!.map(Number) as [number, number, number];
+          const line = ` ${verb} ${usdSmall(amount)}`;
+          expect(used, line).toBeGreaterThanOrEqual(print(line) - tight * line.length);
+          expect(ems, line).toBeGreaterThanOrEqual(pen(inPen(amount * share)) + 0.62 * pen(' back'));
+        }
+      }
+    }
+  });
+
+  test('a name of any length is on one line: the styles are told no less than its width, and not much more', () => {
+    const print = fontWidth('public/fonts/besley-800.ttf'), read = (file: string) => readFileSync(`components/ink/${file}.css`, 'utf8');
+    const tight = Number(read('tokens').match(/^\.print-headline \{.* letter-spacing: -([\d.]+)em;/m)![1]);
+    const real = (line: string) => print(line) - tight * line.length;
+    for (let code = 32; code < 127; code++) {
+      const char = String.fromCharCode(code);
+      expect(printed(char), char).toBeGreaterThanOrEqual(real(char) - 0.005);
+    }
+    for (const name of ['HIPPO', 'SUDENG', 'haSUI', 'MANIFEST', 'SPRING_SUI', 'SCALLOP_SUI', 'wUSDC']) expect(printed(`Buying ${name}`) / real(`Buying ${name}`), name).toBeLessThan(1.09);
+    expect(html(<OneLine text="Bought LOFI" />)).toBe(`<span class="one-line" style="--n:${printed('Bought LOFI').toFixed(2)}">Bought LOFI</span>`);
+    // The two triangles of a coin don't get smaller with the letters.
+    const css = read('system'), px = (rule: RegExp) => css.match(rule)!.slice(1).map(Number) as [number, number, number?];
+    expect(css).toContain('.one-line { display: inline-block; max-width: 100%; font-size: clamp(16px, calc((100cqw - var(--and, 0px)) / var(--n)), 1em);');
+    const [wide, gap] = px(/^\.print-headline \.ti-pick svg \{ width: (\d+)px; .*margin-left: (\d+)px;/m), [narrow, near] = px(/max-width: 560px\) \{ \.print-headline \.ti-pick svg \{ width: (\d+)px; .*margin-left: (\d+)px;/);
+    expect(px(/^\.one-line:has\(\.ti-pick\) \{ --and: (\d+)px; \}/m)).toEqual([2 * (wide + gap)]);
+    expect(px(/max-width: 560px\) \{ \.one-line:has\(\.ti-pick\) \{ --and: (\d+)px; \}/)).toEqual([2 * (narrow + near)]);
+  });
+
   test('in profit: how much the price may fall', () => {
-    expect(text(html(<Verdict title="Holding LOFI worth" amount={2_000} back={1_990} breakEven={-4} />)))
+    expect(text(html(<Verdict title="Holding LOFI" verb="worth" amount={2_000} back={1_990} breakEven={-4} />)))
       .toBe('Holding LOFI worth $2,000 $1,990 back You stay in profit until the price falls 4%');
   });
 
@@ -141,7 +177,24 @@ describe('Verdict', () => {
     expect(text(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />))).toMatch(new RegExp(`${words}$`));
   });
 
-  test.each([0, 0.01, NaN, Infinity])('break-even %d is not shown, and there is no empty block under the heading', (by) => {
+  test('the longest reason has its space, and the break-even is under it: another reason does not move it', () => {
+    const under = (reason: string) => /<div class="print-lead">(.*)<\/div><\/div>$/.exec(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={11} reason={reason} room="−50% if all of them sell first." />))![1]!;
+    const even = '<span class="ti-even">To break even, ';
+    expect(under('if you sell first.').split(even)[0]).toBe('<div data-room="−50% if all of them sell first."><div><b>−10%</b> if you sell first.</div></div>');
+    expect(under('if you sell first.').split(even)[1]).toBe(under('if all of them sell first.').split(even)[1]);
+  });
+
+  test('nothing comes back: no price is high enough', () => {
+    expect(text(html(<Verdict token="LOFI" amount={1_000} back={0} breakEven={Infinity} />))).toBe('Buying LOFI for $1,000 $0 back A higher price changes nothing.');
+  });
+
+  test('a screen reader gets the phrase of the wait once', () => {
+    const heard = (next?: string) => text(html(<Verdict title="This wallet" verb="shows" wait={{ say: 'reading the coins', next }} />).replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>.*?<\/\1>/g, ''));
+    expect(heard()).toBe('This wallet shows … reading the coins…');
+    expect(heard('The coins first, then their prices.')).toBe('This wallet shows … reading the coins The coins first, then their prices.');
+  });
+
+  test.each([0, 0.01, NaN])('break-even %d is not shown, and there is no empty block under the heading', (by) => {
     const markup = html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />);
     expect(text(markup)).toBe('Buying LOFI for $1,000 $900 back');
     expect(markup).not.toContain('print-lead');
@@ -159,7 +212,19 @@ describe('Verdict', () => {
     expect(text(markup)).toBe('Buying LOFI for $2,000 the pool didn’t answer No number is better than a wrong one.');
     expect(markup).toMatch(/--n:\d+\.\d\d/);
     expect(markup).not.toContain('role="status"');
-    expect(html(<Verdict title="Buying LOFI" say="reading the pool" busy reason="Looking." />)).toContain('role="status"');
+  });
+
+  test('words that are not known yet: the phrase stands in their place, and their line is kept for them', () => {
+    const wait = { say: 'reading the pool', line: { usual: [2], got: 0 } };
+    const markup = html(<Verdict title="Buying LOFI" say={null} wait={wait} reason="Looking." />);
+    expect(text(markup)).toBe('Buying LOFI reading the pool Looking.');
+    expect(markup).toMatch(/<span class="[^"]*ti-say[^"]*"[^>]*>\u00a0<\/span>/);
+    expect(markup).toContain('ti-progress');
+    expect(markup).toContain('role="status"');
+    // The answer: the phrase is gone, the line is at its end.
+    const answer = html(<Verdict title="Buying LOFI" say="the pool didn’t answer" wait={{ ...wait, line: { usual: [2], got: 1 } }} reason="No number." />);
+    expect(text(answer)).toBe('Buying LOFI the pool didn’t answer No number.');
+    expect(answer).not.toContain('role="status"');
   });
 
   test('with onAmount the amount is a button inside the heading, without it there is none', () => {

@@ -2,7 +2,7 @@ import type { EntryTimingFn } from '../src/contracts/liquidity.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../src/contracts/market.ts';
 import { USDC } from '../src/contracts/network.ts';
 import type { SuiReader } from '../src/contracts/sui.ts';
-import type { Diagnosis, TradeReport, WalletReport } from '../src/contracts/wallet.ts';
+import type { Diagnosis, TradeReport, WalletPart, WalletReport } from '../src/contracts/wallet.ts';
 import { CANDLES_MAX, HOUR_MS, MAX_CONCURRENT_QUOTES, WALLET_PRICES_BUDGET_MS } from './thresholds.ts';
 import { closedBlind, feeGap, feeUnknown, fomo, lastClosed, mistakesUsd, movedThePrice, overpaidPool, thinIce, tilt, tiltTokens, units } from './wallet/diagnose.ts';
 import { readTrades, readTransaction, SUI, type Trade } from './wallet/history.ts';
@@ -296,14 +296,18 @@ async function diagnoseTrades(
   return { diagnoses: diagnoses.sort((a, b) => a.at.localeCompare(b.at)), pricesMissing, usd, unchecked, detail: shown, usdOf };
 }
 
+/** say: the parts as soon as they are known. What comes back for the coins doesn't have to wait for the trades. */
 export async function readWallet(
   d: { sui: SuiReader; quoter: Quoter; market: MarketData; entryTiming: EntryTimingFn },
   address: string,
+  say: (part: WalletPart) => void = () => {},
 ): Promise<WalletReport> {
-  const [portfolio, { trades, diagnoses, pricesMissing, unchecked, usdOf }] = await Promise.all([
-    readPortfolio(d, address),
-    readTrades(d.sui, address).then(async (trades) => ({ trades, ...(await diagnoseTrades(d.market, d.entryTiming, trades)) })),
-  ]);
+  const traded = readTrades(d.sui, address)
+    .then(async (trades) => ({ trades, ...(await diagnoseTrades(d.market, d.entryTiming, trades)) }));
+  traded.catch(() => {});   // a failure is thrown below, after the coins are told
+  const portfolio = await readPortfolio(d, address, say);
+  say({ hand: portfolio });
+  const { trades, diagnoses, pricesMissing, unchecked, usdOf } = await traded;
   return {
     ...portfolio,
     diagnoses,

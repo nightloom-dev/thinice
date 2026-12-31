@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
-import type { ReactNode } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { navigates } from '../../components/early/here';
 import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { FactList, type FactRow, ScenarioList } from '../../components/ink/lists.tsx';
+import { STOPS } from '../../components/ink/ruler.tsx';
 import { TimeRuler } from '../../components/ink/time.tsx';
 import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
@@ -14,10 +16,11 @@ import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
 import { outcomeName, type ScreenState } from '../../components/token-screen/model';
+import { WalletScreen } from '../../components/wallet';
 import { Habits } from '../../components/wallet/habits';
 import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import { SUI_DROP_PCT } from '../../lib/thresholds';
+import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 import { baseline, fontWidth } from './font.ts';
@@ -97,7 +100,8 @@ describe('token screen', () => {
     await settle();
     const { box } = page;
     const [main, outs, chart] = ['.main', '.outs', '.beside'].map((part) => () => box.querySelector(part)!);
-    const inks = (part: () => El) => part().querySelectorAll('[data-ink]');
+    /** What the pen writes there. What stays from before is not written, and the erased phrase leaves an empty word. */
+    const inks = (part: () => El) => part().querySelectorAll('[data-ink]').filter((el) => !('data-ink-kept' in el.attrs) && (el.attrs['data-ink'] !== 'word' || el.textContent));
     /** Wrappers where the pen is writing now: the phrase, the outcomes, the chart. */
     const writing = () => [main!, outs!, chart!].map((part) => (part().attrs['data-writing'] ?? part().querySelector('[data-writing]')?.attrs['data-writing']) === 'on');
     return {
@@ -235,29 +239,89 @@ describe('token screen', () => {
     expect(screen.writing()).toEqual(none);
   });
 
-  test('the progress line grows only from responses that arrived, not from time', async () => {
+  test('one phrase for the whole check: it is written once, an answer writes its number and moves the line to the next empty box', async () => {
     const screen = await open('loading', { late: ['token', 'clusters', 'curve'] });
-    const line = () => (screen.box.querySelector('.ti-progress') as unknown as { style: { clipPath: string } }).style.clipPath.split(' ')[1];
     const says = () => screen.box.querySelector('.ti-busy')?.textContent;
-    const seen = [];
-    for (const path of ['token', 'clusters'] as const) {
-      seen.push([says(), line()]);
-      wait(30_000);
-      expect([says(), line()]).toEqual(seen.at(-1));
-      await screen.gives(path);
-    }
-    seen.push([says(), line()]);
-    expect(seen).toEqual([['reading the pool', '100%'], ['reading the holders', '75%'], ['selling it on paper', '50%']]);
-    // The pen writes the words, each phrase once; the outcomes and the chart wait for the answer.
-    expect(screen.box.querySelectorAll('[data-writing]').map((el) => el.textContent)).toEqual([expect.stringContaining('selling it on paper')]);
+    const boxes = () => screen.box.querySelector('.ti-boxes')!.childNodes.map(({ childNodes: [, value] }) => value!);
+    /** The number in the box, or where the line of the pen is. */
+    const form = () => boxes().map((box) => box.textContent || (box.querySelectorAll('.ti-progress').some((el) => !('data-got' in el.attrs)) ? 'line' : ''));
+    /** The words that the pen is writing now. */
+    const written = () => screen.box.querySelectorAll('[data-writing]').flatMap((el) => screen.inks(() => el)).map((el) => el.textContent);
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['line', '', ''], ['reading the pool']]);
+    wait(30_000);
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['line', '', ''], []]);
+    await screen.gives('token');
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['$120K', 'line', ''], ['$120K']]);
+    wait(30_000);
     await screen.gives('curve');
-    expect([says(), screen.writing()]).toEqual([undefined, all]);
+    // Something can be said now, the wallets are still on their way.
+    expect([says(), form()]).toEqual(['', ['$120K', expect.stringMatching(/^\$\d+$/), 'line']]);
+    expect(screen.sum()).toMatch(/^\$\d+ back$/);
+    wait(30_000);
+    await screen.gives('clusters');
+    expect([screen.box.querySelector('.ti-boxes'), screen.box.querySelectorAll('.ti-progress').filter((el) => !('data-got' in el.attrs))]).toEqual([null, []]);
+  });
+
+  test('the line of the wait never stands still, and the script goes on with it as the styles have begun', () => {
+    const code = readFileSync('components/ink/wait.tsx', 'utf8'), css = readFileSync('components/ink/motion.css', 'utf8');
+    const way = JSON.parse(code.match(/^const way = (\[\[.*\]\]) as const;$/m)![1]!) as [number, number][], last = way.at(-1)!;
+    const frames = [...css.match(/^@keyframes ti-wait \{\n(.*?)\n\}/ms)![1]!.matchAll(/^ {2}(from|to|[\d.]+%) \{ clip-path: inset\(-1em calc\(100% - var\(--from\)(?: - (\.\d+) \* var\(--way\))?\) -1em -1em\); \}$/gm)]
+      .map(([, at, share]) => [at === 'from' ? 0 : at === 'to' ? 100 : parseFloat(at!), Number(share ?? 0)]);
+    expect(frames).toEqual([[0, 0], ...way.map(([times, share]) => [(times / last[0]) * 100, share])]);
+    expect(css).toContain(`animation: ti-wait calc(var(--usual) * ${last[0]}) var(--creep)`);
+    expect(css.match(/--creep: (.*?);/)![1]).toBe(code.match(/^const creep = '(.*)';$/m)![1]);
+    // Slower and slower, for longer than anybody waits, and the end stays free for the answer.
+    const speeds = way.map(([times, share], i) => (share - (way[i - 1]?.[1] ?? 0)) / (times - (way[i - 1]?.[0] ?? 0)));
+    expect(speeds.every((speed, i) => speed > 0 && speed < (speeds[i - 1] ?? Infinity))).toBe(true);
+    expect([last[0] >= 16, last[1] < 1]).toEqual([true, true]);
+  });
+
+  test('the line belongs to what is awaited now: the pen goes on with it where it is, and there is never more than one', async () => {
+    const screen = await open('line', { late: ['token', 'clusters', 'curve'] });
+    const line = () => screen.box.querySelectorAll('.ti-progress').filter((el) => !('data-got' in el.attrs));
+    const [first] = line();
+    for (const path of ['curve', 'clusters'] as const) {
+      await screen.gives(path);
+      // The pool box is still the first empty one: the same stroke, it doesn't start again.
+      expect(line()).toEqual([first]);
+    }
+    await screen.gives('token');
+    expect(line()).toEqual([]);
+  });
+
+  test('the answer gets better: only the digits are written again, the strike and the rest of the page stay', async () => {
+    const screen = await open('better', { late: ['clusters'] });
+    wait(1_900);
+    const [first, strike] = [screen.sum()!, screen.main().querySelector('[data-ink-live]')];
+    await screen.gives('clusters');
+    expect(screen.sum()).toMatch(/^\$\d+ back$/);
+    expect(screen.sum()).not.toBe(first);
+    expect(screen.inks(screen.main).map((el) => el.textContent)).toEqual(expect.arrayContaining([screen.sum()]));
+    // The same stroke, not a new one in its place.
+    expect(screen.main().querySelector('[data-ink-live]')).toBe(strike);
+    expect(screen.inks(screen.main)).not.toContain(strike);
+    expect(screen.chart().querySelectorAll('.ti-candle').some((el) => 'data-ink' in el.attrs)).toBe(false);
+  });
+
+  test('an amount outside the measured curve: while the exact quote is on its way, the candles stay where they are', async () => {
+    tab.doc.width = 1_344;
+    const screen = await open('outside', { late: ['curve'] });
+    const candles = () => screen.chart().querySelectorAll('.ti-candle').map((el) => el.attrs.d);
+    expect(candles()).toEqual([]);                                  // no outcome yet, so no scale
+    await screen.gives('curve', { ...curve, buy: curve.buy.filter(({ usd }) => usd < 6_000) });
+    wait(1_900);
+    const drawn = candles();
+    expect(drawn).toHaveLength(2);
+    screen.drag(STOPS.findIndex((usd) => usd >= 8_000));
+    wait(300);
+    await settle();
+    expect([screen.sum(), screen.box.querySelector('.ti-busy')?.textContent, candles()]).toEqual([undefined, 'reading the pool', drawn]);
   });
 
   test('space is reserved in advance: the lines under the phrase, the outcomes and the chart height are the same before the answer, during writing and after', async () => {
     const screen = await open('layout', { late: ['curve'] });
     const shape = () => [
-      screen.main().childNodes.at(-1)!.nodeName, screen.main().querySelectorAll('.level').length, screen.main().querySelectorAll('.fine').length,
+      screen.main().childNodes.map((el) => el.attrs.class), screen.main().querySelectorAll('.level').length, screen.main().querySelectorAll('.print-lead').length,
       screen.outs().querySelectorAll('.ti-scenario').length, (screen.chart().querySelector('.ti-chart') as unknown as { style: { height: string } }).style.height,
     ];
     const before = shape();
@@ -269,15 +333,16 @@ describe('token screen', () => {
 
   test('space is reserved in advance: the SUI row before the token response, the map link while the wallets are on their way', async () => {
     const screen = await open('place', { late: ['token', 'clusters'] });
-    const rows = () => screen.outs().querySelectorAll('.ti-scenario').map((el) => el.textContent.replace(/(\$|Not checked).*/, '').trim());
+    /** Its number from the top. */
+    const row = () => screen.outs().querySelectorAll('.ti-scenario').findIndex((el) => el.textContent.startsWith(`SUI falls ${SUI_DROP_PCT}%`));
     const link = () => screen.outs().childNodes.at(-1)!;
     const places = screen.outs().childNodes.length;
-    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    expect(row()).toBe(4);
     expect([link().attrs.class, link().textContent]).toEqual(['map-open print-base', '\u00a0']);
     await screen.gives('token');
-    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    expect(row()).toBe(4);
     await screen.gives('clusters');
-    expect([link().textContent, screen.outs().childNodes.length]).toEqual(['Show the 2 linked wallets', places]);
+    expect([row(), link().textContent, screen.outs().childNodes.length]).toEqual([4, 'Show the 2 linked wallets', places]);
   });
 
   test('space is reserved in advance: the height of the lines under the amount depends neither on waiting nor on the outcome', async () => {
@@ -339,21 +404,29 @@ describe('token screen', () => {
     const [, gap, size, tight] = css.match(/^@container \(max-width: \d+px\) \{ \.ti-scenario \{ gap: var\(--space-(\d)\); font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
     const print = fontWidth('public/fonts/besley-400.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
     const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
-    const wide = (sum: string) => Math.max(...names.map((name) => (print(name) - name.length * Number(tight)) * Number(size))) + space + pen(sum) * pens;
+    const base = Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1]);
+    const name = (words: string) => (print(words) - words.length * Number(tight)) * Number(size);
+    const wide = (sum: string) => Math.max(...names.map(name)) + space + pen(sum) * pens;
     for (const sum of ['$1,234', '$12,345', '$0.40', '$0.97']) expect(wide(sum), sum).toBeLessThanOrEqual(320);
     // "under $0.01" with a long name wraps like the bounds do: it is narrower than "under $1,234".
     expect(pen('under $0.01')).toBeLessThan(pen('under $1,234'));
     // "Not checked" in print is wider than an amount: it needs a list of at least 327 px (see the comment at
     // `.ti-scenario`).
-    expect(wide('') + print('Not checked') * Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1])).toBeLessThanOrEqual(327);
+    expect(wide('') + print('Not checked') * base).toBeLessThanOrEqual(327);
+    // The same for a row that has nothing to calculate.
+    for (const [row, note] of [['Linked wallets sell first', 'Already sold'], ['All big sellers sell first', 'No others'], ['Largest holder sells first', 'See above'], ['Largest holder sells first', 'None found'], ['Largest holder sells first', 'The creator'], ['SUI falls 10%', 'Not in this pool']] as const) {
+      expect(name(row) + space + print(note) * base, note).toBeLessThanOrEqual(327);
+    }
   });
 
   test.each([
     ['largest holder inside the group, like LOFI', { clusters: [seller, { ...seller, id: 'linked-2', wallets: ['0xd3', '0xd4'] }], largestHolder: { address: '0xd1', tokens: '3000000000000000', supplyPct: 0.3 } }, 5],
-    ['no sellers', { clusters: [] }, 3],
-  ])('space is reserved in advance: with fewer outcomes than expected the block has the same height, the links under the list appear in their place: %s', async (_, part, left) => {
-    const screen = await open(`fewer${left}`, { late: ['clusters'] });
+    ['no sellers', { clusters: [] }, 5],
+  ])('space is reserved in advance: with fewer outcomes than expected the block has the same height, the links under the list appear in their place: %s', async (name, part, left) => {
+    const screen = await open(`fewer${name.length}`, { late: ['clusters'] });
     const rows = () => screen.outs().querySelectorAll('.ti-scenario').length;
+    const names = () => screen.outs().querySelectorAll('.ti-scenario').map((el) => el.childNodes[0]!.textContent);
+    const before = names();
     const places = screen.outs().childNodes.length;
     const links = () => screen.outs().childNodes.slice(-2).filter((el) => el.textContent.trim())
       .map((el) => (el.style as { visibility?: string }).visibility ?? '');
@@ -366,6 +439,8 @@ describe('token screen', () => {
     expect(links()).toEqual(['hidden']);
     await screen.gives('clusters', { ...report, ...part });
     expect([rows(), screen.outs().childNodes.length]).toEqual([left, places]);
+    // Nothing moves up: only the last row can go, the others keep their place and say why there is no amount.
+    expect(names().map((row) => row.replace(/ [\d.]+%$| first$/g, ''))).toEqual(before.slice(0, left).map((row) => row.replace(/ [\d.]+%$| first$/g, '')));
     expect(new Set(links())).toEqual(new Set(['']));
   });
 
@@ -473,7 +548,7 @@ describe('post from X', () => {
   test('the amount from the post is in the same reading order; statuses that came before it are written once, together with it', () => {
     const aped = (state?: ScreenState) => post('LP is burned. Aped $500, nobody can sell', [['LP is burned', 'contradicted'], ['nobody can sell', 'supported']], true, state);
     const page = mount(aped());
-    expect(page.writing()).toBeUndefined();
+    expect(written(page.box)).toEqual(['checking the post']);
     expect(page.box.textContent).not.toMatch(/contradicted|supported/);
     page.show(aped(coinState));
     expect(page.writing()).toBe('on');
@@ -495,10 +570,10 @@ describe('post from X', () => {
     expect(page.writing()).toBeUndefined();
   });
 
-  test('waiting for the answer writes nothing; it arrived: written once; the same post again: in place at once', () => {
+  test('waiting for the answer: the pen writes only that; it arrived: written once; the same post again: in place at once', () => {
     const answer = (answered: boolean) => post('no one can mint', [['no one can mint', 'supported']], answered);
     const page = mount(answer(false));
-    expect(page.writing()).toBeUndefined();
+    expect(written(page.box)).toEqual(['checking the post']);
     page.show(answer(true));
     expect(page.writing()).toBe('on');
     wait(2_100);
@@ -845,24 +920,94 @@ describe('wallet', () => {
   });
   const hand = (of?: WalletReport) => <Hand report={of} own={false} />;
 
-  test('30 coins take the same 0.8 s: from top to bottom, each one is crossed out first and then written', () => {
+  /** What the pen writes: the headline and the rows. */
+  const parts = (box: El) => box.querySelectorAll('[data-writing]');
+  const words = (el: El) => el.querySelectorAll('[data-ink]');
+
+  test('30 coins at once: the headline, then the rows from top to bottom, each one is crossed out first and then written, all in 1.4 s', () => {
     const page = mount(hand());
-    expect([page.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
+    expect(parts(page.box).map((el) => words(el).at(-1)!.textContent)).toEqual(['reading the coins']);
     page.show(hand(wallet('0xa', 30)));
-    expect(page.writing()).toBe('on');
-    const marks = page.box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]');
-    expect(marks.map((el) => el.dataset.ink)).toEqual(Array(30).fill(['strike', 'word']).flat());
-    marks.forEach((el, i) => expect(ms(el, '--ink-at')).toBeGreaterThan(i ? ms(marks[i - 1]!, '--ink-at') : -1));
-    expect(ends(marks)).toBeGreaterThan(700);
-    expect(ends(marks)).toBeLessThanOrEqual(801);                 // the delay and the duration are rounded separately
+    const [headline, ...rows] = parts(page.box);
+    expect(ends(words(headline!))).toBeLessThanOrEqual(701);         // the delay and the duration are rounded separately
+    expect(rows.map((el) => words(el).map((mark) => mark.dataset.ink))).toEqual(Array(30).fill(['strike', 'word']));
+    const starts = rows.map((el) => parseInt(el.vars['--ink-row']!, 10));
+    expect(starts).toEqual([0, 130, 260, 390, 520, ...Array(25).fill(650)]);
+    for (const row of rows) {
+      const [strike, word] = words(row);
+      expect(ms(strike!, '--ink-at')).toBe(300);
+      expect(ms(word!, '--ink-at')).toBeGreaterThan(300);
+      expect(ends([word!])).toBeLessThanOrEqual(701);
+    }
+    wait(1_500);
+    expect(parts(page.box)).toEqual([]);
+  });
+
+  test('coins one by one: each row is written when its quote comes, the headline when all have come', () => {
+    const { positions, unpriced, ...report } = wallet('0xe', 3);
+    const coins = positions.map(({ coinType, symbol, amount, paperUsd }) => ({ coinType, symbol, amount, paperUsd }));
+    const live = (sold: typeof positions, done = false) =>
+      <Hand address="0xe" own={false} coins={coins} unpriced={unpriced} positions={sold} hand={done ? { ...report, positions, unpriced } : undefined} />;
+    const page = mount(<Hand address="0xe" own={false} />);
+    wait(1_300);
+    page.show(live([]));
+    expect(parts(page.box)).toEqual([]);                             // on paper everything is printed, the phrase stays
+    page.show(live([positions[2]!]));
+    expect(parts(page.box).map((el) => words(el).at(-1)!.textContent)).toEqual(['$40']);
+    page.show(live([positions[2]!, positions[0]!]));
+    expect(parts(page.box).map((el) => parseInt(el.vars['--ink-row']!, 10))).toEqual([130, 0]);
     wait(1_000);
-    expect(page.writing()).toBeUndefined();
+    page.show(live(positions));
+    page.show(live(positions, true));
+    const [headline, last, ...more] = parts(page.box);
+    expect([words(headline!).map((el) => el.dataset.ink).slice(0, 2), words(last!).at(-1)!.textContent, more]).toEqual([['strike', 'word'], '$40', []]);
+  });
+
+  test('another account on the same page: not for a moment do the sums of the first one stand under the address of the second', async () => {
+    const [first, second] = ['a1', 'b2'].map((byte) => `0x${byte.repeat(32)}`) as [string, string];
+    const reports = [wallet(first, 3), wallet(second, 5)];
+    vi.stubGlobal('fetch', async (url: string) => Response.json(reports.find(({ address }) => url.includes(address))));
+    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((done) => immediate(done)); };
+    /** What each commit has put on the page, before its effects run. */
+    const seen: string[] = [], page = mount(null);
+    const at = (address: string) => <Profiler id="wallet" onRender={() => { seen.push(page.box.textContent); }}><WalletScreen address={address} home /></Profiler>;
+    page.show(at(first));
+    await settle();
+    expect(seen.at(-1)).toMatch(/0xa1a1…a1a1.*\$120 back/);
+    page.show(at(second));
+    await settle();
+    expect(seen.at(-1)).toMatch(/0xb2b2…b2b2.*\$200 back/);
+    expect(seen.filter((says) => says.includes('0xb2b2') && says.includes('$120'))).toEqual([]);
+  });
+
+  test('"Back" to a wallet: its last answer is on the first frame, so the page is as high as it was; any other visit asks again', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return Response.json({ ...wallet(new URLSearchParams(url.split('?')[1]).get('address')!, 3), stamp: { source: 'Sui GraphQL', at: new Date().toISOString() } });
+    });
+    const visit = async (address: string, how: 'push' | 'traverse') => {
+      navigates(`/w/${address}`, how);
+      asked.length = 0;
+      const page = mount(<WalletScreen address={address} />), frame = page.box.textContent.includes('$120 back');
+      for (let i = 0; i < 20; i++) await new Promise((done) => immediate(done));
+      expect(page.box.textContent).toContain('$120 back');
+      page.show(null);
+      return [frame ? 'there' : 'awaited', asked.length];
+    };
+    const [first, second] = ['c3', 'd4'].map((byte) => `0x${byte.repeat(32)}`) as [string, string];
+    expect(await visit(first, 'push')).toEqual(['awaited', 1]);
+    expect(await visit(first, 'traverse')).toEqual(['there', 0]);
+    expect(await visit(first, 'push')).toEqual(['awaited', 1]);
+    expect(await visit(second, 'traverse')).toEqual(['awaited', 1]);
+    wait(SCREEN_STALE_MS);
+    expect(await visit(second, 'traverse')).toEqual(['awaited', 1]);
   });
 
   test('back on the tab: the table is in place at once; the amount changed: it is written', () => {
     mount(hand(wallet('0xb', 3)));
     expect(mount(hand(wallet('0xb', 3))).writing()).toBeUndefined();
-    expect(mount(hand(wallet('0xb', 3, 40.2))).writing()).toBeUndefined();   // the screen shows the same $40
+    expect(mount(hand(wallet('0xb', 3, 40.1))).writing()).toBeUndefined();   // the screen shows the same $40 and $120
     expect(mount(hand(wallet('0xb', 3, 20))).writing()).toBe('on');
   });
 
@@ -870,16 +1015,16 @@ describe('wallet', () => {
     ({ kind, digest: `trade-${day}`, at: `2026-12-${day}T10:00:00Z`, symbol: 'LOFI', costUsd, estimate: false });
   const month = (address: string) => report(address, { diagnoses: [lost('fomo', 10, 420), lost('fomo', 20, 30), lost('tilt', 21, 12)] });
   const habits = (of?: WalletReport, days = 30) => <Habits report={of} days={days} own={false} />;
-  /** Rows of the screen that the pen writes: the drawing with the amount of a mistake and its trades. */
-  const written = (box: El) => box.querySelectorAll('[data-writing]').map((el) => [el.attrs['data-writing'], el.nodeName]);
+  /** Rows of the screen that the pen writes: the drawing with the amount of a mistake and its trades. The headline is not a row. */
+  const lines = (box: El) => box.querySelectorAll('[data-writing]').filter((el) => !el.querySelector('.print-headline'));
+  const written = (box: El) => lines(box).map((el) => [el.attrs['data-writing'], el.nodeName]);
 
   test('trades: the drawing of a mistake and the amount of each trade are written when their row gets on the screen, in up to 0.8 s', () => {
     const screen = observe();
     const page = mount(habits());
     const plain = () => page.box.querySelector('.unseen')!.childNodes.flatMap((el) => el.childNodes.slice(1).map((name) => name.childNodes[0]!.textContent));
-    // The report is on its way: only the names are there. Only a found mistake has a drawing.
-    expect(page.box.querySelectorAll('.ti-mistake')).toEqual([]);
-    expect(plain()).toEqual(['Too big.', 'FOMO.', 'Tilt.', 'Overpaid pool.']);
+    // The report is on its way: nothing is there that would have to move. Only a found mistake has a drawing.
+    for (const name of ['.ti-mistake', '.unseen']) expect(page.box.querySelectorAll(name)).toEqual([]);
     expect(written(page.box)).toEqual([]);
     page.show(habits(month('0xc')));
     expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1]);
@@ -887,7 +1032,7 @@ describe('wallet', () => {
     const [drawing, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
     expect(written(page.box)).toEqual([drawing, row, row, drawing, row]);
     wait(60_000);
-    const rows = page.box.querySelectorAll('[data-writing]');
+    const rows = lines(page.box);
     screen.seen(rows[0]!);
     screen.seen(rows[2]!);
     expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait']);
@@ -909,7 +1054,27 @@ describe('wallet', () => {
     page.show(habits(month('0xd'), 30));
     // FOMO: the amount grew and a trade from December 10 was added. The previous trade and the other mistakes stay.
     const now = page.box.querySelectorAll('[data-writing]');
-    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$450 lost', '$420']);
+    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$462 lost to mistakes', '$450 lost', '$420']);
+  });
+
+  test('trades on their way: one phrase and one line until the report is there, then the pen writes the answer in the same place', () => {
+    observe();
+    const answer = { address: '0xaa', stamp: report('0xaa', {}).stamp };
+    const at = (part: object, of?: WalletReport) => <Habits {...part} report={of} days={30} own={false} />;
+    const page = mount(at({}));
+    const [phrase] = page.box.querySelectorAll('.ti-busy'), [line] = page.box.querySelectorAll('.ti-progress');
+    const words = () => page.box.querySelectorAll('[data-ink]').filter((el) => el.dataset.ink === 'word').map((el) => el.textContent).filter(Boolean);
+    expect([page.writing(), words(), 'data-got' in line!.attrs]).toEqual(['on', ['reading the trades'], false]);
+    wait(1_200);
+    expect(page.writing()).toBeUndefined();
+    // Parts of the answer lengthen the line, they write nothing.
+    page.show(at({ coins: [], ...answer }));
+    expect(page.writing()).toBeUndefined();
+    expect(page.box.querySelectorAll('.ti-progress')).toEqual([line]);
+    page.show(at({ coins: [], ...answer }, month('0xaa')));
+    expect([page.writing(), words()]).toEqual(['on', ['$462 lost to mistakes', '$450 lost', '$30', '$420', '$12 lost', '$12']]);
+    // It is erased where it stood.
+    expect([page.box.querySelectorAll('.ti-busy'), page.box.querySelectorAll('.ti-progress'), 'data-got' in line!.attrs]).toEqual([[phrase], [line], true]);
   });
 
   test("log: ten trades are visible, the others are behind 'Show all'", () => {

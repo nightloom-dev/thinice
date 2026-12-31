@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { CurveResponse, ExplainResponse, TokenResponse } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
-import { load, loadClusters } from '../load';
+import { load, loadClusters, reportUrls } from '../load';
 import { type Answer, ask, hrefFor, POST_EXAMPLE, remember, ResolveAnswer } from '../smart-input';
 import { model, type ScreenState } from '../token-screen/model';
 import { firstOutcome } from '../token-screen/reports';
@@ -13,14 +13,14 @@ type Found = Pick<Checked, 'text' | 'claims'> & { coin: NonNullable<Checked['coi
 
 /** The server takes the clusters from its cache, so the explanation waits for them. */
 export async function checkCoin({ coin: { coinType, amountUsd }, claims }: Found, request: typeof fetch, put: (part: Partial<Checked>) => void) {
-  const query = `?type=${encodeURIComponent(coinType)}`;
-  const token = load<TokenResponse>(`/api/token${query}`, undefined, request);
-  const curve = load<CurveResponse>(`/api/curve${query}`, undefined, request);
-  const clusters = await loadClusters(`/api/clusters${query}`, token, request);
+  const urls = reportUrls(coinType);
+  const token = load<TokenResponse>(urls.token, undefined, request);
+  const curve = load<CurveResponse>(urls.curve, undefined, request);
+  const clusters = await loadClusters(urls.clusters, token, request);
   const explained = claims?.length
     ? load<ExplainResponse>('/api/explain', { coinType, amountUsd, claims }, request).then((explain) => put({ explain })) : undefined;
   const state: ScreenState = { token: await token, curve: await curve, clusters, amountUsd, outcome: firstOutcome(coinType) };
-  if (model(state).recurve) state.wider = await load<CurveResponse>(`/api/curve${query}`, undefined, request);
+  if (model(state).recurve) state.wider = await load<CurveResponse>(urls.curve, undefined, request);
   put({ state });
   await explained;
 }
@@ -62,10 +62,10 @@ export function PostScreen() {
       const { coinType, amountUsd } = result;
       return check({ text, claims: result.kind === 'post' ? result.claims : undefined, coin: { coinType, amountUsd } });
     }
+    const href = result && hrefFor(result);
+    if (href) return router.push(href);
     setChecked(null);
     setAnswer(next.status === 'done' ? { ...next, text } : next);
-    const href = result && hrefFor(result);
-    if (href) router.push(href);
   }
 
   function pick(coinType: string) {

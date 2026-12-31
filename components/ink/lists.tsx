@@ -1,28 +1,29 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { emsOf } from './hand.ts';
 import { Over, Pen, Struck, Tick } from './marks.tsx';
 import { crossAt, cx, type Ice, iceState, inPen, usd } from './pen.ts';
 import { Writing } from './writing.tsx';
 
 export const NOT_CHECKED = 'Not checked';
 
-/** missing: still loading; null: could not be calculated. */
-export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null }
+/** back missing: still loading; null: could not be calculated. note: there is nothing to calculate, and why. */
+export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null; note?: string }
 export function ScenarioList<Id extends string | number>({ items, value, onChange, label = 'What if' }: {
   items: Scenario<Id>[]; value?: Id | null; onChange: (id: Id) => void; label?: string;
 }) {
   return (
     <div className="ti-scenarios" role="group" aria-label={label}>
-      {items.map(({ id, label: name, back }) => (back == null ? (
+      {items.map(({ id, label: name, back, note }) => (back == null ? (
         <div key={id} className="ti-scenario print-row">
           <span>{name}</span>
-          {back === null ? <span className="ti-scenario-none print-base">{NOT_CHECKED}</span> : <Pen size="value" ink={false}>{'\u00a0'}</Pen>}
+          {back === null || note ? <span className="ti-scenario-none print-base">{note ?? NOT_CHECKED}</span> : <Pen size="value" ink={false}>{'\u00a0'}</Pen>}
         </div>
       ) : (
         <button key={id} type="button" className="ti-scenario print-row" aria-pressed={id === value} onClick={() => onChange(id)}>
           <span>{name}</span>
-          <Pen size="value" ink={false}>{inPen(back)}</Pen>
+          <Pen size="value" once>{inPen(back)}</Pen>
           {id === value && <Over how="ring" />}
         </button>
       )))}
@@ -215,28 +216,34 @@ export function Log({ rows, head = ['When', 'What happened', 'Comes back to you'
 
 /**
  * id: the coin's address, because symbols repeat. No paperUsd or handUsd means "Not checked", not
- * $0. coins: those that share one reason.
+ * $0. coins: those that share one reason. waiting: not checked yet, the row is empty where the numbers will be.
+ * room: the longest reason that can come, its space is kept.
  */
-export interface Holding { id: string; token: string; address?: ReactNode; paperUsd?: number; handUsd?: number; why?: string; href?: string; coins?: Holding[] }
+export interface Holding {
+  id: string; token: string; address?: ReactNode; paperUsd?: number; handUsd?: number; why?: string; href?: string; coins?: Holding[];
+  waiting?: boolean; room?: string;
+}
 const coinName = ({ token, address, href }: Holding) => (
-  <>{href ? <Link href={href} prefetch={false}>{token}</Link> : token}{address && <> {address}</>}</>
+  <>{href ? <Link href={href} prefetch={false}>{token}</Link> : <span>{token}</span>}{address && <> {address}</>}</>
 );
-/** Unchecked coins are left out of the total. */
-export function HoldingsTable({ rows, total = false, waiting = false }: { rows: Holding[]; total?: boolean; waiting?: boolean }) {
-  const none = waiting ? '\u00a0' : NOT_CHECKED;
-  const why = rows.some((row) => row.why);
+/** With the tick behind it. */
+const widthOf = (amount: string, holds: boolean) => ({ '--n': (emsOf(amount) + (holds ? 0.9 : 0.05)).toFixed(2) }) as CSSProperties;
+/** Unchecked coins are left out of the total. afterMs: see `Writing`. */
+export function HoldingsTable({ rows, total = false, afterMs }: { rows: Holding[]; total?: boolean; afterMs?: number }) {
+  const why = rows.some((row) => row.why || row.room);
   const checked = rows.flatMap(({ paperUsd, handUsd }) => (paperUsd === undefined || handUsd === undefined ? [] : [{ paperUsd, handUsd }]));
   const sum = (key: 'paperUsd' | 'handUsd') => checked.reduce((all, row) => all + row[key], 0);
-  const answer = rows.map(({ id, paperUsd, handUsd }) => `${id} ${paperUsd?.toFixed()} ${handUsd?.toFixed()}`).join();
   return (
-    <div className="ti-holdings-box" aria-busy={waiting || undefined}>
+    <div className="ti-holdings-box" aria-busy={rows.some((row) => row.waiting) || undefined}>
       <table className={cx('ti-holdings print-text', why && 'ti-holdings-why')}>
         <thead>
           <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
         </thead>
-        <Writing as="tbody" answer={waiting ? null : `holdings ${answer}`} budgetMs={800}>
+        {/* Rows without a name are the empty lines of the form. */}
+        <tbody aria-hidden={rows.every(({ token }) => !token.trim()) || undefined}>
           {rows.map((row) => {
-            const { id, token, paperUsd, handUsd, why: reason, coins } = row;
+            const { id, token, paperUsd, handUsd, why: reason, coins, waiting, room } = row;
+            const none = waiting ? '\u00a0' : NOT_CHECKED;
             if (coins) {
               return (
                 <tr key={id}>
@@ -251,17 +258,18 @@ export function HoldingsTable({ rows, total = false, waiting = false }: { rows: 
             }
             const ice = paperUsd === undefined || handUsd === undefined ? undefined : iceState(paperUsd, handUsd);
             return (
-              <tr key={id}>
+              <Writing key={id} as="tr" answer={waiting ? null : `holding ${id} ${paperUsd?.toFixed()} ${handUsd?.toFixed()}`} inTurn budgetMs={400} afterMs={afterMs}>
                 <th scope="row">{coinName(row)}</th>
                 <td>
                   {paperUsd === undefined ? none : ice === undefined || ice === 'holds' ? usd(paperUsd) : <Struck state={ice} amountUsd={paperUsd} small />}
                 </td>
-                {handUsd === undefined ? <td>{none}</td> : <Pen as="td" size="value">{inPen(handUsd)}{ice === 'holds' && <Tick />}</Pen>}
-                {why && <td>{reason}</td>}
-              </tr>
+                {handUsd === undefined ? <td>{none}</td>
+                  : <Pen as="td" size="value" style={widthOf(inPen(handUsd), ice === 'holds')}>{inPen(handUsd)}{ice === 'holds' && <Tick />}</Pen>}
+                {why && <td data-room={room}>{room === undefined ? reason : <span>{reason}</span>}</td>}
+              </Writing>
             );
           })}
-        </Writing>
+        </tbody>
         {total && checked.length > 0 && (
           <tfoot>
             <tr>

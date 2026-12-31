@@ -239,7 +239,57 @@ describe('post breakdown', () => {
     const waiting = render({ explain: undefined, state: undefined });
     expect(rows(waiting)).toHaveLength(rows(render()).length);
     expect(text(waiting)).not.toMatch(/Not checked|supported|contradicted|back/);
-    expect(text(html(<PostView checked={{ text: post }} onRetry={() => {}} />))).toBe(`reading the post ${post}`);
+    expect(text(html(<PostView checked={{ text: post }} onRetry={() => {}} />))).toBe(`checking the post ${post}`);
+  });
+
+  test('one phrase and one line for the whole check: every part of the answer takes the line further', () => {
+    const line = (part: Partial<Checked>) => {
+      const markup = render({ explain: undefined, state: undefined, ...part });
+      expect(markup.match(/checking the post/g) ?? []).toHaveLength(markup.match(/ti-progress/g)?.length ?? 0);
+      return /--from:([\d.]+)%;--to:([\d.]+)%/.exec(markup)?.slice(1).map(Number);
+    };
+    expect([line({ coin: undefined, claims: undefined }), line({}), line({ state }), line({ state, explain: { data: explained } })]).toEqual([[0, 30], [30, 85], [85, 100], undefined]);
+    // Nobody to compare the claims: only the pool and the wallets are awaited.
+    expect([line({ claims: [] }), line({ claims: [], state })]).toEqual([[30, 85], undefined]);
+    expect(line({ explain: { error } })).toBeUndefined();
+  });
+
+  test('nothing shifts when the coin and the claims are found: the space for the phrases about them is taken before that', () => {
+    const places = (part: Partial<Checked>) => [...drawn({ explain: undefined, state: undefined, ...part }).matchAll(/<p class="(?:fine )?held" aria-hidden="true">(.*?)<\/p>/g)].map(([, words]) => text(words!));
+    const alone = (words: string) => places({ text: words, coin: undefined, claims: undefined });
+    const aped = `${post}. Aped $500`, line = 'Statuses come from the checks we ran for this post.';
+    expect(alone(aped)).toHaveLength(2);
+    expect(places({ text: aped })).toEqual([...alone(aped), line]);
+    // The liquidity and a price are not what the post puts in.
+    for (const words of [post, `${post} It is at $0.0004 now`]) expect(alone(words)).toEqual([]);
+    expect(places({})).toEqual([line]);
+    expect(places({ claims: [] })).toEqual([]);
+    expect(text(render())).toContain(line);
+    expect(places({ explain: { data: explained }, state })).toEqual([]);
+    // Then the text falls into claims, and its first line stays.
+    const css = readFileSync('components/ink/screens.css', 'utf8');
+    const [, above] = /^\.tw \{[^}]*padding: (\d+px) 0 16px;/m.exec(css)!;
+    expect(css).toContain(`.post ul:empty + .tw-line { padding-top: ${above}; }`);
+    expect(drawn({ coin: undefined, claims: undefined, explain: undefined, state: undefined })).toContain('<ul></ul><p class="tw-line">');
+  });
+
+  test('with the answer "Check" is no longer the main button: it stays as wide, so the field next to it does not grow', () => {
+    const css = (file: string) => readFileSync(`components/ink/${file}.css`, 'utf8');
+    const least = Number(/^\.post-ask > \.ti-btn \{ min-width: (\d+)px; \}$/m.exec(css('screens'))![1]);
+    const sides = ['', '-primary'].map((name) => 2 * Number(new RegExp(`^\\.ti-btn${name} \\{[^}]*padding: 0 (\\d+)px;`, 'm').exec(css('system'))![1]) + 2);
+    // The main one is 600: halfway between the two files.
+    const [thin, bold] = [print, fontWidth('public/fonts/besley-800.ttf')].map((width) => 19 * width('Check')) as [number, number];
+    expect(sides[0]! + thin).toBeLessThanOrEqual(least);
+    expect(sides[1]! + (thin + bold) / 2).toBeLessThanOrEqual(least);
+  });
+
+  test('the claims have failed, the pool is still being read: the line is where the amount will be', () => {
+    const markup = render({ claims: undefined, explain: undefined, state: undefined });
+    const [above, below] = markup.split('What comes back').map(text);
+    expect(above).toContain('Not checked We could not read the claims in this text. Try again');
+    expect(below).toMatch(/^"> reading the pool Check this trade/);
+    expect(markup.match(/ti-progress/g)).toHaveLength(1);
+    expect(render({ claims: undefined, explain: undefined })).not.toContain('ti-progress');
   });
 
   test("the answer is in pen, 'Not checked' is in print and not lower than while waiting: the lines below do not shift", () => {
@@ -382,8 +432,11 @@ describe('first line', () => {
 
   test('statuses are still awaited: no amount and no chart below, because they do not stand without a condition; a reason and $0 do not wait for one', () => {
     const end = (part: Partial<Checked>) => text(render({ text: aped, explain: undefined, ...part }).split('What comes back')[1]!);
-    expect(end({})).toMatch(/^"> checking the claims Check this trade/);
-    expect(end({ state: undefined })).toMatch(/^"> reading the pool Check this trade/);
+    const form = 'of your $500 To break even, the price has to rise 0xf22d…7503::LOFI::LOFI Check this trade';
+    for (const part of [{}, { state: undefined }]) expect(end(part)).toMatch(new RegExp(`^"> ${form.replaceAll('$', '\\$')}`));
+    expect(end({ state: undefined, text: post })).toContain(`Buying LOFI. $500 ${form}`);
+    // A screen reader does not get a sentence with empty lines.
+    expect(render({ text: aped, state: undefined }).split('What comes back')[1]).toMatch(/<p aria-hidden="true"><b><span class="ti-blank"/);
     expect(end({ state: { ...state!, curve: { error } } })).toContain('Not checked The server did not answer.');
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'A test sale failed' } };
     // $0 is already in the heading, here are the coin and the full reason.
@@ -437,14 +490,14 @@ describe('first line', () => {
   test('while there is no amount, the space for the phrase is taken by a line that is neither seen nor heard', () => {
     const held = (part: Partial<Checked> = {}) => /<p class="held" aria-hidden="true">.*?<\/p>/.exec(render({ text: aped, ...part }))?.[0];
     for (const part of [{ state: undefined }, { explain: undefined }]) {
-      expect(first(part)).toBe('checking the claims');
+      expect(first(part)).toBe('checking the post');
       expect(held(part)).toBe(held());
     }
     // The longest outcome: no answer adds lines.
     expect(text(held()!)).toBe('Follow it with $500 and $500 comes back. If price returns to where it was before you bought and 1000 linked wallets sell first.');
     const places = [...render({ text: aped }).matchAll(/<p class="held" aria-hidden="true">.*?<\/p>/g)].map(([place]) => text(place));
     // A network refusal with a check result of the same length wraps differently, so it has its own space.
-    expect(places.slice(1)).toEqual(['The network blocks selling it. Only 3 of 4 claims could be checked, and they match the chain. It says nothing about the price.']);
+    expect(places.slice(1)).toEqual(['The network blocks selling it. Only 10 of 11 claims could be checked, and they match the chain. It says nothing about the price.']);
     const blocked = { ...token(), sellable: { ...token().sellable, status: 'danger' as const, detail: 'The network rejects a sale' } };
     for (const state of [group(999), { ...group(999), token: { data: blocked } }]) {
       for (const explain of [{ data: explained }, { data: calm }, all('supported').explain]) {
@@ -458,7 +511,8 @@ describe('first line', () => {
     }
     expect(held({ text: post })).toBeUndefined();
     const css = readFileSync('components/ink/screens.css', 'utf8');
-    expect(css).toContain(':is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; } :is(.post-from, .post-title, .post-sum) > .held { visibility: hidden; }');
+    expect(css).toContain(':is(.post-from, .post-title, .post-sum) > * { grid-area: 1 / 1; }');
+    expect(css).toContain('.held { visibility: hidden; }');
   });
 
   test("'5k' without a dollar sign is the same phrase and has its own line with the amount back", () => {
@@ -674,8 +728,10 @@ describe('amount under the breakdown', () => {
     const tall = (block: string, screen: number) => {
       const box = column(screen);
       const [amount = ''] = /<div class="ti-amount">.*?<\/div>/.exec(block) ?? [];
-      const label = text(/<p class="print-text">.*?<\/p>/.exec(amount)?.[0] ?? '');
-      let height = amount && lines(label, box, 18) * 18 * 1.35 + 14 + Math.min(86, screen * 0.21) * 1.2 + 14 + 0.7 * (screen > 860 ? 120 : screen > 420 ? 90 : screen * 0.21);
+      const [label, room] = [text(/<p class="print-text">.*?<\/p>/.exec(amount)?.[0] ?? ''), /data-room="(.*?)"/.exec(amount)?.[1] ?? ''];
+      // The amount is under the space of the longest condition, so it stands where the form has it.
+      expect(lines(label, box, 18), `${screen} px: ${label}`).toBeLessThanOrEqual(lines(room, box, 18));
+      let height = amount && lines(room, box, 18) * 18 * 1.35 + 14 + Math.min(86, screen * 0.21) * 1.2 + 14 + 0.7 * (screen > 860 ? 120 : screen > 420 ? 90 : screen * 0.21);
       const rest = block.replace(amount, '').replace(/<details><summary>(.*?)<\/summary>.*?<\/details>/, (_, words: string) => { height = Number(height) + 22 + row * lines(words, box, 19); return ''; });
       height = Number(height) + (rest.includes('<button') ? row : 0);
       for (const [p, name = ''] of rest.matchAll(/<p(?: class="([^"]*)")?[^>]*>.*?<\/p>/g)) {

@@ -7,6 +7,7 @@ import { USDC } from '../../src/contracts/network.ts';
 import { CANDLES_MAX, MAX_CONCURRENT_QUOTES } from '../../lib/thresholds.ts';
 import type { Candle, MarketData, Pool, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
+import type { WalletPart } from '../../src/contracts/wallet.ts';
 import balances from '../fixtures/sui/balances.json' with { type: 'json' };
 import recorded from '../fixtures/sui/wallet/history.json' with { type: 'json' };
 
@@ -104,6 +105,21 @@ test('no candles means no diagnoses, not zeros; if the source is fully down ther
   const down = { ...market(() => 1), candles: fail, pools: fail };
   await expect(readWallet({ sui: reader(), quoter, market: down, entryTiming }, recorded.address))
     .rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+});
+
+test('what comes back for the coins is told without waiting for the trades, also when they fail', async () => {
+  const said: WalletPart[] = [];
+  let fail = () => {};
+  const late = new Promise<never>((_, reject) => { fail = () => reject(new UpstreamError('GeckoTerminal did not respond')); });
+  const slow = { ...market(() => 1), candles: () => late, pools: () => late };
+  const report = readWallet({ sui: reader(), quoter, market: slow, entryTiming }, recorded.address, (part) => said.push(part));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(said.map((part) => Object.keys(part)[0])).toEqual(['coins', 'hand']);
+  expect(said[1]).toMatchObject({ hand: { address: recorded.address, paperUsd: 0, handUsd: 0, positions: [] } });
+  const failed = expect(report).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  fail();
+  await vi.runAllTimersAsync();
+  await failed;
 });
 
 test('the source limit ran out after the first response: thin ice is still computed', async () => {

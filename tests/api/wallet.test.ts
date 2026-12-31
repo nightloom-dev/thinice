@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { schema, walletHandler } from "../../app/api/wallet/handler.ts";
+import { liveSchema, liveWalletHandler, schema, walletHandler } from "../../app/api/wallet/handler.ts";
 import { memoryStore } from "../../lib/cache.ts";
 import { route } from "../../lib/http.ts";
 import { createSuiReader } from "../../lib/sui.ts";
 import type { MarketData, Quoter } from "../../src/contracts/market.ts";
 import type { SuiReader } from "../../src/contracts/sui.ts";
-import type { WalletReport } from "../../src/contracts/wallet.ts";
+import type { WalletLine, WalletReport } from "../../src/contracts/wallet.ts";
 import recorded from "../fixtures/sui/wallet/history.json" with { type: "json" };
 
 const checkpoint = { sequenceNumber: 7, timestamp: recorded.recordedAt };
@@ -38,6 +38,23 @@ const market = {
     return [{ at, open: 2, high: 2, low: 2, close: 2 }];
   },
 } as unknown as MarketData;
+
+/** A wallet with 5 SUI, which cost $2 each and sell for $9. */
+const oneCoin = {
+  query: async (document: string) => document.includes("balances(")
+    ? { checkpoint, address: { balances: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ coinType: { repr: "0x2::sui::SUI" }, totalBalance: "5000000000" }] } } }
+    : emptySui.query(document),
+  batch: async (items: unknown[]) => items.map(() => ({ symbol: "SUI", decimals: 9, supply: null })),
+} as unknown as SuiReader;
+const nine = { quote: async () => ({ amountOut: 9_000_000n }) } as unknown as Quoter;
+const priced = { ...market, priceUsd: async () => ({ "0x2::sui::SUI": { usd: 2, volume24hUsd: null } }) } as unknown as MarketData;
+
+/** The route as the screen asks it: in parts. */
+const live = (sui: SuiReader, store = memoryStore()) => {
+  const get = route(liveSchema, liveWalletHandler({ sui, quoter: nine, market: priced }), { store });
+  return (query = "&live=1") => get(new Request(`http://t/api/wallet?address=${recorded.address}${query}`));
+};
+const lines = async (response: Response) => (await response.text()).trimEnd().split("\n").map((line) => JSON.parse(line) as WalletLine);
 
 const handle = (sui: SuiReader) => {
   const get = route(schema, walletHandler({ sui, quoter, market }), { store: memoryStore() });
@@ -169,6 +186,51 @@ test("a candle failure during a recalculation does not overwrite a report with c
   // Control: without a previous report the same failure shows up in pricesMissing.
   vi.advanceTimersByTime(86_400_000);
   expect((await read()).pricesMissing).toBeGreaterThan(first.pricesMissing);
+});
+
+test("live: a line for the coins, for each quote and for both sums, the last one is the report; then the cache has it whole", async () => {
+  const get = live(oneCoin);
+  const first = await get();
+  expect([first.status, first.headers.get("content-type")]).toEqual([200, "application/x-ndjson"]);
+  const said = await lines(first);
+  expect(said.map((line) => Object.keys(line)[0])).toEqual(["coins", "position", "hand", "report"]);
+  const [{ coins }, { position }, { hand }, { report }] = said as [{ coins: object[] }, { position: object }, { hand: object }, { report: WalletReport }];
+  expect(report).toMatchObject({ address: recorded.address, paperUsd: 10, handUsd: 9, positions: [position], diagnoses: [], trades: [] });
+  expect(report).toMatchObject(hand);
+  expect(position).toMatchObject(coins[0]!);
+
+  const again = await get();
+  expect(again.headers.get("content-type")).toContain("application/json");
+  expect(await again.json()).toEqual(report);
+  expect(await (await get("")).json()).toEqual(report);
+});
+
+test("live: without `live` it is one JSON as before, another value is INVALID_INPUT", async () => {
+  const plain = await live(oneCoin)("");
+  expect(plain.headers.get("content-type")).toContain("application/json");
+  expect(await plain.json()).toMatchObject({ paperUsd: 10, handUsd: 9 });
+  expect((await live(oneCoin)("&live=2")).status).toBe(400);
+});
+
+test("live: a failure before the first part has its status, a later one is the last line", async () => {
+  const before = await live(downSui)();
+  expect([before.status, await before.json()]).toMatchObject([503, { error: { code: "UPSTREAM_UNAVAILABLE" } }]);
+  const halfDown = {
+    ...oneCoin,
+    query: async (document: string) => { if (document.includes("balances(")) return oneCoin.query(document); throw new Error("down"); },
+  } as unknown as SuiReader;
+  const after = await live(halfDown)();
+  expect(after.status).toBe(200);
+  const said = await lines(after);
+  expect(said.map((line) => Object.keys(line)[0])).toEqual(["coins", "position", "hand", "error"]);
+  expect(said.at(-1)).toMatchObject({ error: { code: "UPSTREAM_UNAVAILABLE" } });
+});
+
+test("live: the page was closed midway: the report still gets into the cache", async () => {
+  const get = live(oneCoin);
+  await (await get()).body!.cancel();
+  await vi.runAllTimersAsync();
+  expect((await get()).headers.get("content-type")).toContain("application/json");
 });
 
 test("an empty wallet gives zeros, not an error", async () => {

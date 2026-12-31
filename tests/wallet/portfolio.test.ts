@@ -3,6 +3,7 @@ import { UpstreamError } from '../../lib/market/retry.ts';
 import { readPortfolio } from '../../lib/wallet/portfolio.ts';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
+import type { WalletPart } from '../../src/contracts/wallet.ts';
 import recorded from '../fixtures/sui/balances.json' with { type: 'json' };
 
 // Balances and metadata are recorded from mainnet; the test sets prices and quotes.
@@ -58,6 +59,37 @@ const quoter = (usd: Record<string, number | null | Error>): Quoter => ({
 });
 
 describe('readPortfolio', () => {
+  it('tells all coins on paper first and then every quote as it comes; a failed one is only missing in the end', async () => {
+    const said: WalletPart[] = [];
+    const answers: Record<string, (usd: number | Error) => void> = {};
+    const turn = () => new Promise(setImmediate);
+    const slow: Quoter = {
+      quote: (from) => new Promise((resolve, reject) => {
+        answers[from] = (usd) => (usd instanceof Error ? reject(usd) : resolve({ amountOut: BigInt(usd * 1e6) } as Awaited<ReturnType<Quoter['quote']>>));
+      }),
+    };
+    const report = readPortfolio(
+      { sui: reader(undefined, undefined, { [SUI]: `${nodes[0]!.totalBalance}00` }), market: market({ [SUI]: 1, [NPCS]: 0.1, [BLAST]: 0.5 }, { [SUI]: 7 }), quoter: slow },
+      OWNER, (part) => said.push(structuredClone(part)),
+    );
+    await turn();
+    const [first] = said as [Extract<WalletPart, { coins: unknown }>];
+    expect(said).toHaveLength(1);
+    expect(first.coins.map(({ symbol, supplyPct, volume24hUsd }) => [symbol, supplyPct, volume24hUsd])).toEqual([['SUI', 1, 7], ['BLAST', null, null], ['NPCS', null, null]]);
+    expect(first.coins[0]).not.toHaveProperty('handUsd');
+    expect(first.unpriced.map(({ symbol }) => symbol)).toEqual(['AST']);
+
+    answers[BLAST]!(1000);
+    await turn();
+    answers[NPCS]!(new UpstreamError('Cetus did not respond'));
+    await turn();
+    answers[SUI]!(6000);
+    const { positions, unpriced } = await report;
+    expect(said.slice(1)).toEqual([{ position: positions[1] }, { position: positions[0] }]);
+    expect(positions.map(({ symbol, handUsd }) => [symbol, handUsd])).toEqual([['SUI', 6000], ['BLAST', 1000]]);
+    expect(unpriced.map(({ symbol }) => symbol)).toEqual(['AST', 'NPCS']);
+  });
+
   it('counts both sums on the recorded balances: no route, thin market, unpriced coin', async () => {
     // SUI · $1 ; NPCS · $0.1 ; BLAST · $0.5 ; AST has no price
     const [sui, npcs, blast] = nodes.map((n) => Number(n.totalBalance) / 1e9) as [number, number, number];

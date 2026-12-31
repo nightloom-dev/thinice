@@ -18,6 +18,9 @@ export interface ScenarioEvent {
   dust?: boolean;                   // the check is complete and the share is below the report's precision
 }
 
+/** The coins of the main pool. undefined: unknown. */
+export const poolPair = ({ liquidity: { pools, mainPool } }: TokenResponse) => pools.find((p) => p.address === mainPool)?.pair.split(' / ');
+
 export function events({ token, report }: { token?: TokenResponse; report?: ClusterReport }): ScenarioEvent[] {
   const info = token?.rights.token;
   const coins = (raw: string | null | undefined) => (raw == null || info?.decimals == null ? NaN : toTokens(raw, info.decimals));
@@ -51,10 +54,8 @@ export function events({ token, report }: { token?: TokenResponse; report?: Clus
   }
 
   if (token && info) {
-    const { pools, mainPool } = token.liquidity;
-    const pair = pools.find((p) => p.address === mainPool)?.pair.split(' / ');
     // The proceeds of SUI itself don't depend on its own price in the pair.
-    if (info.symbol !== 'SUI' && pair?.includes('SUI')) add('sui', 'sui', `SUI falls ${SUI_DROP_PCT}%`, `SUI falls ${SUI_DROP_PCT}%`);
+    if (info.symbol !== 'SUI' && poolPair(token)?.includes('SUI')) add('sui', 'sui', `SUI falls ${SUI_DROP_PCT}%`, `SUI falls ${SUI_DROP_PCT}%`);
     const [mint, freeze] = token.rights.checks;
     if (mint.status !== 'ok') add('mint', 'sell', `The creator mints ${SUPPLY}%`, `creator mints ${SUPPLY}%`, (coins(info.supply) * SUPPLY) / 100, { source: 'preset', supplyPct: SUPPLY });
     if (freeze.status !== 'ok') add('freeze', 'block', 'The creator blocks sales', 'sales blocked');

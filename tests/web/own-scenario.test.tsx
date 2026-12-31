@@ -114,7 +114,7 @@ async function open(own = '', { mint, amountUsd = 1_000, served = amountUsd, dow
     /** Search in the bar: typed, pressed Enter, the response arrived. */
     seek: async (result: ResolveResult) => {
       found = result;
-      const field = all('q')[0]!.childNodes.find((el) => el.nodeName === 'INPUT')!;
+      const field = all('q-in')[0]!.childNodes.find((el) => el.nodeName === 'INPUT')!;
       on(field, 'onFocus', {});
       on(field, 'onChange', { target: { value: 'x' } });
       on(all('find')[0]!, 'onSubmit', { preventDefault() {} });
@@ -311,7 +311,7 @@ describe("the 'Order' panel computes from the scenario in the phrase", () => {
     const page = await open('', { amountUsd: PAID });
     page.click('ti-btn', 'Fix this trade');
     await page.go(`?amount=${PAID}&own=linked-1.3_sell.9`);
-    expect(page.said()).toContain('reading the holders');
+    expect(page.said()).toContain('reading the pool');
     expect(page.find('ti-btn', 'Fix this trade').attrs).toHaveProperty('disabled');
     expect(page.all('slip')[0]!.textContent).not.toMatch(/\$[\d,]+ at risk/);
   });
@@ -346,7 +346,7 @@ describe('scenario in the address', () => {
     let answer = () => {};
     held = new Promise<void>((done) => { answer = done; });
     const page = await open('linked-1.3_sell.9');
-    expect(page.said()).toContain('reading the holders');
+    expect(page.said()).toContain('reading the pool');
     expect(page.said()).not.toMatch(/\$[\d,]+ back/);
     answer();
     await page.settle();

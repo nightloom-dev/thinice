@@ -4,7 +4,7 @@ import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Image from '../../app/v/[id]/opengraph-image';
 import Loading from '../../app/v/[id]/loading';
-import { Snapshot, summary, condition } from '../../components/snapshot';
+import { condition, figures, Snapshot, summary } from '../../components/snapshot';
 import { CardImage, cardPicture, type Drawing, tokenDrawing, walletDrawing } from '../../components/snapshot/image';
 import { memoryStore, type Store } from '../../lib/cache';
 import { GRID_MAX_USD } from '../../lib/thresholds';
@@ -139,13 +139,28 @@ describe('page', () => {
     expect(seen).toContain('Not checked Linked wallets were not checked.');
   });
 
+  test('while the card is read, its headline and what is under the figures have their place: a long name moves nothing either', () => {
+    const [waiting, long] = [html(<Loading />), page({ ...CARD, symbol: 'SUPERCALIFRAGILISTIC' })];
+    // Two lines in both: the name is never on a line of its own.
+    for (const markup of [waiting, long]) expect(markup).toMatch(/<h1 class="print-headline">(?:Buying|<span class="one-line"[^>]*>Buying)(?:(?!<br\/>).)*<br\/>for (?:(?!<br\/>).)*<\/h1>/);
+    const [, held] = waiting.match(/<div class="held" aria-hidden="true">(.*?)<\/div><\/div>/)!, end = long.slice(long.indexOf('</dl>'));
+    const shape = (markup: string) => text(markup).replace(/0x\w{64}/, '0x…').replace(/::\w+::\w+/, '::type').replace(/\d+ \w{3} \d{4}/, 'day');
+    expect(shape(held!)).toBe(shape(end));
+    expect(held).not.toContain('href');
+    // With no note under the first figure the row is not lower.
+    expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/^@media \(min-width: 680px\) \{ \.figures \{ grid-auto-rows: minmax\(115px, auto\); \} \}$/m);
+  });
+
   test('not found, storage failure and loading are different states without figures', () => {
     expect(text(page(null))).toBe('This card not found Cards are kept for 90 days. The link may also be incomplete. Check a token');
     expect(page(null)).toMatch(/<a [^>]*href="\/check"[^>]*>Check a token<\/a>/);
     expect(text(page(null, 'Redis is down'))).toBe('This card no answer Redis is down');
     const waiting = text(html(<Loading />));
-    expect(waiting).toContain('Loading card…');
-    expect(waiting).not.toContain('$');
+    expect(waiting).toContain('Buying for … reading the card if price returns to where it was before you bought.');
+    // The page of a card with empty lines instead of the figures.
+    const numbers = figures({ ...CARD, safe: undefined });
+    expect(waiting).toContain(numbers.map(({ label, note = '' }) => `${label} ${note}`).join(' ').trim());
+    expect(waiting).not.toMatch(/\$|Not checked/);
   });
 
   test('a symbol with markup is text and is encoded in the post link; an empty one is replaced with a word', () => {

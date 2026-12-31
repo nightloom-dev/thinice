@@ -205,6 +205,13 @@ test("coins: an unchecked one is 'Not checked', not $0, and is not part of the t
   expect(shown).not.toMatch(/\$0(?!\d)/);
 });
 
+test('rows without a name are the empty lines of the form: a screen reader does not get them', () => {
+  const body = (...rows: ComponentProps<typeof HoldingsTable>['rows']) => /<tbody[^>]*>/.exec(html(<HoldingsTable rows={rows} />))![0];
+  const blank = { id: '1', token: '\u00a0', waiting: true };
+  expect(body(blank, { ...blank, id: '2' })).toBe('<tbody aria-hidden="true">');
+  expect(body({ id: '0x1::a::A', token: 'AAA', paperUsd: 600, waiting: true })).toBe('<tbody>');
+});
+
 test('no checked coin at all: no total', () => {
   expect(html(<HoldingsTable total rows={[{ id: '0x3::b::B', token: 'BBB' }]} />)).not.toContain('<tfoot');
 });

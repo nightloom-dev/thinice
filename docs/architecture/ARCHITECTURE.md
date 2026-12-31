@@ -71,8 +71,9 @@ and `snapshot/image.tsx`, the drawing of the card.
 
 1. `POST /api/resolve` turns the input into a coin, a wallet, a trade or a post. Regular expressions go first, and the
    model reads only free text. A ticker is chosen without asking only if it has 10 times the liquidity of the next one.
-2. `GET /api/token`, `/api/curve` and `/api/clusters` run in parallel, and blocks appear as they arrive. If a source is
-   down, its part comes from an older cache entry with that entry's time, or is `unknown`.
+2. `GET /api/token`, `/api/curve` and `/api/clusters` run in parallel, and every part of the answer is written into the
+   page as it arrives. If a source is down, its part comes from an older cache entry with that entry's time, or is
+   `unknown`.
 3. The browser calculates every outcome and the chart from the curves. The slider makes no requests. The user's own
    scenario is kept in the URL (`?own=`).
 4. 300 ms after the slider stops, `POST /api/stress` gets exact quotes for the selected outcome and for the verdict.
@@ -92,12 +93,32 @@ pools are used: for other DEXes the fee units are not verified.
 ### Wallet and trade
 
 `GET /api/wallet` reads up to 300 transactions of the last 90 days, quotes up to 30 positions and prices each mistake.
+With `live=1` the answer is a stream, a line of JSON for each part as soon as it is known (`WalletLine`): the coins on
+paper, each quoted position in any order, the sums without the trades, and in the end the whole report or an error. A
+report from the cache is the usual JSON. Whoever asks while a report is being calculated hears its parts from the start.
 `GET /api/trade` does the same for one transaction. An incomplete report is cached for 30 s and doesn't replace a more
 complete one. `GET /api/wallet/card` draws the picture from the same report. It is an API route and not a page, because
 a page would have to call `/api/wallet` over HTTP, and then all visitors would share the rate limit of our own server.
 
 A swap is a transaction where exactly one coin left and one arrived. A SUI change below 0.05 is gas. The price before
 and after comes from `current_sqrt_price` of a Cetus pool in `objectChanges`; other pools are "not measured".
+
+### Opening a screen
+
+The page of a token, a map, a wallet or a trade gets nothing from the server but a checked address. So the browser can
+start before the server does (ADR-0039):
+
+- Inside the site `instrumentation-client.ts` tells `components/early` about every navigation. If the address is one of
+  these pages, the browser draws it over the old page at once. The router still asks the server, and when the answer is
+  there, `Sent` keeps the drawn page and leaves out the server's copy. "Not found" and errors come from the server's
+  page. The router leaves those two only when the path changes, so from there the same coin with another amount opens as
+  a new document.
+- In a document the server names the API requests of the screen in its HTML (`app/ahead.ts`, only for `sec-fetch-dest:
+  document`). The browser sends them together with the scripts, and the screen's own `fetch` takes the answers. For that
+  both need exactly the same URL: they take it from `components/load.ts`.
+- `/w` cannot know whether a wallet is connected. Its HTML has both pages, and an inline script picks one before the
+  first paint (`components/known-wallet.ts`). A content security policy would have to allow that script by its hash.
+- The layout preloads the two fonts. `next.config.ts` lets the browser keep them for a week.
 
 ### Cards and agents
 

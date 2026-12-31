@@ -314,8 +314,8 @@ test("a loss under one percent: break-even has a decimal, not '0%'", () => {
 
 describe('no number is written without a computed amount', () => {
   test.each([
-    ['loading', { curves: undefined }, 'selling it on paper', 1],
-    ['amount outside the grid, the quote is on its way', { amountUsd: 90_000 }, 'selling it on paper', 1],
+    ['loading', { curves: undefined }, 'reading the pool', 1],
+    ['amount outside the grid, the quote is on its way', { amountUsd: 90_000 }, 'reading the pool', 1],
     ['amount outside the grid, the quote failed', { amountUsd: 90_000, refused: true }, 'we can’t tell This amount is outside the measured range', 1],
     // There is no market or the pool did not respond: there is nothing to choose an amount from, so there is no
     // ruler.

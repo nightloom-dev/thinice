@@ -1,12 +1,13 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 import { cached, peek, type Store } from "../../../lib/cache.ts";
+import { inParts } from "../../../lib/http.ts";
 import { entryTiming } from "../../../lib/liquidity.ts";
 import { STALE_TTL_SEC, WALLET_CACHE_TTL_SEC, WALLET_PARTIAL_CACHE_TTL_SEC } from "../../../lib/thresholds.ts";
 import { readWallet } from "../../../lib/wallet.ts";
 import type { MarketData, Quoter } from "../../../src/contracts/market.ts";
 import type { SuiReader } from "../../../src/contracts/sui.ts";
-import type { WalletReport } from "../../../src/contracts/wallet.ts";
+import type { WalletPart, WalletReport } from "../../../src/contracts/wallet.ts";
 
 export const schema = z.object({
   address: z.string().refine(isValidSuiAddress, "Expected a Sui address")
@@ -46,7 +47,16 @@ function fuller(fresh: WalletReport, old: WalletReport | null): WalletReport {
 }
 
 export const walletHandler = (deps: { sui: SuiReader; quoter: Quoter; market: MarketData }) =>
-  async ({ address }: z.output<typeof schema>, { store }: { store: Store }) =>
-    (await cached(store, "wallet", address, WALLET_CACHE_TTL_SEC,
-      async () => fuller(await readWallet({ ...deps, entryTiming }, address),
-        await peek<WalletReport>(store, "wallet", address)), ttlOf)).value;
+  async ({ address }: z.output<typeof schema>, { store }: { store: Store }, hear?: (part: WalletPart) => void) =>
+    (await cached<WalletReport, WalletPart>(store, "wallet", address, WALLET_CACHE_TTL_SEC,
+      async (say) => fuller(await readWallet({ ...deps, entryTiming }, address, say),
+        await peek<WalletReport>(store, "wallet", address)), ttlOf, hear)).value;
+
+/** live: the screen writes the coins in one by one, so it gets them as they become known (WalletPart). */
+export const liveSchema = schema.extend({ live: z.literal("1").optional() });
+
+export const liveWalletHandler = (deps: Parameters<typeof walletHandler>[0]) => {
+  const report = walletHandler(deps);
+  return ({ live, ...input }: z.output<typeof liveSchema>, context: { store: Store }) =>
+    (live ? inParts<WalletPart>("report", (say) => report(input, context, say)) : report(input, context));
+};

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { toBase58 } from '@mysten/sui/utils';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
@@ -6,14 +7,16 @@ import type { Tabs } from '../../components/ink/forms';
 import { Wallet, WalletHome, WalletScreen } from '../../components/wallet';
 import { MEANS } from '../../components/wallet/diagnoses';
 import { Habits } from '../../components/wallet/habits';
-import { loadWallet } from '../../components/wallet/report';
+import { Hand } from '../../components/wallet/hand';
+import { type Answer, loadWallet } from '../../components/wallet/report';
 import { mistakesUsd } from '../../lib/wallet/diagnose';
-import type { WalletReport } from '../../src/contracts';
+import type { PaperPosition, WalletHand, WalletLine, WalletReport } from '../../src/contracts';
 import { elements } from './elements';
+import { fontWidth } from './font';
 import { SOURCE_LABEL, text } from './text';
 
 // There is no router outside Next, and a browser extension provides the connected wallet: only these are replaced.
-const wallet = vi.hoisted((): { account?: string; waiting: boolean } => ({ waiting: false }));
+const wallet = vi.hoisted((): { account?: string; waiting: boolean; served: boolean } => ({ waiting: false, served: false }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock('../../components/swap', () => ({ useAccount: () => wallet, Connect: () => <button>Connect wallet</button> }));
 
@@ -46,8 +49,8 @@ const TWO = [...REPORT.unpriced, { coinType: `0x${'7'.repeat(64)}::x::X`, symbol
 const view = (report: WalletReport, rest: Partial<ComponentProps<typeof Wallet>> = {}) =>
   html(<Wallet address={report.address} own={false} report={report} {...rest} />);
 /** Rows of the coin table: cells without markup. */
-const rows = (out: string) => [...out.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1)
-  .map(([, row]) => [...row!.matchAll(/<(th|td)[^>]*>(.*?)<\/\1>/g)].map((cell) => text(cell[2]!)));
+const rows = (out: string) => [...out.matchAll(/<tr>(.*?)<\/tr>/gs)].slice(1)
+  .map(([, row]) => [...row!.matchAll(/<(th|td)[^>]*>(.*?)<\/\1>/gs)].map((cell) => text(cell[2]!)));
 const habits = (report: WalletReport, days: number) => html(<Habits report={report} days={days} own={false} />);
 /** Mistakes in screen order: the words above the log and the rows of its trades. */
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
@@ -61,7 +64,7 @@ const others = (out: string) => [...out.matchAll(/<div><dt>(.*?)<\/dt>((?:<dd>.*
   .map(([, says, names]) => text(`${says} ${[...names!.matchAll(/<dd><b>(.*?)\.<\/b>/g)].map(([, name]) => name).join(', ')}`));
 const means = (out: string) => [...out.matchAll(/<dd><b>(.*?)\.<\/b> (.*?)<\/dd>/g)].map(([, name, says]) => `${name}: ${says}`);
 /** The phrase under the heading. */
-const reason = (out: string) => text(/<div class="print-lead">(.*?)<\/div>/.exec(out)![1]!);
+const reason = (out: string) => text(/<div class="print-lead"[^>]*>(.*?)<\/div>/.exec(out)![1]!);
 const NEXT = '<div class="btns"><a class="ti-btn print-row ti-btn-primary" href="/check">Check a trade</a></div>';
 /** Everything under the list of trades and the "Check a trade" button: the footnote and the source. */
 const footnote = (out: string) => text(out.split(NEXT)[1]!);
@@ -232,7 +235,7 @@ describe('wallet', () => {
     expect(at(view(REPORT))).toEqual([`In hand now* /w/${ADDRESS}`, `How it trades /w/${ADDRESS}?tab=trades`]);
     expect(at(view(REPORT, { own: true, home: true, tab: 'trades' }))).toEqual(['In hand now /w', 'How it trades* /w?tab=trades', 'Watching /w?tab=watching']);
     for (const tab of ['nope', 'watching', ['trades', 'hand']]) expect(at(view(REPORT, { tab }))[0]).toContain('In hand now*');
-    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toMatch(/Watching Wallet 0xa1a1…a1a1 Watching reading the list$/);
+    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toMatch(/Watching Wallet 0xa1a1…a1a1 Watching reading the list The list is kept only in this browser\.$/);
     expect(view(REPORT)).not.toContain('aria-label="Mistakes"');
     expect(view(REPORT, { tab: 'trades' })).toContain('aria-label="Mistakes"');
   });
@@ -543,8 +546,6 @@ describe('wallet', () => {
     const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked: false })) }, 30);
     expect(out).toContain('<b class="print-event">FOMO</b>');
     expect(out).toContain('<dl class="unseen print-base"><div><dt>We could not fully check for:</dt>');
-    // The size does not jump: while the report is on its way the list is the same.
-    expect(html(<Habits days={30} own />)).toContain('<dl class="unseen print-base">');
   });
 
   test("under the list of trades there is a single 'Check a trade' to /check; it is absent while the report is on its way", () => {
@@ -575,10 +576,13 @@ describe('wallet', () => {
     }
   });
 
-  test('every name has its own explanation, both while the report is on its way and when nothing was found', () => {
+  test('every name has its own explanation; while the report is on its way they are one sentence, so a found mistake pushes nothing down', () => {
     const all = ['Too big: A buy too large for its pool.', 'FOMO: A buy right after a fast price rise.',
       'Tilt: Buying again soon after selling at a loss.', 'Overpaid pool: Another pool of the pair charges less.'];
-    expect(means(html(<Habits days={30} own />))).toEqual(all);
+    const waiting = html(<Habits days={30} own />);
+    expect(reason(waiting)).toBe('Your trades of the last 90 days, up to 300 transactions. We look for four mistakes: a buy too large for its pool, '
+      + 'a buy right after a fast price rise, buying again soon after a loss, and a pool that charges more than another one.');
+    expect(waiting).toMatch(/<\/h1><div class="print-lead" role="status">.*<\/div><\/div><\/div><\/section>$/);
     expect(means(habits({ ...TRADED, diagnoses: [] }, 30))).toEqual(all);
     // The drawing explains the found one, so it is not needed twice.
     expect(means(habits(TRADED, 30))).toEqual([all[0], all[2]]);
@@ -626,18 +630,26 @@ describe('wallet', () => {
     expect(text(out)).not.toMatch(/\$0|NaN|nothing to sell/);
   });
 
-  test("loading: the space for the answer is reserved, there are no amounts and no 'Not checked' yet", () => {
+  test("loading: the whole page is printed with empty lines for the answer, there are no amounts and no 'Not checked' yet", () => {
     const out = html(<Wallet address={ADDRESS} own={false} />);
-    expect(text(out)).toContain('This wallet reading the coins');
-    expect(rows(out)).toHaveLength(5);
+    expect(text(out)).toContain('This wallet shows … reading the coins if it sells everything now. The rest only exists on the screen. not checked are not in these sums.');
+    expect(rows(out)).toEqual(Array(5).fill(['', '', '', '']));
     expect(out).toContain('role="status"');
-    expect(text(out)).not.toMatch(/\$|not checked/i);
+    expect(text(out)).not.toMatch(/\$|%|Not checked/);
+    // Room for the longest sentence, so the table below stays where it is.
+    expect(out).toContain('data-room="−50% if it sells everything now. The rest only exists on the screen. 100 coins not checked are not in these sums."');
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
     expect(text(trades)).toContain('Your last 30 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
-    expect(others(trades)).toEqual(['Too big, FOMO, Tilt, Overpaid pool']);
-    expect(trades).not.toContain('ti-mistake');
+    expect(trades).not.toMatch(/ti-mistake|"unseen/);
     expect(trades).toContain('aria-busy="true"');
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);
+  });
+
+  test('on a laptop the longest sentence is one line: another font that comes late does not move the table', () => {
+    const room = html(<Wallet address={ADDRESS} own={false} />).match(/data-room="([^"]+)"/)![1]!;
+    const [, from, share] = readFileSync('components/ink/screens.css', 'utf8').match(/^@container \(min-width: (\d+)px\) \{ \.in-hand \.print-lead \{ font-size: min\(22px, ([\d.]+)cqw\); \} \}$/m)!.map(Number) as [number, number, number];
+    const ems = fontWidth('public/fonts/besley-400.ttf')(room) + 0.3;
+    for (const width of [from, 1_195, 1_400]) expect(ems * Math.min(22, (share * width) / 100), `${width}px`).toBeLessThanOrEqual(width);
   });
 
   test('the source did not respond: no amounts and a retry', () => {
@@ -645,6 +657,20 @@ describe('wallet', () => {
     expect(text(down)).toContain('This wallet not checked Sui timed out So we can’t say how much of it comes back.');
     expect(text(down)).toContain('Try again');
     expect(text(down)).not.toContain('$');
+  });
+
+  test('the trades fail after the sums: these stay, and in place of "Share" it says why there is no card, with a retry', () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' }, onRetry = vi.fn();
+    const part = { address: ADDRESS, own: false, hand: REPORT, onRetry };
+    const out = text(html(<Wallet {...part} error={error} />));
+    expect(out).toContain('This wallet shows $5,300 $3,378 back');
+    expect(out).toMatch(/The trades were not read, and the card to share needs them\. Sui timed out Try again$/);
+    expect(out).not.toContain('Share');
+    elements(() => Hand({ ...part, error })).find(({ props }) => props.children === 'Try again')!.props.onClick!({} as never);
+    expect(onRetry).toHaveBeenCalledOnce();
+    // The trades are still on their way: neither.
+    expect(text(html(<Wallet {...part} />))).not.toMatch(/Share|Try again/);
+    expect(text(html(<Wallet {...part} report={REPORT} />))).toMatch(/Share$/);
   });
 
   test("'Try again' reads the wallet again", () => {
@@ -660,19 +686,33 @@ describe('wallet', () => {
     expect(text(none)).toContain('In hand now needs your wallet Connect it to see how much of your money comes back, and what your mistakes cost.');
     expect(text(none)).toContain('Connect wallet Or paste a wallet address Check');
     // The Watching list is in the browser: it needs no wallet.
-    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching reading the list');
+    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching reading the list The list is kept only in this browser.');
     expect(text(html(<WalletHome tab="trades" />))).toContain('How it trades needs your wallet');
     const pattern = new RegExp(`^(?:${none.match(/pattern="([^"]*)"/)![1]})$`);
     expect([ADDRESS, ` ${ADDRESS} `, '0xa1', 'LOFI', `${ADDRESS}::a::A`].map((value) => pattern.test(value))).toEqual([true, true, false, false, false]);
 
     Object.assign(wallet, { waiting: true });
-    expect(text(html(<WalletHome />))).toContain('Your wallet reading the coins');
+    expect(text(html(<WalletHome />))).toContain('Your wallet shows … reading the coins');
     expect(text(html(<WalletHome />))).not.toContain('needs your wallet');
 
     Object.assign(wallet, { account: ADDRESS, waiting: false });
     const mine = html(<WalletHome />);
-    expect(text(mine)).toContain('Wallet 0xa1a1…a1a1 Your wallet reading the coins');
+    expect(text(mine)).toContain('Wallet 0xa1a1…a1a1 Your wallet shows … reading the coins');
     expect(mine).toContain('href="/w?tab=trades"');
+  });
+
+  test('/w from the server has both pages and CSS shows one of them; the list of watched coins needs no wallet, so there is one', () => {
+    Object.assign(wallet, { account: undefined, waiting: false, served: true });
+    for (const [tab, form] of [[undefined, 'Your wallet shows'], ['trades', 'Your last 30 days']] as const) {
+      const [, none, own] = /^<div class="if-none">(.*)<\/div><div class="if-wallet">(.*)<\/div>$/s.exec(html(<WalletHome tab={tab} />))!;
+      expect([text(none!).includes('needs your wallet'), text(none!).includes(form)]).toEqual([true, false]);
+      expect([text(own!).includes('needs your wallet'), text(own!).includes(form)]).toEqual([false, true]);
+    }
+    const list = html(<WalletHome tab="watching" />);
+    expect(list.match(/<h1/g)).toHaveLength(1);
+    expect(list).not.toContain('if-none');
+    wallet.served = false;
+    expect(html(<WalletHome />)).not.toMatch(/if-none|<div class="if-wallet"/);
   });
 
   test('/w/<address>: yours only when exactly this one is connected', () => {
@@ -680,9 +720,9 @@ describe('wallet', () => {
       Object.assign(wallet, { account, waiting: false });
       return text(html(<WalletScreen address={ADDRESS} />));
     };
-    expect(says(undefined)).toContain('This wallet reading');
-    expect(says(`0x${'b2'.repeat(32)}`)).toContain('This wallet reading');
-    expect(says(ADDRESS.toUpperCase().replace('0X', '0x'))).toContain('Your wallet reading');
+    expect(says(undefined)).toContain('This wallet shows');
+    expect(says(`0x${'b2'.repeat(32)}`)).toContain('This wallet shows');
+    expect(says(ADDRESS.toUpperCase().replace('0X', '0x'))).toContain('Your wallet shows');
   });
 
   test('a symbol with markup is text', () => {
@@ -700,16 +740,114 @@ describe('wallet', () => {
   });
 });
 
-test('loadWallet: the address in the request, the report, an API error and a network failure', async () => {
-  let url = '';
-  const answer = (status: number, body: unknown): typeof fetch => async (input) => {
-    url = String(input);
-    return Response.json(body, { status });
+describe('an answer in parts', () => {
+  const { positions, unpriced } = REPORT;
+  const coins = positions.map(({ coinType, symbol, amount, paperUsd }) => ({ coinType, symbol, amount, paperUsd, volume24hUsd: 1_000 }));
+  const sold = positions.map((position) => ({ ...position, volume24hUsd: 1_000 }));
+  const hand: WalletHand = { address: ADDRESS, paperUsd: 5_300, handUsd: 3_378, positions: sold, unpriced, stamp: REPORT.stamp };
+  const page = (answer: Answer, rest: Partial<ComponentProps<typeof Wallet>> = {}) => html(<Wallet address={ADDRESS} own={false} {...answer} {...rest} />);
+
+  test('the coins: their names and both sums on paper are printed, what comes back is still awaited', () => {
+    const out = page({ coins, unpriced });
+    expect(text(out)).toContain('This wallet shows $5,300 reading the coins if it sells everything now. The rest only exists on the screen. 1 coin not checked is not in these sums.');
+    expect(rows(out)).toEqual([
+      ['LOFI 0x1::lofi::LOFI', '$4,000', '', ''], ['OK 0x5::ok::OK', '$200', '', ''], ['THIN 0x6::thin::THIN', '$100', '', ''], ['DEAD 0x2::dead::DEAD', '$1,000', '', ''],
+      ['WHO 0x3::who::WHO', 'Not checked', 'Not checked', 'No price or no exit quote right now'],
+    ]);
+    expect(out).not.toMatch(/data-ink="strike"|Share/);
+  });
+
+  test('every quote fills in its own row, in any order', () => {
+    const out = page({ coins, unpriced, positions: [sold[3]!, sold[1]!] });
+    expect(rows(out).slice(0, 4).map((cells) => cells.slice(1))).toEqual([
+      ['$4,000', '', ''], ['$200', '$198', `${CLOSE} Takes 4 days to sell`], ['$100', '', ''], ['$1,000', '$0', 'no exit market'],
+    ]);
+    expect(text(out)).not.toContain('back');
+  });
+
+  test('both sums do not wait for the trades; a coin without a quote keeps its row', () => {
+    const out = page({ coins, unpriced, positions: sold, hand });
+    expect(text(out)).toContain('This wallet shows $5,300 $3,378 back −36% if it sells everything now.');
+    expect(text(out)).not.toContain('reading');
+    expect(text(page({ coins, unpriced, hand }, { tab: 'trades' }))).toContain('reading the trades');
+
+    const failed = page({ coins, unpriced, hand: { ...hand, paperUsd: 1_300, handUsd: 278, positions: sold.slice(1), unpriced: [...unpriced, coins[0]!] } });
+    expect(text(failed)).toContain('This wallet shows $1,300 $278 back');
+    expect(text(failed)).toContain('2 coins not checked are not in these sums.');
+    expect(rows(failed)).toHaveLength(5);
+    // Neither sum: the column adds up to $1,300, and the same report in one piece says the same.
+    expect(rows(failed)[0]).toEqual(['LOFI 0x1::lofi::LOFI', 'Not checked', 'Not checked', 'No price or no exit quote right now']);
+  });
+
+  test('the trades failed: the amounts stay, and only the tab with the trades says that it was not checked', () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
+    expect(text(page({ coins, unpriced, hand, error }))).toContain('This wallet shows $5,300 $3,378 back');
+    expect(text(page({ coins, unpriced, hand, error }, { tab: 'trades' }))).toContain('This wallet not checked Sui timed out');
+    expect(text(page({ coins, unpriced, positions: sold, error }))).toContain('This wallet not checked Sui timed out');
+  });
+
+  test('an older report in place of a failed one does not replace fresh amounts, unless it has more coins', () => {
+    const old = { ...REPORT, handUsd: 3_000 };
+    expect(text(page({ coins, unpriced, hand, report: old }))).toContain('$3,378 back');
+    expect(text(page({ coins, unpriced, hand: { ...hand, handUsd: 278, positions: sold.slice(1) }, report: old }))).toContain('$3,000 back');
+  });
+
+  test('a row has room for the longest reason it can get, so the rows below do not move', () => {
+    const room = (coin: Partial<PaperPosition>, own = false) =>
+      /<td data-room="([^"]*)"/.exec(page({ coins: [{ ...coins[1]!, ...coin }] }, { own }))![1]!.split('\n');
+    expect(room({})).toEqual(['Sells for 99% more than on paper', 'Takes 4 days to sell']);
+    expect(room({ volume24hUsd: 1_000_000 })).toEqual(['Sells for 99% more than on paper']);
+    expect(room({ supplyPct: 3.2 })).toEqual([MARKET, 'Takes 4 days to sell', 'Holds 3.2% of supply']);
+    expect(room({ volume24hUsd: 100 }, true)).toEqual(['Your wallet is the market: your own sale drops the price by more than 50%', 'Takes 40 days to sell']);
+  });
+
+  const lines: WalletLine[] = [{ coins, unpriced }, { position: sold[1]! }, { position: sold[0]! }, { hand }, { report: REPORT }];
+  /** Cut anywhere: in the middle of a line, and of a letter. */
+  const stream = (said: WalletLine[], size = 7) => {
+    const bytes = new TextEncoder().encode(said.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += size) controller.enqueue(bytes.slice(at, at + size));
+        controller.close();
+      },
+    }), { headers: { 'content-type': 'application/x-ndjson' } });
   };
-  expect(await loadWallet('0xa1&x', answer(200, REPORT))).toEqual({ report: REPORT });
-  expect(url).toBe('/api/wallet?address=0xa1%26x');
-  const error = { code: 'RATE_LIMITED', message: 'Slow down' };
-  expect(await loadWallet('0xa1', answer(429, { error }))).toEqual({ error });
-  const down: typeof fetch = async () => { throw new Error('offline'); };
-  expect((await loadWallet('0xa1', down)).error?.code).toBe('UPSTREAM_UNAVAILABLE');
+  /** What the screen has after every part. */
+  const read = async (request: typeof fetch, address = '0xa1') => {
+    const seen: Answer[] = [];
+    await loadWallet(address, (next) => seen.push(next(seen.at(-1) ?? {})), request);
+    return seen;
+  };
+
+  test('loadWallet: the address in the request, a report in one piece, an API error and a network failure', async () => {
+    let url = '';
+    const answer = (status: number, body: unknown): typeof fetch => async (input) => {
+      url = String(input);
+      return Response.json(body, { status });
+    };
+    expect(await read(answer(200, REPORT), '0xa1&x')).toEqual([{ report: REPORT }]);
+    expect(url).toBe('/api/wallet?address=0xa1%26x&live=1');
+    const error = { code: 'RATE_LIMITED', message: 'Slow down' };
+    expect(await read(answer(429, { error }))).toEqual([{ error }]);
+    const down: typeof fetch = async () => { throw new Error('offline'); };
+    expect((await read(down))[0]!.error?.code).toBe('UPSTREAM_UNAVAILABLE');
+  });
+
+  test('loadWallet: lines are read as they come, wherever the network cuts them', async () => {
+    const named: WalletLine[] = [{ coins: [{ ...coins[0]!, symbol: 'ЁЖ🦔' }], unpriced }, ...lines.slice(1)];
+    for (const size of [1, 7, 100_000]) {
+      const seen = await read(async () => stream(named, size));
+      expect(seen.map((sofar) => Object.keys(sofar).at(-1))).toEqual(['unpriced', 'positions', 'positions', 'hand', 'report']);
+      expect(seen[2]).toEqual({ coins: [{ ...coins[0], symbol: 'ЁЖ🦔' }], unpriced, positions: [sold[1], sold[0]] });
+      expect(seen.at(-1)).toMatchObject({ hand, report: REPORT });
+    }
+  });
+
+  test('loadWallet: a failure midway keeps the parts, whether the server names it or the connection breaks', async () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Data source is unavailable' };
+    expect((await read(async () => stream([...lines.slice(0, 4), { error }]))).at(-1)).toMatchObject({ hand, error });
+    const cut = (await read(async () => stream(lines.slice(0, 2)))).at(-1)!;
+    expect(cut).toMatchObject({ coins, positions: [sold[1]], error: { code: 'UPSTREAM_UNAVAILABLE' } });
+    expect(cut.report).toBeUndefined();
+  });
 });

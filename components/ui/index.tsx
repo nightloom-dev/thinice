@@ -44,6 +44,8 @@ export const outcomeText = (id: Seller | null, analysedOnly = false, holding = f
 
 export const tokenHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 export const mapHref = (coinType: string, amountUsd: number) => `/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`;
+export const walletHref = (address: string) => `/w/${encodeURIComponent(address)}`;
+export const tradeHref = (digest: string) => `/w/tx/${encodeURIComponent(digest)}`;
 export const readAmount = (asked: unknown) => (Number.isFinite(Number(asked)) && Number(asked) > 0 ? Number(asked) : undefined);
 
 /** In UTC, so that the server and the browser render the same. */

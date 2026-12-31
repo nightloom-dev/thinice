@@ -304,7 +304,8 @@ describe('Watching tab', () => {
       }
       expect(reserved(width), `${width}px`).toBeGreaterThanOrEqual(lines);
     }
-    expect(sheet.match(/\.watching \.ti-say\.ti-pen-tilt \{ height: calc\([\d.]+ \* max\(40px, 9\.6cqw\) - \.\d+em\); \}/g)).toHaveLength(2);
+    // Words of the pen that are shrunk to one line leave it as high as the big ones.
+    expect(readFileSync('components/ink/system.css', 'utf8').match(/^ {2}\.ti-verdict \.ti-pen-tilt \{.* height: calc\([\d.]+ \* var\(--h\) - \.\d+em\);/gm)).toHaveLength(2);
   });
 
   test('the actions of a coin are one wrapping row on the left; in a wide list they have their own row under the coin', () => {
@@ -397,11 +398,11 @@ describe('Watching tab', () => {
   test('empty, not read yet, checking', () => {
     expect(text(list())).toBe('Watching nothing yet This browser is not watching any coins. Open a coin and press Watch. Check a coin');
     expect(list()).toMatch(/<a [^>]*href="\/check"[^>]*>Check a coin<\/a>/);
-    expect(text(html(<WatchingList />))).toBe('Watching reading the list');
+    expect(text(html(<WatchingList />))).toBe('Watching reading the list The list is kept only in this browser.');
     const busy = html(<WatchingList coins={[coin()]} progress={{ done: 0, all: 1 }} />);
-    expect(text(busy)).toContain('checking them now');
-    expect(text(busy)).toContain('Checking 1 of 1.');
+    expect(text(busy)).toContain('Watching 1 coin, checking them now The list is kept only in this browser. Check now Checking 1 of 1.');
     expect(busy).toMatch(/<button[^>]*disabled=""[^>]*>Check now/);
+    for (const waiting of [html(<WatchingList />), busy]) expect(waiting).toContain('ti-progress');
     expect(text(list(coin()))).toContain('We check when you open this page.');
   });
 
