@@ -80,7 +80,7 @@ export const simulation: SimulateResponse = {
   curveUsd: 967.74, leftUsd: 967.7,
 };
 
-const wallet: WalletReport = {
+export const wallet: WalletReport = {
   address: WALLET, paperUsd: 5_000, handUsd: 3_100,
   positions: [
     { coinType: LOFI, symbol: "LOFI", amount: "4000000", paperUsd: 4_000, handUsd: 3_100, note: null },

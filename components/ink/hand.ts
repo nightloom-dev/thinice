@@ -119,6 +119,8 @@ const blank = (char: string) => /\s/.test(char);
 /** In font units, for text the hand knows. */
 export const wide = (text: string) => [...text].reduce((sum, char) => sum + (letterOf(char)?.width ?? space), 0);
 
+/** The width of a line in em. Letters that the hand doesn't know are estimated. */
+export const emsOf = (text: string) => (writable([text]) ? wide(text) / 1_000 : text.length * 0.5);
 /** Whether there is something to write and the hand knows every letter of it. */
 export const writable = (pieces: string[]) => pieces.some((piece) => piece.trim()) && pieces.every((piece) => [...piece].every((char) => blank(char) || Object.hasOwn(LETTERS, char)));
 

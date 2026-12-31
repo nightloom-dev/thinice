@@ -54,7 +54,7 @@ describe('footer', () => {
     at.path = path;
     const footer = html(<Footer />);
     expect(footer).toMatch(/^<footer /);
-    expect(html(<RootLayout>page</RootLayout>)).toContain(`<body><div>page${footer}</div></body>`);
+    expect(html(<RootLayout>page</RootLayout>)).toContain(`<div>page${footer}</div></body>`);
     // The edges are the same as those of the page above it: the landing page has no frame.
     expect(footer.includes('class="foot ti-page frame"')).toBe(path !== '/');
   });
@@ -62,7 +62,7 @@ describe('footer', () => {
   // The last three are "not found" pages.
   test.each(['/check', '/t/x', '/t/x/map', '/w', '/w/0xa1', '/w/tx/x', '/post', '/agents', '/v', '/v/x/y', '/_not-found'])('%s does not have it', (path) => {
     at.path = path;
-    expect(html(<RootLayout>page</RootLayout>)).toContain('<body><div>page</div></body>');
+    expect(html(<RootLayout>page</RootLayout>)).toContain('<div>page</div></body>');
   });
 
   test('words and links: only those that have an address', () => {
@@ -135,12 +135,12 @@ describe('top bar', () => {
   });
 
   test.each([
-    ['/w', () => WalletHomePage({ searchParams: Promise.resolve({}) }), 2],   // search and the wallet address field
-    ['/post', PostPage, 1],
-  ])('%s: heading and search', async (path, make, inputs) => {
+    ['/w', () => WalletHomePage({ searchParams: Promise.resolve({}) }), 2, 2],   // search and the wallet address field; the page with a wallet and without
+    ['/post', PostPage, 1, 1],
+  ])('%s: heading and search', async (path, make, inputs, headings) => {
     at.path = path;
     const page = html(await make());
-    expect(page.match(/<h1/g)).toHaveLength(1);
+    expect(page.match(/<h1/g)).toHaveLength(headings);
     expect(page.match(/role="search"/g)).toHaveLength(1);
     expect(page.match(/<input/g)).toHaveLength(inputs);
   });

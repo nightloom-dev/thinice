@@ -381,6 +381,17 @@ test('rows shown together are written one after another, the last one starts wit
   }
 });
 
+test('inTurn: a row waits for the ones before it, whether they come together or a little later, and never longer than 0.65 s', () => {
+  const lateOf = (key: string) => parseInt(mount({ answer: key, inTurn: true }).el.vars['--ink-row']!);
+  expect(['a', 'b', 'c'].map((key) => lateOf(`turn ${key}`))).toEqual([0, 130, 260]);
+  vi.advanceTimersByTime(100);
+  expect(lateOf('turn later')).toBe(290);
+  expect(['d', 'e', 'f', 'g'].map((key) => lateOf(`turn ${key}`))).toEqual([420, 550, 650, 650]);
+  // Nobody is writing any more: there is nobody to wait for.
+  vi.advanceTimersByTime(2_000);
+  expect(lateOf('turn alone')).toBe(0);
+});
+
 test('whenSeen from server HTML: what was not scrolled to waits to be shown, what is already on screen is left alone', () => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
   tab.doc.top = 799;

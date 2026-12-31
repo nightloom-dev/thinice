@@ -81,7 +81,9 @@ export interface Cached<T> {
 // Not the source's fault, so never answered with old data.
 const FINAL_CODES: unknown[] = ["INVALID_INPUT", "TOKEN_NOT_FOUND", "NO_MARKET", "RATE_LIMITED"];
 
-const flights = new WeakMap<Store, Map<string, Promise<unknown>>>();
+/** said: what the computation has told before it is done. Who asks later hears it from the start. */
+interface Flight { answer: Promise<unknown>; said: unknown[]; ears: ((part: unknown) => void)[] }
+const flights = new WeakMap<Store, Map<string, Flight>>();
 
 async function load<T>(
   store: Store, key: string, ttlSec: number, compute: () => Promise<T>, ttlOf?: (value: T) => number,
@@ -104,18 +106,30 @@ async function load<T>(
   }
 }
 
-export function cached<T>(
-  store: Store, route: string, input: string, ttlSec: number, compute: () => Promise<T>, ttlOf?: (value: T) => number,
+/** hear: the parts that the computation says on its way. From the cache there are none. */
+export function cached<T, P = never>(
+  store: Store, route: string, input: string, ttlSec: number, compute: (say: (part: P) => void) => Promise<T>,
+  ttlOf?: (value: T) => number, hear?: (part: P) => void,
 ): Promise<Cached<T>> {
   const key = `cache:${route}:${input}`;
-  const running = flights.get(store) ?? new Map<string, Promise<unknown>>();
+  const running = flights.get(store) ?? new Map<string, Flight>();
   flights.set(store, running);
-  let flight = running.get(key) as Promise<Cached<T>> | undefined;
+  let flight = running.get(key);
   if (!flight) {
-    flight = load(store, key, ttlSec, compute, ttlOf).finally(() => running.delete(key));
+    const said: unknown[] = [], ears: Flight["ears"] = [];
+    const say = (part: P) => {
+      said.push(part);
+      for (const ear of ears) ear(part);
+    };
+    flight = { said, ears, answer: load(store, key, ttlSec, () => compute(say), ttlOf).finally(() => running.delete(key)) };
     running.set(key, flight);
   }
-  return flight;
+  if (hear) {
+    const ear = hear as (part: unknown) => void;
+    flight.said.forEach((part) => ear(part));
+    flight.ears.push(ear);
+  }
+  return flight.answer as Promise<Cached<T>>;
 }
 
 export async function within<T>(promise: Promise<T>, ms: number): Promise<T | "late"> {

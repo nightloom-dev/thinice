@@ -6,14 +6,14 @@ import type { Tabs } from '../../components/ink/forms';
 import { Wallet, WalletHome, WalletScreen } from '../../components/wallet';
 import { MEANS } from '../../components/wallet/diagnoses';
 import { Habits } from '../../components/wallet/habits';
-import { loadWallet } from '../../components/wallet/report';
+import { type Answer, loadWallet } from '../../components/wallet/report';
 import { mistakesUsd } from '../../lib/wallet/diagnose';
-import type { WalletReport } from '../../src/contracts';
+import type { PaperPosition, WalletHand, WalletLine, WalletReport } from '../../src/contracts';
 import { elements } from './elements';
 import { SOURCE_LABEL, text } from './text';
 
 // There is no router outside Next, and a browser extension provides the connected wallet: only these are replaced.
-const wallet = vi.hoisted((): { account?: string; waiting: boolean } => ({ waiting: false }));
+const wallet = vi.hoisted((): { account?: string; waiting: boolean; served: boolean } => ({ waiting: false, served: false }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock('../../components/swap', () => ({ useAccount: () => wallet, Connect: () => <button>Connect wallet</button> }));
 
@@ -46,8 +46,8 @@ const TWO = [...REPORT.unpriced, { coinType: `0x${'7'.repeat(64)}::x::X`, symbol
 const view = (report: WalletReport, rest: Partial<ComponentProps<typeof Wallet>> = {}) =>
   html(<Wallet address={report.address} own={false} report={report} {...rest} />);
 /** Rows of the coin table: cells without markup. */
-const rows = (out: string) => [...out.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1)
-  .map(([, row]) => [...row!.matchAll(/<(th|td)[^>]*>(.*?)<\/\1>/g)].map((cell) => text(cell[2]!)));
+const rows = (out: string) => [...out.matchAll(/<tr>(.*?)<\/tr>/gs)].slice(1)
+  .map(([, row]) => [...row!.matchAll(/<(th|td)[^>]*>(.*?)<\/\1>/gs)].map((cell) => text(cell[2]!)));
 const habits = (report: WalletReport, days: number) => html(<Habits report={report} days={days} own={false} />);
 /** Mistakes in screen order: the words above the log and the rows of its trades. */
 const mistakes = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map(([, item]) => ({
@@ -626,12 +626,14 @@ describe('wallet', () => {
     expect(text(out)).not.toMatch(/\$0|NaN|nothing to sell/);
   });
 
-  test("loading: the space for the answer is reserved, there are no amounts and no 'Not checked' yet", () => {
+  test("loading: the whole page is printed with empty lines for the answer, there are no amounts and no 'Not checked' yet", () => {
     const out = html(<Wallet address={ADDRESS} own={false} />);
-    expect(text(out)).toContain('This wallet reading the coins');
-    expect(rows(out)).toHaveLength(5);
+    expect(text(out)).toContain('This wallet shows … reading the coins if it sells everything now. The rest only exists on the screen. not checked are not in these sums.');
+    expect(rows(out)).toEqual(Array(5).fill(['', '', '', '']));
     expect(out).toContain('role="status"');
-    expect(text(out)).not.toMatch(/\$|not checked/i);
+    expect(text(out)).not.toMatch(/\$|%|Not checked/);
+    // Room for the longest sentence, so the table below stays where it is.
+    expect(out).toContain('data-room="−50% if it sells everything now. The rest only exists on the screen. 10 coins not checked are not in these sums."');
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
     expect(text(trades)).toContain('Your last 30 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
     expect(others(trades)).toEqual(['Too big, FOMO, Tilt, Overpaid pool']);
@@ -666,13 +668,27 @@ describe('wallet', () => {
     expect([ADDRESS, ` ${ADDRESS} `, '0xa1', 'LOFI', `${ADDRESS}::a::A`].map((value) => pattern.test(value))).toEqual([true, true, false, false, false]);
 
     Object.assign(wallet, { waiting: true });
-    expect(text(html(<WalletHome />))).toContain('Your wallet reading the coins');
+    expect(text(html(<WalletHome />))).toContain('Your wallet shows … reading the coins');
     expect(text(html(<WalletHome />))).not.toContain('needs your wallet');
 
     Object.assign(wallet, { account: ADDRESS, waiting: false });
     const mine = html(<WalletHome />);
-    expect(text(mine)).toContain('Wallet 0xa1a1…a1a1 Your wallet reading the coins');
+    expect(text(mine)).toContain('Wallet 0xa1a1…a1a1 Your wallet shows … reading the coins');
     expect(mine).toContain('href="/w?tab=trades"');
+  });
+
+  test('/w from the server has both pages and CSS shows one of them; the list of watched coins needs no wallet, so there is one', () => {
+    Object.assign(wallet, { account: undefined, waiting: false, served: true });
+    for (const [tab, form] of [[undefined, 'Your wallet shows'], ['trades', 'Your last 30 days']] as const) {
+      const [, none, own] = /^<div class="if-none">(.*)<\/div><div class="if-wallet">(.*)<\/div>$/s.exec(html(<WalletHome tab={tab} />))!;
+      expect([text(none!).includes('needs your wallet'), text(none!).includes(form)]).toEqual([true, false]);
+      expect([text(own!).includes('needs your wallet'), text(own!).includes(form)]).toEqual([false, true]);
+    }
+    const list = html(<WalletHome tab="watching" />);
+    expect(list.match(/<h1/g)).toHaveLength(1);
+    expect(list).not.toContain('if-none');
+    wallet.served = false;
+    expect(html(<WalletHome />)).not.toMatch(/if-none|<div class="if-wallet"/);
   });
 
   test('/w/<address>: yours only when exactly this one is connected', () => {
@@ -680,9 +696,9 @@ describe('wallet', () => {
       Object.assign(wallet, { account, waiting: false });
       return text(html(<WalletScreen address={ADDRESS} />));
     };
-    expect(says(undefined)).toContain('This wallet reading');
-    expect(says(`0x${'b2'.repeat(32)}`)).toContain('This wallet reading');
-    expect(says(ADDRESS.toUpperCase().replace('0X', '0x'))).toContain('Your wallet reading');
+    expect(says(undefined)).toContain('This wallet shows');
+    expect(says(`0x${'b2'.repeat(32)}`)).toContain('This wallet shows');
+    expect(says(ADDRESS.toUpperCase().replace('0X', '0x'))).toContain('Your wallet shows');
   });
 
   test('a symbol with markup is text', () => {
@@ -700,16 +716,113 @@ describe('wallet', () => {
   });
 });
 
-test('loadWallet: the address in the request, the report, an API error and a network failure', async () => {
-  let url = '';
-  const answer = (status: number, body: unknown): typeof fetch => async (input) => {
-    url = String(input);
-    return Response.json(body, { status });
+describe('an answer in parts', () => {
+  const { positions, unpriced } = REPORT;
+  const coins = positions.map(({ coinType, symbol, amount, paperUsd }) => ({ coinType, symbol, amount, paperUsd, volume24hUsd: 1_000 }));
+  const sold = positions.map((position) => ({ ...position, volume24hUsd: 1_000 }));
+  const hand: WalletHand = { address: ADDRESS, paperUsd: 5_300, handUsd: 3_378, positions: sold, unpriced, stamp: REPORT.stamp };
+  const page = (answer: Answer, rest: Partial<ComponentProps<typeof Wallet>> = {}) => html(<Wallet address={ADDRESS} own={false} {...answer} {...rest} />);
+
+  test('the coins: their names and both sums on paper are printed, what comes back is still awaited', () => {
+    const out = page({ coins, unpriced });
+    expect(text(out)).toContain('This wallet shows $5,300 reading the coins if it sells everything now. The rest only exists on the screen. 1 coin not checked is not in these sums.');
+    expect(rows(out)).toEqual([
+      ['LOFI 0x1::lofi::LOFI', '$4,000', '', ''], ['OK 0x5::ok::OK', '$200', '', ''], ['THIN 0x6::thin::THIN', '$100', '', ''], ['DEAD 0x2::dead::DEAD', '$1,000', '', ''],
+      ['WHO 0x3::who::WHO', 'Not checked', 'Not checked', 'No price or no exit quote right now'],
+    ]);
+    expect(out).not.toMatch(/data-ink="strike"|Share/);
+  });
+
+  test('every quote fills in its own row, in any order', () => {
+    const out = page({ coins, unpriced, positions: [sold[3]!, sold[1]!] });
+    expect(rows(out).slice(0, 4).map((cells) => cells.slice(1))).toEqual([
+      ['$4,000', '', ''], ['$200', '$198', `${CLOSE} Takes 4 days to sell`], ['$100', '', ''], ['$1,000', '$0', 'no exit market'],
+    ]);
+    expect(text(out)).not.toContain('back');
+  });
+
+  test('both sums do not wait for the trades; a coin without a quote keeps its row', () => {
+    const out = page({ coins, unpriced, positions: sold, hand });
+    expect(text(out)).toContain('This wallet shows $5,300 $3,378 back −36% if it sells everything now.');
+    expect(text(out)).not.toContain('reading');
+    expect(text(page({ coins, unpriced, hand }, { tab: 'trades' }))).toContain('reading the trades');
+
+    const failed = page({ coins, unpriced, hand: { ...hand, paperUsd: 1_300, handUsd: 278, positions: sold.slice(1), unpriced: [...unpriced, coins[0]!] } });
+    expect(text(failed)).toContain('This wallet shows $1,300 $278 back');
+    expect(text(failed)).toContain('2 coins not checked are not in these sums.');
+    expect(rows(failed)).toHaveLength(5);
+    expect(rows(failed)[0]).toEqual(['LOFI 0x1::lofi::LOFI', '$4,000', 'Not checked', 'No price or no exit quote right now']);
+  });
+
+  test('the trades failed: the amounts stay, and only the tab with the trades says that it was not checked', () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
+    expect(text(page({ coins, unpriced, hand, error }))).toContain('This wallet shows $5,300 $3,378 back');
+    expect(text(page({ coins, unpriced, hand, error }, { tab: 'trades' }))).toContain('This wallet not checked Sui timed out');
+    expect(text(page({ coins, unpriced, positions: sold, error }))).toContain('This wallet not checked Sui timed out');
+  });
+
+  test('an older report in place of a failed one does not replace fresh amounts, unless it has more coins', () => {
+    const old = { ...REPORT, handUsd: 3_000 };
+    expect(text(page({ coins, unpriced, hand, report: old }))).toContain('$3,378 back');
+    expect(text(page({ coins, unpriced, hand: { ...hand, handUsd: 278, positions: sold.slice(1) }, report: old }))).toContain('$3,000 back');
+  });
+
+  test('a row has room for the longest reason it can get, so the rows below do not move', () => {
+    const room = (coin: Partial<PaperPosition>, own = false) =>
+      /<td data-room="([^"]*)"/.exec(page({ coins: [{ ...coins[1]!, ...coin }] }, { own }))![1]!.split('\n');
+    expect(room({})).toEqual(['Sells for 99% more than on paper', 'Takes 4 days to sell']);
+    expect(room({ volume24hUsd: 1_000_000 })).toEqual(['Sells for 99% more than on paper']);
+    expect(room({ supplyPct: 3.2 })).toEqual([MARKET, 'Takes 4 days to sell', 'Holds 3.2% of supply']);
+    expect(room({ volume24hUsd: 100 }, true)).toEqual(['Your wallet is the market: your own sale drops the price by more than 50%', 'Takes 40 days to sell']);
+  });
+
+  const lines: WalletLine[] = [{ coins, unpriced }, { position: sold[1]! }, { position: sold[0]! }, { hand }, { report: REPORT }];
+  /** Cut anywhere: in the middle of a line, and of a letter. */
+  const stream = (said: WalletLine[], size = 7) => {
+    const bytes = new TextEncoder().encode(said.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += size) controller.enqueue(bytes.slice(at, at + size));
+        controller.close();
+      },
+    }), { headers: { 'content-type': 'application/x-ndjson' } });
   };
-  expect(await loadWallet('0xa1&x', answer(200, REPORT))).toEqual({ report: REPORT });
-  expect(url).toBe('/api/wallet?address=0xa1%26x');
-  const error = { code: 'RATE_LIMITED', message: 'Slow down' };
-  expect(await loadWallet('0xa1', answer(429, { error }))).toEqual({ error });
-  const down: typeof fetch = async () => { throw new Error('offline'); };
-  expect((await loadWallet('0xa1', down)).error?.code).toBe('UPSTREAM_UNAVAILABLE');
+  /** What the screen has after every part. */
+  const read = async (request: typeof fetch, address = '0xa1') => {
+    const seen: Answer[] = [];
+    await loadWallet(address, (next) => seen.push(next(seen.at(-1) ?? {})), request);
+    return seen;
+  };
+
+  test('loadWallet: the address in the request, a report in one piece, an API error and a network failure', async () => {
+    let url = '';
+    const answer = (status: number, body: unknown): typeof fetch => async (input) => {
+      url = String(input);
+      return Response.json(body, { status });
+    };
+    expect(await read(answer(200, REPORT), '0xa1&x')).toEqual([{ report: REPORT }]);
+    expect(url).toBe('/api/wallet?address=0xa1%26x&live=1');
+    const error = { code: 'RATE_LIMITED', message: 'Slow down' };
+    expect(await read(answer(429, { error }))).toEqual([{ error }]);
+    const down: typeof fetch = async () => { throw new Error('offline'); };
+    expect((await read(down))[0]!.error?.code).toBe('UPSTREAM_UNAVAILABLE');
+  });
+
+  test('loadWallet: lines are read as they come, wherever the network cuts them', async () => {
+    const named: WalletLine[] = [{ coins: [{ ...coins[0]!, symbol: 'ЁЖ🦔' }], unpriced }, ...lines.slice(1)];
+    for (const size of [1, 7, 100_000]) {
+      const seen = await read(async () => stream(named, size));
+      expect(seen.map((sofar) => Object.keys(sofar).at(-1))).toEqual(['unpriced', 'positions', 'positions', 'hand', 'report']);
+      expect(seen[2]).toEqual({ coins: [{ ...coins[0], symbol: 'ЁЖ🦔' }], unpriced, positions: [sold[1], sold[0]] });
+      expect(seen.at(-1)).toMatchObject({ hand, report: REPORT });
+    }
+  });
+
+  test('loadWallet: a failure midway keeps the parts, whether the server names it or the connection breaks', async () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Data source is unavailable' };
+    expect((await read(async () => stream([...lines.slice(0, 4), { error }]))).at(-1)).toMatchObject({ hand, error });
+    const cut = (await read(async () => stream(lines.slice(0, 2)))).at(-1)!;
+    expect(cut).toMatchObject({ coins, positions: [sold[1]], error: { code: 'UPSTREAM_UNAVAILABLE' } });
+    expect(cut.report).toBeUndefined();
+  });
 });

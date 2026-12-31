@@ -86,6 +86,14 @@ function unwatch(root: HTMLElement) {
   if (waiting.delete(root)) observer?.unobserve(root);
 }
 
+let nextAt = 0;
+/** How long this row waits for the ones before it. Their answers can come together or one by one. */
+function turn() {
+  const now = Date.now(), lateMs = Math.min(rowsMs, Math.max(0, nextAt - now));
+  nextAt = now + lateMs + rowMs;
+  return lateMs;
+}
+
 function until(ms: number, done: () => void) {
   const end = () => {
     cancel();
@@ -102,8 +110,8 @@ function until(ms: number, done: () => void) {
   return cancel;
 }
 
-function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart, onDone }: {
-  budgetMs: number; afterMs: number; cssMs?: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
+function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, inTurn, onStart, onDone }: {
+  budgetMs: number; afterMs: number; cssMs?: number; whenSeen: boolean; inTurn: boolean; onStart: () => void; onDone: () => void;
 }) {
   const total = cssMs ?? plan(inksOf(root), budgetMs, afterMs).total;
   let cancel = () => {}, leave = () => {};
@@ -129,7 +137,7 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart,
   if (whenSeen) {
     root.setAttribute('data-writing', 'wait');
     watch(root, start);
-  } else start();
+  } else start(inTurn ? turn() : 0);
   leave = follow(root);
   return stop;
 }
@@ -223,7 +231,7 @@ export function useNudge<T extends HTMLElement>(on: boolean) {
   return ref;
 }
 
-export function Writing({ as: As = 'div', answer, waits = false, keep = false, still = false, budgetMs = Infinity, afterMs = 0, cssMs, whenSeen = false, onDone, className, children }: {
+export function Writing({ as: As = 'div', answer, waits = false, keep = false, still = false, budgetMs = Infinity, afterMs = 0, cssMs, whenSeen = false, inTurn = false, onDone, className, children }: {
   as?: 'div' | 'header' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr' | 'dl';
   /**
    * Two wrappers need different keys, otherwise the second one takes the answer
@@ -241,6 +249,8 @@ export function Writing({ as: As = 'div', answer, waits = false, keep = false, s
   /** The total time when the CSS sets the stroke times, so that the server's HTML can already animate. */
   cssMs?: number;
   whenSeen?: boolean;
+  /** One row of a list that is on the screen: after the rows before it, wherever they are. */
+  inTurn?: boolean;
   onDone?: () => void;
   className?: string; children: ReactNode;
 }) {
@@ -291,7 +301,7 @@ export function Writing({ as: As = 'div', answer, waits = false, keep = false, s
       return finish();
     }
     live.current.stop?.();
-    if (!keep) return write(root.current!, { budgetMs, afterMs, cssMs, whenSeen, onStart: start, onDone: finish });
+    if (!keep) return write(root.current!, { budgetMs, afterMs, cssMs, whenSeen, inTurn, onStart: start, onDone: finish });
     start();
     const el = root.current!, total = amend(el, paper, { budgetMs, afterMs, cssMs });
     if (total === undefined) return finish();

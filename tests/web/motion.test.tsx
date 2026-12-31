@@ -888,24 +888,53 @@ describe('wallet', () => {
   });
   const hand = (of?: WalletReport) => <Hand report={of} own={false} />;
 
-  test('30 coins take the same 0.8 s: from top to bottom, each one is crossed out first and then written', () => {
+  /** What the pen writes: the headline and the rows. */
+  const parts = (box: El) => box.querySelectorAll('[data-writing]');
+  const words = (el: El) => el.querySelectorAll('[data-ink]');
+
+  test('30 coins at once: the headline, then the rows from top to bottom, each one is crossed out first and then written, all in 1.4 s', () => {
     const page = mount(hand());
-    expect([page.writing(), vi.getTimerCount()]).toEqual([undefined, 0]);
+    expect(parts(page.box).map((el) => words(el).at(-1)!.textContent)).toEqual(['reading the coins']);
     page.show(hand(wallet('0xa', 30)));
-    expect(page.writing()).toBe('on');
-    const marks = page.box.querySelector('[data-writing]')!.querySelectorAll('[data-ink]');
-    expect(marks.map((el) => el.dataset.ink)).toEqual(Array(30).fill(['strike', 'word']).flat());
-    marks.forEach((el, i) => expect(ms(el, '--ink-at')).toBeGreaterThan(i ? ms(marks[i - 1]!, '--ink-at') : -1));
-    expect(ends(marks)).toBeGreaterThan(700);
-    expect(ends(marks)).toBeLessThanOrEqual(801);                 // the delay and the duration are rounded separately
+    const [headline, ...rows] = parts(page.box);
+    expect(ends(words(headline!))).toBeLessThanOrEqual(701);         // the delay and the duration are rounded separately
+    expect(rows.map((el) => words(el).map((mark) => mark.dataset.ink))).toEqual(Array(30).fill(['strike', 'word']));
+    const starts = rows.map((el) => parseInt(el.vars['--ink-row']!, 10));
+    expect(starts).toEqual([0, 130, 260, 390, 520, ...Array(25).fill(650)]);
+    for (const row of rows) {
+      const [strike, word] = words(row);
+      expect(ms(strike!, '--ink-at')).toBe(300);
+      expect(ms(word!, '--ink-at')).toBeGreaterThan(300);
+      expect(ends([word!])).toBeLessThanOrEqual(701);
+    }
+    wait(1_500);
+    expect(parts(page.box)).toEqual([]);
+  });
+
+  test('coins one by one: each row is written when its quote comes, the headline when all have come', () => {
+    const { positions, unpriced, ...report } = wallet('0xe', 3);
+    const coins = positions.map(({ coinType, symbol, amount, paperUsd }) => ({ coinType, symbol, amount, paperUsd }));
+    const live = (sold: typeof positions, done = false) =>
+      <Hand address="0xe" own={false} coins={coins} unpriced={unpriced} positions={sold} hand={done ? { ...report, positions, unpriced } : undefined} />;
+    const page = mount(<Hand address="0xe" own={false} />);
+    wait(1_300);
+    page.show(live([]));
+    expect(parts(page.box)).toEqual([]);                             // on paper everything is printed, the phrase stays
+    page.show(live([positions[2]!]));
+    expect(parts(page.box).map((el) => words(el).at(-1)!.textContent)).toEqual(['$40']);
+    page.show(live([positions[2]!, positions[0]!]));
+    expect(parts(page.box).map((el) => parseInt(el.vars['--ink-row']!, 10))).toEqual([130, 0]);
     wait(1_000);
-    expect(page.writing()).toBeUndefined();
+    page.show(live(positions));
+    page.show(live(positions, true));
+    const [headline, last, ...more] = parts(page.box);
+    expect([words(headline!).map((el) => el.dataset.ink).slice(0, 2), words(last!).at(-1)!.textContent, more]).toEqual([['strike', 'word'], '$40', []]);
   });
 
   test('back on the tab: the table is in place at once; the amount changed: it is written', () => {
     mount(hand(wallet('0xb', 3)));
     expect(mount(hand(wallet('0xb', 3))).writing()).toBeUndefined();
-    expect(mount(hand(wallet('0xb', 3, 40.2))).writing()).toBeUndefined();   // the screen shows the same $40
+    expect(mount(hand(wallet('0xb', 3, 40.1))).writing()).toBeUndefined();   // the screen shows the same $40 and $120
     expect(mount(hand(wallet('0xb', 3, 20))).writing()).toBe('on');
   });
 

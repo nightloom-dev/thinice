@@ -2,10 +2,8 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import type { MarketData, Quoter } from '../../src/contracts/market.ts';
 import { USDC } from '../../src/contracts/network.ts';
 import type { SuiReader } from '../../src/contracts/sui.ts';
-import type { Position, WalletReport } from '../../src/contracts/wallet.ts';
+import type { PaperPosition, Position, WalletHand, WalletPart } from '../../src/contracts/wallet.ts';
 import { METADATA_BATCH, WALLET_IS_MARKET_PCT, WALLET_MAX_POSITIONS, WALLET_MIN_POSITION_USD } from '../thresholds.ts';
-
-export type Portfolio = Pick<WalletReport, 'address' | 'paperUsd' | 'handUsd' | 'positions' | 'unpriced' | 'stamp'>;
 
 const BALANCES = `query ($owner: SuiAddress!, $after: String) {
   checkpoint { sequenceNumber timestamp }
@@ -37,10 +35,12 @@ async function readBalances(sui: SuiReader, owner: string) {
   }
 }
 
+/** say: the coins on paper, then each one that has got its quote. */
 export async function readPortfolio(
   { sui, quoter, market }: { sui: SuiReader; quoter: Quoter; market: MarketData },
   address: string,
-): Promise<Portfolio> {
+  say: (part: WalletPart) => void = () => {},
+): Promise<WalletHand> {
   const { coins, checkpoint } = await readBalances(sui, address);
   // Spam included: a wallet with hundreds of coins will hit GeckoTerminal's limit.
   const [metadata, prices] = await Promise.all([
@@ -52,7 +52,7 @@ export async function readPortfolio(
     market.priceUsd(coins.map((c) => c.coinType)),
   ]);
 
-  const unpriced: Portfolio['unpriced'] = [];
+  const unpriced: WalletHand['unpriced'] = [];
   const priced = coins.flatMap((coin, i) => {
     const symbol = metadata[i]?.symbol ?? coin.coinType.split('<')[0]!.split('::').at(-1)!;
     const decimals = metadata[i]?.decimals;
@@ -69,21 +69,29 @@ export async function readPortfolio(
     .sort((a, b) => b.paperUsd - a.paperUsd)
     .slice(0, WALLET_MAX_POSITIONS);
 
-  // Only for the positions in the report: supply costs the node two reads per coin.
-  // Without it the report is still correct.
-  const supplies = sui
+  // Only for the positions in the report: supply costs the node two reads per coin. Without it the report is still
+  // correct. It comes before the first quote, so the coins are not told without it.
+  const without = [...unpriced];
+  const onPaper = sui
     .batch<(typeof top)[number], { supply: string | null }>(
       top,
       (c) => `coinMetadata(coinType: ${JSON.stringify(c.coinType)}) { supply }`,
       METADATA_BATCH,
     )
-    .catch(() => []);
+    .catch(() => [])
+    .then((issued) => {
+      const coins = top.map((coin, i): PaperPosition => {
+        const supply = Number(issued[i]?.supply ?? 0);
+        return { ...coin, supplyPct: supply > 0 ? (Number(coin.amount) / supply) * 100 : null };
+      });
+      say({ coins, unpriced: without });
+      return coins;
+    });
 
   let answered = 0;
   const failures: unknown[] = [];
   const sold = await Promise.all(
-    top.map(async (position): Promise<Position | null> => {
-      const { coinType, amount, symbol, paperUsd } = position;
+    top.map(async ({ coinType, amount, symbol, paperUsd }, i): Promise<Position | null> => {
       let out: bigint | undefined;
       if (normalizeStructTag(coinType) === USDC.type) out = BigInt(amount);
       else {
@@ -97,20 +105,20 @@ export async function readPortfolio(
           return null;
         }
       }
-      if (out === undefined) return { ...position, handUsd: 0, note: 'no exit market' };
-      const handUsd = Number(out) / 10 ** USDC.decimals;
+      const handUsd = Number(out ?? 0) / 10 ** USDC.decimals;
       const isMarket = (1 - handUsd / paperUsd) * 100 > WALLET_IS_MARKET_PCT;
-      return { ...position, handUsd, note: isMarket ? 'This wallet is the market' : null };
+      const position: Position = {
+        ...(await onPaper)[i]!, handUsd,
+        note: out === undefined ? 'no exit market' : isMarket ? 'This wallet is the market' : null,
+      };
+      say({ position });
+      return position;
     }),
   );
   // Not a single quote was answered: Cetus is down, and the API will serve the old cache.
   if (failures.length > 0 && answered === 0) throw failures[0];
-  const issued = await supplies;
-  const positions = sold.flatMap((position, i) => {
-    if (!position) return [];
-    const supply = Number(issued[i]?.supply ?? 0);
-    return [{ ...position, supplyPct: supply > 0 ? (Number(position.amount) / supply) * 100 : null }];
-  });
+  await onPaper;   // without a single position nobody has waited for it
+  const positions = sold.flatMap((position) => position ?? []);
 
   return {
     address,

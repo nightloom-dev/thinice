@@ -36,7 +36,7 @@ test('the screens ask for the same addresses', async () => {
   }) as typeof fetch;
   await askReports(COIN, request).all;
   expect(asked).toEqual(Object.values(reportUrls(COIN)));
-  await loadWallet('0xa1', request);
+  await loadWallet('0xa1', () => {}, request);
   await loadTrade('9xYz', request);
   expect(asked.slice(3)).toEqual([walletUrl('0xa1'), tradeUrl('9xYz')]);
 });

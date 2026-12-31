@@ -1,16 +1,20 @@
 import { CRACKING_LOSS_PCT, DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, GRID_MIN_USD, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
-import type { Position, WalletReport } from '../../src/contracts';
+import type { PaperPosition, Position } from '../../src/contracts';
 import { type Holding, HoldingsTable } from '../ink/lists';
-import { count, iceState, sharePct } from '../ink/pen';
+import { count, iceState, sharePct, usd } from '../ink/pen';
 import { Verdict } from '../ink/text';
+import { Blank, phraseMs } from '../ink/wait';
+import { Writing } from '../ink/writing';
 import { WalletCard } from '../snapshot/dialog';
 import { CoinType, tokenHref } from '../ui';
+import { type Answer, handOf } from './report';
 import { whose } from './tabs';
 
+const isMarket = (own: boolean) =>
+  `${whose(own)} is the market: ${own ? 'your' : 'its'} own sale drops the price by more than ${WALLET_IS_MARKET_PCT}%`;
+
 function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
-  if (note === 'This wallet is the market') {
-    return `${whose(own)} is the market: ${own ? 'your' : 'its'} own sale drops the price by more than ${WALLET_IS_MARKET_PCT}%`;
-  }
+  if (note === 'This wallet is the market') return isMarket(own);
   if (note) return note;
   // The price and the quote come from different sources, so the difference can be positive.
   const gained = ((handUsd - paperUsd) * 100) / paperUsd;
@@ -19,58 +23,82 @@ function loss({ note, paperUsd, handUsd }: Position, own: boolean): string {
 }
 
 /** At EXIT_VOLUME_PCT of the daily volume per day. Not below GRID_MIN_USD, which the curve doesn't cover. */
-function exitDays({ note, paperUsd, volume24hUsd }: Position): string | undefined {
-  if (!volume24hUsd || note === 'no exit market' || paperUsd < GRID_MIN_USD) return undefined;
-  const days = Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100));
-  return days > 1 ? `Takes ${days.toLocaleString('en-US')} days to sell` : undefined;
-}
+const daysOf = ({ paperUsd, volume24hUsd }: PaperPosition) =>
+  (!volume24hUsd || paperUsd < GRID_MIN_USD ? 0 : Math.ceil(paperUsd / ((volume24hUsd * EXIT_VOLUME_PCT) / 100)));
+const exitDays = (coin: PaperPosition) => (daysOf(coin) > 1 ? `Takes ${daysOf(coin).toLocaleString('en-US')} days to sell` : undefined);
 
 /** The same limit as "1% of supply sells" on the token screen. */
-const share = ({ supplyPct }: Position) =>
+const share = ({ supplyPct }: PaperPosition) =>
   (supplyPct != null && supplyPct >= QUEUE_PRESETS_PCT[2] ? `Holds ${sharePct(supplyPct)} of supply` : undefined);
 
+const lines = (...said: (string | undefined)[]) => said.filter(Boolean).join('\n');
 const why = (position: Position, own: boolean) =>
-  [loss(position, own), exitDays(position), share(position)].filter(Boolean).join('\n');
+  lines(loss(position, own), position.note === 'no exit market' ? undefined : exitDays(position), share(position));
+/** What can stand there at most. Likely to be the market: the holder of a large share, or of a coin that hardly trades. */
+const room = (coin: PaperPosition, own: boolean) =>
+  lines(share(coin) || daysOf(coin) > 30 ? isMarket(own) : 'Sells for 99% more than on paper', exitDays(coin), share(coin));
 
-const BLANK: Holding[] = [1, 2, 3, 4, 5].map((id) => ({ id: `${id}`, token: '\u00a0', address: <code>{'\u00a0'}</code>, why: '\u00a0' }));
+const BLANK: Holding[] = [1, 2, 3, 4, 5].map((id) => ({ id: `${id}`, token: '\u00a0', address: <code>{'\u00a0'}</code>, waiting: true, room: '\u00a0\n\u00a0' }));
 
 const NO_PRICE = 'No price or no exit quote right now';
 
-export function Hand({ report, own }: { report?: WalletReport; own: boolean }) {
-  const { paperUsd = 0, handUsd = 0, positions = [], unpriced = [] } = report ?? {};
+/** In seconds, how long the coins and their quotes usually take, and where on the line the coins are. */
+const wait = { usual: [1, 1.5], marks: [0.4, 1] };
+/** In ms. When all comes at once, the pen begins with the headline. */
+const penMs = { headline: 700, tableAfter: 300 };
+
+export function Hand({ address, own, ...answer }: Answer & { address?: string; own: boolean }) {
+  const { report, coins, positions = [], unpriced = [] } = answer;
+  const hand = handOf(answer), sold = hand?.positions ?? positions, skipped = hand?.unpriced ?? unpriced;
+  // The order on the paper stays. Only an older report can have other coins.
+  const listed = coins && (!hand || sold.every((one) => coins.some(({ coinType }) => coinType === one.coinType))) ? coins : sold;
+  const none = (hand ?? coins) !== undefined && listed.length === 0, done = none || hand !== undefined;
+  const paperUsd = hand?.paperUsd ?? coins?.reduce((sum, coin) => sum + coin.paperUsd, 0);
+
   const row = (coinType: string, symbol: string) => ({
     id: coinType, token: symbol, address: <CoinType>{coinType}</CoinType>, href: tokenHref(coinType, DEFAULT_AMOUNT_USD),
   });
-  const skipped = `${count(unpriced.length, 'coin')} not checked`;
-  const unchecked: Holding[] = unpriced.map(({ coinType, symbol }) => ({ ...row(coinType, symbol), why: NO_PRICE }));
-  const rows: Holding[] = [
-    ...positions.map((position) => ({
-      ...row(position.coinType, position.symbol), paperUsd: position.paperUsd, handUsd: position.handUsd, why: why(position, own),
-    })),
-    ...(unchecked.length > 1 ? [{ id: 'unchecked', token: skipped, why: NO_PRICE, coins: unchecked }] : unchecked),
+  const unchecked = (coins: typeof skipped): Holding[] => {
+    const rows = coins.map(({ coinType, symbol }) => ({ ...row(coinType, symbol), why: NO_PRICE }));
+    return rows.length > 1 ? [{ id: 'unchecked', token: `${count(rows.length, 'coin')} not checked`, why: NO_PRICE, coins: rows }] : rows;
+  };
+  const rows: Holding[] = !hand && !coins ? BLANK : [
+    ...listed.map((coin) => {
+      const position = sold.find(({ coinType }) => coinType === coin.coinType);
+      return {
+        ...row(coin.coinType, coin.symbol), paperUsd: (position ?? coin).paperUsd, handUsd: position?.handUsd, waiting: !position && !hand,
+        why: position ? why(position, own) : hand && NO_PRICE, room: coins && room(coin, own),
+      };
+    }),
+    ...unchecked(skipped.filter(({ coinType }) => !listed.some((coin) => coin.coinType === coinType))),
   ];
+  const missing = `${count(skipped.length, 'coin')} not checked`;
+  const sells = `if ${own ? 'you sell' : 'it sells'} everything now.`, rest = ' The rest only exists on the screen.', left = 'not in these sums.';
 
   return (
     <>
-      {!report ? <Verdict title={whose(own)} say="reading the coins" busy reason="Each coin is checked against its own pools." />
-        : positions.length === 0 ? (
-          <Verdict title={whose(own)} say={unpriced.length > 0 ? 'not checked' : 'nothing to sell'}
-            reason={unpriced.length > 0 ? `${skipped}: no price or no exit quote right now.` : 'No positions worth more than $1 found.'} />
+      <Writing className="in-hand" answer={done ? `in hand ${address} ${none ? '' : `${usd(paperUsd!)} ${usd(hand!.handUsd)}`}` : `reading ${address}`} waits={!done} keep
+        cssMs={done ? undefined : phraseMs} budgetMs={penMs.headline}>
+        {none ? (
+          <Verdict title={whose(own)} say={skipped.length > 0 ? 'not checked' : 'nothing to sell'}
+            reason={skipped.length > 0 ? `${missing}: no price or no exit quote right now.` : 'No positions worth more than $1 found.'} />
         ) : (
-          <Verdict long title={<>{whose(own)}{' '}<br />shows</>} amount={paperUsd} back={handUsd}
-            state={iceState(paperUsd, handUsd, unpriced.length > 0)}
+          <Verdict long title={<>{whose(own)}{' '}<br />shows</>} amount={paperUsd} back={hand?.handUsd} room={`−50% ${sells}${rest} 10 coins not checked are ${left}`}
+            state={hand && iceState(hand.paperUsd, hand.handUsd, skipped.length > 0)}
+            wait={{ say: 'reading the coins', line: { ...wait, got: hand ? 2 : Number(!!coins) } }}
             reason={<>
-              if {own ? 'you sell' : 'it sells'} everything now.
-              {iceState(paperUsd, handUsd) !== 'holds' && ' The rest only exists on the screen.'}
-              {unpriced.length > 0 && ` ${skipped} ${unpriced.length === 1 ? 'is' : 'are'} not in these sums.`}
+              {sells}{(!hand || iceState(hand.paperUsd, hand.handUsd) !== 'holds') && rest}
+              {!hand && !coins ? <> <Blank like="10 coins" /> not checked are {left}</> : skipped.length > 0 && <> <span className="ti-nowrap">{count(skipped.length, 'coin')}</span> not checked {skipped.length === 1 ? 'is' : 'are'} {left}</>}
             </>} />
         )}
+      </Writing>
       <p className="fine">
         Each coin is priced as if sold on its own. LP positions, staking and lending are not counted.
       </p>
-      {(!report || rows.length > 0) && <HoldingsTable rows={report ? rows : BLANK} waiting={!report} />}
-      {positions.some(exitDays) && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume a day.</p>}
-      {report && positions.length > 0 && <WalletCard address={report.address} />}
+      {rows.length > 0 && <HoldingsTable rows={rows} afterMs={coins ? undefined : penMs.tableAfter} />}
+      {listed.some((coin) => exitDays(coin) && sold.find(({ coinType }) => coinType === coin.coinType)?.note !== 'no exit market')
+        && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume a day.</p>}
+      {report && !none && <WalletCard address={report.address} />}
     </>
   );
 }

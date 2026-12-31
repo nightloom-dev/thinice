@@ -10,7 +10,7 @@ export const reportUrls = (coinType: string) => {
   const query = `?type=${encodeURIComponent(coinType)}`;
   return { token: `/api/token${query}`, curve: `/api/curve${query}`, clusters: `/api/clusters${query}` };
 };
-export const walletUrl = (address: string) => `/api/wallet?address=${encodeURIComponent(address)}`;
+export const walletUrl = (address: string) => `/api/wallet?address=${encodeURIComponent(address)}&live=1`;
 export const tradeUrl = (digest: string) => `/api/trade?digest=${encodeURIComponent(digest)}`;
 
 const minute = 60_000;
@@ -24,12 +24,15 @@ export async function room(requests: number) {
   }
 }
 
-export async function load<T>(url: string, body?: unknown, request: typeof fetch = fetch): Promise<Remote<T>> {
+/** read: for an answer that is not one piece of JSON. */
+export async function load<T>(
+  url: string, body?: unknown, request: typeof fetch = fetch, read: (response: Response) => Promise<unknown> = (response) => response.json(),
+): Promise<Remote<T>> {
   recent().push(Date.now());
   try {
     const response = await request(url, body === undefined ? undefined
       : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const json: unknown = await response.json();
+    const json = await read(response);
     if (response.ok) return { data: json as T };
     const { error } = json as ApiError;
     if (error) return { error };

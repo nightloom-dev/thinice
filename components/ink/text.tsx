@@ -94,6 +94,8 @@ type VerdictProps = {
   atMost?: boolean;
   long?: boolean;
   as?: 'h1' | 'h2';
+  /** The longest that the text under the headline can get. Its space is kept, so an answer moves nothing below it. */
+  room?: string;
 } & (
   | {
     title?: ReactNode; action?: string; token?: string;
@@ -110,7 +112,7 @@ type VerdictProps = {
   | { title: ReactNode; say: string; busy?: boolean; line?: Awaited; amount?: undefined; back?: undefined; wait?: undefined }
 );
 
-export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ...p }: VerdictProps) {
+export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', room, ...p }: VerdictProps) {
   let answer;
   const { amount, back, wait } = p, known = amount !== undefined && back !== undefined;
   if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} line={p.line}>{p.say}</Said></>;
@@ -119,11 +121,11 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ..
     const holds = state === 'holds';
     const struck = amount === undefined ? <><Blank /><span className="ti-sr">…</span></> : known && state ? <Struck amountUsd={amount} state={state} live={live} /> : <span className="ti-struck">{usdSmall(amount)}</span>;
     const size = known ? penSize(amount, back, holds, atMost) : '1.8em';
+    const sum = onAmount && amount !== undefined ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck;
     answer = (
       <>
         {title ?? <>{action} {token}<br />for</>}{' '}
-        {onAmount && amount !== undefined ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck}{' '}
-        {wait && <Said busy slot gone={known} line={wait.line}>{wait.say}</Said>}
+        {wait ? <span className="ti-shown">{sum}{' '}<Said busy slot gone={known} line={wait.line}>{wait.say}</Said></span> : sum}{' '}
         {/* Its line is there from the start, however many lines are above it. In another size nothing of the old amount can stay. */}
         <Pen key={known ? size : ''} size="verdict" tilt ink={known} className={cx(known && holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: size }}>
           {known ? <>{inPen(backText(back, atMost))}<Back />{holds && <Tick />}</> : '\u00a0'}
@@ -132,16 +134,19 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ..
     );
   }
   const even = evenLine(breakEven, atMost), waits = !!p.busy || (!!wait && !known);
+  const words = (
+    <>
+      {reason && p.say === undefined && <><b>{known ? lossText(back / amount - 1, atMost) : <Blank like="−50%" />}</b>{' '}</>}
+      {reason}
+      {even}
+    </>
+  );
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
         // Read out loud, a sentence with empty lines makes no sense.
-        <div className="print-lead" role={p.busy ? 'status' : undefined} aria-hidden={(waits && !p.busy) || undefined}>
-          {reason && p.say === undefined && <>{known ? <b>{lossText(back / amount - 1, atMost)}</b> : <Blank />}{' '}</>}
-          {reason}
-          {even}
-        </div>
+        <div className="print-lead" data-room={room} role={p.busy ? 'status' : undefined} aria-hidden={(waits && !p.busy) || undefined}>{room ? <div>{words}</div> : words}</div>
       )}
       {waits && !p.busy && <p className="ti-sr" role="status">{wait!.next ?? `${wait!.say}…`}</p>}
     </div>

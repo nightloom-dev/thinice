@@ -5,6 +5,7 @@ import { fromBase64 } from '@mysten/sui/utils';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { SwapInput } from '../../src/contracts';
 import { Button } from '../ink/forms.tsx';
+import { WALLET_KEY } from '../known-wallet';
 import { Purse } from '../top-bar/purse';
 import { useMove } from '../use-move';
 import { useServed } from '../use-served';
@@ -14,7 +15,11 @@ import {
 } from './view';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
-const dAppKit = createDAppKit({ networks: ['mainnet'], createClient: () => client });
+const dAppKit = createDAppKit({ networks: ['mainnet'], createClient: () => client, storageKey: WALLET_KEY });
+// Listening is what starts restoring the last connection: before the first look at the page, not after it.
+if (typeof window !== 'undefined') {
+  dAppKit.stores.$connection.subscribe(({ isDisconnected }) => { document.documentElement.classList.toggle('has-wallet', !isDisconnected); });
+}
 
 const signer: Signer = {
   sign: (transaction) => dAppKit.signTransaction({ transaction }),
@@ -29,10 +34,11 @@ const signer: Signer = {
   },
 };
 
-/** waiting: the browser is still restoring the last connection, too early to say there is no wallet. */
-export function useAccount(): { account?: string; waiting: boolean } {
+/** served: only `.has-wallet` knows. waiting: the browser is still restoring the last connection, too early to say there is no wallet. */
+export function useAccount(): { account?: string; waiting: boolean; served: boolean } {
   const { account, isReconnecting } = useWalletConnection({ dAppKit });
-  return useServed() ? { waiting: false } : { account: account?.address, waiting: isReconnecting };
+  const served = useServed();
+  return served ? { waiting: false, served } : { account: account?.address, waiting: isReconnecting, served };
 }
 
 export function Connect() {

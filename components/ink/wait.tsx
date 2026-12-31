@@ -2,7 +2,7 @@
 // What a screen shows before the answer: the page of the answer itself as a form, with empty lines in place of the numbers,
 // and one line of the pen under what is being checked now.
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { gesture, wide, writable } from './hand.ts';
+import { emsOf, gesture } from './hand.ts';
 import { Pen, Pieces, useAttempt } from './marks.tsx';
 import { cx, inPen, penText } from './pen.ts';
 import { reducedMotion, Writing } from './writing.tsx';
@@ -54,15 +54,17 @@ export function Line({ usual, marks = [1], got }: Awaited) {
   );
 }
 
-/** An empty line of the form. A screen reader is told what is awaited, not how many lines are empty. */
-export const Blank = ({ pen }: { pen?: boolean }) => <span className={cx('ti-blank', pen && 'ti-blank-pen')} aria-hidden="true">{'\u00a0'}</span>;
+/**
+ * An empty line of the form. A screen reader is told what is awaited, not how many lines are empty.
+ * like: a usual value. The line is as wide as that, so that the words behind it stay when the value comes.
+ */
+export const Blank = ({ like, pen }: { like?: string; pen?: boolean }) => (
+  <span className={cx('ti-blank', pen && 'ti-blank-pen')} data-like={like} aria-hidden="true">{like ? null : '\u00a0'}</span>
+);
 
 export interface Box { name: string; value?: number | string; /** Failed: there will be no value. */ none?: ReactNode; usual: number }
 /** Written at its usual size, or smaller when the box is too narrow for it. `--n` is its width in em, see system.css. */
-function Found({ children }: { children: string }) {
-  const ems = writable([children]) ? wide(children) / 1_000 : children.length * 0.5;
-  return <Pen size="value" style={{ '--n': (ems + 0.05).toFixed(2) } as CSSProperties}>{children}</Pen>;
-}
+const Found = ({ children }: { children: string }) => <Pen size="value" style={{ '--n': (emsOf(children) + 0.05).toFixed(2) } as CSSProperties}>{children}</Pen>;
 
 /** What is checked one after another. The pen writes what was found, the line runs in the first empty box. */
 export function Boxes({ items, answer, still }: { items: Box[]; answer: string; still?: boolean }) {

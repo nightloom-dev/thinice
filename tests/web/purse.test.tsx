@@ -50,14 +50,17 @@ function menu(props: ComponentProps<typeof Purse> = {}) {
   render(props);
   unmount = () => flushSync(() => root.unmount());
   const nodes = (el: El): El[] => el.childNodes.flatMap((c) => [c, ...nodes(c)]);
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await new Promise(turn);
+    flushSync(() => {});
+  };
   return {
-    render,
+    render, settle,
     /** The button in the bar: open or close. */
     press: async () => {
       const event = Object.defineProperty(new Event('click'), 'target', { value: box.querySelector('.p-btn') });
       flushSync(() => { box.dispatchEvent(event); });
-      for (let i = 0; i < 10; i++) await new Promise(turn);
-      flushSync(() => {});
+      await settle();
     },
     rows: () => nodes(box).filter((el) => el.nodeName === 'A').map((el) => `${el.attrs.href}: ${el.childNodes.map((c) => c.textContent).join(' | ')}`),
     text: () => box.textContent,
@@ -80,7 +83,7 @@ test('with a wallet: the amount in hand and the mistakes of 30 days; the report 
   const purse = menu({ address: ADDRESS });
   expect(asked).toEqual([]);
   await purse.press();
-  expect(asked).toEqual([`/api/wallet?address=${ADDRESS}`]);
+  expect(asked).toEqual([`/api/wallet?address=${ADDRESS}&live=1`]);
   expect(purse.rows()).toEqual([
     '/w: In hand now | $43,983', '/w?tab=trades: How it trades | 2 mistakes', '/w?tab=watching: Watching',
     '/post: X post | Check someone’s call', '/agents: For agents | API and MCP',
@@ -93,6 +96,21 @@ test('with a wallet: the amount in hand and the mistakes of 30 days; the report 
   expect(purse.text()).not.toContain('$43,983');
   await purse.press();
   expect(asked).toHaveLength(2);
+});
+
+test('the amount in hand does not wait for the trades', async () => {
+  let wire!: ReadableStreamDefaultController<Uint8Array>;
+  const line = (part: object) => wire.enqueue(new TextEncoder().encode(`${JSON.stringify(part)}\n`));
+  vi.stubGlobal('fetch', async () => new Response(new ReadableStream({ start(controller) { wire = controller; } }), { headers: { 'content-type': 'application/x-ndjson' } }));
+  const purse = menu({ address: ADDRESS });
+  await purse.press();
+  const { address, paperUsd, handUsd, positions, unpriced, stamp } = REPORT;
+  line({ hand: { address, paperUsd, handUsd, positions, unpriced, stamp } });
+  await purse.settle();
+  expect(purse.rows().slice(0, 2)).toEqual(['/w: In hand now | $43,983', '/w?tab=trades: How it trades | checking']);
+  line({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } });
+  await purse.settle();
+  expect(purse.rows().slice(0, 2)).toEqual(['/w: In hand now | $43,983', '/w?tab=trades: How it trades | not checked']);
 });
 
 test("no report: 'not checked', and the next opening requests it again", async () => {

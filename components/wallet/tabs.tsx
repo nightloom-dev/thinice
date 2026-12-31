@@ -21,7 +21,8 @@ export function WalletTabs({ value, own, base, address, children }: {
   ];
   return (
     <Tabs items={items} value={value} label={whose(own)} line>
-      {address && <span title={address}>Wallet {shortAddress(address)}</span>}
+      {/* On a phone it is a line of its own: kept free while the browser restores the wallet. */}
+      {address ? <span title={address}>Wallet {shortAddress(address)}</span> : own && <span className="if-wallet">{'\u00a0'}</span>}
       {children}
     </Tabs>
   );
