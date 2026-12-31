@@ -16,21 +16,24 @@ const able = () => typeof CSS !== 'undefined' && 'registerProperty' in CSS;
 /** How much of the word is on the paper, from 0 to 1. */
 export const inkOf = (el: Element) => (able() ? Number(getComputedStyle(el).getPropertyValue('--ink-p')) : 1);
 
-/**
- * A word that says something else now. ink: how much of the old text is on the paper. Of the word's own time, the old
- * letters are erased until one share of it, and the new ones are written from another.
- */
-export interface Rewritten { says: string; ink: number; until: number; from: number }
-export const rewritten = new WeakMap<Element, Rewritten>();
-/** How many letters stay: only what is different is erased and written. */
-const stays = (before: string, now: string) => {
-  let same = 0;
-  while (same < before.length && before[same] === now[same]) same++;
-  return same;
+/** A word before it was changed. ink: how much of it is on the paper, size: how big it was next to what it is now. */
+export interface Before { says: string; ink: number; size: number }
+/** Of the word's own time, the old letters are erased until one share of it, and the new ones are written from another. */
+export const rewritten = new WeakMap<Element, Before & { until: number; from: number }>();
+export const sizeOf = (el: Element) => (able() ? parseFloat(getComputedStyle(el).fontSize) : 1);
+/** How many letters stay: only what is different is erased and written. A word that was only half written is written again. */
+const stays = ({ says, ink, size }: Before, now: string[]) => {
+  const olds = says.split('|');
+  return now.map((piece, i) => {
+    const old = olds[i] ?? '';
+    let same = 0;
+    while (same < old.length && old[same] === piece[same]) same++;
+    return ink < 1 || size !== 1 ? 0 : same;
+  });
 };
-export const newIn = (before: string, now: string) => {
-  const olds = before.split('|');
-  return now.split('|').map((piece, i) => piece.slice(stays(olds[i] ?? '', piece))).join('');
+export const newIn = (before: Before, now: string) => {
+  const pieces = now.split('|'), kept = stays(before, pieces);
+  return pieces.map((piece, i) => piece.slice(kept[i])).join('');
 };
 
 /** The animation that writes or erases the word now. */
@@ -158,28 +161,29 @@ function draw(words: { el: HTMLElement; move: Animation }[]) {
     const effect = move.effect as KeyframeEffect, [first, last] = effect.getKeyframes().map((frame) => frame['--ink-p']);
     const timing = effect.getComputedTiming(), delay = timing.delay!, ms = Number(timing.duration) || 1;
     const says = pieces.map(({ data }) => data), own: Run[] = [];
-    const add = (texts: string[], places: (Spot[] | undefined)[], when: Pick<Run, 'delay' | 'ms' | 'from' | 'to'>) => {
+    const add = (texts: string[], places: (Spot[] | undefined)[], when: Pick<Run, 'delay' | 'ms' | 'from' | 'to'>, size = 1) => {
       const { words: drawn, stops } = hand(texts, { spots: places }), parts = drawn.map(strokes);
-      made.forEach((start, i) => parts[i]?.length && start.append(make('svg', { viewBox: '0 -1000 1000 1000' }, ...parts[i].map(({ path }) => path))));
+      made.forEach((start, i) => parts[i]?.length && start.append(make('svg', { viewBox: '0 -1000 1000 1000', style: `font-size:${size}em` }, ...parts[i].map(({ path }) => path))));
       own.push({ move, stops, lines: parts.flat(), ...when });
     };
     const turn = rewritten.get(el);
     if (!turn) add(says, spots, { delay, ms, from: Number(first ?? 0), to: Number(last ?? 1) });
     else {
       const olds = turn.says.split('|').filter((piece) => piece.trim());
-      // A word that was only half written is written again from the start.
-      const kept = says.map((piece, i) => (turn.ink < 1 || spots[i] ? 0 : stays(olds[i] ?? '', piece)));
-      const rest = (pieces: string[]) => [pieces.map((piece, i) => piece.slice(kept[i] ?? 0)), pieces.map((piece, i) => (kept[i] ? [{ from: 0, x: wide(piece.slice(0, kept[i])), y: 0 }] : undefined))] as const;
+      const kept = stays({ ...turn, says: olds.join('|') }, says).map((same, i) => (spots[i] ? 0 : same));
+      // "back" stands behind the amount, so it has another place now: how far the old one is from here, in px.
+      const was = says.map((_, i) => says.slice(0, i).reduce((sum, piece, k) => sum + ((wide(olds[k] ?? '') * turn.size - wide(piece)) / 1000) * sizes[k]!, 0));
+      const rest = (pieces: string[], place: (i: number) => Spot[] | undefined) => [
+        pieces.map((piece, i) => piece.slice(kept[i])), pieces.map((piece, i) => (kept[i] ? [{ from: 0, x: wide(piece.slice(0, kept[i])), y: 0 }] : place(i))),
+      ] as const;
       // Beyond 1 every stroke is there.
       add(says.map((piece, i) => piece.slice(0, kept[i])), [], { delay, ms, from: 2, to: 2 });
-      if (writable(olds)) add(...rest(olds), { delay, ms: ms * turn.until, from: turn.ink, to: 0 });
-      const [texts, places] = rest(says);
-      add(texts, places.map((place, i) => place ?? spots[i]), { delay: delay + ms * turn.from, ms: ms * (1 - turn.from) || 1, from: 0, to: 1 });
-      // What stands behind the changed letters moves over, "back" behind the amount.
-      let by = 0;
+      // The letters that go are erased where they stood, and as big as they were.
+      if (writable(olds)) add(...rest(olds, (i) => (was[i] ? [{ from: 0, x: (was[i] / (sizes[i]! * turn.size)) * 1000, y: 0 }] : undefined)), { delay, ms: ms * turn.until, from: turn.ink, to: 0 }, turn.size);
+      add(...rest(says, (i) => spots[i]), { delay: delay + ms * turn.from, ms: ms * (1 - turn.from) || 1, from: 0, to: 1 });
+      // Those that stay move over.
       made.forEach((start, i) => {
-        if (kept[i] && Math.round(by)) start.animate({ transform: [`translateX(${by}px)`, 'none'] }, { delay, duration: ms * turn.until, easing: 'ease-in-out', fill: 'backwards' }).currentTime = move.currentTime;
-        by += ((wide(olds[i] ?? '') - wide(says[i] ?? '')) / 1000) * (sizes[i] ?? 0);
+        if (kept[i] && Math.round(was[i]!)) start.animate({ transform: [`translateX(${was[i]}px)`, 'none'] }, { delay, duration: ms * turn.until, easing: 'ease-in-out', fill: 'backwards' }).currentTime = move.currentTime;
       });
     }
     runs.set(el, own);

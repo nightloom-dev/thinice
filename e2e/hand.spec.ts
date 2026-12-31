@@ -41,6 +41,41 @@ test("hand: a press puts everything in its place at once", async ({ page }) => {
   expect(await page.locator("h1 .ti-hand").count()).toBe(0);
 });
 
+test("hand: an amount that is refined while it is being written is erased stroke by stroke, right where it stands", async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    const frames: { says: string; strokes: number; gap: number }[] = [], ask = window.fetch;
+    let send = () => {};
+    const begun = new Promise<void>((resolve) => { send = resolve; });
+    Object.assign(window, { frames });
+    // The linked wallets are known in the very moment in which the pen has begun the word after the first amount.
+    window.fetch = async (...asked) => {
+      const answer = await ask(...asked);
+      if (String(asked[0]).includes("/api/clusters")) await begun;
+      return answer;
+    };
+    const drawn = (start: Element) => [...start.querySelectorAll("path")].filter((path) => parseFloat(getComputedStyle(path).strokeDashoffset) < 1).map((path) => path.getBoundingClientRect());
+    const look = () => {
+      const [amount, back] = [...document.querySelectorAll("h1 .ti-answer .ti-hand")].map(drawn);
+      if (amount && back) {
+        const gap = Math.min(...back.map(({ left }) => left)) - Math.max(...amount.map(({ right }) => right));
+        frames.push({ says: document.querySelector("h1 .ti-answer")!.textContent!, strokes: amount.length, gap: back.length ? gap : 1 });
+        if (back.length) send();
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto(tokenUrl(1_100));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$935 back");
+  await expect(page.locator("h1 .ti-hand")).toHaveCount(0);
+  const frames = await page.evaluate(() => (window as unknown as { frames: { says: string; strokes: number; gap: number }[] }).frames);
+  // Without the linked wallets it was more, a longer amount: "back" stood further to the right.
+  expect(frames[0]!.says).toBe("$1,060 back");
+  expect(frames.find(({ says }) => says === "$935 back")!.strokes).toBeGreaterThan(3);
+  expect(Math.min(...frames.map(({ gap }) => gap))).toBeGreaterThan(0);
+});
+
 test("hand: the strokes lie on the letters of the text", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");

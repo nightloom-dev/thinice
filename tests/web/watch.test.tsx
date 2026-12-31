@@ -304,7 +304,8 @@ describe('Watching tab', () => {
       }
       expect(reserved(width), `${width}px`).toBeGreaterThanOrEqual(lines);
     }
-    expect(sheet.match(/\.watching \.ti-say\.ti-pen-tilt \{ height: calc\([\d.]+ \* max\(40px, 9\.6cqw\) - \.\d+em\); \}/g)).toHaveLength(2);
+    // Words of the pen that are shrunk to one line leave it as high as the big ones.
+    expect(readFileSync('components/ink/system.css', 'utf8').match(/^ {2}\.ti-verdict \.ti-pen-tilt \{.* height: calc\([\d.]+ \* var\(--h\) - \.\d+em\);/gm)).toHaveLength(2);
   });
 
   test('the actions of a coin are one wrapping row on the left; in a wide list they have their own row under the coin', () => {

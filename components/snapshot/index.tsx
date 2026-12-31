@@ -96,7 +96,7 @@ export function Snapshot({ card, error, url }: Props) {
   const symbol = symbolOf(card);
   return (
     <>
-      <Verdict title={<>Buying <span className="lost-name">{symbol}</span><br />for</>} amount={card.amountUsd} back={sumUsd} state={state}
+      <Verdict title={<>Buying <span className="lost-name">{symbol}</span></>} amount={card.amountUsd} back={sumUsd} state={state}
         long={symbol.length > 7} reason={`${condition(card).trim()}.`} />
       <p className="level print-text" role="status" aria-label="Verdict"><b>{wordOf(card)}.</b> {namedReason(card)}</p>
       <dl className="figures">

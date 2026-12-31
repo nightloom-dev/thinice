@@ -8,7 +8,7 @@
 // `data-ink-once`: with `keep` the pen doesn't come back to it, a later change shows at once.
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useServed } from '../use-served';
-import { follow, inkOf, newIn, rewritten, saysOf } from './follow.ts';
+import { type Before, follow, inkOf, newIn, rewritten, saysOf, sizeOf } from './follow.ts';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot' | 'slide';
 
@@ -28,13 +28,13 @@ type Inked = HTMLElement | SVGElement;
 const inksOf = (root: HTMLElement) => [...root.querySelectorAll<Inked>('[data-ink]')];
 
 /** old: the words that say something else now, with what was on the paper. startMs: when the pen is free. */
-function plan(inks: Inked[], budgetMs: number, afterMs: number, old = new Map<Inked, { says: string; ink: number }>(), startMs = 0) {
+function plan(inks: Inked[], budgetMs: number, afterMs: number, old = new Map<Inked, Before>(), startMs = 0) {
   const dots = inks.filter((el) => el.dataset.ink === 'dot').length;
   const all = inks.map((el) => {
     const ink = el.dataset.ink as Ink, was = old.get(el);
     const whole = ink === 'dot' ? ink : el.closest<HTMLElement>('[data-ink-whole]');
     const own = whole === 'dot' ? 0 : Number(whole?.dataset.inkWhole);
-    const text = was?.ink === 1 ? newIn(was.says, saysOf(el)) : el.textContent ?? '';
+    const text = was ? newIn(was, saysOf(el)) : el.textContent ?? '';
     const ms = own || (ink === 'word' ? wordMs(text) : strokeMs[ink]);
     const parts = whole === 'dot' ? dots : whole?.querySelectorAll('[data-ink]').length ?? 1;
     return { el, ink, was, whole, on: el.dataset.inkOn, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: was && !text.trim() ? 0 : ms / parts };
@@ -142,12 +142,12 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, inTurn, 
   return stop;
 }
 
-/** What is on the paper or on its way there: how it looks and when the pen writes it. */
-type Paper = Map<Inked, { look: string; from: number; to: number }>;
+/** What is on the paper or on its way there: how it looks, how big it is and when the pen writes it. */
+type Paper = Map<Inked, { look: string; size: number; from: number; to: number }>;
 const lookOf = (el: Inked) => (el.hasAttribute('data-ink-once') ? 'once' : el.dataset.ink === 'word' ? saysOf(el) : el.getAttribute('data-how') ?? el.getAttribute('d') ?? '');
 function keepAll(root: HTMLElement, paper: Paper) {
   paper.clear();
-  for (const el of inksOf(root)) paper.set(el, { look: lookOf(el), from: 0, to: 0 });
+  for (const el of inksOf(root)) paper.set(el, { look: lookOf(el), size: sizeOf(el), from: 0, to: 0 });
 }
 
 /**
@@ -156,13 +156,13 @@ function keepAll(root: HTMLElement, paper: Paper) {
  */
 function amend(root: HTMLElement, paper: Paper, { budgetMs, afterMs, cssMs }: { budgetMs: number; afterMs: number; cssMs?: number }) {
   const now = Date.now(), writing = root.hasAttribute('data-writing');
-  const next: Paper = new Map(), old = new Map<Inked, { says: string; ink: number }>(), due: Inked[] = [];
+  const next: Paper = new Map(), old = new Map<Inked, Before>(), due: Inked[] = [];
   // The first screen: the server's HTML has started already.
   const started = writing && !paper.size && cssMs !== undefined;
   let busy = 0;
   for (const el of inksOf(root)) {
     const was = paper.get(el), look = lookOf(el);
-    if (started) next.set(el, { look, from: now, to: now + cssMs });
+    if (started) next.set(el, { look, size: sizeOf(el), from: now, to: now + cssMs });
     else if (was && was.look === look && (!writing || was.from <= now)) {
       next.set(el, was);
       if (!writing) el.setAttribute('data-ink-kept', '');
@@ -170,10 +170,10 @@ function amend(root: HTMLElement, paper: Paper, { budgetMs, afterMs, cssMs }: { 
     } else {
       // Not on the paper yet, or half erased and half written: neither text is worth keeping.
       const none = !was?.look || el.dataset.ink !== 'word' || (writing && (was.from > now || (was.to > now && rewritten.has(el))));
-      const ink = none ? 0 : inkOf(el);
-      if (ink) old.set(el, { says: was!.look, ink });
+      const ink = none ? 0 : inkOf(el), size = sizeOf(el);
+      if (ink) old.set(el, { says: was!.look, ink, size: was!.size / size });
       if (look || ink) due.push(el);
-      next.set(el, { look, from: now, to: now });
+      next.set(el, { look, size, from: now, to: now });
     }
   }
   paper.clear();
@@ -184,11 +184,11 @@ function amend(root: HTMLElement, paper: Paper, { budgetMs, afterMs, cssMs }: { 
   let total = cssMs;
   if (total === undefined) {
     const planned = plan(due, budgetMs, afterMs, old, busy && busy + pause);
-    for (const { el, from, to } of planned.turns) paper.set(el, { look: lookOf(el), from: now + from, to: now + to });
+    for (const { el, from, to } of planned.turns) paper.set(el, { ...paper.get(el)!, from: now + from, to: now + to });
     total = planned.total;
   } else {
     for (const el of due) {
-      paper.set(el, { look: lookOf(el), from: now, to: now + total });
+      paper.set(el, { ...paper.get(el)!, to: now + total });
       // The times are in the CSS, and the pen may have written here before.
       el.style.removeProperty('--ink-at');
       el.style.removeProperty('--ink-for');

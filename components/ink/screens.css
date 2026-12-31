@@ -304,9 +304,9 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
 .wallet > .in-hand + .fine { max-width: none; }
 /* The amounts come later than the page, so there is room for $9,999,999 on the line of "shows", and on a wide screen for what
    comes back too. */
-@container (max-width: 321px) { .in-hand .ti-long.print-headline { font-size: 11.2cqw; } }
+@container (max-width: 321px) { .in-hand .ti-long.print-headline { --h: 11.2cqw; } }
 @container not (max-width: 870px) {
-  .in-hand .ti-long.print-headline { font-size: min(7.2cqw, 82px); }
+  .in-hand .ti-long.print-headline { --h: min(7.2cqw, 82px); }
   /* The phrase is on that line as well: small, behind the empty line or behind an amount that is longer. */
   .in-hand .ti-shown { position: relative; display: inline-block; } .in-hand .print-headline .ti-blank { width: 4.7em; }
   .in-hand .ti-slot.ti-pen { left: calc(max(100%, 7.58em) + .3em); margin-top: .98em; font-size: .62em; }
@@ -615,10 +615,8 @@ main > .check > .outs:has(.ti-scenarios) { min-height: calc(6 * var(--row) + 54p
   .watching .ti-log :is(th, td) { width: auto; border: 0; } .watching .ti-log thead td { display: none; }
   .watching .ti-log .ti-log-do { grid-column: 2 / -1; width: auto; padding-top: 0; }
 }
-/* Room for the longest phrase. Pen words shrunk to one line keep the height of the big ones. */
+/* Room for the longest phrase. */
 @container (max-width: 1110px) { .watching .print-lead { min-height: 2lh; } }
-@container (max-width: 870px) { .watching .ti-say.ti-pen-tilt { height: calc(1.428 * max(40px, 9.6cqw) - .34em); } }
-@container (max-width: 560px) { .watching .ti-say.ti-pen-tilt { height: calc(1.64 * max(40px, 9.6cqw) - .3em); } }
 @container (max-width: 465px) { .watching .print-lead { min-height: 3lh; } }
 @container (max-width: 310px) { .watching .print-lead { min-height: 4lh; } }
 :is(.watching, .after, .explained):focus { outline: 0; } .watching > :is(.btns, .ti-log-box) { margin-top: var(--space-3); }

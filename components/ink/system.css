@@ -63,19 +63,21 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .ti-verdict { container-type: inline-size; }
-.ti-verdict .print-headline { margin: 0; min-height: 2.34em; font-size: clamp(40px, 9.6cqw, 92px); }
+.ti-verdict .print-headline { --h: clamp(40px, 9.6cqw, 92px); margin: 0; min-height: 2.34em; font-size: var(--h); }
 .ti-verdict .ti-pen { display: inline-block; line-height: .5; vertical-align: -.12em; white-space: nowrap; }
 /* Digits of one width: another number of the same length moves no word behind it. */
 .ti-verdict .print-lead { margin: 26px 0 0; font-size: clamp(18px, 2.3cqw, 22px); font-variant-numeric: tabular-nums; }
 .ti-verdict .ti-pen .ti-back { display: inline; line-height: inherit; vertical-align: baseline; }
+/* The words of the pen always fit one line: --n is their width in em, --used the width of the print before them. On a narrow
+   screen they have a line of their own, and smaller ones leave it as high. */
+.ti-verdict .ti-answer { font-size: min(var(--size), calc((100cqw - var(--used)) / var(--n))); }
 @container (max-width: 870px) {
-  .ti-verdict .ti-pen-tilt { display: block; width: max-content; height: .5em; margin-top: .34em; font-size: 1.7em !important; }
+  .ti-verdict .ti-pen-tilt { display: block; width: max-content; height: calc(1.428 * var(--h) - .34em); margin-top: .34em; font-size: min(1.7em, calc(98cqw / var(--n))) !important; }
 }
 @container (max-width: 560px) {
-  .ti-verdict .ti-pen-tilt { margin-top: .3em; font-size: 2.05em !important; }
-  .ti-verdict .ti-wide.ti-pen-tilt { margin-top: .454em; font-size: 1.72em !important; }
+  .ti-verdict .ti-pen-tilt { height: calc(1.64 * var(--h) - .3em); margin-top: .3em; font-size: min(2.05em, calc(98cqw / var(--n))) !important; }
 }
-.ti-long.print-headline { font-size: clamp(36px, 8.6cqw, 82px); }
+.ti-long.print-headline { --h: clamp(36px, 8.6cqw, 82px); }
 .ti-even { display: block; margin-top: 8px; }
 .ti-even .pen-value { font-size: 1.75em; line-height: .5; vertical-align: -.1em; }
 /* The form: the page of the answer with empty lines. */
@@ -94,13 +96,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-found .ti-pen { font-size: min(40px, calc(100cqw / var(--n))); white-space: nowrap; }
 .ti-boxes .ti-progress { --wide: 3px; left: 0; top: auto; bottom: -1px; width: 100%; height: 26px; }
 @media (max-width: 640px) { .ti-boxes { gap: 0 14px; font-size: 15px; letter-spacing: -.02em; } }
-/* --n is the width of the words in ems, so they always fit one line */
 .ti-verdict .ti-say { font-size: 1.32em; }
 .ti-verdict .ti-busy { font-size: 1.1em; width: calc(var(--n) * 1em - .1em); min-height: .5em; }
 /* Here the answer is written, so the phrase takes no room of its own. */
 .ti-verdict .ti-slot { position: absolute; }
-@container (max-width: 870px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(1.7em, calc(98cqw / var(--n))) !important; } }
-@container (max-width: 560px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(2.05em, calc(98cqw / var(--n))) !important; } }
 
 .ti-amount { display: inline-flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .ti-amount p { margin: 0; }

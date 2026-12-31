@@ -3,7 +3,9 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Button, Down, Field, Pick, Tabs } from '../../components/ink/forms.tsx';
+import { inPen, usdSmall } from '../../components/ink/pen.ts';
 import { Amount, Back, Notice, Sum, Verdict } from '../../components/ink/text.tsx';
+import { fontWidth } from './font';
 import { gluedText, text } from './text';
 
 // The tests have no DOM: while `live.on` is set the Sum state lives in an array, and calling the component re-renders
@@ -132,8 +134,24 @@ describe('Verdict', () => {
     expect(markup).toMatch(/^<div class="ti-verdict"><h1 /);
   });
 
+  test('the pen gets the rest of the line: neither the print before it nor its own words are wider than the styles are told', () => {
+    const print = fontWidth('public/fonts/besley-800.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+    const tight = Number(readFileSync('components/ink/tokens.css', 'utf8').match(/^\.print-headline \{.* letter-spacing: -([\d.]+)em;/m)![1]);
+    for (const verb of ['for', 'worth', 'shows'] as const) {
+      for (const amount of [2, 50, 222, 2_000, 20_000, 222_222, 9_999_999]) {
+        for (const share of [0.01, 0.6, 0.99]) {
+          const markup = html(<Verdict title="Uni" verb={verb} amount={amount} back={amount * share} />);
+          const [, used, ems] = markup.match(/--used:([\d.]+)em;[^"]*--n:([\d.]+)/)!.map(Number) as [number, number, number];
+          const line = ` ${verb} ${usdSmall(amount)}`;
+          expect(used, line).toBeGreaterThanOrEqual(print(line) - tight * line.length);
+          expect(ems, line).toBeGreaterThanOrEqual(pen(inPen(amount * share)) + 0.62 * pen(' back'));
+        }
+      }
+    }
+  });
+
   test('in profit: how much the price may fall', () => {
-    expect(text(html(<Verdict title="Holding LOFI worth" amount={2_000} back={1_990} breakEven={-4} />)))
+    expect(text(html(<Verdict title="Holding LOFI" verb="worth" amount={2_000} back={1_990} breakEven={-4} />)))
       .toBe('Holding LOFI worth $2,000 $1,990 back You stay in profit until the price falls 4%');
   });
 

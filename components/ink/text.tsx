@@ -1,7 +1,7 @@
 'use client';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
-import { wide, writable } from './hand.ts';
+import { emsOf, wide, writable } from './hand.ts';
 import { Pen, penWidth, Struck, Tick, useFonts, Word } from './marks.tsx';
 import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, usdSmall } from './pen.ts';
 import { type Awaited, Blank, Line } from './wait.tsx';
@@ -86,6 +86,11 @@ export function evenLine(by: number | null, atMost?: boolean) {
 const penSize = (amount: number, back: number, holds: boolean, atMost?: boolean) =>
   atMost ? (amount >= 10_000 ? '.94em' : '1.18em') : amount >= 10_000 ? (holds ? '.94em' : '1.1em') : holds ? '1.18em' : back >= 1_000 ? '1.4em' : '1.8em';
 
+/** The words before a printed amount, and their width in em with the spaces around them. */
+const verbs = { for: 2.16, worth: 3.78, shows: 3.83 };
+/** The width of a printed amount in em, as if every digit were the widest one. */
+const printed = (amount: number) => [...usdSmall(amount)].reduce((ems, char) => ems + (char === '$' ? 0.69 : /\d/.test(char) ? 0.65 : 0.31), 0);
+
 type VerdictProps = {
   reason?: ReactNode;
   /** null: not known yet. */
@@ -99,6 +104,8 @@ type VerdictProps = {
 } & (
   | {
     title?: ReactNode; action?: string; token?: string;
+    /** On the line of the amount, "for" by default. */
+    verb?: keyof typeof verbs;
     /** Missing: not known yet, the same page with empty lines. */
     amount?: number; back?: number;
     state?: Ice;
@@ -117,18 +124,23 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ro
   const { amount, back, wait } = p, known = amount !== undefined && back !== undefined;
   if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} line={p.line}>{p.say}</Said></>;
   else {
-    const { title, action = 'Buying', token, state = known ? iceState(amount, back, atMost) : undefined, onAmount, live } = p;
+    const { title, action = 'Buying', token, verb = 'for', state = known ? iceState(amount, back, atMost) : undefined, onAmount, live } = p;
     const holds = state === 'holds';
     const struck = amount === undefined ? <><Blank /><span className="ti-sr">…</span></> : known && state ? <Struck amountUsd={amount} state={state} live={live} /> : <span className="ti-struck">{usdSmall(amount)}</span>;
-    const size = known ? penSize(amount, back, holds, atMost) : '1.8em';
+    const said = known ? inPen(backText(back, atMost)) : '\u00a0';
+    // Behind the printed amount the pen gets as small as it takes: from a line of its own it would push the page down.
+    const fit = {
+      '--size': known ? penSize(amount, back, holds, atMost) : '1.8em', '--used': `${(verbs[verb] + printed(amount ?? 0)).toFixed(2)}em`,
+      '--n': (emsOf(said) + (known ? 0.62 * emsOf(' back') + (holds ? 0.66 : 0) : 0) + 0.05).toFixed(2),
+    } as CSSProperties;
     const sum = onAmount && amount !== undefined ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck;
     answer = (
       <>
-        {title ?? <>{action} {token}<br />for</>}{' '}
+        {title ?? <>{action} {token}</>}{' '}<br />{verb}{' '}
         {wait ? <span className="ti-shown">{sum}{' '}<Said busy slot gone={known} line={wait.line}>{wait.say}</Said></span> : sum}{' '}
-        {/* Its line is there from the start, however many lines are above it. In another size nothing of the old amount can stay. */}
-        <Pen key={known ? size : ''} size="verdict" tilt ink={known} className={cx(known && holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: size }}>
-          {known ? <>{inPen(backText(back, atMost))}<Back />{holds && <Tick />}</> : '\u00a0'}
+        {/* Its line is there from the start, however many lines are above it. */}
+        <Pen size="verdict" tilt ink={known} className="ti-answer" style={fit}>
+          {said}{known && <Back />}{holds && <Tick />}
         </Pen>
       </>
     );

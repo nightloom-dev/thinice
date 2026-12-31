@@ -180,7 +180,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
       </span>
     </>
   );
-  const title = <>{coin}<br />{buying ? 'for' : 'worth'}</>;
+  const verb = buying ? 'for' : 'worth';
   const watch = (usd: number, tokens?: number) => <Watch coinType={coinType} symbol={symbol} amountUsd={usd} tokens={tokens} reports={state} />;
   // For coins held the amount is their price, so another amount is another number of coins.
   const edit = planOpen ? undefined : buying ? move : amountUsd ? (value: number) => onHolding((holding * value) / amountUsd) : undefined;
@@ -208,8 +208,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     coin: buying && amountUsd !== null ? { coinType, symbol, amountUsd } : undefined, own: custom,
   });
 
-  const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
-    : <>{title} {edit ? <Sum value={amountUsd} onChange={edit} /> : usdSmall(amountUsd)}</>;
+  const asked = amountUsd === null ? (failed || m.curves ? <>{coin} <br />{verb} {NOT_CHECKED}</> : coin)
+    : <>{coin} <br />{verb} {edit ? <Sum value={amountUsd} onChange={edit} /> : usdSmall(amountUsd)}</>;
   const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
   const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
   const named = linked.some(holds) ? linked.filter(holds) : linked;
@@ -234,7 +234,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
       // Without them (one more quote for a check that is complete) the line runs under the phrase.
       const wait = { say: 'reading the pool', ...(form ? { next: 'Pool depth first, then the wallets.' } : { line: { usual: [usual.quote], got: Number(!busy) } }) };
       phrase = (
-        <Verdict title={title} amount={amountUsd ?? undefined} back={busy ? undefined : sum!} atMost={!busy && atMost} state={gesture} onAmount={edit} live long={long} wait={wait}
+        <Verdict title={coin} verb={verb} amount={amountUsd ?? undefined} back={busy ? undefined : sum!} atMost={!busy && atMost} state={gesture} onAmount={edit} live long={long} wait={wait}
           breakEven={!buying || unsellable ? 0 : busy ? null : sum! > 0 ? (amountUsd! / sum! - 1) * 100 : 0}
           reason={<>{story}.{!busy && sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
       );

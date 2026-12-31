@@ -83,7 +83,7 @@ export function Hand({ address, own, ...answer }: Answer & { address?: string; o
           <Verdict title={whose(own)} say={skipped.length > 0 ? 'not checked' : 'nothing to sell'}
             reason={skipped.length > 0 ? `${missing}: no price or no exit quote right now.` : 'No positions worth more than $1 found.'} />
         ) : (
-          <Verdict long title={<>{whose(own)}{' '}<br />shows</>} amount={paperUsd} back={hand?.handUsd} room={`−50% ${sells}${rest} 10 coins not checked are ${left}`}
+          <Verdict long title={whose(own)} verb="shows" amount={paperUsd} back={hand?.handUsd} room={`−50% ${sells}${rest} 10 coins not checked are ${left}`}
             state={hand && iceState(hand.paperUsd, hand.handUsd, skipped.length > 0)}
             wait={{ say: 'reading the coins', line: { ...wait, got: hand ? 2 : Number(!!coins) } }}
             reason={<>
