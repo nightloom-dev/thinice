@@ -194,13 +194,14 @@ describe("'what if' chart", () => {
     expect(label(draw({ liquidity: null, scenario: null }))).toBe('What if. Price history: Not checked. The next 24 hours: Not checked');
   });
 
-  test('only real candles: a young pool has fewer, and the tab says how many days there are', () => {
-    const bodies = (count: number) => paths(draw(chart({}, 8, { liquidity: { ...token.liquidity, candles: candles.slice(-count) } })), 'ti-candle(?: ti-candle-down)?').join('').split('M').length - 1;
+  test('nothing before the first candle: a young pool has fewer, and the tab says how many days there are', () => {
+    const until = (candles: Candle[]) => ({ liquidity: { ...token.liquidity, candles, stamp: { ...token.liquidity.stamp, at: candles.at(-1)!.at } } });
+    const bodies = (count: number) => paths(draw(chart({}, 8, until(candles.slice(-count)))), 'ti-candle(?: ti-candle-down)?').join('').split('M').length - 1;
     expect(bodies(1)).toBe(1);
     expect(bodies(3)).toBe(3);
     const hour = (i: number) => ({ ...candles[0]!, at: new Date(Date.UTC(2026, 0, 1, i)).toISOString() });
     const tabs = (hours: number, width = 1100) =>
-      [...draw(chart({}, 8, { liquidity: { ...token.liquidity, candles: Array.from({ length: hours }, (_, i) => hour(i)) } }), width).matchAll(/aria-pressed="\w+">(\d+ days)/g)].map((m) => m[1]);
+      [...draw(chart({}, 8, until(Array.from({ length: hours }, (_, i) => hour(i)))), width).matchAll(/aria-pressed="\w+">(\d+ days)/g)].map((m) => m[1]);
     expect(tabs(40)).toEqual([]);
     expect(tabs(50)).toEqual([]);                             // 49 hours are the same two days, nothing to switch
     expect(tabs(74)).toEqual(['2 days', '3 days']);

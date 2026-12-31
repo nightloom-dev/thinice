@@ -13,9 +13,22 @@ export function start(candles: Candle[] | undefined) {
   return { p0, price };
 }
 
-export function recent(candles: Candle[], hours: number): Candle[] {
-  const since = Date.parse(candles.at(-1)?.at ?? '') - hours * HOUR_MS;
-  return candles.filter((c) => Date.parse(c.at) > since);
+/**
+ * One candle for each of the last `hours` up to `at`. The source skips hours without trades: the price held then.
+ * Hours before the first candle stay out, their price is unknown.
+ */
+export function byHour(candles: Candle[], hours: number, at: string): Candle[] {
+  const hourOf = (time: string) => Math.floor(Date.parse(time) / HOUR_MS);
+  const traded = new Map(candles.map((c) => [hourOf(c.at), c]));
+  const last = Math.max(hourOf(at), ...traded.keys());
+  const from = Math.max(last - hours + 1, Math.min(...traded.keys()));
+  let held = candles.findLast((c) => hourOf(c.at) <= from)?.close ?? 0;
+  return Array.from({ length: candles.length && last - from + 1 }, (_, i) => {
+    const candle = traded.get(from + i)
+      ?? { at: new Date((from + i) * HOUR_MS).toISOString(), open: held, high: held, low: held, close: held, volumeUsd: 0 };
+    held = candle.close;
+    return candle;
+  });
 }
 
 export function merge(candles: Candle[], most: number): Candle[] {
