@@ -138,11 +138,23 @@ describe('the form: the page of the answer before the answer', () => {
     expect(form({ curve: {}, clusters: { data: { ...rest, check: { ...check, status: 'unknown' } } } })).toEqual(['$120K', 'line', 'Not checked']);
   });
 
-  test('something can be said before the wallets: the amount is there, under the boxes the word of the verdict and that it is preliminary', () => {
+  test('something can be said before the wallets: the amount is there, above the boxes the word of the verdict and that it is preliminary', () => {
     const markup = render({ clusters: {} });
     expect(main(markup)).toMatch(/\$\d+ back −\d+% if price returns to where it was before you bought and you sell first\. To break even, the price has to rise \d+%/);
     expect(level(markup)).toMatch(/^(Danger|Thin ice)\. Preliminary: still checking linked wallets\.$/);
     expect(level(render())).not.toContain('Preliminary');
+  });
+
+  test('the word of the verdict has its place from the start, an empty line; the boxes are under it, where the verdict goes on in the end', () => {
+    const line = (part: Partial<ScreenState>) => render(part).match(/<p class="level[^>]*>.*?<\/p>(<dl class="ti-boxes)?/)![0];
+    const nothing = { token: {}, curve: {}, clusters: {} };
+    expect(line(nothing)).toMatch(/^<p class="level print-text" role="status" aria-label="Verdict" data-room="Thin ice\. Preliminary: still checking linked wallets\."><span aria-hidden="true"><span class="ti-blank/);
+    expect(level(render(nothing))).toBe('Preliminary: still checking linked wallets.');
+    // The wallets are known, their number is in the box: nothing is said about them any more.
+    expect(level(render({ curve: {} }))).toBe('');
+    expect(line({ clusters: {} })).toMatch(/^<p [^>]*data-room="[^"]*"><span><b>(Danger|Thin ice)\.<\/b> Preliminary: /);
+    for (const part of [nothing, { curve: {} }, { clusters: {} }]) expect(line(part)).toMatch(/<dl class="ti-boxes$/);
+    expect(line({})).toMatch(/^<p class="level print-text" role="status" aria-label="Verdict"><b>.*<\/p>$/);
   });
 
   test('the answer does not depend on what is still awaited: no form', () => {

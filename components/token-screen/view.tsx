@@ -13,7 +13,7 @@ import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, us
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
-import { type Box, Boxes, phraseMs } from '../ink/wait.tsx';
+import { Blank, type Box, Boxes, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
@@ -49,6 +49,7 @@ export interface ViewProps {
 const penMs = { phrase: 860, rows: 650, chartAfter: 860, chart: 840, change: 300 };
 /** In seconds, how long each part of the check usually takes. */
 const usual = { token: 2, curve: 2, clusters: 11, quote: 2 };
+const PRELIMINARY = ' Preliminary: still checking linked wallets.';
 const rowName = (id: string | number) => (id === 'sui' ? `SUI falls ${SUI_DROP_PCT}%` : outcomeName(id as OutcomeId));
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -310,16 +311,21 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             {phrase}
           </Writing>
           <div className="under">
-            {form && <Boxes answer={`boxes ${coinType} ${usdSmall(state.amountUsd)}`} items={boxes} still={still} />}
             {!noAnswer && (
-              <p className="level print-text" role="status" aria-label="Verdict">
-                {!verdict ? '\u00a0' : form ? <><b>{word}.</b>{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : <>
+              // The word stands in its place from the start, the boxes stand where the rest of the verdict will be.
+              <p className="level print-text" role="status" aria-label="Verdict" data-room={form ? `Thin ice.${PRELIMINARY}` : undefined}>
+                {form ? (
+                  <span aria-hidden={!verdict || undefined}>
+                    {verdict ? <b>{word}.</b> : <Blank like="Danger." />}{(verdict ? verdict.preliminary : !clusters.data && !clusters.error) && PRELIMINARY}
+                  </span>
+                ) : !verdict ? '\u00a0' : <>
                   {ifFirst ? <><b>{word} if you sell first.</b>{` The creator holds ${sharePct(ifFirst.supplyPct)} of supply${m.sellers?.groups[ifFirst.id]?.usd == null ? ', and we could not check their sale' : ''}.`}</>
                     : <><b>{word}.</b>{because(verdict)}</>}
-                  {verdict.preliminary && ' Preliminary: still checking linked wallets.'}
+                  {verdict.preliminary && PRELIMINARY}
                 </>}
               </p>
             )}
+            {form && <Boxes answer={`boxes ${coinType} ${usdSmall(state.amountUsd)}`} items={boxes} still={still} />}
             {quoteError !== undefined && <p className="fine" role="status">No exact quote{!off && ', the numbers come from the price curve'}. {quoteError}</p>}
             {noAnswer && <>
               {!limited && <p className="fine">{curve.error!.message}</p>}
