@@ -16,9 +16,9 @@ export type Answer =
   | { status: 'done'; result: ResolveResult; text?: string };
 
 export const LABEL = 'Token, wallet, trade or X post';
-export const POST_EXAMPLE = '$HIPPO going to 10x this week, no one can mint more. Aping $500';
+export const POST_EXAMPLE = '$UNI going to 10x this week, no one can mint more. Aping $500';
 export const EXAMPLES = [
-  ['A token and an amount', '$HIPPO 500'],
+  ['A token and an amount', '$UNI 500'],
   ['An X post', POST_EXAMPLE],
   ['A wallet', '0x1668ad69cc4ac889ce0c317ee21d7ff7dd57a698c7d41fea966b216f6bda34c9'],
   ['A past trade', 'Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey'],
