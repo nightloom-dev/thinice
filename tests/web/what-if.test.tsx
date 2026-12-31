@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { start } from '../../components/ink/candles.ts';
+import { byHour, start } from '../../components/ink/candles.ts';
 import { Chart, lastStep } from '../../components/ink/chart.tsx';
 import { penWidth, printWidth } from '../../components/ink/marks.tsx';
 import { usd, usdSmall } from '../../components/ink/pen.ts';
@@ -94,9 +94,31 @@ test('hours are merged, a candle is at least 3 px wide, on a phone too', () => {
   }
 });
 
-test('hours without trades are skipped: the period is counted by time, not by the number of candles', () => {
-  const sparse = candles.filter((_, i) => i % 4 === 3); // trades every 4 hours
-  expect(bodies(chart({ candles: sparse }))).toHaveLength(12);
+test('hours without trades keep their place: the same slots as with a trade every hour', () => {
+  const sparse = candles.filter((_, i) => i % 7 === 3 || i === candles.length - 1);
+  for (const width of [335, 760, 1200]) expect(bodies(chart({ candles: sparse }, width)).map((b) => b.x)).toEqual(bodies(chart({}, width)).map((b) => b.x));
+});
+
+describe('byHour', () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 11, 31, hour)).toISOString();
+  const trade = (hour: number, open: number, close: number): Candle => ({ at: at(hour), open, high: 9, low: 1, close, volumeUsd: 5 });
+  const list = [trade(3, 4, 2), trade(6, 2, 3)];
+  const told = (hours: number, now: string) => byHour(list, hours, now).map((c) => [c.at.slice(11, 13), c.open, c.close]);
+
+  test('without trades the price holds, up to the hour of the report; nothing is made up before the first trade', () => {
+    expect(told(48, '2026-12-31T08:52:00Z')).toEqual([['03', 4, 2], ['04', 2, 2], ['05', 2, 2], ['06', 2, 3], ['07', 3, 3], ['08', 3, 3]]);
+    expect(byHour(list, 48, at(8))[1]).toEqual({ at: at(4), open: 2, high: 2, low: 2, close: 2, volumeUsd: 0 });
+  });
+
+  test('the period can start in the middle of a pause or after the last trade', () => {
+    expect(told(4, at(8))).toEqual([['05', 2, 2], ['06', 2, 3], ['07', 3, 3], ['08', 3, 3]]);
+    expect(told(2, at(23))).toEqual([['22', 3, 3], ['23', 3, 3]]);
+  });
+
+  test('a report older than the last candle does not cut it off; no candles, no hours', () => {
+    expect(told(2, at(1))).toEqual([['05', 2, 2], ['06', 2, 3]]);
+    expect(byHour([], 48, at(1))).toEqual([]);
+  });
 });
 
 test("no candles: 'Not checked' on the left, prices in percent of 'now'", () => {
