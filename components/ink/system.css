@@ -97,9 +97,12 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .ti-boxes .ti-progress { --wide: 3px; left: 0; top: auto; bottom: -1px; width: 100%; height: 26px; }
 @media (max-width: 640px) { .ti-boxes { gap: 0 14px; font-size: 15px; letter-spacing: -.02em; } }
 .ti-verdict .ti-say { font-size: 1.32em; }
-.ti-verdict .ti-busy { font-size: 1.1em; width: calc(var(--n) * 1em - .1em); min-height: .5em; }
-/* Here the answer is written, so the phrase takes no room of its own. */
-.ti-verdict .ti-slot { position: absolute; }
+/* The phrase takes no room: the answer has its own there. The line is right under the phrase, however high that room is. */
+.ti-verdict .ti-busy { position: absolute; font-size: .9em; width: calc(var(--n) * 1em - .1em); min-height: .5em; }
+.ti-verdict .ti-progress { height: .5em; }
+@container not (max-width: 870px) { .print-headline > .ti-busy { margin-top: .2em; } }
+@container (max-width: 870px) { .ti-verdict .ti-busy.ti-pen { font-size: min(1.05em, calc(98cqw / var(--n))) !important; } }
+@container (max-width: 560px) { .ti-verdict .ti-busy.ti-pen { font-size: min(1.35em, calc(98cqw / var(--n))) !important; } }
 
 .ti-amount { display: inline-flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .ti-amount p { margin: 0; }

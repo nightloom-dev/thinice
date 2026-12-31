@@ -47,10 +47,14 @@ describe('trade breakdown', () => {
     expect(theirs(tilt)).not.toMatch(/\byour?\b/i);
   });
 
-  test('no response yet, so whose wallet it is is unknown: the tabs are not visible, their space is reserved', () => {
+  test('no response yet, so whose wallet it is is unknown: the tabs are printed with an empty line and cannot be pressed; an error leaves their space', () => {
+    const waiting = html(<Trade />);
+    expect(waiting).toMatch(/<div class="trade-tabs" inert=""><div class="ti-tabs-line/);
+    expect(text(waiting)).toMatch(/^In hand now How it trades Wallet Past trade/);
+    expect(waiting).not.toContain('undefined');
     const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' };
-    for (const out of [html(<Trade />), html(<Trade error={error} />)]) expect(out).toMatch(/<div class="trade-tabs is-empty"><div class="ti-tabs-line/);
-    expect(markup()).not.toContain('is-empty');
+    expect(html(<Trade error={error} />)).toMatch(/<div class="trade-tabs is-empty" inert=""><div class="ti-tabs-line/);
+    expect(markup()).toMatch(/<div class="trade-tabs"><div class="ti-tabs-line/);
   });
 
   test("every mistake has advice for the next trade: 'you buy' for yourself, without 'you' for another wallet", () => {
@@ -210,7 +214,13 @@ describe('trade breakdown', () => {
   });
 
   test('loading, unknown digest and source error', () => {
-    expect(text(html(<Trade />))).toContain('Loading trade…');
+    // The same two lines as with the answer: what was traded and the amount.
+    const waiting = html(<Trade />);
+    expect(text(waiting)).toContain('Past trade for reading it What it cost, how far it moved the price, and what the tokens were worth a day later.');
+    expect(waiting.match(/<h1.*?<\/h1>/)![0].match(/<br\/>/g)).toHaveLength(2);
+    expect(headline().match(/<br\/>/g)).toHaveLength(2);
+    expect(waiting).toContain('role="status"');
+    expect(text(waiting)).not.toMatch(/\$|Not checked/);
     const again = () => {};
     expect(text(html(<Trade error={{ code: 'INVALID_INPUT', message: 'No such transaction' }} onRetry={again} />))).toContain('not checked No such transaction Try again');
     expect(text(html(<Trade error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} onRetry={again} />))).toContain('no answer Sui timed out Try again');

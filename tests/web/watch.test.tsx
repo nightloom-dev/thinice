@@ -398,11 +398,11 @@ describe('Watching tab', () => {
   test('empty, not read yet, checking', () => {
     expect(text(list())).toBe('Watching nothing yet This browser is not watching any coins. Open a coin and press Watch. Check a coin');
     expect(list()).toMatch(/<a [^>]*href="\/check"[^>]*>Check a coin<\/a>/);
-    expect(text(html(<WatchingList />))).toBe('Watching reading the list');
+    expect(text(html(<WatchingList />))).toBe('Watching reading the list The list is kept only in this browser.');
     const busy = html(<WatchingList coins={[coin()]} progress={{ done: 0, all: 1 }} />);
-    expect(text(busy)).toContain('checking them now');
-    expect(text(busy)).toContain('Checking 1 of 1.');
+    expect(text(busy)).toContain('Watching 1 coin, checking them now The list is kept only in this browser. Check now Checking 1 of 1.');
     expect(busy).toMatch(/<button[^>]*disabled=""[^>]*>Check now/);
+    for (const waiting of [html(<WatchingList />), busy]) expect(waiting).toContain('ti-progress');
     expect(text(list(coin()))).toContain('We check when you open this page.');
   });
 

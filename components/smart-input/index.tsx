@@ -10,7 +10,7 @@ import { cx } from '../ink/pen';
 import { Line } from '../ink/wait';
 import { load } from '../load';
 import { POST_CUT, savePost } from '../post-memo';
-import { DOT, tokenHref, typeParts, walletHref } from '../ui';
+import { DOT, tokenHref, tradeHref, typeParts, walletHref } from '../ui';
 import { usePush } from '../use-push';
 
 export type Answer =
@@ -51,7 +51,7 @@ export function hrefFor(result: ResolveResult): string | null {
   if (result.kind === 'token') return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'post' && result.coinType) return tokenHref(result.coinType, result.amountUsd);
   if (result.kind === 'wallet') return walletHref(result.address);
-  if (result.kind === 'trade') return `/w/tx/${encodeURIComponent(result.digest)}`;
+  if (result.kind === 'trade') return tradeHref(result.digest);
   return null;
 }
 

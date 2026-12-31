@@ -11,7 +11,7 @@ export function onNavigate(listener: Guide) {
 }
 /** instrumentation-client.ts calls it: the router is about to ask the server for a page. */
 export const navigates = (href: string, type: string) => guide?.open(type === 'traverse' ? undefined : href);
-/** Somebody is about to look for a coin or a wallet. */
+/** Somebody is about to look for a coin, a wallet or a trade. */
 export const warm = () => guide?.warm();
 
 export interface Failed { at: string; error: unknown }

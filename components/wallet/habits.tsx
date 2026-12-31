@@ -7,12 +7,16 @@ import { Log, type LogRow, NOT_CHECKED } from '../ink/lists';
 import { lossInPen, Mistake } from '../ink/mistake';
 import { count, roundUsd } from '../ink/pen';
 import { Verdict } from '../ink/text';
+import { phraseMs } from '../ink/wait';
 import { Writing } from '../ink/writing';
-import { usdSmall } from '../ui';
-import { DIAGNOSES, MEANS, NEXT_TIME, WHY } from './diagnoses';
-import { within } from './report';
+import { tradeHref, usdSmall } from '../ui';
+import { DIAGNOSES, LOOKING_FOR, MEANS, NEXT_TIME, WHY } from './diagnoses';
+import { type Answer, within } from './report';
 
 const KINDS = Object.keys(DIAGNOSES) as Diagnosis['kind'][];
+/** In seconds, how long the coins, their quotes and the trades usually take, and where on the line each of them ends. */
+const wait = { usual: [1, 1, 2], marks: [0.25, 0.5, 1] };
+const penMs = 700;
 
 /**
  * Sums rounded values, as in the rows: "$7" and "$11" make $18. null: a loss is not
@@ -27,7 +31,7 @@ function cost(diagnoses: Diagnosis[]): number | null {
 
 const entry = ({ digest, at }: Pick<Diagnosis, 'digest' | 'at'>) => ({
   id: digest, when: at.slice(0, 10),
-  href: isValidTransactionDigest(digest) ? `/w/tx/${digest}` : undefined,
+  href: isValidTransactionDigest(digest) ? tradeHref(digest) : undefined,
 });
 
 const row = ({ symbol, estimate, costUsd, ...trade }: Diagnosis): LogRow => ({
@@ -72,7 +76,7 @@ function Journal({ rows, about, noPrices, again }: { rows: LogRow[]; about: stri
   );
 }
 
-export function Habits({ report, days, own, onRetry }: { report?: WalletReport; days: number; own: boolean; onRetry?: () => void }) {
+export function Habits({ report, coins, hand, days, own, onRetry }: Answer & { days: number; own: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
   const { diagnoses = [], thinIceNotMeasured = 0, pricesMissing = 0, trades, stamp } = report ?? {};
   const inPeriod = within(stamp, days);
@@ -96,9 +100,10 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
   const unsure = dated?.filter(({ checked }) => !checked).length ?? 0;
   const partly = dated ? unsure > 0 : pricesMissing > 0;
   const unmeasured = !dated && thinIceNotMeasured > 0;
+  const none = journal?.length === 0;
   const others = new Map<string, Diagnosis['kind'][]>();
-  for (const kind of KINDS.filter((one) => groups.every((group) => group.kind !== one))) {
-    const says = !report ? '\u00a0' : partly || (unmeasured && kind === 'thin_ice') ? 'We could not fully check for:' : 'None found:';
+  for (const kind of report && !none ? KINDS.filter((one) => groups.every((group) => group.kind !== one)) : []) {
+    const says = partly || (unmeasured && kind === 'thin_ice') ? 'We could not fully check for:' : 'None found:';
     others.set(says, [...(others.get(says) ?? []), kind]);
   }
 
@@ -132,23 +137,17 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
   const again = pricesMissing > 0 && onRetry && (
     <div className="btns after"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>
   );
-  const next = <div className="btns"><Button variant="primary" href="/check">Check a trade</Button></div>;
-  if (journal?.length === 0) {
-    return (
-      <>
-        <Verdict title={period} say="no trades found" reason={`Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}`} />
-        {next}
-        {note}
-        {reach}
-      </>
-    );
-  }
+  const verdict = !report ? { title: period, say: null, reason: `${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions. ${LOOKING_FOR}` }
+    : none ? { title: period, say: 'no trades found', reason: `Nothing to correct.${own ? ' Check the next buy before you make it, and this page stays short.' : ''}` }
+      : { title, say, reason: seen.filter(Boolean).join(' ') };
 
   return (
     <>
-      <section aria-label="Mistakes" aria-busy={!report || undefined} ref={region} tabIndex={-1}>
-        {report ? <Verdict title={title} say={say} reason={seen.filter(Boolean).join(' ')} />
-          : <Verdict title={title} say="reading the trades" busy reason={`${own ? 'Your' : 'Its'} trades of the last ${HISTORY_DAYS} days, up to ${HISTORY_MAX_TRANSACTIONS} transactions.`} />}
+      <section aria-label={none ? undefined : 'Mistakes'} aria-busy={!report || undefined} ref={region} tabIndex={-1}>
+        <Writing answer={report ? `trades ${report.address} ${days} ${verdict.say}` : 'reading the trades'} waits={!report} keep
+          cssMs={report ? undefined : phraseMs} budgetMs={penMs}>
+          <Verdict {...verdict} wait={{ say: 'reading the trades', line: { ...wait, got: report ? wait.usual.length : hand ? 2 : Number(!!coins) } }} />
+        </Writing>
         {report && groups.length > 0 && (
           <ul className="mistakes">
             {groups.map(({ kind, found, usd }) => (
@@ -173,10 +172,10 @@ export function Habits({ report, days, own, onRetry }: { report?: WalletReport; 
           </dl>
         )}
       </section>
-      {journal && <Journal about={`${report!.address} trades`} rows={journal} noPrices={noPrices} again={again} />}
-      {report && next}
+      {journal && !none && <Journal about={`${report!.address} trades`} rows={journal} noPrices={noPrices} again={again} />}
+      {report && <div className="btns"><Button variant="primary" href="/check">Check a trade</Button></div>}
       {note}
-      {!noPrices && again}
+      {!noPrices && !none && again}
       {reach}
     </>
   );

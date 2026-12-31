@@ -942,16 +942,16 @@ describe('wallet', () => {
     ({ kind, digest: `trade-${day}`, at: `2026-12-${day}T10:00:00Z`, symbol: 'LOFI', costUsd, estimate: false });
   const month = (address: string) => report(address, { diagnoses: [lost('fomo', 10, 420), lost('fomo', 20, 30), lost('tilt', 21, 12)] });
   const habits = (of?: WalletReport, days = 30) => <Habits report={of} days={days} own={false} />;
-  /** Rows of the screen that the pen writes: the drawing with the amount of a mistake and its trades. */
-  const written = (box: El) => box.querySelectorAll('[data-writing]').map((el) => [el.attrs['data-writing'], el.nodeName]);
+  /** Rows of the screen that the pen writes: the drawing with the amount of a mistake and its trades. The headline is not a row. */
+  const lines = (box: El) => box.querySelectorAll('[data-writing]').filter((el) => !el.querySelector('.print-headline'));
+  const written = (box: El) => lines(box).map((el) => [el.attrs['data-writing'], el.nodeName]);
 
   test('trades: the drawing of a mistake and the amount of each trade are written when their row gets on the screen, in up to 0.8 s', () => {
     const screen = observe();
     const page = mount(habits());
     const plain = () => page.box.querySelector('.unseen')!.childNodes.flatMap((el) => el.childNodes.slice(1).map((name) => name.childNodes[0]!.textContent));
-    // The report is on its way: only the names are there. Only a found mistake has a drawing.
-    expect(page.box.querySelectorAll('.ti-mistake')).toEqual([]);
-    expect(plain()).toEqual(['Too big.', 'FOMO.', 'Tilt.', 'Overpaid pool.']);
+    // The report is on its way: nothing is there that would have to move. Only a found mistake has a drawing.
+    for (const name of ['.ti-mistake', '.unseen']) expect(page.box.querySelectorAll(name)).toEqual([]);
     expect(written(page.box)).toEqual([]);
     page.show(habits(month('0xc')));
     expect(page.box.querySelectorAll('.ti-mistake').map((el) => el.childNodes[0]!.childNodes.length)).toEqual([1, 1]);
@@ -959,7 +959,7 @@ describe('wallet', () => {
     const [drawing, row] = ['DIV', 'TR'].map((name) => ['wait', name]);
     expect(written(page.box)).toEqual([drawing, row, row, drawing, row]);
     wait(60_000);
-    const rows = page.box.querySelectorAll('[data-writing]');
+    const rows = lines(page.box);
     screen.seen(rows[0]!);
     screen.seen(rows[2]!);
     expect(written(page.box).map(([state]) => state)).toEqual(['on', 'wait', 'on', 'wait', 'wait']);
@@ -981,7 +981,27 @@ describe('wallet', () => {
     page.show(habits(month('0xd'), 30));
     // FOMO: the amount grew and a trade from December 10 was added. The previous trade and the other mistakes stay.
     const now = page.box.querySelectorAll('[data-writing]');
-    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$450 lost', '$420']);
+    expect(now.map((el) => el.querySelectorAll('[data-ink]').at(-1)!.textContent)).toEqual(['$462 lost to mistakes', '$450 lost', '$420']);
+  });
+
+  test('trades on their way: one phrase and one line until the report is there, then the pen writes the answer in the same place', () => {
+    observe();
+    const answer = { address: '0xaa', stamp: report('0xaa', {}).stamp };
+    const at = (part: object, of?: WalletReport) => <Habits {...part} report={of} days={30} own={false} />;
+    const page = mount(at({}));
+    const [phrase] = page.box.querySelectorAll('.ti-busy'), [line] = page.box.querySelectorAll('.ti-progress');
+    const words = () => page.box.querySelectorAll('[data-ink]').filter((el) => el.dataset.ink === 'word').map((el) => el.textContent).filter(Boolean);
+    expect([page.writing(), words(), 'data-got' in line!.attrs]).toEqual(['on', ['reading the trades'], false]);
+    wait(1_200);
+    expect(page.writing()).toBeUndefined();
+    // Parts of the answer lengthen the line, they write nothing.
+    page.show(at({ coins: [], ...answer }));
+    expect(page.writing()).toBeUndefined();
+    expect(page.box.querySelectorAll('.ti-progress')).toEqual([line]);
+    page.show(at({ coins: [], ...answer }, month('0xaa')));
+    expect([page.writing(), words()]).toEqual(['on', ['$462 lost to mistakes', '$450 lost', '$30', '$420', '$12 lost', '$12']]);
+    // It is erased where it stood.
+    expect([page.box.querySelectorAll('.ti-busy'), page.box.querySelectorAll('.ti-progress'), 'data-got' in line!.attrs]).toEqual([[phrase], [line], true]);
   });
 
   test("log: ten trades are visible, the others are behind 'Show all'", () => {

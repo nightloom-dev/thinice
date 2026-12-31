@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { Tabs } from '../ink/forms';
 import { shortAddress } from '../ink/pen';
+import { Blank } from '../ink/wait';
 import { useNews } from '../watch';
 
 export const TABS = { hand: 'In hand now', trades: 'How it trades', watching: 'Watching' };
@@ -21,8 +22,9 @@ export function WalletTabs({ value, own, base, address, children }: {
   ];
   return (
     <Tabs items={items} value={value} label={whose(own)} line>
-      {/* On a phone it is a line of its own: kept free while the browser restores the wallet. */}
-      {address ? <span title={address}>Wallet {shortAddress(address)}</span> : own && <span className="if-wallet">{'\u00a0'}</span>}
+      {/* On a phone it is a line of its own: kept free while the browser restores the wallet or a trade is read. */}
+      {address ? <span title={address}>Wallet {shortAddress(address)}</span>
+        : own ? <span className="if-wallet">{'\u00a0'}</span> : <span>Wallet <Blank like="0x0000…0000" /></span>}
       {children}
     </Tabs>
   );

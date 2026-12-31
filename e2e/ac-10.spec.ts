@@ -132,7 +132,8 @@ test("AC-10: at 375 px the 'How it trades' tab is no wider than the screen, whil
 
   await page.goto(`/w/${WALLET}?tab=trades`);
   await expect(mistakes.getByRole("heading", { level: 1 })).toContainText("reading the trades");
-  await expect(names).toHaveText(four);
+  await expect(mistakes.getByRole("status")).toContainText("We look for four mistakes: a buy too large for its pool,");
+  await expect(names).toHaveCount(0);
   expect(await width(), "report loading").toBeLessThanOrEqual(375);
 
   answer();

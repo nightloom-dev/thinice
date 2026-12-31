@@ -177,7 +177,19 @@ describe('Verdict', () => {
     expect(text(markup)).toBe('Buying LOFI for $2,000 the pool didn’t answer No number is better than a wrong one.');
     expect(markup).toMatch(/--n:\d+\.\d\d/);
     expect(markup).not.toContain('role="status"');
-    expect(html(<Verdict title="Buying LOFI" say="reading the pool" busy reason="Looking." />)).toContain('role="status"');
+  });
+
+  test('words that are not known yet: the phrase stands in their place, and their line is kept for them', () => {
+    const wait = { say: 'reading the pool', line: { usual: [2], got: 0 } };
+    const markup = html(<Verdict title="Buying LOFI" say={null} wait={wait} reason="Looking." />);
+    expect(text(markup)).toBe('Buying LOFI reading the pool Looking.');
+    expect(markup).toMatch(/<span class="[^"]*ti-say[^"]*"[^>]*>\u00a0<\/span>/);
+    expect(markup).toContain('ti-progress');
+    expect(markup).toContain('role="status"');
+    // The answer: the phrase is gone, the line is at its end.
+    const answer = html(<Verdict title="Buying LOFI" say="the pool didn’t answer" wait={{ ...wait, line: { usual: [2], got: 1 } }} reason="No number." />);
+    expect(text(answer)).toBe('Buying LOFI the pool didn’t answer No number.');
+    expect(answer).not.toContain('role="status"');
   });
 
   test('with onAmount the amount is a button inside the heading, without it there is none', () => {

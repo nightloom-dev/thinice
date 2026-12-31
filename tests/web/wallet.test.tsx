@@ -61,7 +61,7 @@ const others = (out: string) => [...out.matchAll(/<div><dt>(.*?)<\/dt>((?:<dd>.*
   .map(([, says, names]) => text(`${says} ${[...names!.matchAll(/<dd><b>(.*?)\.<\/b>/g)].map(([, name]) => name).join(', ')}`));
 const means = (out: string) => [...out.matchAll(/<dd><b>(.*?)\.<\/b> (.*?)<\/dd>/g)].map(([, name, says]) => `${name}: ${says}`);
 /** The phrase under the heading. */
-const reason = (out: string) => text(/<div class="print-lead">(.*?)<\/div>/.exec(out)![1]!);
+const reason = (out: string) => text(/<div class="print-lead"[^>]*>(.*?)<\/div>/.exec(out)![1]!);
 const NEXT = '<div class="btns"><a class="ti-btn print-row ti-btn-primary" href="/check">Check a trade</a></div>';
 /** Everything under the list of trades and the "Check a trade" button: the footnote and the source. */
 const footnote = (out: string) => text(out.split(NEXT)[1]!);
@@ -232,7 +232,7 @@ describe('wallet', () => {
     expect(at(view(REPORT))).toEqual([`In hand now* /w/${ADDRESS}`, `How it trades /w/${ADDRESS}?tab=trades`]);
     expect(at(view(REPORT, { own: true, home: true, tab: 'trades' }))).toEqual(['In hand now /w', 'How it trades* /w?tab=trades', 'Watching /w?tab=watching']);
     for (const tab of ['nope', 'watching', ['trades', 'hand']]) expect(at(view(REPORT, { tab }))[0]).toContain('In hand now*');
-    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toMatch(/Watching Wallet 0xa1a1…a1a1 Watching reading the list$/);
+    expect(text(view(REPORT, { own: true, tab: 'watching' }))).toMatch(/Watching Wallet 0xa1a1…a1a1 Watching reading the list The list is kept only in this browser\.$/);
     expect(view(REPORT)).not.toContain('aria-label="Mistakes"');
     expect(view(REPORT, { tab: 'trades' })).toContain('aria-label="Mistakes"');
   });
@@ -543,8 +543,6 @@ describe('wallet', () => {
     const out = habits({ ...TRADED, trades: TRADED.trades!.map((one) => ({ ...one, checked: false })) }, 30);
     expect(out).toContain('<b class="print-event">FOMO</b>');
     expect(out).toContain('<dl class="unseen print-base"><div><dt>We could not fully check for:</dt>');
-    // The size does not jump: while the report is on its way the list is the same.
-    expect(html(<Habits days={30} own />)).toContain('<dl class="unseen print-base">');
   });
 
   test("under the list of trades there is a single 'Check a trade' to /check; it is absent while the report is on its way", () => {
@@ -575,10 +573,13 @@ describe('wallet', () => {
     }
   });
 
-  test('every name has its own explanation, both while the report is on its way and when nothing was found', () => {
+  test('every name has its own explanation; while the report is on its way they are one sentence, so a found mistake pushes nothing down', () => {
     const all = ['Too big: A buy too large for its pool.', 'FOMO: A buy right after a fast price rise.',
       'Tilt: Buying again soon after selling at a loss.', 'Overpaid pool: Another pool of the pair charges less.'];
-    expect(means(html(<Habits days={30} own />))).toEqual(all);
+    const waiting = html(<Habits days={30} own />);
+    expect(reason(waiting)).toBe('Your trades of the last 90 days, up to 300 transactions. We look for four mistakes: a buy too large for its pool, '
+      + 'a buy right after a fast price rise, buying again soon after a loss, and a pool that charges more than another one.');
+    expect(waiting).toMatch(/<\/h1><div class="print-lead" role="status">.*<\/div><\/div><\/div><\/section>$/);
     expect(means(habits({ ...TRADED, diagnoses: [] }, 30))).toEqual(all);
     // The drawing explains the found one, so it is not needed twice.
     expect(means(habits(TRADED, 30))).toEqual([all[0], all[2]]);
@@ -636,8 +637,7 @@ describe('wallet', () => {
     expect(out).toContain('data-room="−50% if it sells everything now. The rest only exists on the screen. 10 coins not checked are not in these sums."');
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
     expect(text(trades)).toContain('Your last 30 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
-    expect(others(trades)).toEqual(['Too big, FOMO, Tilt, Overpaid pool']);
-    expect(trades).not.toContain('ti-mistake');
+    expect(trades).not.toMatch(/ti-mistake|"unseen/);
     expect(trades).toContain('aria-busy="true"');
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);
   });
@@ -662,7 +662,7 @@ describe('wallet', () => {
     expect(text(none)).toContain('In hand now needs your wallet Connect it to see how much of your money comes back, and what your mistakes cost.');
     expect(text(none)).toContain('Connect wallet Or paste a wallet address Check');
     // The Watching list is in the browser: it needs no wallet.
-    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching reading the list');
+    expect(text(html(<WalletHome tab="watching" />))).toContain('Watching reading the list The list is kept only in this browser.');
     expect(text(html(<WalletHome tab="trades" />))).toContain('How it trades needs your wallet');
     const pattern = new RegExp(`^(?:${none.match(/pattern="([^"]*)"/)![1]})$`);
     expect([ADDRESS, ` ${ADDRESS} `, '0xa1', 'LOFI', `${ADDRESS}::a::A`].map((value) => pattern.test(value))).toEqual([true, true, false, false, false]);

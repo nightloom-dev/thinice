@@ -1,26 +1,28 @@
 'use client';
-// The page of a coin or a wallet needs only its address from the server. So the browser draws it as soon as the
-// address is known, over the old page. When the server answers, the same page stays: nothing is asked or written twice.
+// The page of a coin, its map, a wallet or a trade needs only its address from the server. So the browser draws it as soon
+// as the address is known, over the old page. When the server answers, the same page stays: nothing is asked or written twice.
 import { usePathname } from 'next/navigation';
 import { Component, createRef, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
-import { readAmount, tokenHref, walletHref } from '../ui';
+import { mapHref, readAmount, tokenHref, tradeHref, walletHref } from '../ui';
 import { type Failed, HereContext, onNavigate } from './here';
 
 const token = () => import('../token-screen/page');
 const wallet = () => import('../wallet/page');
+const map = () => import('../map/page');
+const trade = () => import('../trade/page');
 
 /** Undefined for all other pages. The server checks the address in full, and "not found" replaces the early page. */
 function pageOf({ pathname, searchParams }: URL): { at: string; draw: () => Promise<ReactNode> } | undefined {
-  const [, kind, name = ''] = /^\/([tw])\/([^/]+)$/.exec(pathname) ?? [];
-  const asked = decodeURIComponent(name);
-  if (kind === 't' && /^0x[\da-f]+::\w+::\w/i.test(asked)) {
-    const props = { coinType: asked, amountUsd: readAmount(searchParams.get('amount')) ?? DEFAULT_AMOUNT_USD };
-    return { at: tokenHref(props.coinType, props.amountUsd), draw: () => token().then(({ TokenPage }) => <TokenPage {...props} />) };
+  const asked = (page: RegExp) => decodeURIComponent(page.exec(pathname)?.[1] ?? '');
+  const coinType = asked(/^\/t\/([^/]+)(?:\/map)?$/), address = asked(/^\/w\/([^/]+)$/), digest = asked(/^\/w\/tx\/([^/]+)$/);
+  if (/^0x[\da-f]+::\w+::\w/i.test(coinType)) {
+    const props = { coinType, amountUsd: readAmount(searchParams.get('amount')) ?? DEFAULT_AMOUNT_USD };
+    return pathname.endsWith('/map') ? { at: mapHref(coinType, props.amountUsd), draw: () => map().then(({ MapPage }) => <MapPage {...props} />) }
+      : { at: tokenHref(coinType, props.amountUsd), draw: () => token().then(({ TokenPage }) => <TokenPage {...props} />) };
   }
-  if (kind === 'w' && /^0x[\da-f]{64}$/i.test(asked)) {
-    return { at: walletHref(asked), draw: () => wallet().then(({ WalletPage }) => <WalletPage address={asked} />) };
-  }
+  if (/^0x[\da-f]{64}$/i.test(address)) return { at: walletHref(address), draw: () => wallet().then(({ WalletPage }) => <WalletPage address={address} />) };
+  if (/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(digest)) return { at: tradeHref(digest), draw: () => trade().then(({ TradePage }) => <TradePage digest={digest} />) };
   return undefined;
 }
 
@@ -72,7 +74,7 @@ export function Early({ children }: { children: ReactNode }) {
 
   // Before the effects of the page: its search field asks to warm up there.
   useLayoutEffect(() => onNavigate({
-    warm: () => void Promise.all([token(), wallet()]).catch(() => {}),
+    warm: () => void Promise.all([token(), wallet(), trade()]).catch(() => {}),
     open(href) {
       const url = href === undefined ? undefined : new URL(href, window.location.href);
       const page = url?.origin === window.location.origin ? pageOf(url) : undefined;

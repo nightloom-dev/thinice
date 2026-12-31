@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { COIN, mockApi, tokenUrl, WALLET } from "./mocks";
+import { COIN, detailedTrade, LOFI, mapUrl, mockApi, tokenUrl, TRADE_DIGEST, WALLET } from "./mocks";
 
 const phrase = (page: Page) => page.getByRole("heading", { level: 1 });
 const field = (page: Page) => page.getByRole("textbox", { name: "Token, wallet, trade or X post" });
@@ -48,6 +48,29 @@ test("a wallet too; a page that the reader has scrolled stays where it was", asy
   await expect(sheet).toHaveCount(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(at);
   expect(requests.filter((request) => new URL(request.url()).pathname === "/api/wallet")).toHaveLength(1);
+});
+
+test("a trade that was pasted, and the map of a coin: they do not wait for the server's page either", async ({ page }) => {
+  await mockApi(page, { resolve: { kind: "trade", digest: TRADE_DIGEST }, trade: detailedTrade });
+  const release = await holdPage(page, "/");
+  await page.goto("/check");
+  await field(page).fill(TRADE_DIGEST);
+  await field(page).press("Enter");
+  await expect(phrase(page).last()).toContainText(/Bought LOFI\s*for \$10,000/);
+  expect(new URL(page.url()).pathname).toBe("/check");
+  release();
+  await page.waitForURL(`**/w/tx/${TRADE_DIGEST}`);
+  await expect(phrase(page)).toHaveCount(1);
+
+  await page.goto(tokenUrl(1_000, LOFI));
+  await page.getByRole("link", { name: "Show the 3 linked wallets" }).waitFor();
+  const releaseMap = await holdPage(page, "/t/");
+  await page.getByRole("link", { name: "Show the 3 linked wallets" }).click();
+  await expect(phrase(page).last()).toContainText(/3 linked wallets sell first,\s*\$852 back/);
+  expect(new URL(page.url()).pathname).not.toContain("/map");
+  releaseMap();
+  await page.waitForURL(`**${mapUrl()}`);
+  await expect(phrase(page)).toHaveCount(1);
 });
 
 test("while the question is asked, the pen underlines it: no popup, and the button does not fade", async ({ page }) => {

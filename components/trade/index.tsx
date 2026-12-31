@@ -8,6 +8,8 @@ import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
 import { cx, iceState, inPen, percent, roundUsd, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
+import { Blank, phraseMs } from '../ink/wait.tsx';
+import { Writing } from '../ink/writing.tsx';
 import { load, tradeUrl } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
@@ -111,29 +113,37 @@ function WentTable({ report, detail, buy, mine }: { report: TradeReport; detail:
   );
 }
 
+/** In seconds, how long the answer usually takes. */
+const usual = 3;
+const penMs = 900;
+
 export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?: boolean; onRetry?: () => void }) {
   const region = useRef<HTMLElement>(null);
   const wallet = report?.sender;
   const traded = report?.swap;
   useOpened(traded ? { what: 'Past trade', text: traded.usd === null ? traded.symbol : `${traded.symbol} for ${usd(traded.usd)}` } : undefined);
   const again = onRetry && <div className="btns"><Button onClick={() => { region.current?.focus(); onRetry(); }}>Try again</Button></div>;
-  const screen = (content: ReactNode) => (
+  const wait = { say: 'reading it', line: { usual: [usual], got: Number(!!report || !!error) } };
+  const screen = (says: string | null, verdict: ReactNode, rest?: ReactNode) => (
     <section className="trade" aria-label="Trade" ref={region} tabIndex={-1}>
-      <div className={cx('trade-tabs', !wallet && 'is-empty')}>
-        <WalletTabs value="trades" own={mine} base={`/w/${encodeURIComponent(wallet ?? '')}`} address={wallet ?? '\u00a0'} />
+      {/* There from the start. The links work once the wallet is known; if it never is, only their place stays. */}
+      <div className={cx('trade-tabs', error && 'is-empty')} inert={!wallet}>
+        <WalletTabs value="trades" own={mine} base={wallet ? `/w/${encodeURIComponent(wallet)}` : '/w'} address={wallet} />
       </div>
-      {content}
+      <Writing answer={says ?? 'reading a trade'} waits={says === null} keep cssMs={says === null ? phraseMs : undefined} budgetMs={penMs}>{verdict}</Writing>
+      {rest}
     </section>
   );
   if (error) {
-    return screen(
-      <>
-        <Verdict title="Past trade" say={UNKNOWN.includes(error.code) ? 'not checked' : 'no answer'} reason={<span role="status">{error.message}</span>} />
-        {again}
-      </>,
-    );
+    const say = UNKNOWN.includes(error.code) ? 'not checked' : 'no answer';
+    return screen(`no trade ${say}`, <Verdict title="Past trade" say={say} wait={wait} reason={<span role="status">{error.message}</span>} />, again);
   }
-  if (!report) return screen(<Verdict title="Past trade" say="reading it" busy reason="Loading trade…" />);
+  if (!report) {
+    return screen(null, (
+      <Verdict title={<>Past trade<span aria-hidden="true"><br />for <Blank /></span></>} say={null} wait={wait}
+        reason="What it cost, how far it moved the price, and what the tokens were worth a day later." />
+    ));
+  }
 
   const { digest, sender, at, swap, diagnoses, unchecked, detail } = report;
   const who = mine ? 'you' : 'it';
@@ -154,20 +164,20 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
     </section>
   );
   return screen(
+    `trade ${digest} ${say}`,
+    swap ? (
+      <Verdict
+        title={(
+          <>
+            {buy ? 'Bought' : 'Sold'} <span className="lost-name">{swap.symbol}</span>{' '}
+            {/* On a line of its own, as in the form: the pen writes where it has waited. There is a mistake, so no tick even if the loss is small. */}
+            {amount !== null && <><br /><span className="ti-nowrap">for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</span></>}
+          </>
+        )}
+        say={say} reason={note} wait={wait}
+      />
+    ) : <Verdict title="Not a swap" say="nothing to check" reason="This transaction is not a swap." wait={wait} />,
     <>
-      {swap ? (
-        <Verdict
-          title={(
-            <>
-              {buy ? 'Bought' : 'Sold'} <span className="lost-name">{swap.symbol}</span>{' '}
-              {/* There is a mistake, so no tick even if the loss is small. */}
-              {amount !== null && <span className="ti-nowrap">for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</span>}
-            </>
-          )}
-          say={say} reason={note}
-        />
-      ) : <Verdict title="Not a swap" say="nothing to check" reason="This transaction is not a swap." />}
-
       {swap && detail ? (
         <>
           {detail.candles.length > 1 && (

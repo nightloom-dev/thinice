@@ -43,7 +43,7 @@ interface WalletProps extends Answer {
 }
 
 export function Wallet({ address, own, tab, home, connect, onRetry, ...answer }: WalletProps) {
-  const { report, error } = answer;
+  const { error } = answer;
   const [days, setDays] = useState<number>(WALLET_PERIODS_DAYS[1]);
   const base = home || !address ? '/w' : walletHref(address);
   const id: Tab = tab === 'trades' || (own && tab === 'watching') ? tab : 'hand';
@@ -68,7 +68,7 @@ export function Wallet({ address, own, tab, home, connect, onRetry, ...answer }:
             reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
           <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
         </>
-      ) : id === 'hand' ? <Hand {...answer} address={address} own={own} /> : <Habits report={report} days={days} own={own} onRetry={onRetry} />}
+      ) : id === 'hand' ? <Hand {...answer} address={address} own={own} /> : <Habits {...answer} days={days} own={own} onRetry={onRetry} />}
     </div>
   );
 }

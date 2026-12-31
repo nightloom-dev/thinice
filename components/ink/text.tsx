@@ -48,26 +48,33 @@ export function Sum({ value, onChange, children, label = 'Amount', readOnly }: {
   );
 }
 
+/** The words of the pen with their width in em, used by the CSS to shrink the line on a phone. */
+function useWidth(text: string) {
+  // The first browser render has to match the server's, so for unknown letters the width is an estimate until the fonts load.
+  const fonts = useFonts(), words = penText(text);
+  const ems = writable([words]) ? wide(words) / 1_000 : fonts ? penWidth(words, 100) / 100 : words.length * 0.38;
+  return { '--n': (ems + 0.1).toFixed(2) } as CSSProperties;
+}
+
 /** What the pen writes while the answer is awaited. next: the same for a screen reader, with what comes after it. */
 export interface Wait { say: string; next?: string; line?: Awaited }
-
-/**
- * `--n` is the width in em, used by the CSS to shrink the line on a phone. gone: the answer has come, and the pen erases the
- * phrase in its place.
- */
-function Said({ busy, gone, line, slot, children }: { busy?: boolean; gone?: boolean; line?: Awaited; slot?: boolean; children: string }) {
-  // The first browser render has to match the server's, so for unknown letters the width is an estimate until the fonts load.
-  const fonts = useFonts(), words = penText(children);
-  const ems = writable([words]) ? wide(words) / 1_000 : fonts ? penWidth(words, 100) / 100 : words.length * 0.38;
-  const style = { '--n': (ems + 0.1).toFixed(2) } as CSSProperties;
-  if (!busy) return <Pen size="verdict" tilt className="ti-say" style={style}>{children}</Pen>;
+/** gone: the answer has come, and the pen erases the phrase in its place. */
+function Waiting({ say, line, gone }: Wait & { gone: boolean }) {
+  // Another phrase is another wait: its line starts anew.
+  const [phrase, setPhrase] = useState(say);
+  if (!gone && phrase !== say) setPhrase(say);
   return (
-    <Pen size="verdict" tilt className={cx('ti-say ti-busy', slot && 'ti-slot')} style={style} ink={false}>
-      <Word served={!gone}>{gone ? '' : children}</Word>
-      {line && <Line {...line} />}
+    <Pen size="verdict" tilt className="ti-busy" style={useWidth(phrase)} ink={false}>
+      <Word served={!gone}>{gone ? '' : say}</Word>
+      {line && <Line key={phrase} {...line} />}
     </Pen>
   );
 }
+
+/** null: not known yet, its line is kept. */
+const Said = ({ children }: { children: string | null }) => (
+  <Pen size="verdict" tilt className="ti-say" style={useWidth(children ?? '')} ink={children !== null}>{children ?? '\u00a0'}</Pen>
+);
 
 /** Returns null for zero and infinity. by null: not known yet. atMost: the price has to rise at least this much. */
 export function evenLine(by: number | null, atMost?: boolean) {
@@ -101,6 +108,8 @@ type VerdictProps = {
   as?: 'h1' | 'h2';
   /** The longest that the text under the headline can get. Its space is kept, so an answer moves nothing below it. */
   room?: string;
+  /** Also with the answer, so that the pen can erase the phrase. */
+  wait?: Wait;
 } & (
   | {
     title?: ReactNode; action?: string; token?: string;
@@ -111,18 +120,16 @@ type VerdictProps = {
     state?: Ice;
     onAmount?: (amountUsd: number) => void;
     live?: boolean;
-    /** Also with the answer, so that the pen can erase the phrase. */
-    wait?: Wait;
-    say?: undefined; busy?: undefined; line?: undefined;
+    say?: undefined;
   }
-  /** busy: still loading, not an answer. */
-  | { title: ReactNode; say: string; busy?: boolean; line?: Awaited; amount?: undefined; back?: undefined; wait?: undefined }
+  /** say null: not known yet. */
+  | { title: ReactNode; say: string | null; amount?: undefined; back?: undefined }
 );
 
-export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', room, ...p }: VerdictProps) {
+export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', room, wait, ...p }: VerdictProps) {
   let answer;
-  const { amount, back, wait } = p, known = amount !== undefined && back !== undefined;
-  if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} line={p.line}>{p.say}</Said></>;
+  const { amount, back, say } = p, known = amount !== undefined && back !== undefined;
+  if (say !== undefined) answer = <>{p.title}<br />{wait && <Waiting {...wait} gone={say !== null} />}<Said>{say}</Said></>;
   else {
     const { title, action = 'Buying', token, verb = 'for', state = known ? iceState(amount, back, atMost) : undefined, onAmount, live } = p;
     const holds = state === 'holds';
@@ -137,7 +144,7 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ro
     answer = (
       <>
         {title ?? <>{action} {token}</>}{' '}<br />{verb}{' '}
-        {wait ? <span className="ti-shown">{sum}{' '}<Said busy slot gone={known} line={wait.line}>{wait.say}</Said></span> : sum}{' '}
+        {wait ? <span className="ti-shown">{sum}{' '}<Waiting {...wait} gone={known} /></span> : sum}{' '}
         {/* Its line is there from the start, however many lines are above it. */}
         <Pen size="verdict" tilt ink={known} className="ti-answer" style={fit}>
           {said}{known && <Back />}{holds && <Tick />}
@@ -145,22 +152,22 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ro
       </>
     );
   }
-  const even = evenLine(breakEven, atMost), waits = !!p.busy || (!!wait && !known);
+  const even = evenLine(breakEven, atMost), form = say === undefined && !!wait && !known;
   const words = (
     <>
-      {reason && p.say === undefined && <><b>{known ? lossText(back / amount - 1, atMost) : <Blank like="−50%" />}</b>{' '}</>}
+      {reason && say === undefined && <><b>{known ? lossText(back / amount - 1, atMost) : <Blank like="−50%" />}</b>{' '}</>}
       {reason}
       {even}
     </>
   );
   return (
     <div className="ti-verdict">
-      <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
+      <As className={cx('print-headline', (long ?? say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
         // Read out loud, a sentence with empty lines makes no sense.
-        <div className="print-lead" data-room={room} role={p.busy ? 'status' : undefined} aria-hidden={(waits && !p.busy) || undefined}>{room ? <div>{words}</div> : words}</div>
+        <div className="print-lead" data-room={room} role={say === null ? 'status' : undefined} aria-hidden={form || undefined}>{room ? <div>{words}</div> : words}</div>
       )}
-      {waits && !p.busy && <p className="ti-sr" role="status">{wait!.next ?? `${wait!.say}…`}</p>}
+      {form && <p className="ti-sr" role="status">{wait.next ?? `${wait.say}…`}</p>}
     </div>
   );
 }
