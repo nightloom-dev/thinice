@@ -1,9 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
-import { useEarly, warm } from '../early/here';
+import { useEarly, usePath, warm } from '../early/here';
 import { cx, inPen, usd } from '../ink/pen';
 import { Back } from '../ink/text';
 import { Asked, EXAMPLES, LABEL, looksLike, ResolveAnswer, TOKENS, useQuestion } from '../smart-input';
@@ -33,7 +32,7 @@ function askedOf(text: string, coin: Opened['coin']) {
 export function Find() {
   const { text, answer, loading, type, submit } = useQuestion();
   const [open, setOpen] = useState<{ from?: Opened } | null>(null);
-  const pathname = usePathname();
+  const pathname = usePath();
   const scrolled = useWindow('scroll', isDeep);
   const deep = !useEarly() && scrolled;   // an early page does not scroll the window
   const phone = useWindow('resize', isPhone);

@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import { usePath } from '../early/here';
 import { Button, Triangle } from '../ink/forms';
 import { count, cx, inPen, shortAddress } from '../ink/pen';
 import { type Answer, handOf, loadWallet, within } from '../wallet/report';
@@ -36,7 +36,7 @@ interface Props {
   onDisconnect?: () => void;
 }
 export function Purse({ address, connect = <Button variant="primary" disabled>Connect wallet</Button>, onDisconnect }: Props) {
-  const path = usePathname();
+  const path = usePath();
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<Answer & { of?: string }>({});
   const box = useRef<HTMLDivElement>(null);

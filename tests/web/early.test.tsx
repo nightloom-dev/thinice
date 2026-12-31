@@ -10,9 +10,15 @@ import { Page } from '../../components/early/page';
 import { onRouterTransitionStart } from '../../instrumentation-client';
 import { browser, type El } from './dom.ts';
 
-const nav = vi.hoisted(() => ({ path: '/check', query: '', loaded: [] as string[], fails: false as unknown, fail: undefined as unknown as (error: Error) => void }));
+const nav = vi.hoisted(() => ({
+  path: '/check', query: '', loaded: [] as string[], paths: [] as string[], fails: false as unknown, fail: undefined as unknown as (error: Error) => void,
+}));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.query) }));
-vi.mock('../../components/top-bar', () => ({ TopBar: () => null }));
+// The bar starts anew when its path changes: the typed question goes, the wallet menu closes.
+vi.mock('../../components/top-bar', async () => {
+  const { usePath } = await import('../../components/early/here');
+  return { TopBar: () => { nav.paths.push(usePath()); return null; } };
+});
 
 /** Mounted and removed instances. Every new one asks the server again. */
 let made: string[], gone: string[];
@@ -27,16 +33,21 @@ function Screen({ name }: { name: string }) {
   }, []);
   return <h1>{name} {tab} {useEarly() ? 'early' : 'here'}</h1>;
 }
+const TokenScreen = ({ coinType, initialAmountUsd }: { coinType: string; initialAmountUsd: number }) => <Screen name={`${coinType.split('::').at(-1)} ${initialAmountUsd}`} />;
+const OneWallet = ({ address }: { address: string }) => <Screen name={address.slice(0, 5)} />;
+const MapScreen = ({ coinType, amountUsd }: { coinType: string; amountUsd: number }) => <Screen name={`map of ${coinType.split('::').at(-1)} ${amountUsd}`} />;
+const TradeScreen = ({ digest }: { digest: string }) => <Screen name={`trade ${digest.slice(0, 4)}`} />;
+vi.mock('../../components/token-screen', () => { nav.loaded.push('token'); return { TokenScreen }; });
+vi.mock('../../components/wallet', () => { nav.loaded.push('wallet'); return { OneWallet }; });
+vi.mock('../../components/map', () => { nav.loaded.push('map'); return { MapScreen }; });
+vi.mock('../../components/trade', () => { nav.loaded.push('trade'); return { TradeScreen }; });
+// What the server sends for the same addresses.
 const TokenPage = ({ coinType, amountUsd }: { coinType: string; amountUsd: number }) =>
-  <Page at={`/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`}><Screen name={`${coinType.split('::').at(-1)} ${amountUsd}`} /></Page>;
-const WalletPage = ({ address }: { address: string }) => <Page at={`/w/${address}`}><Screen name={address.slice(0, 5)} /></Page>;
+  <Page at={`/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`}><TokenScreen coinType={coinType} initialAmountUsd={amountUsd} /></Page>;
+const WalletPage = ({ address }: { address: string }) => <Page at={`/w/${address}`}><OneWallet address={address} /></Page>;
 const MapPage = ({ coinType, amountUsd }: { coinType: string; amountUsd: number }) =>
-  <Page at={`/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`}><Screen name={`map of ${coinType.split('::').at(-1)} ${amountUsd}`} /></Page>;
-const TradePage = ({ digest }: { digest: string }) => <Page at={`/w/tx/${digest}`}><Screen name={`trade ${digest.slice(0, 4)}`} /></Page>;
-vi.mock('../../components/token-screen/page', () => { nav.loaded.push('token'); return { TokenPage }; });
-vi.mock('../../components/wallet/page', () => { nav.loaded.push('wallet'); return { WalletPage }; });
-vi.mock('../../components/map/page', () => { nav.loaded.push('map'); return { MapPage }; });
-vi.mock('../../components/trade/page', () => { nav.loaded.push('trade'); return { TradePage }; });
+  <Page at={`/t/${encodeURIComponent(coinType)}/map?amount=${amountUsd}`}><MapScreen coinType={coinType} amountUsd={amountUsd} /></Page>;
+const TradePage = ({ digest }: { digest: string }) => <Page at={`/w/tx/${digest}`}><TradeScreen digest={digest} /></Page>;
 
 const tab = browser();
 const turn = setImmediate;
@@ -45,12 +56,13 @@ const COIN = `0x${'a'.repeat(64)}::coin::COIN`, OTHER = `0x${'b'.repeat(64)}::ot
 const TRADE = 'Gob6GBobsjoonmPJj5ATFXZ7in9xmwqRJ3R4qTRpWKey';
 const link = (coinType: string, amountUsd = 1_000) => `/t/${encodeURIComponent(coinType)}?amount=${amountUsd}`;
 
-let unmount: () => void, scrolled: unknown[];
+let unmount: () => void, scrolled: unknown[], opened: string[], load: () => void;
 beforeEach(() => {
-  Object.assign(nav, { path: '/check', query: '', fails: false });
-  [made, gone, scrolled] = [[], [], []];
-  Object.assign(window, { scrollTo: (to: unknown) => scrolled.push(to) });
-  Object.assign(document, { documentElement: { clientWidth: 375 } });
+  Object.assign(nav, { path: '/check', query: '', paths: [], fails: false });
+  [made, gone, scrolled, opened] = [[], [], [], []];
+  Object.assign(window, { scrollTo: (to: unknown) => scrolled.push(to), addEventListener: (type: string, listener: () => void) => { if (type === 'load') load = listener; } });
+  Object.assign(window.location, { replace: (url: URL) => opened.push(url.pathname + url.search) });
+  Object.assign(document, { documentElement: { clientWidth: 375 }, readyState: 'complete' });
 });
 afterEach(() => unmount());
 
@@ -84,10 +96,13 @@ function site(first: ReactNode = <Check />, strict = false) {
 
 // First here: a file is loaded once.
 test('the files of the pages that can be asked for are loaded when somebody is about to ask, not with every page', async () => {
+  Object.assign(document, { readyState: 'interactive' });
   const { says } = site();
   await settle();
-  expect(nav.loaded).toEqual([]);
   warm();
+  await settle();
+  expect(nav.loaded).toEqual([]);   // the open page still loads its own: the wallet menu would wait for these
+  load();
   await settle();
   expect(nav.loaded.sort()).toEqual(['token', 'trade', 'wallet']);
   expect(says()).toEqual(['How much comes back?']);
@@ -215,6 +230,27 @@ test('the server has something else to say: its page is shown, "not found" inclu
   expect(says()).toEqual(['not found']);
 });
 
+test('the same coin again from "not found": the router would stay there, so the browser opens the page itself', async () => {
+  const { go, arrive, says } = site();
+  await go(link(COIN));
+  await arrive(link(COIN), <h1>not found</h1>);
+  await go(link(COIN, 500));
+  expect([says(), opened]).toEqual([['not found'], [link(COIN, 500)]]);
+  // Another path: the router leaves "not found".
+  await go(link(OTHER));
+  expect([says(), opened.length]).toEqual([['not found under', 'OTHER 1000 - early over'], 1]);
+  await arrive(link(OTHER), <TokenPage coinType={OTHER} amountUsd={1_000} />);
+  await go(link(OTHER, 500));
+  expect([says(), opened.length]).toEqual([['OTHER 1000 - here under', 'OTHER 500 - early over'], 1]);
+});
+
+test('the bar goes through the arrival of the router as it is: its path is the one of its page', async () => {
+  const { go, arrive } = site();
+  await go(`/w/${WALLET}?tab=trades`);
+  await arrive(`/w/${WALLET}?tab=trades`, <WalletPage address={WALLET} />);
+  expect([...new Set(nav.paths)]).toEqual([`/w/${WALLET}`]);
+});
+
 test('the early page breaks: the old one waits for the router, whose own page is shown', async () => {
   const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
   const { go, arrive, says } = site();
@@ -240,6 +276,11 @@ test('the page breaks later: the error reaches the error page of the site', asyn
   flushSync(() => nav.fail(new Error('oops')));
   await settle();
   expect(says()).toEqual(['the check did not open: oops']);
+  // The next visit is a new page, whatever happened to the last one.
+  await go('/check');
+  await arrive('/check', <Check />);
+  await arrive(link(COIN), <TokenPage coinType={COIN} amountUsd={1_000} />);
+  expect(says()).toEqual(['COIN 1000 - here']);
   silent.mockRestore();
 });
 

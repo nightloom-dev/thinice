@@ -116,15 +116,19 @@ export function Chart({ liquidity, curves, scenario, range, events = [], at = {}
   const H = base + (onMove ? tagsHeight(Math.max(2, Object.keys(at).length + 1)) : 0);
   const [axis, bottom] = [H - 45, base - 45];
   const pool = !bare && W >= 1000;
-  // Without the outcomes the scale is unknown, and everything drawn in it would move with the answer.
-  const scaled = !!range || !!notSent || scenario !== undefined;
+  // Before the first outcomes the scale is unknown, and everything drawn in it would move with the answer. While one more
+  // exact quote is awaited there are no outcomes either: the last scale stays.
+  const [kept, setKept] = useState(range);
+  if (range && range.join() !== kept?.join()) setKept(range);
+  const room = range ?? kept;
+  const scaled = !!room || !!notSent || scenario !== undefined;
   const bands = pool && curves && scaled ? priceBands(curves, PRICE_BAND_PCT) : [];
   const poolW = pool ? 150 : 0;
   const x0 = nowX + (small ? 16 : 38);
   const step = (W - (poolW || (small ? 18 : 60)) - x0) / lastStep;
   const X = (i: number) => x0 + i * step;
 
-  const seen = [1, notSent?.price ?? 1, ...range ?? [], ...past.flatMap((c) => [c.from, c.to]), ...heights.flatMap((share) => share ?? [])];
+  const seen = [1, notSent?.price ?? 1, ...room ?? [], ...past.flatMap((c) => [c.from, c.to]), ...heights.flatMap((share) => share ?? [])];
   const [hi, low] = [Math.max(...seen), Math.min(...seen)];
   const lo = low < hi * 0.5 ? 0 : low - (hi - low || hi * 0.05) * 0.2;
   const top = hi + (hi - lo) * 0.34;

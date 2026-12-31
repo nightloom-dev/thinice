@@ -1,10 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_MAX_CHARS } from '../../lib/thresholds';
 import type { ApiError, ErrorCode, ResolveResult } from '../../src/contracts';
-import { warm } from '../early/here';
+import { usePath, warm } from '../early/here';
 import { Button } from '../ink/forms';
 import { cx } from '../ink/pen';
 import { Line } from '../ink/wait';
@@ -141,7 +140,7 @@ export function ResolveAnswer({ answer, onRetry, onPick }: { answer: Answer; onR
 
 export function useQuestion() {
   const push = usePush();
-  const pathname = usePathname();
+  const pathname = usePath();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<Asking | Answer | null>(null);
   const loading = answer?.status === 'loading';

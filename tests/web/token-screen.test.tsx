@@ -51,7 +51,7 @@ const ways = (markup: string) => [...markup.matchAll(/<(div|button)[^>]*class="t
   .map(([, , attrs, name, sum]) => ({ name: name!, sum: text(sum!), on: attrs!.includes('aria-pressed="true"') }));
 /** The rows about sellers. An amount or "Not checked"; a note in print when there is no such seller. */
 const sellersOf = (markup: string) => ways(markup).filter((o) => /wallets|sellers|holder|creator sells/.test(o.name));
-const NOTES = ['None found', 'Already sold', 'No others', 'Not in this pool', 'See above'];
+const NOTES = ['None found', 'Already sold', 'No others', 'Not in this pool', 'See above', 'The creator'];
 /** The rows that have an amount or wait for one. */
 const sums = (markup: string) => ways(markup).filter((o) => !NOTES.includes(o.sum));
 const boxes = (markup: string) => [...markup.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value]) => ({ name: name!, value: text(value!), line: value!.includes('ti-progress') && !value!.includes('data-got') }));
@@ -493,6 +493,16 @@ describe('four outcomes', () => {
     // The creator group is not linked but is a seller: together with the holder there is "All".
     expect(ids({ ...report(coins(1), 'creator'), largestHolder: holder })).toEqual(['you', 'holder', 'all']);
     expect(model(state({ clusters: { data: NONE }, outcome: 'holder' })).answer.shown).toBe('you');
+  });
+
+  test('the largest holder has nothing of its own to calculate: "See above" only when it is one of the sellers above', () => {
+    // The row stays only when there are rows of the rights under it.
+    const says = (report: ClusterReport) => sellersOf(render({ token: { data: token('danger') }, clusters: { data: report } })).find(({ name }) => name.startsWith('Largest holder'))!.sum;
+    const inside = { ...holder, address: '0xd1' };
+    expect(says({ ...report(coins(1)), largestHolder: inside })).toBe('See above');
+    // A creator with a small share has no row.
+    expect(says({ ...report(coins(1), 'creator'), largestHolder: inside })).toBe('The creator');
+    expect(says(NONE)).toBe('None found');
   });
 
   test('changing the outcome changes the amount and the chart but not the word of the verdict', () => {

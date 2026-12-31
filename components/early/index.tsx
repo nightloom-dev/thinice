@@ -6,23 +6,31 @@ import { Component, createRef, type ReactNode, useCallback, useEffect, useLayout
 import { DEFAULT_AMOUNT_USD } from '../../lib/thresholds';
 import { mapHref, readAmount, tokenHref, tradeHref, walletHref } from '../ui';
 import { type Failed, HereContext, onNavigate } from './here';
+import { Page } from './page';
 
-const token = () => import('../token-screen/page');
-const wallet = () => import('../wallet/page');
-const map = () => import('../map/page');
-const trade = () => import('../trade/page');
+// Only what stands under the bar. With the bar in these files too, the server's HTML would no longer name the wallet code
+// that the bar needs, and the browser would ask for it late.
+const token = () => import('../token-screen');
+const wallet = () => import('../wallet');
+const map = () => import('../map');
+const trade = () => import('../trade');
+/** The open page needs its own files first: on a slow line the wallet menu would wait for these. */
+const loaded = () => new Promise<void>((done) => {
+  if (document.readyState === 'complete') done();
+  else window.addEventListener('load', () => done(), { once: true });
+});
 
 /** Undefined for all other pages. The server checks the address in full, and "not found" replaces the early page. */
 function pageOf({ pathname, searchParams }: URL): { at: string; draw: () => Promise<ReactNode> } | undefined {
   const asked = (page: RegExp) => decodeURIComponent(page.exec(pathname)?.[1] ?? '');
   const coinType = asked(/^\/t\/([^/]+)(?:\/map)?$/), address = asked(/^\/w\/([^/]+)$/), digest = asked(/^\/w\/tx\/([^/]+)$/);
   if (/^0x[\da-f]+::\w+::\w/i.test(coinType)) {
-    const props = { coinType, amountUsd: readAmount(searchParams.get('amount')) ?? DEFAULT_AMOUNT_USD };
-    return pathname.endsWith('/map') ? { at: mapHref(coinType, props.amountUsd), draw: () => map().then(({ MapPage }) => <MapPage {...props} />) }
-      : { at: tokenHref(coinType, props.amountUsd), draw: () => token().then(({ TokenPage }) => <TokenPage {...props} />) };
+    const amountUsd = readAmount(searchParams.get('amount')) ?? DEFAULT_AMOUNT_USD;
+    return pathname.endsWith('/map') ? { at: mapHref(coinType, amountUsd), draw: () => map().then(({ MapScreen }) => <MapScreen coinType={coinType} amountUsd={amountUsd} />) }
+      : { at: tokenHref(coinType, amountUsd), draw: () => token().then(({ TokenScreen }) => <TokenScreen coinType={coinType} initialAmountUsd={amountUsd} />) };
   }
-  if (/^0x[\da-f]{64}$/i.test(address)) return { at: walletHref(address), draw: () => wallet().then(({ WalletPage }) => <WalletPage address={address} />) };
-  if (/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(digest)) return { at: tradeHref(digest), draw: () => trade().then(({ TradePage }) => <TradePage digest={digest} />) };
+  if (/^0x[\da-f]{64}$/i.test(address)) return { at: walletHref(address), draw: () => wallet().then(({ OneWallet }) => <OneWallet address={address} />) };
+  if (/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(digest)) return { at: tradeHref(digest), draw: () => trade().then(({ TradeScreen }) => <TradeScreen digest={digest} />) };
   return undefined;
 }
 
@@ -71,20 +79,25 @@ export function Early({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   /** What the router is asking the server for. */
   const next = useRef<string>(undefined);
+  /** The page that the router shows. None on "not found" and on the error page. */
+  const there = useRef<string>(undefined);
 
   // Before the effects of the page: its search field asks to warm up there.
   useLayoutEffect(() => onNavigate({
-    warm: () => void Promise.all([token(), wallet(), trade()]).catch(() => {}),
+    warm: () => void loaded().then(() => Promise.all([token(), wallet(), trade()])).catch(() => {}),
     open(href) {
       const url = href === undefined ? undefined : new URL(href, window.location.href);
       const page = url?.origin === window.location.origin ? pageOf(url) : undefined;
+      // The router leaves "not found" and the error page only when the path changes. With the same path it would stay there
+      // for ever, and the early page over it would wait for ever. `replace`: the router adds the entry to the history itself.
+      if (page && !there.current && url!.pathname === window.location.pathname) return window.location.replace(url!);
       next.current = page?.at;
       // The early page waits for the router together with the user, unless the router stays where it is.
       if (!page && url && url.pathname !== window.location.pathname) return;
       setState((s) => (!page || page.at === s.here ? dropEarly(s) : s));
       page?.draw().then((view) => {
         if (next.current !== page.at) return;
-        const drawing = { at: page.at, url: url!, page: view, width: document.documentElement.clientWidth };
+        const drawing = { at: page.at, url: url!, page: <Page at={page.at}>{view}</Page>, width: document.documentElement.clientWidth };
         setState((s) => (page.at === s.here || s.drawn.some(({ at, arrived }) => at === page.at && !arrived) ? s
           : { ...s, drawn: [...dropEarly(s).drawn.filter(stays(s.here)), drawing] }));
       }, () => {});   // the router loads the same files, and its error is the one to show
@@ -93,13 +106,18 @@ export function Early({ children }: { children: ReactNode }) {
 
   const arrive = useCallback((at: string) => {
     next.current = undefined;
+    there.current = at;
     setState((s) => ({ here: at, drawn: s.drawn.filter((one) => one.at === at).map((one) => ({ ...one, arrived: true })) }));
-    return () => setState((s) => (s.here === at ? { ...s, here: undefined } : s));
+    return () => {
+      if (there.current === at) there.current = undefined;
+      setState((s) => (s.here === at ? { ...s, here: undefined } : s));
+    };
   }, []);
-  // The router got to another page: "not found", an error or a page that the browser does not draw.
+  // The router got to another page: "not found", an error or a page that the browser does not draw. An old failure stays
+  // behind: the same address can be fine the next time.
   useLayoutEffect(() => {
     next.current = undefined;
-    setState(dropEarly);
+    setState((s) => ({ ...dropEarly(s), failed: undefined }));
   }, [pathname]);
   // Not on leaving: in development React runs every effect twice.
   useEffect(() => setState((s) => ({ ...s, drawn: s.drawn.filter(stays(s.here)) })), [here]);

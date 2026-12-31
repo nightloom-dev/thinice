@@ -751,7 +751,8 @@ describe('an answer in parts', () => {
     expect(text(failed)).toContain('This wallet shows $1,300 $278 back');
     expect(text(failed)).toContain('2 coins not checked are not in these sums.');
     expect(rows(failed)).toHaveLength(5);
-    expect(rows(failed)[0]).toEqual(['LOFI 0x1::lofi::LOFI', '$4,000', 'Not checked', 'No price or no exit quote right now']);
+    // Neither sum: the column adds up to $1,300, and the same report in one piece says the same.
+    expect(rows(failed)[0]).toEqual(['LOFI 0x1::lofi::LOFI', 'Not checked', 'Not checked', 'No price or no exit quote right now']);
   });
 
   test('the trades failed: the amounts stay, and only the tab with the trades says that it was not checked', () => {

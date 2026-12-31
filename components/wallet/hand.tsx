@@ -66,7 +66,8 @@ export function Hand({ address, own, ...answer }: Answer & { address?: string; o
     ...listed.map((coin) => {
       const position = sold.find(({ coinType }) => coinType === coin.coinType);
       return {
-        ...row(coin.coinType, coin.symbol), paperUsd: (position ?? coin).paperUsd, handUsd: position?.handUsd, waiting: !position && !hand,
+        // Without a quote neither sum counts, as in a report that comes in one piece.
+        ...row(coin.coinType, coin.symbol), paperUsd: hand ? position?.paperUsd : (position ?? coin).paperUsd, handUsd: position?.handUsd, waiting: !position && !hand,
         why: position ? why(position, own) : hand && NO_PRICE, room: coins && room(coin, own),
       };
     }),

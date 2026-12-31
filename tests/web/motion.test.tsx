@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { ReactNode } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { FactList, type FactRow, ScenarioList } from '../../components/ink/lists.tsx';
+import { STOPS } from '../../components/ink/ruler.tsx';
 import { TimeRuler } from '../../components/ink/time.tsx';
 import { MapView } from '../../components/map';
 import { type Checked, PostView } from '../../components/post/view';
@@ -14,6 +15,7 @@ import { FixTrade } from '../../components/swap';
 import { DEFAULT_LIMITS } from '../../components/swap/view';
 import { TokenScreen } from '../../components/token-screen';
 import { outcomeName, type ScreenState } from '../../components/token-screen/model';
+import { WalletScreen } from '../../components/wallet';
 import { Habits } from '../../components/wallet/habits';
 import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
@@ -286,6 +288,21 @@ describe('token screen', () => {
     expect(screen.chart().querySelectorAll('.ti-candle').some((el) => 'data-ink' in el.attrs)).toBe(false);
   });
 
+  test('an amount outside the measured curve: while the exact quote is on its way, the candles stay where they are', async () => {
+    tab.doc.width = 1_344;
+    const screen = await open('outside', { late: ['curve'] });
+    const candles = () => screen.chart().querySelectorAll('.ti-candle').map((el) => el.attrs.d);
+    expect(candles()).toEqual([]);                                  // no outcome yet, so no scale
+    await screen.gives('curve', { ...curve, buy: curve.buy.filter(({ usd }) => usd < 6_000) });
+    wait(1_900);
+    const drawn = candles();
+    expect(drawn).toHaveLength(2);
+    screen.drag(STOPS.findIndex((usd) => usd >= 8_000));
+    wait(300);
+    await settle();
+    expect([screen.sum(), screen.box.querySelector('.ti-busy')?.textContent, candles()]).toEqual([undefined, 'reading the pool', drawn]);
+  });
+
   test('space is reserved in advance: the lines under the phrase, the outcomes and the chart height are the same before the answer, during writing and after', async () => {
     const screen = await open('layout', { late: ['curve'] });
     const shape = () => [
@@ -382,7 +399,7 @@ describe('token screen', () => {
     // `.ti-scenario`).
     expect(wide('') + print('Not checked') * base).toBeLessThanOrEqual(327);
     // The same for a row that has nothing to calculate.
-    for (const [row, note] of [['Linked wallets sell first', 'Already sold'], ['All big sellers sell first', 'No others'], ['Largest holder sells first', 'See above'], ['Largest holder sells first', 'None found'], ['SUI falls 10%', 'Not in this pool']] as const) {
+    for (const [row, note] of [['Linked wallets sell first', 'Already sold'], ['All big sellers sell first', 'No others'], ['Largest holder sells first', 'See above'], ['Largest holder sells first', 'None found'], ['Largest holder sells first', 'The creator'], ['SUI falls 10%', 'Not in this pool']] as const) {
       expect(name(row) + space + print(note) * base, note).toBeLessThanOrEqual(327);
     }
   });
@@ -929,6 +946,23 @@ describe('wallet', () => {
     page.show(live(positions, true));
     const [headline, last, ...more] = parts(page.box);
     expect([words(headline!).map((el) => el.dataset.ink).slice(0, 2), words(last!).at(-1)!.textContent, more]).toEqual([['strike', 'word'], '$40', []]);
+  });
+
+  test('another account on the same page: not for a moment do the sums of the first one stand under the address of the second', async () => {
+    const [first, second] = ['a1', 'b2'].map((byte) => `0x${byte.repeat(32)}`) as [string, string];
+    const reports = [wallet(first, 3), wallet(second, 5)];
+    vi.stubGlobal('fetch', async (url: string) => Response.json(reports.find(({ address }) => url.includes(address))));
+    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((done) => immediate(done)); };
+    /** What each commit has put on the page, before its effects run. */
+    const seen: string[] = [], page = mount(null);
+    const at = (address: string) => <Profiler id="wallet" onRender={() => { seen.push(page.box.textContent); }}><WalletScreen address={address} home /></Profiler>;
+    page.show(at(first));
+    await settle();
+    expect(seen.at(-1)).toMatch(/0xa1a1…a1a1.*\$120 back/);
+    page.show(at(second));
+    await settle();
+    expect(seen.at(-1)).toMatch(/0xb2b2…b2b2.*\$200 back/);
+    expect(seen.filter((says) => says.includes('0xb2b2') && says.includes('$120'))).toEqual([]);
   });
 
   test('back on the tab: the table is in place at once; the amount changed: it is written', () => {

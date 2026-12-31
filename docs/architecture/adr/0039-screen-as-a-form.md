@@ -43,7 +43,8 @@ How to open it without the server:
 
 - With reports that take 1.5 to 4.5 s, on an emulated phone, the layout shift (CLS) of the token screen fell from 0.042
   to 0.004 and of a wallet from 0.086 to 0.001. After "Check" the requests leave after 0.9 s and not after 2.2 s.
-- Every page has 7 to 9 KB more scripts (gzip). `/check` loads the pages of the answers in advance, 73 KB more.
+- Every page has 6 to 8 KB more scripts (gzip). `/check` loads the pages of the answers in advance, after its own files:
+  71 KB more.
 - The router writes the new address when the server has answered. "Back" before that goes one page further than the
   reader expects.
 - A new text needs its longest form, or the page jumps again. The unit tests count the lines, `e2e/{coin,wallet,waits}`

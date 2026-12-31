@@ -1,5 +1,5 @@
 'use client';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useLayoutEffect } from 'react';
 
 /** href is missing for "Back" and "Forward": the router keeps those pages itself. */
@@ -37,6 +37,12 @@ export function Sent({ at, children }: { at: string; children: ReactNode }) {
 }
 
 export const useEarly = () => useContext(HereContext).early;
+
+/** The path of this page. While the page is early, the router still has the one of the previous page. */
+export function usePath() {
+  const path = usePathname();
+  return useEarly()?.pathname ?? path;
+}
 
 /** The query of this page. While the page is early, the router still has the one of the previous page. */
 export function useQuery(): Pick<URLSearchParams, 'get'> {

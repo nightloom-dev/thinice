@@ -146,12 +146,13 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   /**
    * An answer must not move the rows below it, so a row with nothing to calculate keeps its place and says why. Only the
    * largest holder goes away, when it is one of the sellers above: it is the last one, unless the rights add their rows.
+   * A creator with a small share is not above.
    */
   const notes: Record<string, string | undefined> = {
     linked: group ? 'Already sold' : 'None found',
     all: has('linked') || has('holder') ? 'No others' : 'None found',
     sui: pair && !pair.includes('SUI') ? 'Not in this pool' : undefined,
-    holder: !world.some((e) => e.id !== 'sui') ? undefined : m.counted?.largestHolder ? 'See above' : 'None found',
+    holder: !world.some((e) => e.id !== 'sui') ? undefined : !m.counted?.largestHolder ? 'None found' : has('linked') || has('all') ? 'See above' : 'The creator',
   };
   const listed = [...new Set<string | number>(['you', 'linked', 'all', SUPPLY, 'sui', 'holder', ...outcomes.map((o) => o.id)])].flatMap<Scenario<string | number>>((id) => (
     outcomes.find((o) => o.id === id) ?? (notes[id] ? { id, label: rowName(id), note: notes[id] } : [])));

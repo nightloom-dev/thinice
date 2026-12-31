@@ -3,6 +3,7 @@ import { normalizeSuiAddress } from '@mysten/sui/utils';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import { useQuery } from '../early/here';
 import { Button, Field, Tabs } from '../ink/forms';
 import { cx, shortAddress } from '../ink/pen';
 import { Verdict } from '../ink/text';
@@ -78,6 +79,11 @@ export function WalletScreen({ address, tab, home = false }: { address?: string;
   const { account } = useAccount();
   const [answer, setAnswer] = useState<Answer>({});
   const [attempt, setAttempt] = useState(0);
+  const [asked, setAsked] = useState(address);
+  if (asked !== address) {              // the user has switched the account: its sums must not stand under the new address
+    setAsked(address);
+    setAnswer({});
+  }
   useEffect(() => {
     let current = true;                 // a late answer of the previous attempt must not replace the new one
     setAnswer({});
@@ -90,6 +96,9 @@ export function WalletScreen({ address, tab, home = false }: { address?: string;
   useOpened(address ? { what: own ? 'Your wallet' : 'Wallet', text: shortAddress(address), back: hand?.positions.length ? hand.handUsd : undefined, always: !own } : undefined);
   return <Wallet address={address} own={own} home={home} tab={tab} {...answer} onRetry={() => setAttempt((n) => n + 1)} />;
 }
+
+/** The tab comes from the address and not from the server: a page that the browser has drawn itself stays. */
+export const OneWallet = ({ address }: { address: string }) => <WalletScreen address={address} tab={useQuery().get('tab') ?? undefined} />;
 
 /** The HTML has both pages, `.has-wallet` picks one before it is drawn. The list of coins needs no wallet. */
 export function WalletHome({ tab }: { tab?: string | string[] }) {

@@ -1,9 +1,11 @@
+import { Page } from '../../../../components/early/page';
 import { tradeUrl } from '../../../../components/load';
-import { TradePage } from '../../../../components/trade/page';
+import { TradeScreen } from '../../../../components/trade';
+import { tradeHref } from '../../../../components/ui';
 import { ahead } from '../../../ahead';
 
-export default async function Trade({ params }: { params: Promise<{ digest: string }> }) {
+export default async function TradePage({ params }: { params: Promise<{ digest: string }> }) {
   const { digest } = await params;
   await ahead(tradeUrl(digest));
-  return <TradePage digest={digest} />;
+  return <Page at={tradeHref(digest)}><TradeScreen key={digest} digest={digest} /></Page>;
 }

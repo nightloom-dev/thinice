@@ -1,8 +1,8 @@
 'use client';
 // Checks run only while the page is open, and the text says so.
-import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SCREEN_STALE_MS } from '../../lib/thresholds';
+import { usePath } from '../early/here';
 import { Button } from '../ink/forms.tsx';
 import { Log, type LogRow, NOT_CHECKED } from '../ink/lists.tsx';
 import { count, inPen, roundUsd, usd, usdSmall } from '../ink/pen.ts';
@@ -44,7 +44,7 @@ const subscribeListed = (notify: () => void) => {
 export function News() {
   const latest = useCoins()?.find(newsOf);
   const busy = useBusy();
-  const path = usePathname();
+  const path = usePath();
   const hidden = useSyncExternalStore(subscribeListed, () => listed, () => false);
   const [coin, setCoin] = useState<Coin>();
   if (!busy && coin !== latest) setCoin(latest);
