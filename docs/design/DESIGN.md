@@ -59,6 +59,7 @@ invented**: they do not go into code, tests or captions.
 | Strokes: `Struck`, `Pen`, `Tick`, `Over`, `Wordmark`, width measurement | `components/ink/marks.tsx` |
 | Pure, works on the server too: `iceState`, `iceOf`, `lossLevel`, `queueLevel`, `usd`, `pct`, `penText`, `STROKE`, `ringAt`, `crossAt`, `curvePath` | `components/ink/pen.ts` |
 | Pen animation: the `Writing` wrapper and its CSS | `components/ink/writing.tsx`, `components/ink/motion.css` |
+| The wait: `Line`, `Blank`, `Boxes` | `components/ink/wait.tsx` |
 | Other parts | `components/ink/<text, forms, ruler, time, chart, lists, wallets, mistake>.tsx` |
 
 - Take the classes from the three files above. If a rule is not there, add it to the end of your screen's section in
@@ -68,6 +69,12 @@ invented**: they do not go into code, tests or captions.
   place.
 - Parts draw strokes by the measured width. The first render is on the server: a default size, no `document` or `window`
   outside effects. Every `.tsx` in `components/ink/` is `'use client'`.
+- The words of the pen in a heading (`Verdict`) always fit one line. `--size` is the size they want, `--n` their width
+  in em, `--used` the width of the print before them. In a column of up to 870 px they have a line of their own, and it
+  stays as high when they get smaller.
+- `data-room` is the longest text that can come to a place. It keeps the space there, out of sight.
+- The HTML preloads both font files. Until Besley comes, "Besley Georgia" or "Besley Noto" stands in: a font of the
+  system, as wide and as high as Besley (`tokens.css`).
 - Numeric constants of a drawing have lower-case names. A product threshold is only in `lib/thresholds.ts`.
 - A file from `components/ink/` is imported directly, there is no shared `index`.
 
@@ -80,16 +87,18 @@ wallet page stay where they are.
 - **Field** (`find.tsx`), "Paste a token, wallet, trade or X post". The `/` key puts the cursor into it, and anything
   pasted outside a field goes here. Opened empty, it shows "Checked lately" (the last three checks, `localStorage`) or
   "Sample tokens", with "You can paste" next to it; with a word, one recognised line, and Enter leads to the screen.
-  Parsing is `/api/resolve` (`components/smart-input`).
+  Parsing is `/api/resolve` (`components/smart-input`). Until it answers, the list is closed and the pen underlines the
+  question in the field.
 - **After scrolling** the field names what is open on the page and the amount in pen: "LOFI for $2,000", "$19 back". The
   screen itself gives the name, `useOpened`. Someone else's wallet, a post and a trade are named at once. "LOFI for
   $5,000" is the same coin: we ask for its address, not for the ticker.
 - **Menu** (`purse.tsx`). With a wallet connected: "In hand now" `/w` and the total, "How it trades" and the number of
   mistakes in 30 days, "Watching" and the news, below them "X post" `/post`, "For agents" `/agents`, the address and
   "Disconnect". The report is requested when the menu is opened, once per wallet. Without a wallet: "Connect wallet" and
-  the same two pages. The current line is on a black line, `aria-current="page"`.
+  the same two pages. The current line is on a black line, `aria-current="page"`. The button has room for the address
+  before it is known, so the field next to it does not get narrower.
 - On a phone the button is only an icon; when the field is open the logo and the button go away, after scrolling the
-  logo goes away.
+  logo goes away. The hint in the field is "Search", in the server HTML too.
 
 On `/check` the bar has no field: the page has exactly one `textbox`. The logo leads to `/`. The landing page `/` has no
 bar, it has its own header.
@@ -109,6 +118,23 @@ decides, already in the server HTML.
   owner removed them on 26 December (A-49). In the API responses `stamp` and `pricesAt` stay. A time is written only for
   events: a trade, the Watching list, the chart axis. The card `/v/…` and its picture have the day of the snapshot, the
   example on `/check` has the day of the data.
+
+## While the answer is awaited
+
+The screen is a form (ADR-0039): the page of the answer, printed in full from the first frame, with an empty line where
+a number will be. The pen writes the numbers in as they come.
+
+- **It opens at once.** The server only checks the address, so the browser draws the page itself as soon as the coin,
+  the wallet or the trade is known, over the old one (`components/early`). When the server answers, the same page stays.
+  An address that does not exist still ends in "not found".
+- **One phrase in pen** says what is being checked now, and a line under it grows until the answer comes. It is the same
+  on all screens. It gives no percent and no time.
+- **Nothing moves.** The longest answer has its space from the start. A row that turns out to have nothing to compute
+  stays and says why, a row that can go away is the last one.
+- **Nothing is guessed.** Only what does not depend on the answer is printed. A failed part is "Not checked", and the
+  pen goes on to the next one.
+- **A screen reader** gets the phrase and what comes after it. The empty lines, and sentences that have them, are hidden
+  from it.
 
 ## Screens and where the data comes from
 
@@ -219,7 +245,9 @@ but in `index.tsx`, under the section.
 
 The question "How much comes back if you buy now?" in print, a large field, examples as links, below them a snapshot of
 real checks with a date (`components/demo`): the amount is crossed out, next to it in pen is how much comes back. The
-block is one link, "Open this check" is underlined at the bottom.
+block is one link, "Open this check" is underlined at the bottom. After "Check" the pen underlines the question where it
+is written, nothing opens under it and the button stays black. If the answer is a page, that page opens; otherwise it is
+under the field.
 
 ### Trade `/t/[coinType]?amount=`
 
@@ -230,9 +258,9 @@ The `.check` grid: on the left `.main` (the phrase), on the right `.outs` (the o
 | --- | --- | --- |
 | Phrase | "Buying ▾ LOFI ▾ for $2,000", in pen "$707 back"; below it the reason and the break-even. The amount can be edited in place, "2k" is understood | `model()` in `components/token-screen/model.ts`: `answer`, `verdict` |
 | "Holding" | "Holding LOFI worth $…", the loss from the midpoint of the prices (A-46). "You paid" only if the purchase was made in this browser | the same |
-| Outcomes | `ScenarioList`: You sell first, "Linked wallets sell 6.66%", "Largest holder sells 2.1%", "All big sellers sell 8.76%" (if the creator alone sells, with a share of 5% or more, "The creator sells 54.44%"; without a share "… sell first"), "1% of supply sells"; also "SUI falls 10%", "The creator mints 1%", "The creator blocks sales" | `outcomes` from `model()`, `rights.checks` |
+| Outcomes | `ScenarioList`, always in this order: You sell first, "Linked wallets sell 6.66%", "All big sellers sell 8.76%" (if the creator alone sells, with a share of 5% or more, "The creator sells 54.44%"; without a share "… sell first"), "1% of supply sells", "SUI falls 10%", "Largest holder sells 2.1%"; after them "The creator mints 1%", "The creator blocks sales". With nothing to compute a row stays and has a note in print: "None found", "Already sold", "No others", "Not in this pool". Only the largest holder goes away when it is one of the sellers above; with a row of the creator under it, it says "See above" | `outcomes` from `model()`, `rights.checks` |
 | Own scenario | "Before you sell": a tick for each seller and an hour; Done returns to the outcomes | `sellers()`; the order → one amount |
-| Chart | candles for 2 or 7 days, "now", the path in pen by the scenario, pool depth; callouts at the events: a single seller is "6.66% of supply sells", several are "linked wallets sell 6.66%", "creator sells 0.01%", groups with the same number of wallets are "group 1 sells 6.66%" (with an incomplete check "found group 1 …"), below them "price −99%" | `liquidity.candles`, `lib/curve` |
+| Chart | candles for 2 or 7 days, "now", the path in pen by the scenario, pool depth; callouts at the events: a single seller is "6.66% of supply sells", several are "linked wallets sell 6.66%", "creator sells 0.01%", groups with the same number of wallets are "group 1 sells 6.66%" (with an incomplete check "found group 1 …"), below them "price −99%". The scale has room for every outcome in the list, so it stays when another one is chosen | `liquidity.candles`, `lib/curve` |
 | Amount ruler | $100–$20,000, logarithmic, hatched above `iceHoldsUsd`. One `input type=range` | `/api/curve`; no network while moving (AC-4) |
 | Buttons | "Fix this trade" (if it holds, "Buy safely"; with a creator share of 5% or more, "Buy with limits", and the verdict starts with "Safe if you sell first."), "Share" | `components/swap`, the card |
 | Facts | "Facts / we checked", rows expand | below |
@@ -267,15 +295,21 @@ button, the reason stays; the fee says "Not reported" instead of "Not checked", 
 Under the facts is the Explanation paragraph marked "written by rules" or "written by AI". If it did not arrive: "No
 explanation.", the reason and "Try again", if a retry can help: it requests only this paragraph.
 
-**States.** Waiting: print at once, in pen "reading the pool", the amounts of the outcomes are empty. The pool did not
-respond: "the pool didn’t answer", "So we can’t say how much comes back. No number is better than a wrong one.", Try
-again; a request limit is "too many checks", "Try again in a minute". In both cases there is no verdict, no chart and no
-ruler with buttons. No market: "no exit market", the reason and "No way out", no chart and no ruler with buttons either,
-the facts are in place. The wallets are not fully checked: the outcome is "You sell first", "Linked wallets sell" and
-"Big sellers sell" have "under $X" behind those found (without a share, so that the row does not wrap on a phone; the
-phrase says it: "linked wallets we found sell their 6.66% of supply"); if nobody was found, "Not checked". Older than
-`SCREEN_STALE_MS`: the bar "Checked 14 minutes ago" and "Check again" instead of buying. Some of the checks failed: "Not
-checked" in the row.
+**Waiting.** In pen "reading the pool". The reason and the break-even are printed with empty lines. The verdict has an
+empty line for its word, then "Preliminary: still checking linked wallets.", and three boxes under it: Pool (how much
+money is in it), Your exit (what comes back if you sell first), Linked wallets (how many, or "none"). The line runs in
+the first empty box. With the coin and the curve come the amount, the outcomes without sellers and the word: "Danger.
+Preliminary: still checking linked wallets." (A-27). With the wallets the boxes go away and the verdict goes on in their
+place. If one more exact quote is awaited, there are no boxes and the line is under the phrase.
+
+**States.** The pool did not respond: "the pool didn’t answer", "So we can’t say how much comes back. No number is
+better than a wrong one.", Try again; a request limit is "too many checks", "Try again in a minute". In both cases there
+is no verdict, no chart and no ruler with buttons. No market: "no exit market", the reason and "No way out", no chart
+and no ruler with buttons either, the facts are in place. The wallets are not fully checked: the outcome is "You sell
+first", "Linked wallets sell" and "Big sellers sell" have "under $X" behind those found (without a share, so that the
+row does not wrap on a phone; the phrase says it: "linked wallets we found sell their 6.66% of supply"); if nobody was
+found, "Not checked". Older than `SCREEN_STALE_MS`: the bar "Checked 14 minutes ago" and "Check again" instead of
+buying. Some of the checks failed: "Not checked" in the row.
 
 ### Order: the right column `.slip` on the token screen
 
@@ -301,18 +335,21 @@ token screen. If the check failed, the coins of the group are sold or selling is
 press makes a wallet sell before you or brings it back, the amount in the phrase is recomputed from the curves. The hint
 "Press a wallet to make it sell before you, press a crossed-out one to undo." is right above the circles; below the map,
 in a space reserved in advance, is the answer about the selected wallet. Tab stops in a group once, the arrow keys move
-along the circles. "Check the trade" is right below the map, before the lists. Lists: "If they sell before you", "What
-links N wallets" (`links[].type`), "What 390 linked wallets are doing now" (both values with captions: "On paper $330K",
-"If sold at once $39,348"; `netChange24h`: "Hold 300K fewer tokens than a day ago (0.03% of supply)"; once, under the
-last group, in small print, "The 24-hour change may be incomplete…" if the check said so). At the bottom: how we
-searched for links, without shares, is under "How we link wallets", the reason for "Not checked" is open (if linked ones
-were found, "The check is not complete." and the reason, as in the Holders row), the coin type is short. There is no "at
-what price" axis: the response has no purchase price (LATER L-1).
+along the circles. "Check the trade" is right below the map, before the lists, and comes together with it: how high the
+map gets is not known before. Lists: "If they sell before you", "What links N wallets" (`links[].type`), "What 390
+linked wallets are doing now" (both values with captions: "On paper $330K", "If sold at once $39,348"; `netChange24h`:
+"Hold 300K fewer tokens than a day ago (0.03% of supply)"; once, under the last group, in small print, "The 24-hour
+change may be incomplete…" if the check said so). At the bottom: how we searched for links, without shares, is under
+"How we link wallets", the reason for "Not checked" is open (if linked ones were found, "The check is not complete." and
+the reason, as in the Holders row), the coin type is short. There is no "at what price" axis: the response has no
+purchase price (LATER L-1). Waiting: "Checking the wallets,", in pen "looking for links between them" and, when only the
+pools are missing, "counting what comes back"; under "If they sell before you" are three empty rows.
 
 ### Wallet `/w`, `/w/[address]`
 
 Tabs: **In hand now**, **How it trades**, and your own wallet also has **Watching**. `/w` without a wallet is "needs
-your wallet" and an address field.
+your wallet" and an address field. The server cannot know whether a wallet is connected, so the HTML of `/w` has both
+pages. A line of script in it puts `.has-wallet` on `<html>` before the first paint, and the CSS shows the right one.
 
 - In hand now: "Your wallet shows $X", in pen "$Y back"; the table Coin, On paper, In hand, Why; an unchecked coin is
   "Not checked", from two on they are one expandable row "8 coins not checked. No price or no exit quote right now". Why
@@ -322,6 +359,10 @@ your wallet" and an address field.
   the amounts are level with the name; on a narrow screen the reason is between them. If a coin loses almost nothing, it
   is "Sells close to its paper price", not empty; if there is more than 3% more in hand than on paper, "Sells for 5%
   more than on paper". Next to "is the market" it says at once that your own sale will drop the price.
+  Waiting: "Your wallet shows ____", in pen "reading the coins", five empty rows. The coins come first, with their names
+  and paper amounts, in the order of the report. Then every row gets what comes back as soon as its quote is there, and
+  the reason, for which it has room; if the quote fails, "Not checked" in the same row. The total is written after the
+  last quote and does not wait for the trades.
 - How it trades: 30 days, 7 are possible; the number of trades and, in pen, the sum of the mistakes. A mistake that was
   found is a drawing (`Mistake`), the cost "$420 lost" and its trades (in a narrow list, which has no "Lost" heading, a
   small "lost" under the amount); the others of the four are in print: the answer is a heading, below it are its
@@ -338,7 +379,9 @@ your wallet" and an address field.
   again", and in the rows a small "No amount" (read aloud as "Amount not checked"). If no trade has an amount, the rows
   do not mention it, and the footnote does not repeat the reason. "A trade with no tick or ring…" only when the screen
   has at least one mark; if no trade has an amount there are no rings, and the phrase goes without "or ring". The
-  `thin_ice` mistake is "Too big" on the screen: "Thin ice" are the words of the verdict (ADR-0031).
+  `thin_ice` mistake is "Too big" on the screen: "Thin ice" are the words of the verdict (ADR-0031). Waiting: in pen
+  "reading the trades", and one sentence about what we look for (`LOOKING_FOR`). The names of the four mistakes come
+  with the answer: before it nobody knows which of them were found.
 - Watching: coins from the `localStorage` of this browser, a snapshot against a new check; no wallet is needed. If there
   is nothing to compare with, "Could not compare", not "all quiet". If something changed, there is also a news line
   under the header of every page except the Watching tab itself: there it is already in the list, and "Close news" in
@@ -352,7 +395,8 @@ your wallet" and an address field.
   rights it is "Mint rights got worse." or "… look better…", without status words; on the page of the same coin there is
   no "See it". If you bought here, we compare with the first check after the purchase: the purchase itself moves the
   price. Before it, "Not checked since you bought". Under the amount is "Only buys made on this site. Sales are not
-  subtracted.", next to it the link "Forget this purchase".
+  subtracted.", next to it the link "Forget this purchase". Waiting: "checking them now", and the line has a mark for
+  every coin.
 
 ### Past trade `/w/tx/[digest]`
 
@@ -366,6 +410,8 @@ and "what if" are L-10. The heading names the most expensive mistake: "$11 lost 
 the heading is "Your own buy moved the price, whatever it did later.", and the amount is not repeated there or in "What
 we see". The caption of the trade on the chart is above the ring or below it: the stroke goes along the column of the
 hour of the trade and does not touch other candles. At the end, for a swap, "Check your next trade" leads to `/check`.
+Waiting: "Past trade for ____", in pen "reading it". The tabs are printed from the start and can be pressed once the
+wallet is known. The amount is always on a line of its own, so the pen writes where it has waited.
 
 ### X post `/post`
 
@@ -395,8 +441,9 @@ date of the snapshot.
 `<dialog>`: a 1200×675 picture, the text of the answer, "Hide the address" for a wallet, the buttons in order: Copy
 picture (the main one: an X link does not attach a picture), Post on X, Copy text, Save PNG. The card of a token saves
 the link `/v/[id]` and the `next/og` picture; under the breakdown of a post is the same card, for the coin and the
-amount from the post. The dialog takes a ready PNG from the server: nothing is drawn a second time in the browser. Other
-cards of the mockup are L-15.
+amount from the post. The dialog takes a ready PNG from the server: nothing is drawn a second time in the browser. While
+the page `/v/[id]` is being read, it is the same page with empty lines (`EmptySnapshot`). Other cards of the mockup are
+L-15.
 
 ## Required
 
@@ -421,5 +468,8 @@ If you change a name, change `e2e/` too. The new name must check the same thing.
 - Buttons: "Check against live network state", "Share", "Fix this trade", "Connect wallet"; without a wallet there is no
   "Sign…"
 - Texts: "if price recovers between steps", "On paper", "In hand", "no exit market"; on `/` the phrase of the footer
+- What the pen writes while it waits: "reading the pool", "reading the coins", "reading the trades", "reading it",
+  "looking for links between them". The line under it is `.ti-progress`, `data-got="all"` when the answer is there. A
+  page that the browser has drawn before the server answered is `.ti-early`, the underlined question is `.ti-asked`
 - The slider makes no network requests; `EXACT_QUOTE_DELAY_MS` after it stops there is one `/api/stress`
 - `/check` has one `textbox`; `/` has no field, it has the "Check a trade" button; 375 px has no horizontal scrolling
