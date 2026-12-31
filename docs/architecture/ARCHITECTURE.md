@@ -111,7 +111,7 @@ start before the server does (ADR-0039):
 - Inside the site `instrumentation-client.ts` tells `components/early` about every navigation. If the address is one of
   these pages, the browser draws it over the old page at once. The router still asks the server, and when the answer is
   there, `Sent` keeps the drawn page and leaves out the server's copy. "Not found" and errors come from the server's
-  page. The router leaves those two only when the path changes: the same coin with another amount is opened from there as
+  page. The router leaves those two only when the path changes, so from there the same coin with another amount opens as
   a new document.
 - In a document the server names the API requests of the screen in its HTML (`app/ahead.ts`, only for `sec-fetch-dest:
   document`). The browser sends them together with the scripts, and the screen's own `fetch` takes the answers. For that

@@ -73,6 +73,9 @@ invented**: they do not go into code, tests or captions.
   in em, `--used` the width of the print before them. In a column of up to 870 px they have a line of their own, and it
   stays as high when they get smaller.
 - `data-room` is the longest text that can come to a place. It keeps the space there, out of sight.
+- `OneLine` keeps the name of a coin in a heading on one line: a long one gets smaller letters. Its width is an
+  estimate, the same on the server and in the browser, because a line that is measured first changes in front of the
+  reader.
 - The HTML preloads both font files. Until Besley comes, "Besley Georgia" or "Besley Noto" stands in: a font of the
   system, as wide and as high as Besley (`tokens.css`).
 - Numeric constants of a drawing have lower-case names. A product threshold is only in `lib/thresholds.ts`.
@@ -130,11 +133,14 @@ a number will be. The pen writes the numbers in as they come.
 - **One phrase in pen** says what is being checked now, and a line under it grows until the answer comes. It is the same
   on all screens. It gives no percent and no time.
 - **Nothing moves.** The longest answer has its space from the start. A row that turns out to have nothing to compute
-  stays and says why, a row that can go away is the last one.
+  stays and says why, a row that can go away is the last one. The name in the address of a coin can be another one than
+  its real name, which comes with the answer: both take one line.
 - **Nothing is guessed.** Only what does not depend on the answer is printed. A failed part is "Not checked", and the
   pen goes on to the next one.
 - **A screen reader** gets the phrase and what comes after it. The empty lines, and sentences that have them, are hidden
   from it.
+- **"Back" to a wallet** shows its last answer at once and does not ask again, so the reader is where they were. An
+  answer older than `SCREEN_STALE_MS` is asked for again.
 
 ## Screens and where the data comes from
 
@@ -300,7 +306,9 @@ empty line for its word, then "Preliminary: still checking linked wallets.", and
 money is in it), Your exit (what comes back if you sell first), Linked wallets (how many, or "none"). The line runs in
 the first empty box. With the coin and the curve come the amount, the outcomes without sellers and the word: "Danger.
 Preliminary: still checking linked wallets." (A-27). With the wallets the boxes go away and the verdict goes on in their
-place. If one more exact quote is awaited, there are no boxes and the line is under the phrase.
+place. They can make the reason one line longer: that line is kept, so the break-even below it does not move. On a phone
+the number of the break-even has a line of its own. If one more exact quote is awaited, there are no boxes and the line
+is under the phrase.
 
 **States.** The pool did not respond: "the pool didn’t answer", "So we can’t say how much comes back. No number is
 better than a wrong one.", Try again; a request limit is "too many checks", "Try again in a minute". In both cases there
@@ -362,7 +370,8 @@ pages. A line of script in it puts `.has-wallet` on `<html>` before the first pa
   Waiting: "Your wallet shows ____", in pen "reading the coins", five empty rows. The coins come first, with their names
   and paper amounts, in the order of the report. Then every row gets what comes back as soon as its quote is there, and
   the reason, for which it has room; if the quote fails, "Not checked" in the same row. The total is written after the
-  last quote and does not wait for the trades.
+  last quote and does not wait for the trades. If they fail after it, the button "Share" cannot come: "The trades were
+  not read, and the card to share needs them." and "Try again" are in its place.
 - How it trades: 30 days, 7 are possible; the number of trades and, in pen, the sum of the mistakes. A mistake that was
   found is a drawing (`Mistake`), the cost "$420 lost" and its trades (in a narrow list, which has no "Lost" heading, a
   small "lost" under the amount); the others of the four are in print: the answer is a heading, below it are its
@@ -411,7 +420,8 @@ the heading is "Your own buy moved the price, whatever it did later.", and the a
 we see". The caption of the trade on the chart is above the ring or below it: the stroke goes along the column of the
 hour of the trade and does not touch other candles. At the end, for a swap, "Check your next trade" leads to `/check`.
 Waiting: "Past trade for ____", in pen "reading it". The tabs are printed from the start and can be pressed once the
-wallet is known. The amount is always on a line of its own, so the pen writes where it has waited.
+wallet is known. The coin is always on the first line and the amount on the second, so the pen writes where it has
+waited.
 
 ### X post `/post`
 
@@ -428,7 +438,9 @@ below it: the example goes into the field but is not sent. The statuses supporte
 words, all three in pen; only "Not checked" is in print: there is no answer. If one right is named, the explanation is
 the first phrase of its check, for a liquidity lock it is "We can’t confirm a lock." and where its owners can be seen. A
 phrase without a claim is on its own line and has no status, an amount from the post has "$… back". Then come the
-result, a link to the token screen and its chart in the same outcome, without tabs, tags and the pool column.
+result, a link to the token screen and its chart in the same outcome, without tabs, tags and the pool column. Waiting:
+the text of the post is there at once, in pen "checking the post", one phrase and one line until everything is known.
+With the claims comes the end of the page, with empty lines for the amount back, the share and the break-even.
 
 ### For agents `/agents`
 
@@ -469,7 +481,8 @@ If you change a name, change `e2e/` too. The new name must check the same thing.
   "Sign…"
 - Texts: "if price recovers between steps", "On paper", "In hand", "no exit market"; on `/` the phrase of the footer
 - What the pen writes while it waits: "reading the pool", "reading the coins", "reading the trades", "reading it",
-  "looking for links between them". The line under it is `.ti-progress`, `data-got="all"` when the answer is there. A
-  page that the browser has drawn before the server answered is `.ti-early`, the underlined question is `.ti-asked`
+  "checking the post", "looking for links between them". The line under it is `.ti-progress`, `data-got="all"` when the
+  answer is there. A page that the browser has drawn before the server answered is `.ti-early`, the underlined question
+  is `.ti-asked`
 - The slider makes no network requests; `EXACT_QUOTE_DELAY_MS` after it stops there is one `/api/stress`
 - `/check` has one `textbox`; `/` has no field, it has the "Check a trade" button; 375 px has no horizontal scrolling

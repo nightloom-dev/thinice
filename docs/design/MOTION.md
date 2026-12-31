@@ -67,11 +67,11 @@ not drawn before your eyes" is cancelled, "numbers do not run" stays.
 - **One number, `--ink-p`,** goes from 0 (clean paper) to 1 (written). Everything is drawn from it, so writing can stop
   halfway and go back.
 - **The first screen** has its strokes in the server HTML (`Hand` in `marks.tsx`): the pen doesn't wait for the scripts.
-  Neither do the phrase of the wait and the first stretch of its line.
+  Neither do the phrase of the wait and its line, up to the first answer.
 - **The wait** is in `components/ink/wait.tsx`: `Blank` is an empty line, `Boxes` are the three of the token screen,
   `Line` is the one that grows. It gets the seconds that every part of the answer usually takes and, when there are
-  several, the place where each of them ends. In the usual time it goes three quarters of the way, then it stops short
-  of the end. An answer pulls it to its place in 0.12 s.
+  several, the place where each of them ends. In the usual time it goes two thirds of the way, then slower and slower,
+  but it does not stand still. An answer pulls it to its place in 0.12 s.
 - **The phrase of the wait has a place of its own** in the heading and is erased there. The answer is written in its own
   place, at its own size.
 - **The line of the chart and the rings on the map:** `stroke-dashoffset` with `pathLength="1"`.

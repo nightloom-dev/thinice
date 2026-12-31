@@ -174,9 +174,9 @@ lib/                 Isolated domain modules (sui, market, curve, rights, cluste
 src/contracts/       Shared TypeScript contracts & mainnet addresses
 move/thinice/        thinice::guard Move package & Move unit tests
 tools/               CLI live verifier (check.ts), 100-pool scanner (scan.ts), mainnet abort demo (abort.ts)
-tests/               116 Vitest suites (unit + architecture invariants) on recorded fixtures
-e2e/                 10 Playwright end-to-end specs (desktop + 375 px mobile)
-docs/                Architecture, 19 ADRs, technical spec, acceptance criteria, design system
+tests/               120 Vitest suites (unit + architecture invariants) on recorded fixtures
+e2e/                 15 Playwright end-to-end specs (desktop + 375 px mobile)
+docs/                Architecture, 21 ADRs, technical spec, acceptance criteria, design system
 ```
 
 ### Enforced engineering invariants
@@ -217,8 +217,8 @@ All checks run in CI ([`verify.yml`](.github/workflows/verify.yml)):
 
 | Layer | Command | Coverage |
 | --- | --- | --- |
-| **Unit & architecture** | `npm test` | **2,499 tests across 116 files**, offline on recorded mainnet fixtures |
-| **End-to-end (Playwright)** | `npm run e2e` | **24 tests across 10 specs** covering AC-1…AC-10 on desktop and 375 px mobile |
+| **Unit & architecture** | `npm test` | **2,606 tests across 120 files**, offline on recorded mainnet fixtures |
+| **End-to-end (Playwright)** | `npm run e2e` | **46 tests across 15 specs** covering AC-1…AC-10 on desktop and 375 px mobile |
 | **Move smart contract** | `sui move test --path move/thinice --build-env testnet` | **9 Move tests** covering every abort code (`0`–`4`, overflow) & `GuardPassed` |
 | **Build, lint & boundaries** | `npm run build && npm run lint && npm run arch` | Next.js production build, ESLint, `dependency-cruiser` module rules |
 | **Hygiene & secrets** | `npx knip && npx jscpd --exit-code=1 src lib app components tools` | Dead code, unused deps, duplication, plus `gitleaks` in CI |
@@ -229,7 +229,7 @@ All checks run in CI ([`verify.yml`](.github/workflows/verify.yml)):
 ## Documentation
 
 - [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — module boundaries, data flows, Redis layout, measured RPC/API limits
-- [`docs/architecture/adr/`](docs/architecture/adr/) — 20 Architecture Decision Records
+- [`docs/architecture/adr/`](docs/architecture/adr/) — 21 Architecture Decision Records
 - [`docs/spec/SPEC.md`](docs/spec/SPEC.md) & [`docs/spec/ACCEPTANCE.md`](docs/spec/ACCEPTANCE.md) — technical specification and acceptance criteria (AC-1…AC-24)
 - [`docs/design/DESIGN.md`](docs/design/DESIGN.md) — "Print & Pen" editorial design system
 - [`docs/submission/video.md`](docs/submission/video.md) — 3-minute walkthrough script
