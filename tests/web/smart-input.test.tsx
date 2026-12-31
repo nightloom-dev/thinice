@@ -20,7 +20,7 @@ test('/check: one input field with examples under it', () => {
   expect(page.match(/<(input|textarea)\b/g)).toEqual(['<textarea']);
   expect(page).toMatch(/<h1[^>]*>How much comes back if you buy now\?<\/h1>/);
   expect(page).toContain('class="find big"');
-  expect(page.indexOf('$HIPPO 500')).toBeGreaterThan(page.indexOf('<textarea'));
+  expect(page.indexOf('$UNI 500')).toBeGreaterThan(page.indexOf('<textarea'));
 });
 
 test("a trade is mentioned in the placeholder, the aria-label and the 'not understood' answer", () => {

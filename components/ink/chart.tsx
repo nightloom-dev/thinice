@@ -5,7 +5,7 @@ import { CHART_SHORT_HOURS, HOUR_MS, PRICE_BAND_PCT, WEEK_HOURS } from '../../li
 import type { Candle, Curves, LiquidityReport } from '../../src/contracts';
 import type { runScenario, ScenarioEvent } from '../token-screen/scenario.ts';
 import { utc } from '../ui';
-import { merge, recent, start } from './candles.ts';
+import { byHour, merge, start } from './candles.ts';
 import { Tabs } from './forms.tsx';
 import { penWidth, printWidth, useFonts, useSize } from './marks.tsx';
 import { leader, type Note, placeNotes } from './notes.ts';
@@ -65,9 +65,6 @@ export function heightsOf(frames: ReturnType<typeof runScenario>['frames']) {
   return heights;
 }
 
-const daysOf = (candles: Candle[]) =>
-  candles.length ? Math.round((Date.parse(candles.at(-1)!.at) - Date.parse(candles[0]!.at)) / HOUR_MS / 24) : 0;
-
 export function WhatIfChart(props: WhatIfChartProps) {
   const [box, width, unsized] = useSize<HTMLDivElement>(1344);
   return <div className={cx('c-day', unsized)} ref={box}><Chart {...props} width={width} /></div>;
@@ -91,10 +88,10 @@ export function Chart({ liquidity, curves, scenario, range, events = [], at = {}
   const known = (liquidity?.candles?.at(-1)?.close ?? 0) > 0 ? liquidity!.candles! : [];
   const { p0, price } = start(known);
   const say = (share: number | null | undefined, atMost?: boolean) => (share == null ? NOT_CHECKED : price(p0 * share, atMost));
-  const week = recent(known, WEEK_HOURS);
-  const days = daysOf(week);
+  const week = liquidity ? byHour(known, WEEK_HOURS, liquidity.stamp.at) : [];
+  const days = Math.round((week.length - 1) / 24);
   const tabs = !bare && wide && days * 24 > CHART_SHORT_HOURS;
-  const past = merge(tabs && span === 'long' ? week : recent(known, CHART_SHORT_HOURS), small ? 9 : W < 1000 ? 18 : 26)
+  const past = merge(tabs && span === 'long' ? week : week.slice(-CHART_SHORT_HOURS), small ? 9 : W < 1000 ? 18 : 26)
     .map((c) => ({ from: c.open / p0, to: c.close / p0 }));
 
   const run = notSent ? undefined : scenario;
