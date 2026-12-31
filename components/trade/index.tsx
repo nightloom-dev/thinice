@@ -8,7 +8,7 @@ import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
 import { cx, iceState, inPen, percent, roundUsd, shortAddress, usd, usdSmall } from '../ink/pen.ts';
 import { Verdict } from '../ink/text.tsx';
-import { load } from '../load';
+import { load, tradeUrl } from '../load';
 import { UNKNOWN } from '../smart-input';
 import { useAddress } from '../swap';
 import { useOpened } from '../top-bar/opened';
@@ -19,7 +19,7 @@ import { WalletTabs } from '../wallet/tabs';
 type Answer = { report?: TradeReport; error?: ApiError['error'] };
 
 export async function loadTrade(digest: string, request: typeof fetch = fetch): Promise<Answer> {
-  const { data, error } = await load<TradeReport>(`/api/trade?digest=${encodeURIComponent(digest)}`, undefined, request);
+  const { data, error } = await load<TradeReport>(tradeUrl(digest), undefined, request);
   return data ? { report: data } : { error };
 }
 

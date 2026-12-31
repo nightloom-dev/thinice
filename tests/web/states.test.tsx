@@ -21,6 +21,7 @@ import { gluedText, text } from './text';
 
 const page = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));   // it does not work outside a request
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ push: () => {} }), usePathname: () => '/', useParams: () => page.params, useSearchParams: () => new URLSearchParams(),

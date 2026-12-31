@@ -5,6 +5,14 @@ import type { ApiError, ClusterReport, CurveResponse, TokenResponse } from '../s
 /** missing both: still loading */
 export interface Remote<T> { data?: T; error?: ApiError['error'] }
 
+/** app/ahead.ts sends the same requests from the HTML: one different letter, and each of them leaves twice. */
+export const reportUrls = (coinType: string) => {
+  const query = `?type=${encodeURIComponent(coinType)}`;
+  return { token: `/api/token${query}`, curve: `/api/curve${query}`, clusters: `/api/clusters${query}` };
+};
+export const walletUrl = (address: string) => `/api/wallet?address=${encodeURIComponent(address)}`;
+export const tradeUrl = (digest: string) => `/api/trade?digest=${encodeURIComponent(digest)}`;
+
 const minute = 60_000;
 let sent: number[] = [];   // the tab's requests of the last minute: the server counts all of them together
 const recent = () => (sent = sent.filter((at) => at > Date.now() - minute));
@@ -47,10 +55,10 @@ export async function loadClusters(
 }
 
 export function askReports(coinType: string, request: typeof fetch = fetch) {
-  const query = `?type=${encodeURIComponent(coinType)}`;
-  const token = load<TokenResponse>(`/api/token${query}`, undefined, request);
-  const curve = load<CurveResponse>(`/api/curve${query}`, undefined, request);
-  const clusters = loadClusters(`/api/clusters${query}`, token, request);
+  const urls = reportUrls(coinType);
+  const token = load<TokenResponse>(urls.token, undefined, request);
+  const curve = load<CurveResponse>(urls.curve, undefined, request);
+  const clusters = loadClusters(urls.clusters, token, request);
   const all = Promise.all([token, curve, clusters]).then(([token, curve, clusters]) => ({ token, curve, clusters }));
   return { token, curve, clusters, all };
 }

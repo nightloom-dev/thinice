@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CurveResponse } from '../../src/contracts';
 import { LOFI } from '../../src/contracts/network';
 import { useEarly } from '../early/here';
-import { askReports, load } from '../load';
+import { askReports, load, reportUrls } from '../load';
 import { remember } from '../watch/checks';
 import { model, type ScreenState } from './model';
 import { SUPPLY } from './scenario';
@@ -15,7 +15,6 @@ export const firstOutcome = (coinType: string) => (coinType === LOFI ? SUPPLY : 
 export function useReports(coinType: string, amountUsd: number) {
   const [state, setState] = useState<ScreenState>({ token: {}, curve: {}, clusters: {}, amountUsd, outcome: firstOutcome(coinType) });
   const [attempt, setAttempt] = useState(0);
-  const query = `?type=${encodeURIComponent(coinType)}`;
 
   useEffect(() => {
     let current = true;                 // a late answer of the previous attempt must not replace the new one
@@ -42,8 +41,8 @@ export function useReports(coinType: string, amountUsd: number) {
   useEffect(() => {
     if (!recurve || askedWider.current) return;
     askedWider.current = true;
-    void load<CurveResponse>(`/api/curve${query}`).then((wider) => setState((s) => ({ ...s, wider })));
-  }, [recurve, query]);
+    void load<CurveResponse>(reportUrls(coinType).curve).then((wider) => setState((s) => ({ ...s, wider })));
+  }, [recurve, coinType]);
 
   const retry = () => {
     askedWider.current = false;
