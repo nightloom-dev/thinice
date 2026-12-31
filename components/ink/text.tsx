@@ -1,8 +1,10 @@
 'use client';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SLIDER_MAX_USD, SLIDER_MIN_USD } from '../../lib/thresholds.ts';
-import { Pen, penWidth, Struck, Tick, useFonts } from './marks.tsx';
-import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, STROKE, usdSmall } from './pen.ts';
+import { wide, writable } from './hand.ts';
+import { Pen, penWidth, Struck, Tick, useFonts, Word } from './marks.tsx';
+import { backText, crossAt, cx, growth, type Ice, iceState, inPen, lossText, penText, usdSmall } from './pen.ts';
+import { type Awaited, Blank, Line } from './wait.tsx';
 
 /** The space is inside: otherwise screen readers and copied text get "$707back". */
 export const Back = () => <span className="ti-back"> back</span>;
@@ -46,31 +48,37 @@ export function Sum({ value, onChange, children, label = 'Amount', readOnly }: {
   );
 }
 
-/** `--n` is the width in em, used by the CSS to shrink the line on a phone. */
-function Said({ busy, done, children }: { busy?: boolean; done?: number; children: string }) {
-  // The first browser render has to match the server's, so the width is an estimate until the fonts load.
-  const ems = useFonts() ? penWidth(children, 100) / 100 : children.length * 0.38;
+/** What the pen writes while the answer is awaited. next: the same for a screen reader, with what comes after it. */
+export interface Wait { say: string; next?: string; line?: Awaited }
+
+/**
+ * `--n` is the width in em, used by the CSS to shrink the line on a phone. gone: the answer has come, and the pen erases the
+ * phrase in its place.
+ */
+function Said({ busy, gone, line, slot, children }: { busy?: boolean; gone?: boolean; line?: Awaited; slot?: boolean; children: string }) {
+  // The first browser render has to match the server's, so for unknown letters the width is an estimate until the fonts load.
+  const fonts = useFonts(), words = penText(children);
+  const ems = writable([words]) ? wide(words) / 1_000 : fonts ? penWidth(words, 100) / 100 : words.length * 0.38;
+  const style = { '--n': (ems + 0.1).toFixed(2) } as CSSProperties;
+  if (!busy) return <Pen size="verdict" tilt className="ti-say" style={style}>{children}</Pen>;
   return (
-    <Pen size="verdict" tilt className={cx('ti-say', busy && 'ti-busy')} style={{ '--n': (ems + 0.1).toFixed(2) } as CSSProperties} ink={done === undefined}>
-      {done === undefined ? children : <>
-        <span data-ink="word">{penText(children)}</span>
-        <svg className="ti-mark ti-progress" style={{ clipPath: `inset(-1em ${100 - done * 100}% -1em -1em)` }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d={STROKE.holds} />
-        </svg>
-      </>}
+    <Pen size="verdict" tilt className={cx('ti-say ti-busy', slot && 'ti-slot')} style={style} ink={false}>
+      <Word served={!gone}>{gone ? '' : children}</Word>
+      {line && <Line {...line} />}
     </Pen>
   );
 }
 
-/** null for zero and infinity. atMost: the price has to rise at least this much. */
-export function evenLine(by: number, atMost?: boolean) {
-  const size = Math.abs(by);
+/** Returns null for zero and infinity. by null: not known yet. atMost: the price has to rise at least this much. */
+export function evenLine(by: number | null, atMost?: boolean) {
+  const size = Math.abs(by ?? 1);
   const shown = size < 1 ? Number(size.toFixed(1)) : atMost ? Math.floor(size) : Math.round(size);
   if (!shown || !Number.isFinite(shown)) return null;
+  const up = by === null || by > 0;
   return (
     <span className="ti-even">
-      {by > 0 ? 'To break even, the price has to ' : 'You stay in profit until the price '}
-      <span className="ti-nowrap">{by > 0 ? 'rise' : 'falls'} {atMost && 'at least '}<Pen size="value">{growth(shown, atMost)}</Pen></span>
+      {up ? 'To break even, the price has to ' : 'You stay in profit until the price '}
+      <span className="ti-nowrap">{up ? 'rise' : 'falls'} {atMost && 'at least '}{by === null ? <Blank pen /> : <Pen size="value">{growth(shown, atMost)}</Pen>}</span>
     </span>
   );
 }
@@ -80,7 +88,8 @@ const penSize = (amount: number, back: number, holds: boolean, atMost?: boolean)
 
 type VerdictProps = {
   reason?: ReactNode;
-  breakEven?: number;
+  /** null: not known yet. */
+  breakEven?: number | null;
   /** The amount is an upper bound. */
   atMost?: boolean;
   long?: boolean;
@@ -88,44 +97,53 @@ type VerdictProps = {
 } & (
   | {
     title?: ReactNode; action?: string; token?: string;
-    amount: number; back: number;
+    /** Missing: not known yet, the same page with empty lines. */
+    amount?: number; back?: number;
     state?: Ice;
     onAmount?: (amountUsd: number) => void;
     live?: boolean;
-    say?: undefined; busy?: undefined;
+    /** Also with the answer, so that the pen can erase the phrase. */
+    wait?: Wait;
+    say?: undefined; busy?: undefined; line?: undefined;
   }
-  /** busy: still loading, not an answer; done: the share of answers received, 0-1. */
-  | { title: ReactNode; say: string; busy?: boolean; done?: number; amount?: undefined }
+  /** busy: still loading, not an answer. */
+  | { title: ReactNode; say: string; busy?: boolean; line?: Awaited; amount?: undefined; back?: undefined; wait?: undefined }
 );
 
 export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ...p }: VerdictProps) {
   let answer;
-  if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} done={p.done}>{p.say}</Said></>;
+  const { amount, back, wait } = p, known = amount !== undefined && back !== undefined;
+  if (p.say !== undefined) answer = <>{p.title}<br /><Said busy={p.busy} line={p.line}>{p.say}</Said></>;
   else {
-    const { title, action = 'Buying', token, amount, back, state = iceState(amount, back, atMost), onAmount, live } = p;
+    const { title, action = 'Buying', token, state = known ? iceState(amount, back, atMost) : undefined, onAmount, live } = p;
     const holds = state === 'holds';
-    const struck = <Struck amountUsd={amount} state={state} live={live} />;
+    const struck = amount === undefined ? <><Blank /><span className="ti-sr">…</span></> : known && state ? <Struck amountUsd={amount} state={state} live={live} /> : <span className="ti-struck">{usdSmall(amount)}</span>;
+    const size = known ? penSize(amount, back, holds, atMost) : '1.8em';
     answer = (
       <>
         {title ?? <>{action} {token}<br />for</>}{' '}
-        {onAmount ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck}{' '}
-        <Pen size="verdict" tilt className={cx(holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: penSize(amount, back, holds, atMost) }}>
-          {inPen(backText(back, atMost))}<Back />{holds && <Tick />}
+        {onAmount && amount !== undefined ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck}{' '}
+        {wait && <Said busy slot gone={known} line={wait.line}>{wait.say}</Said>}
+        {/* Its line is there from the start, however many lines are above it. In another size nothing of the old amount can stay. */}
+        <Pen key={known ? size : ''} size="verdict" tilt ink={known} className={cx(known && holds && amount >= 10_000 && 'ti-wide')} style={{ fontSize: size }}>
+          {known ? <>{inPen(backText(back, atMost))}<Back />{holds && <Tick />}</> : '\u00a0'}
         </Pen>
       </>
     );
   }
-  const even = evenLine(breakEven, atMost);
+  const even = evenLine(breakEven, atMost), waits = !!p.busy || (!!wait && !known);
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? p.say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
-        <div className="print-lead" role={p.busy ? 'status' : undefined}>
-          {reason && p.amount !== undefined && <><b>{lossText(p.back / p.amount - 1, atMost)}</b>{' '}</>}
+        // Read out loud, a sentence with empty lines makes no sense.
+        <div className="print-lead" role={p.busy ? 'status' : undefined} aria-hidden={(waits && !p.busy) || undefined}>
+          {reason && p.say === undefined && <>{known ? <b>{lossText(back / amount - 1, atMost)}</b> : <Blank />}{' '}</>}
           {reason}
           {even}
         </div>
       )}
+      {waits && !p.busy && <p className="ti-sr" role="status">{wait!.next ?? `${wait!.say}…`}</p>}
     </div>
   );
 }

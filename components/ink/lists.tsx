@@ -7,22 +7,22 @@ import { Writing } from './writing.tsx';
 
 export const NOT_CHECKED = 'Not checked';
 
-/** missing: still loading; null: could not be calculated. */
-export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null }
+/** back missing: still loading; null: could not be calculated. note: there is nothing to calculate, and why. */
+export interface Scenario<Id extends string | number = string> { id: Id; label: string; back?: number | string | null; note?: string }
 export function ScenarioList<Id extends string | number>({ items, value, onChange, label = 'What if' }: {
   items: Scenario<Id>[]; value?: Id | null; onChange: (id: Id) => void; label?: string;
 }) {
   return (
     <div className="ti-scenarios" role="group" aria-label={label}>
-      {items.map(({ id, label: name, back }) => (back == null ? (
+      {items.map(({ id, label: name, back, note }) => (back == null ? (
         <div key={id} className="ti-scenario print-row">
           <span>{name}</span>
-          {back === null ? <span className="ti-scenario-none print-base">{NOT_CHECKED}</span> : <Pen size="value" ink={false}>{'\u00a0'}</Pen>}
+          {back === null || note ? <span className="ti-scenario-none print-base">{note ?? NOT_CHECKED}</span> : <Pen size="value" ink={false}>{'\u00a0'}</Pen>}
         </div>
       ) : (
         <button key={id} type="button" className="ti-scenario print-row" aria-pressed={id === value} onClick={() => onChange(id)}>
           <span>{name}</span>
-          <Pen size="value" ink={false}>{inPen(back)}</Pen>
+          <Pen size="value" once>{inPen(back)}</Pen>
           {id === value && <Over how="ring" />}
         </button>
       )))}

@@ -5,12 +5,12 @@ import { type Drawn, type Gesture, gesture, hand } from './hand.ts';
 import { cx, type Ice, iceState, penText, usdSmall } from './pen.ts';
 
 /** The same on the server and in the browser, and it stays while the amount changes. */
-const useAttempt = (attempt?: number) => {
+export const useAttempt = (attempt?: number) => {
   const id = useId();
   return attempt ?? [...id].reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) % 9_973, 7);
 };
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
-const Pieces = ({ of }: { of: ReturnType<typeof gesture>['strokes'] }) => of.map(({ d, at, press }) => <path key={at} d={d} style={{ '--at': at, '--press': press } as Vars} />);
+export const Pieces = ({ of }: { of: ReturnType<typeof gesture>['strokes'] }) => of.map(({ d, at, press }) => <path key={at} d={d} style={{ '--at': at, '--press': press } as Vars} />);
 /**
  * Hidden from screen readers: the new number is always in the text next to it. attempt: which of the ways to draw it,
  * so that rows in a list differ for sure.
@@ -90,17 +90,26 @@ function withHand(children: ReactNode, id: string, upright: boolean) {
 }
 
 export type PenSize = 'verdict' | 'amount' | 'total' | 'value' | 'note' | 'small' | 'now';
-/** served: for the first screen, the text inside must be known letters. "upright": the upright of "$" is written last. */
-export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, served, className, style, children }: {
-  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; ink?: boolean; served?: true | 'upright'; className?: string; style?: CSSProperties; children: ReactNode;
+/**
+ * served: for the first screen, the text inside must be known letters. "upright": the upright of "$" is written last.
+ * once: see `data-ink-once` in writing.tsx.
+ */
+export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, once, served, className, style, children }: {
+  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; ink?: boolean; once?: boolean; served?: true | 'upright'; className?: string; style?: CSSProperties; children: ReactNode;
 }) {
   const id = useId();
   const text = (c: ReactNode): ReactNode => (typeof c === 'string' ? penText(c) : Array.isArray(c) ? c.map(text) : c);
   const drawn = served && withHand(children, id, served === 'upright');
   return (
-    <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} data-ink={ink ? 'word' : undefined} data-hand={drawn ? 'set' : undefined}
+    <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} data-ink={ink ? 'word' : undefined} data-ink-once={once ? '' : undefined} data-hand={drawn ? 'set' : undefined}
       style={drawn ? { ...style, '--pace': drawn.pace } as CSSProperties : style}>{drawn ? drawn.put : text(children)}</As>
   );
+}
+
+/** The word alone, for a pen line that has something else in it. */
+export function Word({ served, children }: { served?: boolean; children: string }) {
+  const id = useId(), drawn = served && withHand(children, id, false);
+  return <span data-ink="word" data-hand={drawn ? 'set' : undefined} style={drawn ? { '--pace': drawn.pace } as CSSProperties : undefined}>{drawn ? drawn.put : penText(children)}</span>;
 }
 
 // No data is not "holds": without both amounts the gesture has to be named.

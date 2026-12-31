@@ -5,9 +5,10 @@
 // Don't nest wrappers, except in one that is itself waiting (`answer={null}`).
 // `data-ink-whole`: the strokes inside are one gesture; a number in it is its time in ms.
 // `data-ink-on`: starts when that share (0-1) of the `line` is drawn.
+// `data-ink-once`: with `keep` the pen doesn't come back to it, a later change shows at once.
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useServed } from '../use-served';
-import { follow } from './follow.ts';
+import { follow, inkOf, newIn, rewritten, saysOf } from './follow.ts';
 
 type Ink = 'word' | 'strike' | 'ring' | 'line' | 'dot' | 'slide';
 
@@ -20,21 +21,27 @@ const wordMs = (text: string) => Math.min(600, Math.max(200, text.trim().length 
 const briefMs = 90;
 /** Rows that come onto the screen together are written one after another, but the last one doesn't wait longer than this. */
 const rowMs = 130, rowsMs = 650;
+/** Everything that is not true any more is erased together, right before the first new word: the place never stays empty. */
+const eraseMs = 140;
 
-function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
-  const inks = [...root.querySelectorAll<HTMLElement | SVGElement>('[data-ink]')];
+type Inked = HTMLElement | SVGElement;
+const inksOf = (root: HTMLElement) => [...root.querySelectorAll<Inked>('[data-ink]')];
+
+/** old: the words that say something else now, with what was on the paper. startMs: when the pen is free. */
+function plan(inks: Inked[], budgetMs: number, afterMs: number, old = new Map<Inked, { says: string; ink: number }>(), startMs = 0) {
   const dots = inks.filter((el) => el.dataset.ink === 'dot').length;
   const all = inks.map((el) => {
-    const ink = el.dataset.ink as Ink;
+    const ink = el.dataset.ink as Ink, was = old.get(el);
     const whole = ink === 'dot' ? ink : el.closest<HTMLElement>('[data-ink-whole]');
     const own = whole === 'dot' ? 0 : Number(whole?.dataset.inkWhole);
-    const ms = own || (ink === 'word' ? wordMs(el.textContent ?? '') : strokeMs[ink]);
+    const text = was?.ink === 1 ? newIn(was.says, saysOf(el)) : el.textContent ?? '';
+    const ms = own || (ink === 'word' ? wordMs(text) : strokeMs[ink]);
     const parts = whole === 'dot' ? dots : whole?.querySelectorAll('[data-ink]').length ?? 1;
-    return { el, ink, whole, on: el.dataset.inkOn, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: ms / parts };
+    return { el, ink, was, whole, on: el.dataset.inkOn, order: Number(el.dataset.inkOrder) || 0, at: 0, ms: was && !text.trim() ? 0 : ms / parts };
   });
-  const marks = all.filter(({ on }) => on === undefined);
+  const marks = all.filter(({ on, ms }) => on === undefined && ms);
   marks.sort((a, b) => Number(b.whole === 'dot') - Number(a.whole === 'dot') || a.order - b.order);
-  let total = 0;
+  let total = Math.max(startMs, old.size && marks[0]?.ink === 'word' ? eraseMs : 0);
   marks.forEach((mark, i) => {
     if (i && !(mark.whole && mark.whole === marks[i - 1]!.whole)) total += pause;
     mark.at = total;
@@ -47,14 +54,22 @@ function plan(root: HTMLElement, budgetMs: number, afterMs: number) {
     mark.ms = mark.ink === 'word' ? noteMs : strokeMs.strike;
     total = Math.max(total, mark.at + mark.ms);
   }
+  const eraseAt = Math.max(0, (marks.find(({ ink }) => ink === 'word')?.at ?? 0) - eraseMs);
+  if (old.size) total = Math.max(total, eraseAt + eraseMs);
   const scale = Math.min(1, budgetMs / total);
-  for (const { el, ink, at, ms } of all) {
-    if (ink === 'word' && ms * scale < briefMs) el.setAttribute('data-ink-brief', '');
+  const turns = all.map(({ el, ink, was, at, ms }) => {
+    if (ink === 'word' && ms && ms * scale < briefMs) el.setAttribute('data-ink-brief', '');
     else el.removeAttribute('data-ink-brief');
-    el.style.setProperty('--ink-at', `${Math.round(afterMs + at * scale)}ms`);
-    el.style.setProperty('--ink-for', `${Math.round(ms * scale)}ms`);
-  }
-  return afterMs + total * scale;
+    // The old letters go together, the new ones wait for their turn: both are one pass of the pen.
+    const from = was ? eraseAt : at, to = ms ? at + ms : eraseAt + eraseMs;
+    if (was) rewritten.set(el, { ...was, until: eraseMs / (to - from), from: ms ? (at - from) / (to - from) : 1 });
+    else rewritten.delete(el);
+    const [start, long] = [Math.round(afterMs + from * scale), Math.round((to - from) * scale)];
+    el.style.setProperty('--ink-at', `${start}ms`);
+    el.style.setProperty('--ink-for', `${long}ms`);
+    return { el, from: start, to: start + long };
+  });
+  return { total: afterMs + total * scale, turns };
 }
 
 const waiting = new Map<Element, (afterMs: number) => void>();
@@ -90,7 +105,7 @@ function until(ms: number, done: () => void) {
 function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart, onDone }: {
   budgetMs: number; afterMs: number; cssMs?: number; whenSeen: boolean; onStart: () => void; onDone: () => void;
 }) {
-  const total = cssMs ?? plan(root, budgetMs, afterMs);
+  const total = cssMs ?? plan(inksOf(root), budgetMs, afterMs).total;
   let cancel = () => {}, leave = () => {};
   const stop = () => {
     cancel();
@@ -117,6 +132,65 @@ function write(root: HTMLElement, { budgetMs, afterMs, cssMs, whenSeen, onStart,
   } else start();
   leave = follow(root);
   return stop;
+}
+
+/** What is on the paper or on its way there: how it looks and when the pen writes it. */
+type Paper = Map<Inked, { look: string; from: number; to: number }>;
+const lookOf = (el: Inked) => (el.hasAttribute('data-ink-once') ? 'once' : el.dataset.ink === 'word' ? saysOf(el) : el.getAttribute('data-how') ?? el.getAttribute('d') ?? '');
+function keepAll(root: HTMLElement, paper: Paper) {
+  paper.clear();
+  for (const el of inksOf(root)) paper.set(el, { look: lookOf(el), from: 0, to: 0 });
+}
+
+/**
+ * Writes only what is new on the paper. What stays is not touched, a stroke that is being drawn goes on, a word that has
+ * changed is erased first. Returns undefined if there is nothing to write.
+ */
+function amend(root: HTMLElement, paper: Paper, { budgetMs, afterMs, cssMs }: { budgetMs: number; afterMs: number; cssMs?: number }) {
+  const now = Date.now(), writing = root.hasAttribute('data-writing');
+  const next: Paper = new Map(), old = new Map<Inked, { says: string; ink: number }>(), due: Inked[] = [];
+  // The first screen: the server's HTML has started already.
+  const started = writing && !paper.size && cssMs !== undefined;
+  let busy = 0;
+  for (const el of inksOf(root)) {
+    const was = paper.get(el), look = lookOf(el);
+    if (started) next.set(el, { look, from: now, to: now + cssMs });
+    else if (was && was.look === look && (!writing || was.from <= now)) {
+      next.set(el, was);
+      if (!writing) el.setAttribute('data-ink-kept', '');
+      else busy = Math.max(busy, was.to - now);
+    } else {
+      // Not on the paper yet, or half erased and half written: neither text is worth keeping.
+      const none = !was?.look || el.dataset.ink !== 'word' || (writing && (was.from > now || (was.to > now && rewritten.has(el))));
+      const ink = none ? 0 : inkOf(el);
+      if (ink) old.set(el, { says: was!.look, ink });
+      if (look || ink) due.push(el);
+      next.set(el, { look, from: now, to: now });
+    }
+  }
+  paper.clear();
+  next.forEach((one, el) => paper.set(el, one));
+  if (!due.length) return started ? cssMs : busy || undefined;
+  // Without the animation for one layout, otherwise it won't start again on the same elements.
+  for (const el of due) el.setAttribute('data-ink-kept', '');
+  let total = cssMs;
+  if (total === undefined) {
+    const planned = plan(due, budgetMs, afterMs, old, busy && busy + pause);
+    for (const { el, from, to } of planned.turns) paper.set(el, { look: lookOf(el), from: now + from, to: now + to });
+    total = planned.total;
+  } else {
+    for (const el of due) {
+      paper.set(el, { look: lookOf(el), from: now, to: now + total });
+      // The times are in the CSS, and the pen may have written here before.
+      el.style.removeProperty('--ink-at');
+      el.style.removeProperty('--ink-for');
+      rewritten.delete(el);
+    }
+  }
+  void root.offsetWidth;
+  root.setAttribute('data-writing', 'on');
+  for (const el of due) el.removeAttribute('data-ink-kept');
+  return Math.max(total, busy);
 }
 
 /** With cssMs the stroke's time also comes from the CSS. */
@@ -149,13 +223,17 @@ export function useNudge<T extends HTMLElement>(on: boolean) {
   return ref;
 }
 
-export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infinity, afterMs = 0, cssMs, whenSeen = false, onDone, className, children }: {
-  as?: 'div' | 'header' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr';
+export function Writing({ as: As = 'div', answer, waits = false, keep = false, still = false, budgetMs = Infinity, afterMs = 0, cssMs, whenSeen = false, onDone, className, children }: {
+  as?: 'div' | 'header' | 'span' | 'p' | 'section' | 'ul' | 'li' | 'tbody' | 'tr' | 'dl';
   /**
    * Two wrappers need different keys, otherwise the second one takes the answer
    * for already shown. null: still loading.
    */
   answer: string | null;
+  /** The pen writes what is awaited. That is no answer: it is written every time, and it doesn't make the answer after it new. */
+  waits?: boolean;
+  /** For an answer that comes in parts: what is on the paper stays, only the difference is written. */
+  keep?: boolean;
   still?: boolean;
   budgetMs?: number;
   /** Not part of the budget. */
@@ -167,39 +245,74 @@ export function Writing({ as: As = 'div', answer, still = false, budgetMs = Infi
   className?: string; children: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
-  const run = useRef<{ answer: string; done: boolean }>(null);
+  const run = useRef<{ answer: string; waits: boolean; done: boolean }>(null);
+  /** With `keep`: pause leaves the strokes as they are, for the next ones. */
+  const pen = useRef<{ paper: Paper; pause?: () => void; stop?: () => void }>({ paper: new Map() });
   const live = useRef<{ kind?: string; stop?: () => void }>({});
   // Drawings inside measure their width in a layout effect and re-render, so turns are given on the next pass.
   const [measured, setMeasured] = useState(false);
   // Words from the server's HTML are already visible: rewriting them would flicker.
   const [served] = useState(useServed());
-  const writes = served && cssMs !== undefined && !whenSeen;
+  // Only the first one: later the attribute belongs to the pen.
+  const [writes] = useState(served && cssMs !== undefined && !whenSeen);
   useLayoutEffect(() => {
     const seen = () => !whenSeen || root.current!.getBoundingClientRect().top < window.innerHeight;
-    if (served && answer !== null && !writes && seen()) shown.add(answer);
+    if (served && answer !== null && !waits && !writes && seen()) shown.add(answer);
     setMeasured(true);
+    const { current } = pen;
+    return () => {
+      current.stop?.();
+      current.paper.clear();
+    };
   }, []);
   // A layout effect: a ready answer must not flash before it is written.
   useLayoutEffect(() => {
     // After the wait an answer already shown is not written again.
-    if (!measured || answer === null) return void (run.current = null);
+    const { paper, stop } = pen.current;
+    if (!measured || answer === null) {
+      if (measured) stop?.();
+      paper.clear();
+      return void (run.current = null);
+    }
     const before = run.current;
     // Fast Refresh removes and re-adds the effect midway, so an unfinished answer is written again.
-    const fresh = before ? before.answer !== answer || !before.done : !shown.has(answer);
+    const fresh = before && before.waits === waits ? before.answer !== answer || !before.done : waits || !shown.has(answer);
     const instant = still || reducedMotion() || (whenSeen && typeof IntersectionObserver === 'undefined') || !root.current!.querySelector('[data-ink]');
-    const now = run.current = { answer, done: !fresh || instant };
+    const now = run.current = { answer, waits, done: !fresh || instant };
     const finish = () => {
       now.done = true;
       onDone?.();
     };
+    const start = () => { if (!waits) shown.add(answer); };
     if (now.done) {
-      shown.add(answer);
+      stop?.();
+      if (keep) keepAll(root.current!, paper);
+      start();
       return finish();
     }
     live.current.stop?.();
-    return write(root.current!, { budgetMs, afterMs, cssMs, whenSeen, onStart: () => shown.add(answer), onDone: finish });
+    if (!keep) return write(root.current!, { budgetMs, afterMs, cssMs, whenSeen, onStart: start, onDone: finish });
+    start();
+    const el = root.current!, total = amend(el, paper, { budgetMs, afterMs, cssMs });
+    if (total === undefined) return finish();
+    // The strokes of a word that goes on are put back as far as it is written.
+    pen.current.pause?.();
+    const leave = follow(el);
+    const cancel = until(total + 100, () => {
+      pen.current.stop!();
+      finish();
+    });
+    pen.current.pause = () => {
+      cancel();
+      leave();
+    };
+    pen.current.stop = () => {
+      pen.current.pause?.();
+      pen.current.stop = pen.current.pause = undefined;
+      el.removeAttribute('data-writing');
+    };
     // The other props are read at the start and must not trigger a rewrite.
-  }, [answer, still, measured]);
+  }, [answer, waits, still, measured]);
   // Without cleanup: the next move of the finger with the same stroke must not interrupt it.
   useLayoutEffect(() => {
     const el = root.current!.querySelector<SVGElement>('[data-ink-live]');

@@ -97,7 +97,8 @@ describe('token screen', () => {
     await settle();
     const { box } = page;
     const [main, outs, chart] = ['.main', '.outs', '.beside'].map((part) => () => box.querySelector(part)!);
-    const inks = (part: () => El) => part().querySelectorAll('[data-ink]');
+    /** What the pen writes there. What stays from before is not written, and the erased phrase leaves an empty word. */
+    const inks = (part: () => El) => part().querySelectorAll('[data-ink]').filter((el) => !('data-ink-kept' in el.attrs) && (el.attrs['data-ink'] !== 'word' || el.textContent));
     /** Wrappers where the pen is writing now: the phrase, the outcomes, the chart. */
     const writing = () => [main!, outs!, chart!].map((part) => (part().attrs['data-writing'] ?? part().querySelector('[data-writing]')?.attrs['data-writing']) === 'on');
     return {
@@ -235,29 +236,60 @@ describe('token screen', () => {
     expect(screen.writing()).toEqual(none);
   });
 
-  test('the progress line grows only from responses that arrived, not from time', async () => {
+  test('one phrase for the whole check: it is written once, an answer writes its number and moves the line to the next empty box', async () => {
     const screen = await open('loading', { late: ['token', 'clusters', 'curve'] });
-    const line = () => (screen.box.querySelector('.ti-progress') as unknown as { style: { clipPath: string } }).style.clipPath.split(' ')[1];
     const says = () => screen.box.querySelector('.ti-busy')?.textContent;
-    const seen = [];
-    for (const path of ['token', 'clusters'] as const) {
-      seen.push([says(), line()]);
-      wait(30_000);
-      expect([says(), line()]).toEqual(seen.at(-1));
-      await screen.gives(path);
-    }
-    seen.push([says(), line()]);
-    expect(seen).toEqual([['reading the pool', '100%'], ['reading the holders', '75%'], ['selling it on paper', '50%']]);
-    // The pen writes the words, each phrase once; the outcomes and the chart wait for the answer.
-    expect(screen.box.querySelectorAll('[data-writing]').map((el) => el.textContent)).toEqual([expect.stringContaining('selling it on paper')]);
+    const boxes = () => screen.box.querySelector('.ti-boxes')!.childNodes.map(({ childNodes: [, value] }) => value!);
+    /** The number in the box, or where the line of the pen is. */
+    const form = () => boxes().map((box) => box.textContent || (box.querySelectorAll('.ti-progress').some((el) => !('data-got' in el.attrs)) ? 'line' : ''));
+    /** The words that the pen is writing now. */
+    const written = () => screen.box.querySelectorAll('[data-writing]').flatMap((el) => screen.inks(() => el)).map((el) => el.textContent);
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['line', '', ''], ['reading the pool']]);
+    wait(30_000);
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['line', '', ''], []]);
+    await screen.gives('token');
+    expect([says(), form(), written()]).toEqual(['reading the pool', ['$120K', 'line', ''], ['$120K']]);
+    wait(30_000);
     await screen.gives('curve');
-    expect([says(), screen.writing()]).toEqual([undefined, all]);
+    // Something can be said now, the wallets are still on their way.
+    expect([says(), form()]).toEqual(['', ['$120K', expect.stringMatching(/^\$\d+$/), 'line']]);
+    expect(screen.sum()).toMatch(/^\$\d+ back$/);
+    wait(30_000);
+    await screen.gives('clusters');
+    expect([screen.box.querySelector('.ti-boxes'), screen.box.querySelectorAll('.ti-progress').filter((el) => !('data-got' in el.attrs))]).toEqual([null, []]);
+  });
+
+  test('the line belongs to what is awaited now: the pen goes on with it where it is, and there is never more than one', async () => {
+    const screen = await open('line', { late: ['token', 'clusters', 'curve'] });
+    const line = () => screen.box.querySelectorAll('.ti-progress').filter((el) => !('data-got' in el.attrs));
+    const [first] = line();
+    for (const path of ['curve', 'clusters'] as const) {
+      await screen.gives(path);
+      // The pool box is still the first empty one: the same stroke, it doesn't start again.
+      expect(line()).toEqual([first]);
+    }
+    await screen.gives('token');
+    expect(line()).toEqual([]);
+  });
+
+  test('the answer gets better: only the digits are written again, the strike and the rest of the page stay', async () => {
+    const screen = await open('better', { late: ['clusters'] });
+    wait(1_900);
+    const [first, strike] = [screen.sum()!, screen.main().querySelector('[data-ink-live]')];
+    await screen.gives('clusters');
+    expect(screen.sum()).toMatch(/^\$\d+ back$/);
+    expect(screen.sum()).not.toBe(first);
+    expect(screen.inks(screen.main).map((el) => el.textContent)).toEqual(expect.arrayContaining([screen.sum()]));
+    // The same stroke, not a new one in its place.
+    expect(screen.main().querySelector('[data-ink-live]')).toBe(strike);
+    expect(screen.inks(screen.main)).not.toContain(strike);
+    expect(screen.chart().querySelectorAll('.ti-candle').some((el) => 'data-ink' in el.attrs)).toBe(false);
   });
 
   test('space is reserved in advance: the lines under the phrase, the outcomes and the chart height are the same before the answer, during writing and after', async () => {
     const screen = await open('layout', { late: ['curve'] });
     const shape = () => [
-      screen.main().childNodes.at(-1)!.nodeName, screen.main().querySelectorAll('.level').length, screen.main().querySelectorAll('.fine').length,
+      screen.main().childNodes.map((el) => el.attrs.class), screen.main().querySelectorAll('.level').length, screen.main().querySelectorAll('.print-lead').length,
       screen.outs().querySelectorAll('.ti-scenario').length, (screen.chart().querySelector('.ti-chart') as unknown as { style: { height: string } }).style.height,
     ];
     const before = shape();
@@ -269,15 +301,16 @@ describe('token screen', () => {
 
   test('space is reserved in advance: the SUI row before the token response, the map link while the wallets are on their way', async () => {
     const screen = await open('place', { late: ['token', 'clusters'] });
-    const rows = () => screen.outs().querySelectorAll('.ti-scenario').map((el) => el.textContent.replace(/(\$|Not checked).*/, '').trim());
+    /** Its number from the top. */
+    const row = () => screen.outs().querySelectorAll('.ti-scenario').findIndex((el) => el.textContent.startsWith(`SUI falls ${SUI_DROP_PCT}%`));
     const link = () => screen.outs().childNodes.at(-1)!;
     const places = screen.outs().childNodes.length;
-    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    expect(row()).toBe(4);
     expect([link().attrs.class, link().textContent]).toEqual(['map-open print-base', '\u00a0']);
     await screen.gives('token');
-    expect(rows().at(-1)).toBe(`SUI falls ${SUI_DROP_PCT}%`);
+    expect(row()).toBe(4);
     await screen.gives('clusters');
-    expect([link().textContent, screen.outs().childNodes.length]).toEqual(['Show the 2 linked wallets', places]);
+    expect([row(), link().textContent, screen.outs().childNodes.length]).toEqual([4, 'Show the 2 linked wallets', places]);
   });
 
   test('space is reserved in advance: the height of the lines under the amount depends neither on waiting nor on the outcome', async () => {
@@ -339,21 +372,29 @@ describe('token screen', () => {
     const [, gap, size, tight] = css.match(/^@container \(max-width: \d+px\) \{ \.ti-scenario \{ gap: var\(--space-(\d)\); font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
     const print = fontWidth('public/fonts/besley-400.ttf'), pen = fontWidth('public/fonts/nanum-pen.ttf');
     const space = Number(css.match(new RegExp(`--space-${gap}: (\\d+)px`))![1]), pens = Number(css.match(/^\.pen-value \{.*font-size: (\d+)px/m)![1]);
-    const wide = (sum: string) => Math.max(...names.map((name) => (print(name) - name.length * Number(tight)) * Number(size))) + space + pen(sum) * pens;
+    const base = Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1]);
+    const name = (words: string) => (print(words) - words.length * Number(tight)) * Number(size);
+    const wide = (sum: string) => Math.max(...names.map(name)) + space + pen(sum) * pens;
     for (const sum of ['$1,234', '$12,345', '$0.40', '$0.97']) expect(wide(sum), sum).toBeLessThanOrEqual(320);
     // "under $0.01" with a long name wraps like the bounds do: it is narrower than "under $1,234".
     expect(pen('under $0.01')).toBeLessThan(pen('under $1,234'));
     // "Not checked" in print is wider than an amount: it needs a list of at least 327 px (see the comment at
     // `.ti-scenario`).
-    expect(wide('') + print('Not checked') * Number(css.match(/^\.print-base \{.*font-size: (\d+)px/m)![1])).toBeLessThanOrEqual(327);
+    expect(wide('') + print('Not checked') * base).toBeLessThanOrEqual(327);
+    // The same for a row that has nothing to calculate.
+    for (const [row, note] of [['Linked wallets sell first', 'Already sold'], ['All big sellers sell first', 'No others'], ['Largest holder sells first', 'See above'], ['Largest holder sells first', 'None found'], ['SUI falls 10%', 'Not in this pool']] as const) {
+      expect(name(row) + space + print(note) * base, note).toBeLessThanOrEqual(327);
+    }
   });
 
   test.each([
     ['largest holder inside the group, like LOFI', { clusters: [seller, { ...seller, id: 'linked-2', wallets: ['0xd3', '0xd4'] }], largestHolder: { address: '0xd1', tokens: '3000000000000000', supplyPct: 0.3 } }, 5],
-    ['no sellers', { clusters: [] }, 3],
-  ])('space is reserved in advance: with fewer outcomes than expected the block has the same height, the links under the list appear in their place: %s', async (_, part, left) => {
-    const screen = await open(`fewer${left}`, { late: ['clusters'] });
+    ['no sellers', { clusters: [] }, 5],
+  ])('space is reserved in advance: with fewer outcomes than expected the block has the same height, the links under the list appear in their place: %s', async (name, part, left) => {
+    const screen = await open(`fewer${name.length}`, { late: ['clusters'] });
     const rows = () => screen.outs().querySelectorAll('.ti-scenario').length;
+    const names = () => screen.outs().querySelectorAll('.ti-scenario').map((el) => el.childNodes[0]!.textContent);
+    const before = names();
     const places = screen.outs().childNodes.length;
     const links = () => screen.outs().childNodes.slice(-2).filter((el) => el.textContent.trim())
       .map((el) => (el.style as { visibility?: string }).visibility ?? '');
@@ -366,6 +407,8 @@ describe('token screen', () => {
     expect(links()).toEqual(['hidden']);
     await screen.gives('clusters', { ...report, ...part });
     expect([rows(), screen.outs().childNodes.length]).toEqual([left, places]);
+    // Nothing moves up: only the last row can go, the others keep their place and say why there is no amount.
+    expect(names().map((row) => row.replace(/ [\d.]+%$| first$/g, ''))).toEqual(before.slice(0, left).map((row) => row.replace(/ [\d.]+%$| first$/g, '')));
     expect(new Set(links())).toEqual(new Set(['']));
   });
 

@@ -18,6 +18,8 @@ export interface WhatIfChartProps {
   curves?: Curves;
   /** undefined: still loading; null: nothing to calculate from. */
   scenario?: Pick<ReturnType<typeof runScenario>, 'frames' | 'exitUsd' | 'atMost' | 'blocked' | 'soldBefore' | 'stamp'> | null;
+  /** The prices of every outcome on the screen: the scale has room for all of them and stays when another one is chosen. */
+  range?: number[];
   events?: ScenarioEvent[];
   at?: Record<string, number>;
   sellAt?: number;
@@ -56,6 +58,13 @@ const wrap = (text: string, width: number, size: number) => penText(text).split(
   return `${done}${penWidth(line, size) > width ? '\n' : ' '}${word}`;
 });
 
+/** A bound can be above the previous step's price, but a sale never raises the price. */
+export function heightsOf(frames: ReturnType<typeof runScenario>['frames']) {
+  const heights: (number | null)[] = [];
+  for (const { price: share, atMost } of frames) heights.push(share !== null && atMost ? Math.min(share, heights.at(-1) ?? share) : share);
+  return heights;
+}
+
 const daysOf = (candles: Candle[]) =>
   candles.length ? Math.round((Date.parse(candles.at(-1)!.at) - Date.parse(candles[0]!.at)) / HOUR_MS / 24) : 0;
 
@@ -72,7 +81,7 @@ function Candles({ list, pitch, y }: { list: { x: number; from: number; to: numb
   return <><path className="ti-candle" d={bodies(false)} /><path className="ti-candle ti-candle-down" d={bodies(true)} /></>;
 }
 
-export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
+export function Chart({ liquidity, curves, scenario, range, events = [], at = {}, sellAt = lastStep, holding, notSent, bare, onMove, onDrop, width: W }: WhatIfChartProps & { width: number }) {
   useFonts();
   const [span, setSpan] = useState('short');
   const small = W < 620;
@@ -90,9 +99,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
 
   const run = notSent ? undefined : scenario;
   const frames = run?.frames ?? [];
-  // A bound can be above the previous step's price, but a sale never raises the price.
-  const heights: (number | null)[] = [];
-  for (const { price: share, atMost } of frames) heights.push(share !== null && atMost ? Math.min(share, heights.at(-1) ?? share) : share);
+  const heights = heightsOf(frames);
   const priceAt = (step: number) => heights[step] ?? null;
   const sale = priceAt(sellAt);
   const told = (step: number) => {
@@ -112,13 +119,15 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
   const H = base + (onMove ? tagsHeight(Math.max(2, Object.keys(at).length + 1)) : 0);
   const [axis, bottom] = [H - 45, base - 45];
   const pool = !bare && W >= 1000;
-  const bands = pool && curves ? priceBands(curves, PRICE_BAND_PCT) : [];
+  // Without the outcomes the scale is unknown, and everything drawn in it would move with the answer.
+  const scaled = !!range || !!notSent || scenario !== undefined;
+  const bands = pool && curves && scaled ? priceBands(curves, PRICE_BAND_PCT) : [];
   const poolW = pool ? 150 : 0;
   const x0 = nowX + (small ? 16 : 38);
   const step = (W - (poolW || (small ? 18 : 60)) - x0) / lastStep;
   const X = (i: number) => x0 + i * step;
 
-  const seen = [1, notSent?.price ?? 1, ...past.flatMap((c) => [c.from, c.to]), ...heights.flatMap((share) => share ?? [])];
+  const seen = [1, notSent?.price ?? 1, ...range ?? [], ...past.flatMap((c) => [c.from, c.to]), ...heights.flatMap((share) => share ?? [])];
   const [hi, low] = [Math.max(...seen), Math.min(...seen)];
   const lo = low < hi * 0.5 ? 0 : low - (hi - low || hi * 0.05) * 0.2;
   const top = hi + (hi - lo) * 0.34;
@@ -217,7 +226,7 @@ export function Chart({ liquidity, curves, scenario, events = [], at = {}, sellA
           <path className="ti-ink" d={rows.map((r) => `M${(W - r.w).toFixed(1)} ${r.y}H${W}`).join('')} />
           {bitten.length > 1 && stroke(bitten.filter((_, i) => i % 3 === 0).map((r, i) =>
             `${i ? 'L' : 'M'}${(W - r.w - 7 + (i % 2) * 3).toFixed(0)} ${r.y + 9}L${W + 3 - (i % 4)} ${r.y - 6}`).join(''), 'hatch', reach(dumped))}
-          <Candles list={past.map((c, i) => ({ ...c, x: nowX - gap + 1 - (past.length - i) * pitch }))} pitch={pitch} y={y} />
+          {scaled && <Candles list={past.map((c, i) => ({ ...c, x: nowX - gap + 1 - (past.length - i) * pitch }))} pitch={pitch} y={y} />}
           <path className="ti-ink ti-now" d={`M${nowX} 44V${axis}`} />
           {own && <path className="ti-candle" d={rulerPath(nowX, X, lastStep + 1, axis)} />}
           {tags.map((t) => priceAt(t.at) !== null && (

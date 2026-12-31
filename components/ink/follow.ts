@@ -1,7 +1,7 @@
 // Puts the strokes of the pen over a handwritten word while it is written or erased. The text itself stays in the page,
 // transparent until its last stroke: screen readers, copying and the finished look are those of the text. At rest there
 // are no strokes: hundreds of them would slow down scrolling.
-import { type Drawn, hand, type Spot, writable } from './hand.ts';
+import { type Drawn, hand, type Spot, wide, writable } from './hand.ts';
 
 /** Baseline of the font from the top of a line of text, in em (its hhea table). */
 const ascent = 0.8;
@@ -9,8 +9,29 @@ const ascent = 0.8;
 const written = new WeakMap<Element, { says: string; made: Element[] }>();
 
 const textOf = (el: Node): Text[] => [...el.childNodes].flatMap((node) => (node.nodeType === 3 ? [node as Text] : textOf(node)));
+/** The pieces of the text: "back" is smaller than the amount before it. */
+export const saysOf = (el: Element) => textOf(el).map(({ data }) => data).join('|') || (el.textContent ?? '');
 /** The steps between 0 and 1 of `--ink-p` need a registered property. */
 const able = () => typeof CSS !== 'undefined' && 'registerProperty' in CSS;
+/** How much of the word is on the paper, from 0 to 1. */
+export const inkOf = (el: Element) => (able() ? Number(getComputedStyle(el).getPropertyValue('--ink-p')) : 1);
+
+/**
+ * A word that says something else now. ink: how much of the old text is on the paper. Of the word's own time, the old
+ * letters are erased until one share of it, and the new ones are written from another.
+ */
+export interface Rewritten { says: string; ink: number; until: number; from: number }
+export const rewritten = new WeakMap<Element, Rewritten>();
+/** How many letters stay: only what is different is erased and written. */
+const stays = (before: string, now: string) => {
+  let same = 0;
+  while (same < before.length && before[same] === now[same]) same++;
+  return same;
+};
+export const newIn = (before: string, now: string) => {
+  const olds = before.split('|');
+  return now.split('|').map((piece, i) => piece.slice(stays(olds[i] ?? '', piece))).join('');
+};
 
 /** The animation that writes or erases the word now. */
 const penOn = (el: Element) => el.getAnimations().find((move) => move.playState === 'running'
@@ -41,7 +62,8 @@ function mark(el: HTMLElement) {
     return false;
   });
   written.set(el, { says, made: [] });
-  el.dataset.hand = style && writable(pieces.map(({ data }) => data)) ? 'on' : 'wipe';
+  // Erased to the last letter: there is a pen at work, but no text.
+  el.dataset.hand = style && (writable(pieces.map(({ data }) => data)) || (!pieces.length && rewritten.has(el))) ? 'on' : 'wipe';
 }
 
 function make(tag: string, attributes: Record<string, string | number>, ...inside: Element[]) {
@@ -67,7 +89,7 @@ function outline({ name, shape }: Drawn) {
 interface Line { path: SVGElement; at: number; for: number; full: number; drawn?: number }
 /** The animation of `--ink-p` on the word (motion.css, scroll.css) keeps the time, stops: see `hand`. */
 interface Run { move: Animation; delay: number; ms: number; from: number; to: number; stops: number[]; lines: Line[] }
-const runs = new Map<Element, Run>();
+const runs = new Map<Element, Run[]>();
 let frame = 0;
 
 const share = (value: number) => Math.min(1, Math.max(0, value));
@@ -84,7 +106,7 @@ function step({ move, delay, ms, from, to, stops, lines }: Run) {
   }
 }
 function tick() {
-  runs.forEach(step);
+  runs.forEach((own) => own.forEach(step));
   frame = runs.size ? requestAnimationFrame(tick) : 0;
 }
 
@@ -119,24 +141,49 @@ function draw(words: { el: HTMLElement; move: Animation }[]) {
   const started = words.map(({ el, move }) => {
     const pieces = textOf(el).filter((node) => node.data.trim() && !node.parentElement!.closest('[data-print]'));
     const { made } = written.get(el)!;
-    for (const node of pieces) {
+    const put = (parent: Element, next: Node | null) => {
       const start = document.createElement('i');
       start.className = 'ti-hand';
       start.setAttribute('aria-hidden', 'true');
-      made.push(node.parentElement!.insertBefore(start, node));
-    }
+      made.push(parent.insertBefore(start, next));
+    };
+    for (const node of pieces) put(node.parentElement!, node);
+    if (!pieces.length) put(el, el.firstChild);
     return { el, move, pieces, made };
   });
-  const measured = started.map((word) => ({ ...word, spots: word.pieces.map((node, i) => spotsOf(node, word.made[i]!)) }));
-  for (const { el, move, pieces, made, spots } of measured) {
-    const { words: drawn, stops } = hand(pieces.map(({ data }) => data), { spots });
+  const measured = started.map((word) => ({ ...word,
+    spots: word.pieces.map((node, i) => spotsOf(node, word.made[i]!)), sizes: word.pieces.map((node) => parseFloat(getComputedStyle(node.parentElement!).fontSize)) }));
+  for (const { el, move, pieces, made, spots, sizes } of measured) {
     // Chrome says nothing about --ink-p in @keyframes: ti-pen goes from 0 to 1. A transition can start and end anywhere.
     const effect = move.effect as KeyframeEffect, [first, last] = effect.getKeyframes().map((frame) => frame['--ink-p']);
-    const { delay, duration } = effect.getComputedTiming(), parts = drawn.map(strokes);
-    made.forEach((start, i) => start.append(make('svg', { viewBox: '0 -1000 1000 1000' }, ...parts[i]!.map(({ path }) => path))));
-    const run = { move, delay: delay!, ms: Number(duration) || 1, from: Number(first ?? 0), to: Number(last ?? 1), stops, lines: parts.flat() };
-    runs.set(el, run);
-    step(run);
+    const timing = effect.getComputedTiming(), delay = timing.delay!, ms = Number(timing.duration) || 1;
+    const says = pieces.map(({ data }) => data), own: Run[] = [];
+    const add = (texts: string[], places: (Spot[] | undefined)[], when: Pick<Run, 'delay' | 'ms' | 'from' | 'to'>) => {
+      const { words: drawn, stops } = hand(texts, { spots: places }), parts = drawn.map(strokes);
+      made.forEach((start, i) => parts[i]?.length && start.append(make('svg', { viewBox: '0 -1000 1000 1000' }, ...parts[i].map(({ path }) => path))));
+      own.push({ move, stops, lines: parts.flat(), ...when });
+    };
+    const turn = rewritten.get(el);
+    if (!turn) add(says, spots, { delay, ms, from: Number(first ?? 0), to: Number(last ?? 1) });
+    else {
+      const olds = turn.says.split('|').filter((piece) => piece.trim());
+      // A word that was only half written is written again from the start.
+      const kept = says.map((piece, i) => (turn.ink < 1 || spots[i] ? 0 : stays(olds[i] ?? '', piece)));
+      const rest = (pieces: string[]) => [pieces.map((piece, i) => piece.slice(kept[i] ?? 0)), pieces.map((piece, i) => (kept[i] ? [{ from: 0, x: wide(piece.slice(0, kept[i])), y: 0 }] : undefined))] as const;
+      // Beyond 1 every stroke is there.
+      add(says.map((piece, i) => piece.slice(0, kept[i])), [], { delay, ms, from: 2, to: 2 });
+      if (writable(olds)) add(...rest(olds), { delay, ms: ms * turn.until, from: turn.ink, to: 0 });
+      const [texts, places] = rest(says);
+      add(texts, places.map((place, i) => place ?? spots[i]), { delay: delay + ms * turn.from, ms: ms * (1 - turn.from) || 1, from: 0, to: 1 });
+      // What stands behind the changed letters moves over, "back" behind the amount.
+      let by = 0;
+      made.forEach((start, i) => {
+        if (kept[i] && Math.round(by)) start.animate({ transform: [`translateX(${by}px)`, 'none'] }, { delay, duration: ms * turn.until, easing: 'ease-in-out', fill: 'backwards' }).currentTime = move.currentTime;
+        by += ((wide(olds[i] ?? '') - wide(says[i] ?? '')) / 1000) * (sizes[i] ?? 0);
+      });
+    }
+    runs.set(el, own);
+    own.forEach(step);
     frame ||= requestAnimationFrame(tick);
   }
 }

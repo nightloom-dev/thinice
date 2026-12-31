@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { type ComponentProps, StrictMode } from 'react';
+import { type ComponentProps, type ReactNode, StrictMode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { Over, Pen, Struck, Tick } from '../../components/ink/marks.tsx';
+import { Back } from '../../components/ink/text.tsx';
 import { WalletMap } from '../../components/ink/wallets.tsx';
 import { Writing } from '../../components/ink/writing.tsx';
 import { browser, type El } from './dom.ts';
@@ -394,4 +395,112 @@ test('whenSeen from server HTML: what was not scrolled to waits to be shown, wha
 
 test('whenSeen without IntersectionObserver: ready at once', () => {
   expect(mount({ answer: 'no-observer', whenSeen: true }).state()).toBeUndefined();
+});
+
+describe('keep: an answer that comes in parts', () => {
+  /** "reading the pool" stands where the amount will be; an empty phrase is one that is not awaited any more. */
+  const answer = (back?: string, even = '43%', phrase = '') => (
+    <>{back && <><Struck amountUsd={1000} state="through" /><Pen>{back}<Back /></Pen><Pen>{even}</Pen></>}<Pen className="phrase">{phrase}</Pen></>
+  );
+  const kept = (w: ReturnType<typeof mount>) => w.el.querySelectorAll('[data-ink]').map((c) => 'data-ink-kept' in c.attrs);
+  const later = (w: ReturnType<typeof mount>, key: string, children: ReactNode, props: Partial<Props> = {}) => w.show({ answer: key, keep: true, children, ...props });
+
+  test('what is on the paper stays, only the other digits are written; everything outdated is erased at once', () => {
+    const w = mount({ answer: 'keep own', keep: true, children: answer('$698') });
+    expect(w.times().slice(0, 3)).toEqual([['0ms', '200ms'], ['280ms', '540ms'], ['900ms', '200ms']]);
+    vi.advanceTimersByTime(1_300);
+    expect(w.state()).toBeUndefined();
+    later(w, 'keep linked', answer('$172', '481%'));
+    expect(kept(w)).toEqual([true, false, false, true]);
+    // 0.14 s to erase both, "172" is written in 0.2 s, then "81%" behind the "4" that stays.
+    expect(w.times().slice(1, 3)).toEqual([['0ms', '340ms'], ['0ms', '620ms']]);
+    expect(w.state()).toBe('on');
+    vi.advanceTimersByTime(719);
+    expect(w.state()).toBe('on');
+    vi.advanceTimersByTime(1);
+    expect(w.state()).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('the next part comes while the pen writes: a stroke that has begun goes on, a word that has not is written once', () => {
+    const w = mount({ answer: 'keep early', keep: true, children: answer('$698') });
+    vi.advanceTimersByTime(50);
+    later(w, 'keep early 2', answer('$172'));
+    expect(kept(w)).toEqual([false, false, false, false]);
+    // The scribble needs 150 ms more, then a pause.
+    expect(w.times().slice(0, 3)).toEqual([['0ms', '200ms'], ['230ms', '540ms'], ['850ms', '200ms']]);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1_150);
+    expect(w.state()).toBeUndefined();
+  });
+
+  test('nothing to write: the same picture for a new answer; a touch finishes the rest', () => {
+    const w = mount({ answer: 'keep same', keep: true, children: answer('$698') });
+    vi.advanceTimersByTime(300);
+    tab.doc.dispatchEvent(new Event('pointerdown'));
+    expect(w.state()).toBeUndefined();
+    const onDone = vi.fn();
+    later(w, 'keep same 2', answer('$698'), { onDone });
+    expect(w.state()).toBeUndefined();
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('waits: the phrase is written every time and erased right before the amount takes its place', () => {
+    const wait = { answer: 'keep wait', keep: true, waits: true, cssMs: 1_140, children: answer(undefined, undefined, 'reading the pool') };
+    for (const first of [true, false]) {
+      const w = mount(wait);
+      expect(w.state()).toBe('on');
+      // The CSS sets the time of the phrase.
+      expect(w.times()).toEqual([[undefined, undefined]]);
+      vi.advanceTimersByTime(1_240);
+      expect(w.state()).toBeUndefined();
+      later(w, 'keep waited', answer('$698'));
+      // The second time the answer is in place at once.
+      expect(w.state()).toBe(first ? 'on' : undefined);
+      if (first) expect(w.times()).toEqual([['0ms', '200ms'], ['280ms', '540ms'], ['900ms', '200ms'], ['140ms', '140ms']]);
+      // "Try again" waits on the same page: the phrase takes its time from the CSS again.
+      later(w, 'keep wait', wait.children, { waits: true, cssMs: 1_140 });
+      expect(w.state()).toBe('on');
+      expect(w.times()).toEqual([[undefined, undefined]]);
+      w.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+
+  test('data-ink-once: the pen writes it once, a later value is in place at once', () => {
+    const rows = (...sums: string[]) => <>{sums.map((sum, i) => <b key={i} data-ink="word" data-ink-once="">{sum}</b>)}</>;
+    const w = mount({ answer: 'keep rows', keep: true, children: rows('$698') });
+    vi.advanceTimersByTime(1_000);
+    later(w, 'keep rows 2', rows('$690', '$172'));
+    expect(kept(w)).toEqual([true, false]);
+    expect(w.times()[1]).toEqual(['0ms', '240ms']);
+  });
+
+  test('while a person drags and with reduced motion it is in place at once, and that is what the next part is compared with', () => {
+    const w = mount({ answer: 'keep drag', keep: true, children: answer('$698') });
+    later(w, 'keep drag 2', answer('$640'), { still: true });
+    expect(w.state()).toBeUndefined();
+    later(w, 'keep drag 3', answer('$641', '44%'));
+    expect(kept(w)).toEqual([true, false, false, true]);
+    expect(w.times().slice(1, 3)).toEqual([['0ms', '340ms'], ['0ms', '620ms']]);
+    tab.reduced = true;
+    later(w, 'keep drag 4', answer('$172'));
+    expect(w.state()).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('StrictMode, null and another keep: no timer is left behind', () => {
+    const w = mount({ answer: 'keep strict', keep: true, children: answer('$698') }, true);
+    expect(w.state()).toBe('on');
+    expect(vi.getTimerCount()).toBe(1);
+    w.show({ answer: null, keep: true, children: answer() });
+    expect(w.state()).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    // After a retry nothing is left on the paper: the answer is written from the start.
+    later(w, 'keep strict 2', answer('$698'));
+    expect(kept(w)).toEqual([false, false, false, false]);
+    w.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

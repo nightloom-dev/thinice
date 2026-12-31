@@ -71,14 +71,28 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 }
 @container (max-width: 560px) {
   .ti-verdict .ti-pen-tilt { margin-top: .3em; font-size: 2.05em !important; }
-  .ti-verdict .ti-wide.ti-pen-tilt { font-size: 1.72em !important; }
+  .ti-verdict .ti-wide.ti-pen-tilt { margin-top: .454em; font-size: 1.72em !important; }
 }
 .ti-long.print-headline { font-size: clamp(36px, 8.6cqw, 82px); }
 .ti-even { display: block; margin-top: 8px; }
 .ti-even .pen-value { font-size: 1.75em; line-height: .5; vertical-align: -.1em; }
+/* The form: the page of the answer with empty lines. A line is as wide as a usual value, so that the words behind it stay. */
+.ti-blank { position: relative; display: inline-block; width: 2.9em; }
+.ti-blank::after { content: ""; position: absolute; left: 0; right: 0; bottom: .22em; border-bottom: var(--stroke-chart) solid var(--ink); }
+.print-headline > .ti-blank { width: 4em; } .print-headline > .ti-blank::after { bottom: .34em; }
+.ti-boxes { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 0 28px; max-width: 560px; margin: var(--space-3) 0 0; font-size: 17px; }
+.ti-boxes dt { white-space: nowrap; }
+.ti-boxes dd { position: relative; height: 46px; margin: 0; border-bottom: var(--stroke-chart) solid var(--ink); }
+/* Outside the flow: a long value gets smaller and doesn't push the other boxes. */
+.ti-found { position: absolute; inset: 0 0 5px; display: flex; align-items: end; container-type: inline-size; line-height: 1.2; }
+.ti-found .ti-pen { font-size: min(40px, calc(100cqw / var(--n))); white-space: nowrap; }
+.ti-boxes .ti-progress { --wide: 3px; left: 0; top: auto; bottom: -1px; width: 100%; height: 26px; }
+@media (max-width: 640px) { .ti-boxes { gap: 0 14px; font-size: 15px; letter-spacing: -.02em; } }
 /* --n is the width of the words in ems, so they always fit one line */
 .ti-verdict .ti-say { font-size: 1.32em; }
-.ti-verdict .ti-busy { font-size: 1.1em; }
+.ti-verdict .ti-busy { font-size: 1.1em; width: calc(var(--n) * 1em - .1em); min-height: .5em; }
+/* Here the answer is written, so the phrase takes no room of its own. */
+.ti-verdict .ti-slot { position: absolute; }
 @container (max-width: 870px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(1.7em, calc(98cqw / var(--n))) !important; } }
 @container (max-width: 560px) { .ti-verdict .ti-say.ti-pen-tilt { font-size: min(2.05em, calc(98cqw / var(--n))) !important; } }
 

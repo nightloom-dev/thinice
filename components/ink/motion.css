@@ -30,17 +30,32 @@
 /* The pen slows down before it leaves the paper. The line of the chart doesn't: events wait for their part of it. */
 path:is([data-ink="strike"], [data-ink="ring"]) { --pace: cubic-bezier(.4, .15, .4, .95); }
 
+/* The wait (wait.tsx). The phrase comes after half a second: a quick answer would cut it off. The line grows for the whole
+   wait and gets slower and slower: three quarters of the way take as long as the answer usually does, and only an answer brings
+   it to the end. Its first stretch needs no script. */
+.ti-busy > [data-ink] { --ink-at: .5s; --ink-for: .6s; }
+.ti-busy > .ti-progress { --late: .5s; }
+.ti-progress { --creep: cubic-bezier(.16, .8, .36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .ti-progress { clip-path: inset(-1em 75% -1em -1em); }
+  .ti-progress[data-got] { visibility: hidden; }
+}
+
 @media screen and (prefers-reduced-motion: no-preference) {
-  [data-writing] [data-ink], [data-ink-now] { animation: ti-pen var(--ink-for, 0s) linear calc(var(--ink-at, 0s) + var(--ink-row, 0s)) backwards; animation-timing-function: var(--pace, linear); }
+  /* :where, so that the rule for the slide below stays the stronger one. */
+  [data-writing] [data-ink]:where(:not([data-ink-kept])), [data-ink-now] { animation: ti-pen var(--ink-for, 0s) linear calc(var(--ink-at, 0s) + var(--ink-row, 0s)) backwards; animation-timing-function: var(--pace, linear); }
   [data-writing] [data-ink="slide"] { display: grid; grid-template-columns: minmax(0, 1fr); animation-name: ti-slide; animation-timing-function: ease-out; }
   [data-writing] [data-ink="slide"] > * { min-height: 0; overflow: hidden; }
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
   [data-nudge] { animation: ti-nudge .5s ease-in-out; }
   [data-fly] :is(.ti-ruler-tag, .ti-ruler-point) { animation: ti-fly .42s cubic-bezier(.25, .9, .3, 1); }
-  .ti-progress { transition: clip-path .2s linear; }
+  .ti-progress { clip-path: inset(-1em calc(100% - var(--to)) -1em -1em); animation: ti-wait calc(var(--usual) * 2.75) var(--creep) var(--late, .05s) backwards; }
 }
 @keyframes ti-pen {
   from { --ink-p: 0; }
+}
+@keyframes ti-wait {
+  from { clip-path: inset(-1em calc(100% - var(--from)) -1em -1em); }
 }
 @keyframes ti-nudge {
   25% { transform: translateX(-6px); }

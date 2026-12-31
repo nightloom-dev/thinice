@@ -70,6 +70,14 @@ async function open(part: Partial<typeof routes> = {}, amountUsd = 1_000, coinTy
     buttons,
     says: () => box.textContent,
     part: (name: string) => box.querySelectorAll(`.${name}`)[0]!.textContent,
+    /** What is checked one after another: the values that are written and the box with the line of the pen. */
+    boxes: () => (box.querySelector('.ti-boxes')?.childNodes ?? []).map((one) => ({ name: one.childNodes[0]!.textContent, value: one.childNodes[1]!.textContent,
+      line: one.querySelectorAll('.ti-progress').some((el) => !('data-got' in el.attrs)) })),
+    /** What a screen reader hears. */
+    heard(name: string) {
+      const words = (el: El): string => (el.attrs['aria-hidden'] === 'true' ? '' : `${el.data}${el.childNodes.map(words).join(' ')}`);
+      return words(box.querySelector(`.${name}`)!).replace(/\s+/g, ' ');
+    },
     row: (name: string) => box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(name))!.textContent,
     /** Buttons of a single fact row: the outcomes may have the same one under them. */
     inRow: (row: string, name: string) => all(box.querySelectorAll('.ti-fact').find((r) => r.textContent.startsWith(row))!, 'BUTTON').filter((b) => buttons(name).includes(b)),
@@ -107,22 +115,28 @@ test('LOFI opens on the middle outcome, any other coin on linked wallets; the ve
 });
 
 describe('waiting', () => {
-  const POOL = 'Pool depth first, then the wallets.';
-  const PAPER = 'Every way it can go, one after another.';
-  test.each<[string, string, Partial<Record<Route, () => Promise<Response>>>]>([
-    ['reading the pool', POOL, { token: waits, curve: waits, clusters: waits }],
-    ['reading the pool', POOL, { token: waits }],
-    ['reading the holders', 'Looking for linked wallets.', { curve: waits, clusters: waits }],
-    ['selling it on paper', PAPER, { curve: waits }],
-    ['selling it on paper', PAPER, { curve: waits, clusters: down }],
-  ])("in pen '%s', under it '%s': what has not arrived yet", async (said, meanwhile, part) => {
+  test.each<[string, string[], number, Partial<Record<Route, () => Promise<Response>>>]>([
+    ['nothing has arrived', ['', '', ''], 0, { token: waits, curve: waits, clusters: waits }],
+    ['the wallets came first, they are counted with the coin', ['', '', ''], 0, { token: waits, curve: waits }],
+    ['the pool is read', ['$120K', '', ''], 1, { curve: waits, clusters: waits }],
+    ['only the exit is awaited', ['$120K', '', '2'], 1, { curve: waits }],
+    ['the wallets failed', ['$120K', '', 'Not checked'], 1, { curve: waits, clusters: down }],
+  ])('one phrase for the whole check; the boxes show what has arrived and where the pen is now: %s', async (_, values, now, part) => {
     const screen = await open(part);
-    expect(screen.part('ti-busy')).toBe(said);
-    expect(screen.part('print-lead')).toBe(meanwhile);
-    expect(screen.part('main')).toContain('Buying');
-    // Time does not change the phrase, only a response does.
+    const seen = () => ({ said: screen.part('ti-busy'), values: screen.boxes().map((box) => box.value), now: screen.boxes().findIndex((box) => box.line) });
+    expect(seen()).toEqual({ said: 'reading the pool', values, now });
+    // The page of the answer, with empty lines in place of the numbers.
+    expect(screen.part('main')).toMatch(/Buying (COIN|LOFI).*for \$1,000.*if price returns to where it was before you bought.*To break even, the price has to rise/);
+    expect(screen.part('main')).not.toMatch(/[\d,]+ back|−\d|rise \d/);
+    // Time changes nothing here, only a response does.
     await pass(60_000);
-    expect(screen.part('ti-busy')).toBe(said);
+    expect(seen()).toEqual({ said: 'reading the pool', values, now });
+  });
+
+  test('a screen reader hears what is awaited, without the lines that are still empty', async () => {
+    const screen = await open({ token: waits, curve: waits, clusters: waits });
+    expect(screen.heard('main')).toMatch(/for \$1,000 reading the pool Pool depth first, then the wallets\./);
+    expect(screen.heard('main')).not.toMatch(/break even|if price returns/);
   });
 });
 
@@ -133,7 +147,7 @@ describe('the amount from the link is not on the curve', () => {
     let answer!: (response: Response) => void;
     const screen = await open({ stress: () => new Promise((done) => { answer = done; }) }, 50_000);
     expect(quotes()).toBe(1);
-    expect(screen.part('ti-busy')).toBe('selling it on paper');
+    expect(screen.part('ti-busy')).toBe('reading the pool');
     expect(screen.says()).not.toContain('we can’t tell');
 
     answer(Response.json({ returnedUsd: 9_000, queueUsd: 7_000, stamp: curve.stamp }));
@@ -158,7 +172,7 @@ describe('the amount from the link is not on the curve', () => {
     routes.stress = () => new Promise((done) => { answer = done; });
     await screen.press('Try again');
     expect(quotes()).toBe(2);
-    expect(screen.part('ti-busy')).toBe('selling it on paper');
+    expect(screen.part('ti-busy')).toBe('reading the pool');
     expect(screen.buttons('Try again')).toEqual([]);
     expect(tab.doc.activeElement!.attrs.class).toBe('outs');
 

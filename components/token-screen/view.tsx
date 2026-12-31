@@ -6,13 +6,14 @@ import { Facts } from '../facts';
 import { short } from '../facts/parts.tsx';
 import { sinks } from '../facts/pool.tsx';
 import { REASON_NAMES } from '../figures';
-import { lastStep, WhatIfChart } from '../ink/chart.tsx';
+import { heightsOf, lastStep, WhatIfChart } from '../ink/chart.tsx';
 import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
 import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, usd, usdSmall, withTheirs } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
 import { Notice, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
+import { type Box, Boxes, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { TokenCard } from '../snapshot/dialog';
 import { FixTrade } from '../swap';
@@ -25,7 +26,7 @@ import { addPurchase } from '../watch/checks';
 import { forget, useCoins } from '../watch/store';
 import type { Exit } from '../safe';
 import { answerFor, awaitsQuote, holds, largestLinked, model, NO_DECIMALS, offCurve, OUT_OF_RANGE, outcomeLevel, outcomeName, type OutcomeId, type ScreenState, toTokens } from './model';
-import { eventsOf, inTurn, inWords, type Plan, planText, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
+import { eventsOf, inTurn, inWords, type Plan, planText, poolPair, runScenario, screenEvents, SUPPLY, toggled } from './scenario';
 
 export interface ViewProps {
   coinType: string;
@@ -45,7 +46,10 @@ export interface ViewProps {
 }
 
 // In ms. Writing adds a margin of 100 ms.
-const penMs = { phrase: 640, chartAfter: 700, chart: 1_000, change: 300 };
+const penMs = { phrase: 860, rows: 650, chartAfter: 860, chart: 840, change: 300 };
+/** In seconds, how long each part of the check usually takes. */
+const usual = { token: 2, curve: 2, clusters: 11, quote: 2 };
+const rowName = (id: string | number) => (id === 'sui' ? `SUI falls ${SUI_DROP_PCT}%` : outcomeName(id as OutcomeId));
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 const list = new Intl.ListFormat('en');
@@ -61,7 +65,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const m = asks(now.base) ? { ...now, verdict: undefined } : now;
   const asking = asks(m.x) || asks(m.base);
   const [still, setStill] = useState(false);
-  const [opened, setOpened] = useState(false);
+  /** Whether the sellers were in when the screen was drawn. After that every change is quick. */
+  const [drawn, setDrawn] = useState<boolean>();
   const move = useMove(onAmount, (value) => { setStill(false); onSettled(value); });
   const slide = useMove<Plan>(onOwn, () => setStill(false));
   const [open, setOpen] = useState<string | null>(null);
@@ -121,7 +126,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     if (on) onOwn(plan);
   };
 
-  const back = (sum?: Exit) => (sum?.usd == null ? ((m.curves || curve.error) && !asking ? null : undefined) : sum.atMost ? backText(sum.usd, true) : sum.usd);
+  const back = (sum?: Exit) => (sum?.usd == null ? ((m.curves || curve.error) && !asking ? null : undefined)
+    : !m.tokenSettled ? undefined : sum.atMost ? backText(sum.usd, true) : sum.usd);
   const inWorld = (id: string) => { const then = run(ready([id])); return then && { usd: then.exitUsd, atMost: then.atMost }; };
   const share = token.data || token.error ? m.outcome(SUPPLY) : undefined;
   const outcomes: (Scenario<string | number> & { ids: string[]; sum?: Exit; share?: Share })[] = [
@@ -130,8 +136,25 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     ...(m.counted ? [] : (['linked', 'holder', 'all'] as const).map((id) => ({ id, label: outcomeName(id), back: clusters.error ? null : undefined, ids: [id] }))),
     { id: SUPPLY, label: outcomeName(SUPPLY), sum: share, back: share && back(share), ids: preset(SUPPLY) },
     ...(token.data ? world.map((e) => { const then = inWorld(e.id); return { id: e.id, label: e.title, sum: then, back: back(then), ids: [e.id] }; })
-      : [{ id: 'sui', label: `SUI falls ${SUI_DROP_PCT}%`, back: token.error ? null : undefined, ids: ['sui'] }]),
+      : [{ id: 'sui', label: rowName('sui'), back: token.error ? null : undefined, ids: ['sui'] }]),
   ];
+  const prices = outcomes.flatMap((o) => heightsOf(run(ready(o.ids))?.frames ?? []).flatMap((price) => price ?? []));
+  const group = largestLinked(m.counted);
+  const has = (id: string) => outcomes.some((o) => o.id === id);
+  const pair = token.data && poolPair(token.data);
+  /**
+   * An answer must not move the rows below it, so a row with nothing to calculate keeps its place and says why. Only the
+   * largest holder goes away, when it is one of the sellers above: it is the last one, unless the rights add their rows.
+   */
+  const notes: Record<string, string | undefined> = {
+    linked: group ? 'Already sold' : 'None found',
+    all: has('linked') || has('holder') ? 'No others' : 'None found',
+    sui: pair && !pair.includes('SUI') ? 'Not in this pool' : undefined,
+    holder: !world.some((e) => e.id !== 'sui') ? undefined : m.counted?.largestHolder ? 'See above' : 'None found',
+  };
+  const listed = [...new Set<string | number>(['you', 'linked', 'all', SUPPLY, 'sui', 'holder', ...outcomes.map((o) => o.id)])].flatMap<Scenario<string | number>>((id) => (
+    outcomes.find((o) => o.id === id) ?? (notes[id] ? { id, label: rowName(id), note: notes[id] } : [])));
+  const sums = listed.flatMap((o) => (o.back == null ? [] : [o.id]));
   // Only what comes before your sale decides the amount.
   const value = waiting || lost ? undefined : custom ? outcomes.find((o) => same(o.ids, events.map((e) => e.id)))?.id : answer.shown;
   const pick = (id: string | number) => {
@@ -188,30 +211,38 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const asked = amountUsd === null ? (failed || m.curves ? <>{title} {NOT_CHECKED}</> : coin)
     : <>{title} {edit ? <Sum value={amountUsd} onChange={edit} /> : usdSmall(amountUsd)}</>;
   const said = (say: string, reason: string | undefined) => <Verdict title={asked} say={say} reason={reason} />;
-  const [loading, meanwhile] = !m.tokenSettled ? ['reading the pool', 'Pool depth first, then the wallets.'] as const
-    : clusters.data || clusters.error ? ['selling it on paper', 'Every way it can go, one after another.'] as const
-      : ['reading the holders', 'Looking for linked wallets.'] as const;
-  const got = [token, clusters, curve, state.base].filter((answer) => answer?.data || answer?.error).length;
-  let phrase, busy = false;
+  const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
+  const named = linked.some(holds) ? linked.filter(holds) : linked;
+  const wallets = named.reduce((sum, c) => sum + c.wallets.length, 0);
+  const ownBack = outcomes[0]!.back, box = (name: string, usual: number, value?: number | string | null): Box => ({ name, usual, value: value ?? undefined, none: value === null ? NOT_CHECKED : undefined });
+  const boxes = [
+    box('Pool', usual.token, token.data ? short(token.data.liquidity.tvlUsd) : token.error && null),
+    box('Your exit', usual.curve, ownBack),
+    // As many as the verdict will name.
+    box('Linked wallets', usual.clusters, wallets ? String(wallets) : m.counted && !m.partial ? 'none' : m.counted || clusters.error ? null : undefined),
+  ];
+  let phrase, busy = false, form = false;
   if (noAnswer) phrase = limited ? said('too many checks', 'Too many requests came at once. Try again in a minute.')
     : said('the pool didn’t answer', 'So we can’t say how much comes back. No number is better than a wrong one.');
   else if (!unsellable && m.noMarket) phrase = said('no exit market', curve.error!.message);
   else if (unsellable && verdict && amountUsd === null) phrase = said(`${inPen(0)} back`, 'Sales are blocked.');
-  else if (!gesture || amountUsd === null) {
-    const why = lost ?? (!custom ? (answer.shown === 'linked' && gap) || answer.reason
-      : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined);
-    busy = !verdict || waiting || asking;
-    phrase = !busy ? said('we can’t tell', why || OUT_OF_RANGE) : (
-      <Writing answer={`loading ${coinType} ${loading}`}>
-        <Verdict title={asked} say={loading} reason={meanwhile} busy done={got / 4} long={long} />
-      </Writing>
-    );
-  } else {
-    phrase = (
-      <Verdict title={title} amount={amountUsd} back={sum!} atMost={atMost} state={gesture} onAmount={edit} live long={long}
-        breakEven={buying && sum! > 0 ? (amountUsd / sum! - 1) * 100 : 0}
-        reason={<>{story}.{sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
-    );
+  else {
+    busy = (!gesture || amountUsd === null) && (!verdict || waiting || asking);
+    form = (busy || (!unsellable && !!verdict?.preliminary)) && boxes.some(({ value, none }) => value === undefined && none === undefined);
+    if (busy || (gesture && amountUsd !== null)) {
+      // The wait and the answer are the same page. The phrase stays until the answer, the boxes say how far the check is.
+      // Without them (one more quote for a check that is complete) the line runs under the phrase.
+      const wait = { say: 'reading the pool', ...(form ? { next: 'Pool depth first, then the wallets.' } : { line: { usual: [usual.quote], got: Number(!busy) } }) };
+      phrase = (
+        <Verdict title={title} amount={amountUsd ?? undefined} back={busy ? undefined : sum!} atMost={!busy && atMost} state={gesture} onAmount={edit} live long={long} wait={wait}
+          breakEven={!buying || unsellable ? 0 : busy ? null : sum! > 0 ? (amountUsd! / sum! - 1) * 100 : 0}
+          reason={<>{story}.{!busy && sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
+      );
+    } else {
+      const why = lost ?? (!custom ? (answer.shown === 'linked' && gap) || answer.reason
+        : scenario?.stamp ? NO_QUEUE_QUOTE : events.some((e) => Number.isNaN(e.tokens)) ? NO_DECIMALS : undefined);
+      phrase = said('we can’t tell', why || OUT_OF_RANGE);
+    }
   }
 
   const whyNot = (id: string | number) => {
@@ -231,14 +262,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
 
   const key = busy ? null : [coinType, buying ? 'buying' : 'holding', amountUsd === null ? '' : usd(amountUsd), planText(plan)].join(' ');
 
+  const quick = drawn === sellersIn;
   const word = verdict && (dead ? 'No way out' : BADGES[verdict.level].word);
   // INVALID_INPUT means the clusters are not analysed yet: the curve answers for now.
   const quote = (answerFor(state, state.amountUsd, m.x) ?? answerFor(state, state.amountUsd, m.base))?.error;
   const quoteError = buying && !unsellable && quote?.code !== 'INVALID_INPUT' ? quote?.message : undefined;
-  const group = largestLinked(m.counted);
-  const linked = m.partial ? m.counted!.clusters.filter((c) => c.kind === 'linked') : group ? [group] : [];
-  const named = linked.some(holds) ? linked.filter(holds) : linked;
-  const wallets = named.reduce((sum, c) => sum + c.wallets.length, 0);
   const sold = !m.partial && !named.some(holds);
   const ifFirst = verdict?.level === 'solid' ? m.creator : undefined;
   /** The phrase already has this amount, so show the fact behind it instead. */
@@ -276,12 +304,16 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         </Notice>
       )}
       <div className={cx('check', planOpen && 'is-fixing', old && 'old')}>
-        <Writing className="main" answer={key && `phrase ${key} ${gesture ? backText(sum!, atMost) : ''}`} still={still} budgetMs={opened ? penMs.change : penMs.phrase}>
-          {phrase}
+        <div className="main">
+          <Writing answer={key ? `phrase ${key} ${gesture ? backText(sum!, atMost) : ''}` : `reading ${coinType}`} waits={busy} keep still={still}
+            cssMs={busy ? phraseMs : undefined} budgetMs={quick ? penMs.change : penMs.phrase}>
+            {phrase}
+          </Writing>
           <div className="under">
+            {form && <Boxes answer={`boxes ${coinType} ${usdSmall(state.amountUsd)}`} items={boxes} still={still} />}
             {!noAnswer && (
               <p className="level print-text" role="status" aria-label="Verdict">
-                {!verdict ? '\u00a0' : <>
+                {!verdict ? '\u00a0' : form ? <><b>{word}.</b>{verdict.preliminary && ' Preliminary: still checking linked wallets.'}</> : <>
                   {ifFirst ? <><b>{word} if you sell first.</b>{` The creator holds ${sharePct(ifFirst.supplyPct)} of supply${m.sellers?.groups[ifFirst.id]?.usd == null ? ', and we could not check their sale' : ''}.`}</>
                     : <><b>{word}.</b>{because(verdict)}</>}
                   {verdict.preliminary && ' Preliminary: still checking linked wallets.'}
@@ -298,9 +330,8 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 {[estimate && 'Estimate', worst && (worst.sum!.usd === sum || worstText === backText(sum!, atMost) ? 'This is the worst case' : `Worst case ${worstText} if ${worstIf}`)].filter(Boolean).join(DOT)}
               </p>
             )}
-            {(!verdict || waiting) && <p className="fine">{'\u00a0'}</p>}
           </div>
-        </Writing>
+        </div>
         {dead && !busy ? (
           <section className="outs" aria-label="What to do">
             <h2 className="print-row outs-head">What to do</h2>
@@ -316,8 +347,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
                 onChange={(on) => toggle(on.find((id) => !ids.includes(id)) ?? ids.find((id) => !on.includes(id))!)} />
               <p className="own-hint fine">Slide the black tags to change the time</p>
             </> : <>
-              <Writing answer={key && `outcome ${coinType} ${value}`} still={still} budgetMs={penMs.change}>
-                <ScenarioList label="Outcomes" items={outcomes} value={value} onChange={pick} />
+              <Writing answer={sums.length ? `outcome ${coinType} ${value} ${sums.join()}` : null} keep still={still}
+                budgetMs={quick ? penMs.change : penMs.rows}>
+                <ScenarioList label="Outcomes" items={listed} value={value} onChange={pick} />
               </Writing>
               {(causes || again) && (
                 <p className="fine outs-why">
@@ -342,9 +374,10 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
             })} />
         )}
         {!noSums && <div className="wide beside" ref={chart}>
-          <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setOpened(true)}
-            budgetMs={opened ? penMs.change : penMs.chart} afterMs={opened ? 0 : penMs.chartAfter}>
+          <Writing answer={key && scenario ? `chart ${key}` : null} still={still} onDone={() => setDrawn(sellersIn)}
+            budgetMs={quick ? penMs.change : penMs.chart} afterMs={quick ? 0 : penMs.chartAfter}>
             <WhatIfChart liquidity={token.data?.liquidity ?? (token.error && null)} curves={m.curves} scenario={scenario ?? (busy ? undefined : null)}
+              range={prices.length ? [Math.min(...prices), Math.max(...prices)] : undefined}
               events={all} at={plan.at} sellAt={plan.sellAt} holding={!buying} onDrop={toggle}
               onMove={mine && ((id, step) => {
                 setStill(true);

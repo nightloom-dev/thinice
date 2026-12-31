@@ -49,6 +49,12 @@ const main = (markup: string) => text(markup.match(/<div class="main">.*?(?=<(?:
 const level = (markup: string) => text(markup.match(/<p class="level.*?<\/p>/)![0]);
 const ways = (markup: string) => [...markup.matchAll(/<(div|button)[^>]*class="ti-scenario print-row"([^>]*)><span>(.*?)<\/span>(.*?)<\/\1>/g)]
   .map(([, , attrs, name, sum]) => ({ name: name!, sum: text(sum!), on: attrs!.includes('aria-pressed="true"') }));
+/** The rows about sellers. An amount or "Not checked"; a note in print when there is no such seller. */
+const sellersOf = (markup: string) => ways(markup).filter((o) => /wallets|sellers|holder|creator sells/.test(o.name));
+const NOTES = ['None found', 'Already sold', 'No others', 'Not in this pool', 'See above'];
+/** The rows that have an amount or wait for one. */
+const sums = (markup: string) => ways(markup).filter((o) => !NOTES.includes(o.sum));
+const boxes = (markup: string) => [...markup.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value]) => ({ name: name!, value: text(value!), line: value!.includes('ti-progress') && !value!.includes('data-got') }));
 const fact = (markup: string, name: string) => markup.split('<div class="ti-fact">').find((row) => row.includes(`>${name}</span>`))!;
 const down = { error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Data source is unavailable' } } as const;
 const noMarket = { error: { code: 'NO_MARKET', message: 'No market for this coin' } } as const;
@@ -104,6 +110,89 @@ test('order of the layout blocks', () => {
   expect(markup).not.toContain('Claims in the post');
 });
 
+describe('the form: the page of the answer before the answer', () => {
+  /** What is written in the boxes, "line": the pen is there now. */
+  const form = (part: Partial<ScreenState>) => boxes(render(part)).map(({ value, line }) => (line ? 'line' : value));
+  const mine = usd(curve.sell.length ? model(state()).ownUsd! : NaN);
+
+  test('what has come is written, the line of the pen is in the first empty box only', () => {
+    expect(boxes(render({ token: {}, curve: {}, clusters: {} })).map(({ name }) => name)).toEqual(['Pool', 'Your exit', 'Linked wallets']);
+    expect(form({ token: {}, curve: {}, clusters: {} })).toEqual(['line', '', '']);
+    expect(form({ curve: {}, clusters: {} })).toEqual(['$120K', 'line', '']);
+    expect(form({ clusters: {} })).toEqual(['$120K', mine, 'line']);
+    // As many wallets as the verdict will name: the largest group.
+    expect(form({ curve: {} })).toEqual(['$120K', 'line', '3']);
+    const { clusters: [group], ...others } = report(coins(1_000_000));
+    expect(form({ curve: {}, clusters: { data: { ...others, clusters: [group!, { ...group!, id: 'g2', wallets: ['0xe1', '0xe2'], supplyPct: 0.1 }] } } })).toEqual(['$120K', 'line', '3']);
+    expect(form({ curve: {}, clusters: { data: NONE } })).toEqual(['$120K', 'line', 'none']);
+    // How deep the pool is comes with the coin, so the exit waits for it.
+    expect(form({ token: {}, clusters: {} })).toEqual(['line', '', '']);
+    // The last answer: the form becomes the page of the answer.
+    expect(form({})).toEqual([]);
+  });
+
+  test("what failed is 'Not checked', the pen goes on to the next box", () => {
+    expect(form({ token: down, curve: {}, clusters: {} })).toEqual(['Not checked', 'line', '']);
+    expect(form({ curve: {}, clusters: down })).toEqual(['$120K', 'line', 'Not checked']);
+    const { check, ...rest } = NONE;
+    expect(form({ curve: {}, clusters: { data: { ...rest, check: { ...check, status: 'unknown' } } } })).toEqual(['$120K', 'line', 'Not checked']);
+  });
+
+  test('something can be said before the wallets: the amount is there, under the boxes the word of the verdict and that it is preliminary', () => {
+    const markup = render({ clusters: {} });
+    expect(main(markup)).toMatch(/\$\d+ back −\d+% if price returns to where it was before you bought and you sell first\. To break even, the price has to rise \d+%/);
+    expect(level(markup)).toMatch(/^(Danger|Thin ice)\. Preliminary: still checking linked wallets\.$/);
+    expect(level(render())).not.toContain('Preliminary');
+  });
+
+  test('the answer does not depend on what is still awaited: no form', () => {
+    for (const part of [trap(), { curve: noMarket }, { curve: down }]) expect(form({ ...part, clusters: {} })).toEqual([]);
+  });
+
+  test('the numbers that are missing have an empty line in their place, and no screen reader reads them out', () => {
+    const markup = render({ token: {}, curve: {}, clusters: {} });
+    const [lead] = markup.match(/<div class="print-lead".*?<\/div>/)!;
+    expect(lead).toContain('aria-hidden="true"');
+    expect(lead.match(/class="ti-blank/g)).toHaveLength(2);
+    expect(text(lead)).toMatch(/^\s*if price returns to where it was before you bought and you sell first\. To break even, the price has to rise\s*$/);
+    // Every number is there with the answer.
+    expect(render()).not.toContain('ti-blank');
+  });
+
+  test('a value never leaves its box: it gets smaller there', () => {
+    const css = readFileSync('components/ink/system.css', 'utf8'), pen = fontWidth('public/fonts/nanum-pen.ttf');
+    expect(css).toMatch(/^\.ti-found \.ti-pen \{ font-size: min\(40px, calc\(100cqw \/ var\(--n\)\)\);/m);
+    const wide = render({ clusters: {}, amountUsd: 20_000 }).match(/<span class="ti-found"><span class="ti-pen pen-value" [^>]*style="--n:([\d.]+)">(.*?)<\/span>/g)!;
+    expect(wide).toHaveLength(2);
+    for (const box of wide) expect(Number(box.match(/--n:([\d.]+)/)![1])).toBeGreaterThanOrEqual(pen(text(box).trim()));
+  });
+
+  test('the names of the boxes fit next to each other on the narrowest phone', () => {
+    const css = readFileSync('components/ink/system.css', 'utf8');
+    const [, gap, size, tight] = css.match(/^@media \(max-width: 640px\) \{ \.ti-boxes \{ gap: 0 (\d+)px; font-size: (\d+)px; letter-spacing: -(\.\d+)em; \} \}/m)!;
+    const names = boxes(render({ clusters: {} })).map(({ name }) => (print(name) - name.length * Number(tight)) * Number(size));
+    expect(names.reduce((sum, width) => sum + width, 2 * Number(gap))).toBeLessThanOrEqual(280);
+  });
+});
+
+describe('the scale of the chart', () => {
+  // The amount ruler below has strokes of the same colour.
+  const candles = (markup: string) => [...markup.match(/class="ti-chart print-base".*?<\/svg>/)![0].matchAll(/class="ti-candle[^"]*" d="(.*?)"/g)].map(([, d]) => d);
+
+  const { liquidity, ...rest } = lofi.token!.data!;
+  const priced = { ...lofi, token: { data: { ...rest, liquidity: { ...liquidity, candles: [1, 1.1, 0.9, 1].map((close, i) => ({ at: `2026-12-24T0${i}:00:00Z`, open: 1, high: 1.1, low: 0.9, close })) } } } };
+
+  test('nothing is drawn while the prices of the outcomes are unknown: it would move with the answer', () => {
+    expect(candles(render({ ...priced, curve: {}, wider: undefined })).join('')).toBe('');
+    expect(candles(render(priced)).join('')).not.toBe('');
+  });
+
+  test('there is room for every outcome at once: another one does not move the candles', () => {
+    const before = candles(render(priced));
+    for (const outcome of ['you', 'linked', 'all', 1] as const) expect(candles(render({ ...priced, outcome }))).toEqual(before);
+  });
+});
+
 describe('fact rows', () => {
   test('all are closed, the explanation is visible at once', () => {
     const markup = render();
@@ -141,7 +230,7 @@ describe('amounts and ticks of the rows', () => {
     const data = { ...two(), largestHolder: { address: '0xbig', tokens: coins(2_000_000), supplyPct: 2 } };
     const { sellers } = model(state({ clusters: { data }, wider: { data: curve } }));
     expect(sellers).toMatchObject({ groups: { g1: { usd: back(4_000_000) }, g2: { usd: back(3_000_000) } }, holder: { usd: back(2_000_000) } });
-    expect(ways(render({ clusters: { data }, token: { data: noDecimals() } })).slice(1, 5).map((o) => o.sum)).toEqual(Array(4).fill('Not checked'));
+    expect(ways(render({ clusters: { data }, token: { data: noDecimals() } })).filter((o) => !/^(You|SUI)/.test(o.name)).map((o) => o.sum)).toEqual(Array(4).fill('Not checked'));
   });
 
   test('Pool: the depth is fine but the volume is dangerous: no tick', () => {
@@ -243,11 +332,11 @@ test('claims from the post: explanations follow the token response, as on /post,
 test('clusters are still loading: the amount and a preliminary verdict are already there', () => {
   const markup = render({ clusters: {} });
   expect(main(markup)).toContain('$967 back');
-  expect(level(markup)).toMatch(/^Thin ice\. Your sale lowers the price by [\d.]+%, .* Preliminary: still checking linked wallets\.$/);
+  expect(level(markup)).toBe('Thin ice. Preliminary: still checking linked wallets.');
   // The seller rows are there before the response, empty and not "Not checked".
-  expect(ways(markup).slice(0, 4)).toEqual([
-    { name: 'You sell first', sum: '$967', on: true }, { name: 'Linked wallets sell first', sum: '', on: false },
-    { name: 'Largest holder sells first', sum: '', on: false }, { name: 'All big sellers sell first', sum: '', on: false },
+  expect(ways(markup).map((o) => [o.name, o.sum.replace(/^\$\d+$/, '$'), o.on])).toEqual([
+    ['You sell first', '$', true], ['Linked wallets sell first', '', false], ['All big sellers sell first', '', false],
+    ['1% of supply sells', '$', false], ['SUI falls 10%', '$', false], ['Largest holder sells first', '', false],
   ]);
   expect(model(state({ clusters: {} })).outcomes.map((o) => o.id)).toEqual(['you']);
 });
@@ -301,7 +390,7 @@ describe('failure of one route does not break the others', () => {
     expect(main(markup)).toContain('$100 back');
     expect(level(markup)).toContain('Linked wallets are not fully checked');
     expect(level(markup)).not.toContain('still checking');
-    expect(ways(markup).slice(1, 4).map((o) => o.sum)).toEqual(Array(3).fill('Not checked'));
+    expect(sellersOf(markup).map((o) => o.sum)).toEqual(Array(3).fill('Not checked'));
   });
   test('no market: it says so, and this is not a source failure', () => {
     const markup = render({ curve: { error: { code: 'NO_MARKET', message: 'No market for this coin' } } });
@@ -413,8 +502,8 @@ describe('four outcomes', () => {
     expect(m.x).toEqual({ source: 'preset', supplyPct: 1 });
     expect(m.outcomes.map((o) => o.id)).toEqual(['you', 1]);
     const markup = render({ clusters: { data: NONE }, outcome: 1 });
-    expect(ways(markup).map((o) => o.name)).toEqual(['You sell first', '1% of supply sells', 'SUI falls 10%']);
-    expect(ways(markup)[1]).toMatchObject({ on: true, sum: usd(sumOf(m, 1)!) });
+    expect(sums(markup).map((o) => o.name)).toEqual(['You sell first', '1% of supply sells', 'SUI falls 10%']);
+    expect(sums(markup)[1]).toMatchObject({ on: true, sum: usd(sumOf(m, 1)!) });
     expect(main(markup)).toContain('and 1% of supply sells first');
     expect(text(fact(markup, 'Holders'))).toContain('no links found');
   });
@@ -429,12 +518,13 @@ describe('four outcomes', () => {
   });
 
   test("the curve is still on its way: empty rows, not 'Not checked'; a curve error is a reason, not waiting", () => {
-    for (const [part, said] of [[{ curve: {} }, 'selling it on paper'], [{ curve: {}, token: {} }, 'reading the pool']] as const) {
+    // The curve before the token: how deep the pool is comes with the token, so these numbers wait too.
+    for (const part of [{ curve: {} }, { curve: {}, token: {} }, { token: {} }]) {
       const markup = render(part);
-      expect(main(markup)).toContain(said);
-      expect(ways(markup).map((o) => o.sum).join('')).toBe('');
+      expect(main(markup)).toContain('reading the pool');
+      expect(sums(markup).map((o) => o.sum).join('')).toBe('');
     }
-    const failed = ways(render({ curve: down }));
+    const failed = sums(render({ curve: down }));
     expect(failed.length).toBeGreaterThan(1);
     expect(new Set(failed.map((o) => o.sum))).toEqual(new Set(['Not checked']));
   });
@@ -492,12 +582,13 @@ describe('four outcomes', () => {
     expect(model(state({ clusters: { data: { ...one, largestHolder: { ...holder, tokens: part } } } })).recurve).toBe(true);
   });
 
-  test("no seller, no outcome for it; the check did not pass: 'no links found' is not said", () => {
+  test("no seller: the row keeps its place and says so, it has no amount; the check did not pass: 'none found' is not said", () => {
     const names = (clusters: ClusterReport) => ways(render({ clusters: { data: clusters } })).map((o) => o.name);
-    expect(names(NONE)).toEqual(['You sell first', '1% of supply sells', 'SUI falls 10%']);
-    expect(names(both)).toEqual(['You sell first', 'Linked wallets sell 0.8%', 'Largest holder sells 0.05%', 'All big sellers sell 0.85%', '1% of supply sells', 'SUI falls 10%']);
+    expect(names(NONE)).toEqual(['You sell first', 'Linked wallets sell first', 'All big sellers sell first', '1% of supply sells', 'SUI falls 10%']);
+    expect(names(both)).toEqual(['You sell first', 'Linked wallets sell 0.8%', 'All big sellers sell 0.85%', '1% of supply sells', 'SUI falls 10%', 'Largest holder sells 0.05%']);
     const failed = { ...NONE, check: { ...NONE.check, status: 'unknown' as const } };
-    expect(text(render({ clusters: { data: failed } }))).not.toContain('no links found');
+    expect(sellersOf(render({ clusters: { data: failed } })).map((o) => o.sum)).toEqual(['Not checked', 'Not checked']);
+    expect(text(render({ clusters: { data: failed } }))).not.toMatch(/no links found|none found/i);
     expect(text(fact(render({ clusters: { data: failed } }), 'Holders'))).toContain('Not checked');
   });
 });
@@ -645,12 +736,13 @@ describe('the amount is not on the curve', () => {
   test("before the response it is regular waiting: no 'we can’t tell', no 'Not checked' and no verdict", () => {
     for (const part of [{}, { base: { amountUsd, x: group } }, { curve: short, amountUsd: 20_000, moving: true }]) {
       const markup = render({ amountUsd, ...part });
-      expect(main(markup)).toContain('selling it on paper');
+      expect(main(markup)).toContain('reading the pool');
       expect(main(markup)).not.toMatch(/can’t tell|exact quote/);
       expect(level(markup).trim()).toBe('');
-      expect(ways(markup).map((o) => o.sum.trim())).toEqual(ways(markup).map(() => ''));
+      expect(sums(markup).map((o) => o.sum.trim())).toEqual(sums(markup).map(() => ''));
+      // The wallets are known, and the line runs under what the quote is for.
+      expect(boxes(markup)).toEqual([{ name: 'Pool', value: '$120K', line: false }, { name: 'Your exit', value: '', line: true }, { name: 'Linked wallets', value: '3', line: false }]);
     }
-    expect(main(render({ amountUsd, clusters: {} }))).toContain('reading the holders');
   });
 
   test("the response arrived: the amount and the verdict; a failure: 'we can’t tell' with a reason", () => {
@@ -681,10 +773,12 @@ describe('the amount is not on the curve', () => {
     expect(on).not.toContain('Try again');
   });
 
-  test('another outcome was selected: only its amount waits, the verdict stays', () => {
+  test('another outcome was selected: only its amount waits, with the line under the phrase; the verdict stays, there is nothing left for the boxes', () => {
     const markup = render({ amountUsd, outcome: 0.5, base: quote(group) });
-    expect(main(markup)).toContain('selling it on paper');
-    expect(level(markup)).toContain('Danger');
+    expect(main(markup)).toContain('reading the pool');
+    expect([boxes(markup), markup.match(/ti-progress/g)]).toEqual([[], ['ti-progress']]);
+    expect(level(markup)).toMatch(/^Danger\. .*\.$/);
+    expect(level(markup)).toBe(level(render({ amountUsd, base: quote(group), outcome: 'you' })));
     expect(ways(markup)[0]!.sum).toBe('$9,000');
   });
 
@@ -817,7 +911,7 @@ describe('wallets are not fully checked', () => {
       const quote = { amountUsd: 1_000, x: model(state({ clusters: { data } })).base, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } };
       for (const part of [{}, { base: quote }, { outcome: 'linked' as const }, { outcome: 'all' as const }]) {
         const markup = render({ clusters: { data }, ...part });
-        const [you, linked, holder, all] = ways(markup);
+        const [you, linked, all, , sui, holder] = ways(markup);
         // The share covers only the found ones: the phrase says it, the row does not have it.
         expect([you, linked, holder, all].map((o) => o!.name)).toEqual(['You sell first', found ? 'Linked wallets sell' : 'Linked wallets sell first',
           'Largest holder sells 0.4%', 'Big sellers sell']);
@@ -825,12 +919,12 @@ describe('wallets are not fully checked', () => {
         expect(linked!.sum).toMatch(found ? /^under \$\d+$/ : /^Not checked$/);
         expect(holder!.sum).toMatch(/^\$\d+$/);
         expect(all!.sum).toMatch(/^under \$\d+$/);
-        if (!found) expect(markup.split('Linked wallets sell first</span>')[1]!.split('</button>')[0]).not.toContain('<svg');
+        if (!found) expect(markup.split('Linked wallets sell first</span>')[1]!.split('</div>')[0]).not.toContain('<svg');
         // Only what has an amount can be selected; "SUI falls 10%" does not depend on the selection.
         const on = 'outcome' in part && (part.outcome === 'all' || found) ? part.outcome! : 'you';
         expect(ways(markup).filter((o) => o.on)).toEqual([{ you, linked, all }[on]]);
         expect(main(markup)).toContain({ you: 'and you sell first.', linked: 'and linked wallets we found sell their 0.8% of supply first.', all: `and all big sellers we found sell their ${found ? 1.2 : 0.4}% of supply first.` }[on]);
-        expect(ways(markup).at(-1)!.sum).toMatch(/^\$8\d\d$/);
+        expect([sui!.name, sui!.sum]).toEqual(['SUI falls 10%', expect.stringMatching(/^\$8\d\d$/)]);
         // The worst outcome is named only when all of them have an amount.
         expect(/worst case/i.test(main(markup))).toBe(found);
       }
@@ -857,7 +951,7 @@ describe('wallets are not fully checked', () => {
       }
     }
     // The names do not depend on the share: they have neither "0.8%+" nor "under 0.01%".
-    expect([...seen]).toEqual(['You sell first', 'Linked wallets sell', 'Largest holder sells 0.4%', 'Big sellers sell', '1% of supply sells', 'SUI falls 10%']);
+    expect([...seen]).toEqual(['You sell first', 'Linked wallets sell', 'Big sellers sell', '1% of supply sells', 'SUI falls 10%', 'Largest holder sells 0.4%']);
   });
 
   test('a bound does not soften the verdict and does not add a tick', () => {
@@ -915,11 +1009,12 @@ describe('wallets are not fully checked', () => {
   });
 });
 
-test("the linked group sold everything, like US: no row, the outcome is 'You sell first', the holder makes the queue", () => {
+test("the linked group sold everything, like US: the row says so, the outcome is 'You sell first', the holder makes the queue", () => {
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
   const sold = { data: { ...report('0'), largestHolder: holder } };
   const markup = render({ clusters: sold, outcome: 'linked' });
-  expect(ways(markup).slice(0, 3).map((o) => [o.name, o.on])).toEqual([['You sell first', true], ['Largest holder sells 0.4%', false], ['1% of supply sells', false]]);
+  expect(sums(markup).map((o) => [o.name, o.on])).toEqual([['You sell first', true], ['1% of supply sells', false], ['SUI falls 10%', false], ['Largest holder sells 0.4%', false]]);
+  expect(sellersOf(markup).slice(0, 2)).toEqual([{ name: 'Linked wallets sell first', sum: 'Already sold', on: false }, { name: 'All big sellers sell first', sum: 'No others', on: false }]);
   expect(model(state({ clusters: sold })).base).toEqual({ source: 'holder' });
   expect(model(state({ clusters: { data: report('0') } })).base).toEqual({ source: 'preset', supplyPct: 1 });
 });
@@ -927,7 +1022,7 @@ test("the linked group sold everything, like US: no row, the outcome is 'You sel
 describe("'Worst case' is the smallest amount of the list on the right", () => {
   const holder = { address: '0xbig', tokens: coins(500_000), supplyPct: 0.4 };
   const group = report(coins(1_000_000)), both = { ...group, largestHolder: holder };
-  const lowest = (markup: string) => Math.min(...ways(markup).map(({ sum }) => Number(sum.replace(/\D/g, ''))));
+  const lowest = (markup: string) => Math.min(...sums(markup).map(({ sum }) => Number(sum.replace(/\D/g, ''))));
   const sumIn = (markup: string, name: string) => ways(markup).find((o) => o.name === name)!.sum;
 
   test('the condition is in the words of the row: who sells earlier', () => {
@@ -969,7 +1064,7 @@ describe("'Worst case' is the smallest amount of the list on the right", () => {
 
   test('under a dollar the worst is the smallest in cents, not the top row', () => {
     const cheap: CurveResponse = { ...curve, sell: curve.sell.map((point) => ({ ...point, usd: point.usd / 2_000 })) };
-    const markup = render({ curve: { data: cheap }, outcome: 'you' }), rows = ways(markup);
+    const markup = render({ curve: { data: cheap }, outcome: 'you' }), rows = sums(markup);
     for (const { sum } of rows) expect(sum).toMatch(/^\$0\.\d\d$/);
     const least = rows.reduce((min, row) => (row.sum < min.sum ? row : min));
     expect(least.sum).not.toBe(rows[0]!.sum);
@@ -1169,6 +1264,9 @@ test('the space under the phrase fits the longest text exactly: an answer shifts
   const two = under(render({ clusters: { data: { ...group, clusters: [crowd(1_390, 16.69), crowd(120, 11.24)], check: { ...group.check, status: 'unknown' } } },
     base: { amountUsd: 1_000, x: { source: 'cluster', clusterId: 'g1390' }, data: { returnedUsd: 960, queueUsd: 2, stamp: curve.stamp } } }));
   expect(two.level).toBe('Danger. At least 1510 linked wallets hold 27.93% of supply, and not every wallet was checked.');
+  // The longest answer about a group: many wallets, a share with decimals and the price of their coins.
+  const known = (['linked', 'you', 'all'] as const).map((outcome) => under(render({ ...lofi, clusters: { data: { ...lofi.clusters!.data!, clusters: [{ ...lofi.clusters!.data!.clusters[0]!, wallets: Array.from({ length: 1_390 }, (_, n) => `0xb${n}`), supplyPct: 16.69 }] } }, wider: { data: whole }, outcome })));
+  expect(known[0]!.level).toBe('Danger. 1390 linked wallets hold 16.69% of supply, $328K on paper. Selling about $7.1K drops the price 20%.');
   // "Safe." with the creator's share: DEEP with all checks, at any amount and with any outcome.
   const safe = (['you', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => under(render({ ...safeDeep(), outcome, amountUsd }))));
   for (const s of safe) expect(s.level).toBe('Safe if you sell first. The creator holds 54.44% of supply.');
@@ -1178,11 +1276,11 @@ test('the space under the phrase fits the longest text exactly: an answer shifts
     .flatMap((data) => tokens.flatMap((data2) => (['you', 'linked', 'holder', 'all', 1] as const).flatMap((outcome) => [100, 1_000, 20_000].map((amountUsd) => {
       const markup = render({ clusters: { data }, wider: { data: curve }, token: { data: data2 }, outcome, amountUsd });
       return under(markup);
-    })))).concat(group390, two, safe);
+    })))).concat(group390, two, safe, known);
   expect(Math.max(...seen.map((s) => lines(s.fine, 16, 280)))).toBeLessThanOrEqual(3);
   // The column is the screen without 20 px margins; from 861 px the outcomes are next to it and the margins are 3.33%
   // of the screen. Besides phones, these are the edges of every rule.
-  for (const [screen, width] of [[320, 280], [328, 288], [344, 304], [345, 305], [360, 320], [375, 335], [376, 336], [377, 337], [390, 350], [430, 390], [445, 405], [460, 420], [500, 460], [519, 479], [520, 480], [533, 493], [861, 467.6], [874, 479.8], [875, 480.7]] as const) {
+  for (const [screen, width] of [[320, 280], [328, 288], [344, 304], [345, 305], [360, 320], [375, 335], [390, 350], [395, 355], [396, 356], [430, 390], [445, 405], [460, 420], [500, 460], [519, 479], [545, 505], [546, 506], [551, 511], [861, 467.6], [874, 479.8], [900, 504.1], [901, 505]] as const) {
     const held = rules.filter(({ on }) => on(screen)).at(-1)!.px;
     // The verdict is 18 px and at least two lines, the worst case is 16 px with 12 px above it, both with line-height
     // 1.35.
@@ -1273,10 +1371,10 @@ describe('map link and another coin', () => {
     expect(link({ amountUsd: 500, clusters: { data: { ...rest, clusters: [{ ...group!, id: 'c', kind: 'creator' }, group!, second] } }, wider: { data: curve } }))
       .toEqual([`/t/${encodeURIComponent(LOFI)}/map?amount=500`, 'Show the 3 linked wallets']);
     for (const clusters of [{ data: NONE }, { data: report(coins(1), 'creator') }, {}, down]) expect(link({ clusters })).toBeUndefined();
-    // The group sold everything: there is no outcome about it, and the link says why. On a phone it takes two lines:
+    // The group sold everything: there is no amount for it, and the link says why. On a phone it takes two lines:
     // the link wraps instead of being wider than the screen.
     expect(link({ clusters: { data: report('0') } })![1]).toBe('Show the 3 linked wallets, they hold nothing now');
-    expect(ways(render({ clusters: { data: report('0') } })).map((o) => o.name).join()).not.toContain('inked wallets');
+    expect(sellersOf(render({ clusters: { data: report('0') } })).map((o) => o.sum)).toEqual(['Already sold', 'None found']);
     expect(readFileSync('components/ink/screens.css', 'utf8')).toMatch(/\.own-open \+ \.map-open \{[^}]*width: fit-content/);
   });
 
@@ -1453,7 +1551,9 @@ describe('answer and reasons', () => {
     const rows = (part: Partial<ScreenState>) => ways(render(part)).map(({ name, sum }) => `${name}: ${sum}`);
     expect(rows(safeDeep())).toContain('The creator sells 54.44%: under $33');
     expect(rows(safeDeep()).join()).not.toContain('All big sellers');
-    expect(rows(safeDeep(4.99)).join()).not.toMatch(/creator sells|All big sellers/);
+    // A small share of the creator is no big seller.
+    expect(rows(safeDeep(4.99))).toContain('All big sellers sell first: None found');
+    expect(rows(safeDeep(4.99)).join()).not.toContain('creator sells');
     // There is an amount: the same name in the phrase and in "Worst case", and the verdict does not mention an
     // unchecked sale.
     const { clusters: [creator], ...rest } = report(coins(100_000), 'creator');
@@ -1666,10 +1766,11 @@ describe("'Holding' mode", () => {
     };
     const zero = /\$0(?![\d.])/;
     // Right after "Check again" everything is empty; then the rights arrived while the curve is still on its way.
-    for (const [part, waiting] of [[{ curve: {}, token: {}, clusters: {} }, 'reading the pool'], [{ curve: {} }, 'selling it on paper']] as const) {
+    for (const part of [{ curve: {}, token: {}, clusters: {} }, { curve: {} }]) {
       const { said, all } = phrase(part);
-      expect(said).toContain(`LOFI ${waiting}`);
-      expect(said).not.toMatch(/worth|Not checked/);
+      // An empty line in place of the amount, a pause for a screen reader.
+      expect(said).toMatch(/LOFI worth … reading the pool/);
+      expect(said).not.toContain('Not checked');
       expect(all).not.toMatch(zero);
     }
     const failed = phrase({ curve: down });
@@ -1742,10 +1843,10 @@ describe('the final word comes together with the phrase', () => {
   test('the curve is still on its way: the right side is the same as during any loading, the final word is nowhere', () => {
     for (const part of [{ ...trap(), curve: {} }, { token: { data: token('danger') }, curve: {} }]) {
       const markup = render(part);
-      expect(main(markup)).toContain('selling it on paper');
+      expect(main(markup)).toContain('reading the pool');
       expect(text(markup)).not.toMatch(VERDICT);
       expect(markup).not.toContain(', No way out"');       // nor in what the ruler says aloud
-      expect(ways(markup).slice(0, 4)).toEqual(ways(render({ curve: {} })));
+      expect(ways(markup).slice(0, 5)).toEqual(ways(render({ curve: {} })));
     }
   });
 

@@ -10,7 +10,7 @@ export class El extends EventTarget {
   attrs: Record<string, string> = {};
   data = '';
   vars: Record<string, string> = {};
-  style = { setProperty: (name: string, value: string) => { this.vars[name] = value; } };
+  style = { setProperty: (name: string, value: string) => { this.vars[name] = value; }, removeProperty: (name: string) => { delete this.vars[name]; } };
   constructor(public nodeName: string, public ownerDocument: unknown) { super(); }
   get clientWidth() { return (this.ownerDocument as Doc).width; }
   getBoundingClientRect() { return { top: (this.ownerDocument as Doc).top }; }
