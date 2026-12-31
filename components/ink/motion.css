@@ -31,11 +31,11 @@
 path:is([data-ink="strike"], [data-ink="ring"]) { --pace: cubic-bezier(.4, .15, .4, .95); }
 
 /* The wait (wait.tsx). The phrase comes after half a second: a quick answer would cut it off. The line grows for the whole
-   wait and gets slower and slower: three quarters of the way take as long as the answer usually does, and only an answer brings
-   it to the end. Its first stretch needs no script. */
+   wait and gets slower and slower: two thirds of the way take as long as the answer usually does, and only an answer brings it
+   to the end. Up to the first answer it needs no script. */
 .ti-busy > [data-ink] { --ink-at: .5s; --ink-for: .6s; }
 .ti-busy > .ti-progress { --late: .5s; }
-.ti-progress { --creep: cubic-bezier(.16, .8, .36, 1); }
+.ti-progress { --creep: cubic-bezier(.2, .45, .6, .8); --way: calc(var(--to) - var(--from)); }
 @media (prefers-reduced-motion: reduce) {
   .ti-progress { clip-path: inset(-1em 75% -1em -1em); }
   .ti-progress[data-got] { visibility: hidden; }
@@ -49,13 +49,18 @@ path:is([data-ink="strike"], [data-ink="ring"]) { --pace: cubic-bezier(.4, .15, 
   [data-writing="wait"] [data-ink] { animation-play-state: paused; }
   [data-nudge] { animation: ti-nudge .5s ease-in-out; }
   [data-fly] :is(.ti-ruler-tag, .ti-ruler-point) { animation: ti-fly .42s cubic-bezier(.25, .9, .3, 1); }
-  .ti-progress { clip-path: inset(-1em calc(100% - var(--to)) -1em -1em); animation: ti-wait calc(var(--usual) * 2.75) var(--creep) var(--late, .05s) backwards; }
+  .ti-progress { animation: ti-wait calc(var(--usual) * 16) var(--creep) var(--late, .05s) both; }
 }
 @keyframes ti-pen {
   from { --ink-p: 0; }
 }
+/* Every stretch takes four times as long as all before it. */
 @keyframes ti-wait {
   from { clip-path: inset(-1em calc(100% - var(--from)) -1em -1em); }
+  1.5625% { clip-path: inset(-1em calc(100% - var(--from) - .36 * var(--way)) -1em -1em); }
+  6.25% { clip-path: inset(-1em calc(100% - var(--from) - .66 * var(--way)) -1em -1em); }
+  25% { clip-path: inset(-1em calc(100% - var(--from) - .85 * var(--way)) -1em -1em); }
+  to { clip-path: inset(-1em calc(100% - var(--from) - .95 * var(--way)) -1em -1em); }
 }
 @keyframes ti-nudge {
   25% { transform: translateX(-6px); }

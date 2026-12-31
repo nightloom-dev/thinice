@@ -8,7 +8,7 @@ import { Early } from '../../components/early';
 import { useEarly, useQuery, warm } from '../../components/early/here';
 import { Page } from '../../components/early/page';
 import { onRouterTransitionStart } from '../../instrumentation-client';
-import { browser, type El } from './dom.ts';
+import { browser, El } from './dom.ts';
 
 const nav = vi.hoisted(() => ({
   path: '/check', query: '', loaded: [] as string[], paths: [] as string[], fails: false as unknown, fail: undefined as unknown as (error: Error) => void,
@@ -140,6 +140,28 @@ test('a wallet, and the query of an early page', async () => {
   expect(says().at(-1)).toBe('0xccc trades early over');   // the router still has the old query
   await arrive(`/w/${WALLET}?tab=trades`, <WalletPage address={WALLET} />);
   expect(says()).toEqual(['0xccc trades here']);
+});
+
+test('the other tab of a wallet before its page has come: it opens at once on the same page', async () => {
+  const { go, arrive, says } = site();
+  await go(`/w/${WALLET}`);
+  expect(says().at(-1)).toBe('0xccc - early over');
+  await go(`/w/${WALLET}?tab=trades`);
+  expect(says().at(-1)).toBe('0xccc trades early over');
+  await go(`/w/${WALLET}`);
+  expect(says().at(-1)).toBe('0xccc - early over');
+  await arrive(`/w/${WALLET}`, <WalletPage address={WALLET} />);
+  expect(says()).toEqual(['0xccc - here']);
+  expect([made, gone]).toEqual([['0xccc'], []]);
+});
+
+test('the keys scroll the early page: it takes the focus that the old page loses, and gives it back when it is the page itself', async () => {
+  const focus = vi.spyOn(El.prototype, 'focus'), { go, arrive, box } = site();
+  await go(link(COIN));
+  const page = box.childNodes.at(-1)!;
+  expect([tab.doc.activeElement === page, page.attrs.tabindex, focus.mock.calls]).toEqual([true, '-1', [[{ preventScroll: true }]]]);
+  await arrive(link(COIN), <TokenPage coinType={COIN} amountUsd={1_000} />);
+  expect([page.attrs.tabindex, focus.mock.calls.length]).toEqual([undefined, 1]);
 });
 
 test('from a coin to its map and back: a page of its own, the amount goes with it', async () => {

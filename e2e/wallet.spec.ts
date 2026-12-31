@@ -40,7 +40,8 @@ test("a wallet is a form: the coins are printed, then the pen fills in what come
   await page.goto(`/w/${WALLET}`);
   await expect(phrase(page)).toContainText("This wallet shows");
   await expect(phrase(page)).toContainText("reading the coins");
-  await expect(page.getByRole("row")).toHaveCount(6);
+  await expect(page.getByRole("row", { includeHidden: true })).toHaveCount(6);
+  await expect(page.getByRole("row")).toHaveCount(1);   // empty lines are not read out loud
   const start = await places(page);
 
   await say({ coins, unpriced });

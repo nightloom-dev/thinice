@@ -50,6 +50,42 @@ test("map: the list and the text keep their place while the wallets are looked f
   await stays();
 });
 
+/** How much of the line can be seen once its last animation has run for so many seconds. */
+const drawnAfter = (line: Locator, seconds: number[]) => line.evaluate((el, seconds) => {
+  const last = el.getAnimations().at(-1)!;
+  last.pause();
+  return seconds.map((s) => {
+    last.currentTime = s * 1_000;
+    return 100 - parseFloat(getComputedStyle(el).clipPath.split(" ")[1]!);
+  });
+}, seconds);
+
+test("a long wait: the line goes on growing, and leaves its end to the answer", async ({ page }) => {
+  await mockApi(page);
+  const [pools, wallets] = [await hold(page, "curve"), await hold(page, "clusters")];
+  await page.goto(mapUrl());
+  const line = await underlined(page, "looking for links between them");
+  await expect(line).toBeVisible();
+  // The pools take 2.5 seconds, the wallets 9: three and fifteen times as long. The first part ends at 30%.
+  const first = await drawnAfter(line, [1, 2.5, 8, 20, 38]);
+  expect(first).toEqual([...first].sort((a, b) => a - b));
+  expect([first[0]! > 5, first[3]! - first[2]! > 1, first[4]! - first[3]! > 1, first[4]! < 30]).toEqual([true, true, true, true]);
+  pools();
+  await expect.poll(() => line.evaluate((el) => el.getAnimations().length)).toBe(2);
+  const second = await drawnAfter(line, [0.12, 9, 30, 100]);
+  expect(second[0]).toBeCloseTo(30, 0);
+  expect([second[1]! > 70, second[2]! - second[1]! > 3, second[3]! - second[2]! > 3, second[3]! < 100]).toEqual([true, true, true, true]);
+  wallets();
+});
+
+test("the first part comes at once: the line starts with the phrase all the same", async ({ page }) => {
+  await mockApi(page);
+  await hold(page, "clusters");
+  await page.goto(mapUrl());
+  const line = await underlined(page, "looking for links between them");
+  await expect.poll(() => line.evaluate((el) => 100 - parseFloat(getComputedStyle(el).clipPath.split(" ")[1]!))).toBeGreaterThan(10);
+});
+
 test("a past trade: printed with empty lines, and the answer takes their place", async ({ page }) => {
   await mockApi(page, { trade: detailedTrade });
   const release = await hold(page, "trade");

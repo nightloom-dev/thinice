@@ -9,7 +9,7 @@ import { Holders } from '../../components/facts/holders.tsx';
 import { Simulation } from '../../components/facts/simulation.tsx';
 import { Pick } from '../../components/ink/forms.tsx';
 import { ScenarioList } from '../../components/ink/lists.tsx';
-import { Verdict } from '../../components/ink/text.tsx';
+import { printed, Verdict } from '../../components/ink/text.tsx';
 import { lastStep } from '../../components/ink/chart.tsx';
 import { withTheirs } from '../../components/ink/pen.ts';
 import recorded from '../fixtures/web/screens.json';
@@ -47,6 +47,8 @@ const render = (part: Partial<ScreenState> = {}, props: Partial<ComponentProps<t
  */
 const main = (markup: string) => text(markup.match(/<div class="main">.*?(?=<(?:div|section) class="outs")/)![0]);
 const level = (markup: string) => text(markup.match(/<p class="level.*?<\/p>/)![0]);
+/** The reason and the break-even under the amount. */
+const lead = (markup: string) => markup.match(/<div class="print-lead"[^>]*>(?:<div data-room.*?<\/div><\/div>)?.*?<\/div>/)![0];
 const ways = (markup: string) => [...markup.matchAll(/<(div|button)[^>]*class="ti-scenario print-row"([^>]*)><span>(.*?)<\/span>(.*?)<\/\1>/g)]
   .map(([, , attrs, name, sum]) => ({ name: name!, sum: text(sum!), on: attrs!.includes('aria-pressed="true"') }));
 /** The rows about sellers. An amount or "Not checked"; a note in print when there is no such seller. */
@@ -162,11 +164,14 @@ describe('the form: the page of the answer before the answer', () => {
   });
 
   test('the numbers that are missing have an empty line in their place, and no screen reader reads them out', () => {
-    const markup = render({ token: {}, curve: {}, clusters: {} });
-    const [lead] = markup.match(/<div class="print-lead".*?<\/div>/)!;
-    expect(lead).toContain('aria-hidden="true"');
-    expect(lead.match(/class="ti-blank/g)).toHaveLength(2);
-    expect(text(lead)).toMatch(/^\s*if price returns to where it was before you bought and you sell first\. To break even, the price has to rise\s*$/);
+    const markup = render({ token: {}, curve: {}, clusters: {} }), said = lead(markup);
+    expect(said).toContain('aria-hidden="true"');
+    expect(said.match(/class="ti-blank/g)).toHaveLength(2);
+    expect(text(said)).toMatch(/^\s*if price returns to where it was before you bought and you sell first\. To break even, the price has to rise\s*$/);
+    const silent = (part: Partial<ScreenState>) => [...render(part).matchAll(/<div( aria-hidden="true")?><dt>/g)].map(([, hidden]) => !!hidden);
+    expect(silent({ token: {}, curve: {}, clusters: {} })).toEqual([true, true, true]);
+    expect(silent({ token: down, curve: {}, clusters: {} })).toEqual([false, true, true]);
+    expect(silent({ clusters: {} })).toEqual([false, false, true]);
     // Every number is there with the answer.
     expect(render()).not.toContain('ti-blank');
   });
@@ -285,9 +290,8 @@ describe('«Fix this trade»', () => {
   });
 
   test('an open panel does not change the phrase: break-even stays in its place', () => {
-    const lead = (markup: string) => text(markup.match(/<div class="print-lead".*?<\/div>/)![0]);
-    expect(lead(render())).toMatch(/To break even, the price has to rise [\d.]+%$/);
-    expect(lead(render({ fixUsd: 500 }))).toBe(lead(render()));
+    expect(text(lead(render()))).toMatch(/To break even, the price has to rise [\d.]+%$/);
+    expect(text(lead(render({ fixUsd: 500 })))).toBe(text(lead(render())));
   });
 
   test('a closed panel is hidden but not unmounted, and does not follow the amount', () => {
@@ -1358,6 +1362,7 @@ test('space under the loss and break-even: any outcome fits at any loss', () => 
   const css = readFileSync('components/ink/screens.css', 'utf8');
   const rules = [...css.matchAll(/^(?:@container \(max-width: (\d+)px\) \{ )?main > \.check > \.main \.print-lead \{ min-height: calc\((\d) \* 1\.35em \+ 8px\)/gm)]
     .map(([, max, rows]) => ({ max: Number(max ?? Infinity), rows: Number(rows) }));
+  const own = Number(readFileSync('components/ink/system.css', 'utf8').match(/^@container \(max-width: (\d+)px\) \{ \.ti-verdict \.ti-even \.ti-nowrap \{ display: block; \} \}$/m)![1]);
   // The longest phrase is a holder without a full scan: "among analysed wallets".
   const stories = [...(['you', 'linked', 'holder', 'all', 1] as const).map((id) => outcomeText(id)), outcomeText('holder', true)]
     .flatMap((story) => [story, withTheirs(story, { pct: 16.67 }), ...(/linked|all big/.test(story) ? [withTheirs(story, { pct: 16.67, found: true })] : [])]);
@@ -1367,12 +1372,32 @@ test('space under the loss and break-even: any outcome fits at any loss', () => 
     // The loss is bold, the rise is in pen at 1.75 of the size and on the same line as the word "rise".
     const first = (line: string) => print(line) + (line.startsWith(loss!) ? bold(loss!) - print(loss!) : 0);
     const last = (line: string) => (line.endsWith('#') ? print(line.slice(0, -1) + `${rise} `) + pen(text(up!)) * 1.75 : print(line));
+    // On a phone the number has a line of its own.
+    const under = (width: number) => (width <= own ? lines(even!, 18, width) + lines('#', 18, width, last) : lines(`${even} #`, 18, width, last));
     return Array.from({ length: 621 }, (_, i) => 280 + i)
-      .filter((width) => lines(`${loss} ${reason}`, 18, width, first) + lines(`${even} #`, 18, width, last) > rules.filter(({ max }) => width <= max).at(-1)!.rows)
+      .filter((width) => lines(`${loss} ${reason}`, 18, width, first) + under(width) > rules.filter(({ max }) => width <= max).at(-1)!.rows)
       .map((width) => `${story} ${loss} ${width}`);
   }));
   expect(rules).toHaveLength(4);
   expect(short).toEqual([]);
+});
+
+test('the break-even does not move when the wallets come: the sentence above it has space for them from the start', () => {
+  const bold = fontWidth('public/fonts/besley-800.ttf'), group = report(coins(1_000_000));
+  const crowd = { ...group, clusters: [{ ...group.clusters[0]!, supplyPct: 16.69 }] };
+  const checks = [render({ token: {}, curve: {}, clusters: {} }), render({ clusters: {} }), render({ clusters: { data: NONE } }), render({ clusters: { data: crowd } }), render({ ...lofi, outcome: 1 })].map((markup) => {
+    const [, room, said, even] = /data-room="(.*?)"><div>(.*?)<\/div><\/div>(.*)/.exec(lead(markup))!;
+    expect(text(even!)).toMatch(/^To break even, the price has to rise/);
+    return { room, said: text(said!) };
+  });
+  expect(checks.map(({ said }) => said.replace(/^.* before you bought and /, ''))).toEqual([
+    'you sell first.', 'you sell first.', 'you sell first.', 'linked wallets sell their 16.69% of supply first.', '1% of supply sells first.']);
+  expect(new Set(checks.map(({ room }) => room))).toEqual(new Set(['−50% if price returns to where it was before you bought and linked wallets sell their 16.67% of supply first.']));
+  const width = (line: string) => { const [loss = ''] = line.match(/^−\d+%/) ?? []; return bold(loss) + print(line.slice(loss.length)); };
+  for (const { room, said } of checks) {
+    for (let box = 280; box <= 1_000; box++) expect([box, lines(said, 18, box, width) <= lines(room!, 18, box, width)]).toEqual([box, true]);
+  }
+  expect(text(lead(render(trap())))).toContain('A higher price changes nothing.');
 });
 
 test("'Fix this trade' and 'Share' wait for the amount, like 'Watch'", () => {
@@ -1854,6 +1879,16 @@ describe("'Holding' mode", () => {
     pick({ holding: Q }, onHolding)!('buying');
     expect(onHolding).toHaveBeenCalledExactlyOnceWith(undefined);
   });
+});
+
+test('the real name of a coin is not the one in its address: it takes the same line, and the headline stays as large', () => {
+  const headline = (symbol?: string) => {
+    const known = token(), data = symbol === undefined ? undefined : { ...known, rights: { ...known.rights, token: { ...known.rights.token, symbol } } };
+    return render({ token: { data }, curve: {}, wider: undefined }, { coinType: '0x8b::spring_sui::SPRING_SUI' }).match(/<h1.*?<br\/>/)![0];
+  };
+  const shape = (markup: string, name: string) => markup.replace(name, 'NAME').replace(`--n:${printed(`Buying ${name}`).toFixed(2)}`, '--n');
+  expect(shape(headline(), 'SPRING_SUI')).toContain('<h1 class="print-headline"><span class="one-line" style="--n">');
+  for (const symbol of ['sSUI', 'A NAME OF ALL THE LETTERS']) expect(shape(headline(symbol), symbol)).toBe(shape(headline(), 'SPRING_SUI'));
 });
 
 describe('the final word comes together with the phrase', () => {

@@ -56,15 +56,15 @@ function useWidth(text: string) {
   return { '--n': (ems + 0.1).toFixed(2) } as CSSProperties;
 }
 
-/** What the pen writes while the answer is awaited. next: the same for a screen reader, with what comes after it. */
+/** What the pen writes while the answer is awaited. next: for a screen reader, what comes after it. */
 export interface Wait { say: string; next?: string; line?: Awaited }
 /** gone: the answer has come, and the pen erases the phrase in its place. */
-function Waiting({ say, line, gone }: Wait & { gone: boolean }) {
+function Waiting({ say, line, gone, quiet }: Wait & { gone: boolean; quiet?: boolean }) {
   // Another phrase is another wait: its line starts anew.
   const [phrase, setPhrase] = useState(say);
   if (!gone && phrase !== say) setPhrase(say);
   return (
-    <Pen size="verdict" tilt className="ti-busy" style={useWidth(phrase)} ink={false}>
+    <Pen size="verdict" tilt className="ti-busy" style={useWidth(phrase)} ink={false} quiet={quiet}>
       <Word served={!gone}>{gone ? '' : say}</Word>
       {line && <Line key={phrase} {...line} />}
     </Pen>
@@ -95,18 +95,30 @@ const penSize = (amount: number, back: number, holds: boolean, atMost?: boolean)
 
 /** The words before a printed amount, and their width in em with the spaces around them. */
 const verbs = { for: 2.16, worth: 3.78, shows: 3.83 };
-/** The width of a printed amount in em, as if every digit were the widest one. */
-const printed = (amount: number) => [...usdSmall(amount)].reduce((ems, char) => ems + (char === '$' ? 0.69 : /\d/.test(char) ? 0.65 : 0.31), 0);
+const kinds = [
+  [/[ ,.:]/, 0.31], [/[ijltf]/, 0.42], [/[Isz_-]/, 0.55], [/[\dacegorv]/, 0.65], [/[$SJbdhknpquxy]/, 0.72],
+  [/[BCEFLPTYZ]/, 0.83], [/[ADGHKNOQRUVXw]/, 0.95], [/[Mm]/, 1.13],
+] as const;
+/**
+ * The width of the headline's print in em, as if every letter were the widest of its kind. The server and the browser get the
+ * same number: a line that is measured later changes its size in front of the reader.
+ */
+export const printed = (text: string) => [...text].reduce((ems, char) => ems + (kinds.find(([kind]) => kind.test(char))?.[1] ?? 1.3), 0);
+
+/** One line, however long the name in it is: its letters get smaller. The name comes with the answer and moves nothing. */
+export const OneLine = ({ text, children = text }: { text: string; children?: ReactNode }) => (
+  <span className="one-line" style={{ '--n': printed(text).toFixed(2) } as CSSProperties}>{children}</span>
+);
 
 type VerdictProps = {
   reason?: ReactNode;
-  /** null: not known yet. */
+  /** In percent. null: not known yet, Infinity: no price is high enough. */
   breakEven?: number | null;
   /** The amount is an upper bound. */
   atMost?: boolean;
   long?: boolean;
   as?: 'h1' | 'h2';
-  /** The longest that the text under the headline can get. Its space is kept, so an answer moves nothing below it. */
+  /** The longest reason there can be. Its space is kept, so an answer moves nothing below it. */
   room?: string;
   /** Also with the answer, so that the pen can erase the phrase. */
   wait?: Wait;
@@ -128,7 +140,7 @@ type VerdictProps = {
 
 export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', room, wait, ...p }: VerdictProps) {
   let answer;
-  const { amount, back, say } = p, known = amount !== undefined && back !== undefined;
+  const { amount, back, say } = p, known = amount !== undefined && back !== undefined, form = say === undefined && !!wait && !known;
   if (say !== undefined) answer = <>{p.title}<br />{wait && <Waiting {...wait} gone={say !== null} />}<Said>{say}</Said></>;
   else {
     const { title, action = 'Buying', token, verb = 'for', state = known ? iceState(amount, back, atMost) : undefined, onAmount, live } = p;
@@ -137,14 +149,14 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ro
     const said = known ? inPen(backText(back, atMost)) : '\u00a0';
     // Behind the printed amount the pen gets as small as it takes: from a line of its own it would push the page down.
     const fit = {
-      '--size': known ? penSize(amount, back, holds, atMost) : '1.8em', '--used': `${(verbs[verb] + printed(amount ?? 0)).toFixed(2)}em`,
+      '--size': known ? penSize(amount, back, holds, atMost) : '1.8em', '--used': `${(verbs[verb] + printed(usdSmall(amount ?? 0))).toFixed(2)}em`,
       '--n': (emsOf(said) + (known ? 0.62 * emsOf(' back') + (holds ? 0.66 : 0) : 0) + 0.05).toFixed(2),
     } as CSSProperties;
     const sum = onAmount && amount !== undefined ? <Sum value={amount} onChange={onAmount}>{struck}</Sum> : struck;
     answer = (
       <>
         {title ?? <>{action} {token}</>}{' '}<br />{verb}{' '}
-        {wait ? <span className="ti-shown">{sum}{' '}<Waiting {...wait} gone={known} /></span> : sum}{' '}
+        {wait ? <span className="ti-shown">{sum}{' '}<Waiting {...wait} gone={known} quiet={form && !wait.next} /></span> : sum}{' '}
         {/* Its line is there from the start, however many lines are above it. */}
         <Pen size="verdict" tilt ink={known} className="ti-answer" style={fit}>
           {said}{known && <Back />}{holds && <Tick />}
@@ -152,32 +164,31 @@ export function Verdict({ reason, breakEven = 0, long, atMost, as: As = 'h1', ro
       </>
     );
   }
-  const even = evenLine(breakEven, atMost), form = say === undefined && !!wait && !known;
-  const words = (
-    <>
-      {reason && say === undefined && <><b>{known ? lossText(back / amount - 1, atMost) : <Blank like="−50%" />}</b>{' '}</>}
-      {reason}
-      {even}
-    </>
-  );
+  const even = breakEven === Infinity ? <span className="ti-even">A higher price changes nothing.</span> : evenLine(breakEven, atMost);
+  const why = reason && <>{say === undefined && <><b>{known ? lossText(back / amount - 1, atMost) : <Blank like="−50%" />}</b>{' '}</>}{reason}</>;
   return (
     <div className="ti-verdict">
       <As className={cx('print-headline', (long ?? say !== undefined) && 'ti-long')}>{answer}</As>
       {(reason || even) && (
         // Read out loud, a sentence with empty lines makes no sense.
-        <div className="print-lead" data-room={room} role={say === null ? 'status' : undefined} aria-hidden={form || undefined}>{room ? <div>{words}</div> : words}</div>
+        <div className="print-lead" role={say === null ? 'status' : undefined} aria-hidden={form || undefined}>
+          {room ? <div data-room={room}><div>{why}</div></div> : why}
+          {even}
+        </div>
       )}
       {form && <p className="ti-sr" role="status">{wait.next ?? `${wait.say}…`}</p>}
     </div>
   );
 }
 
-export function Amount({ label, amount, back, atMost, state = iceState(amount, back, atMost) }: { label?: ReactNode; amount: number; back: number; atMost?: boolean; state?: Ice }) {
+/** back missing: not known yet, an empty line in its place. */
+export function Amount({ label, amount, back, atMost, state }: { label?: ReactNode; amount: number; back?: number; atMost?: boolean; state?: Ice }) {
+  const how = state ?? (back === undefined ? undefined : iceState(amount, back, atMost));
   return (
     <div className="ti-amount">
       {label && <p className="print-text">{label}</p>}
-      <p className="ti-amount-line print-amount"><Struck amountUsd={amount} state={state} />{state === 'holds' && <Tick />}</p>
-      <Pen as="p" size="amount">{inPen(backText(back, atMost))}<Back /></Pen>
+      <p className="ti-amount-line print-amount">{how ? <Struck amountUsd={amount} state={how} /> : <span className="ti-struck">{usdSmall(amount)}</span>}{how === 'holds' && <Tick />}</p>
+      <Pen as="p" size="amount">{back === undefined ? <Blank /> : <>{inPen(backText(back, atMost))}<Back /></>}</Pen>
     </div>
   );
 }

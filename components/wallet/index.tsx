@@ -2,8 +2,8 @@
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { WALLET_PERIODS_DAYS } from '../../lib/thresholds';
-import { useQuery } from '../early/here';
+import { SCREEN_STALE_MS, WALLET_PERIODS_DAYS } from '../../lib/thresholds';
+import { useQuery, wentBack } from '../early/here';
 import { Button, Field, Tabs } from '../ink/forms';
 import { cx, shortAddress } from '../ink/pen';
 import { Verdict } from '../ink/text';
@@ -69,15 +69,20 @@ export function Wallet({ address, own, tab, home, connect, onRetry, ...answer }:
             reason={<>{error.message}<br />So we can’t say how much of it comes back. No number is better than a wrong one.</>} />
           <div className="btns"><Button variant="primary" onClick={onRetry}>Try again</Button></div>
         </>
-      ) : id === 'hand' ? <Hand {...answer} address={address} own={own} /> : <Habits {...answer} days={days} own={own} onRetry={onRetry} />}
+      ) : id === 'hand' ? <Hand {...answer} address={address} own={own} onRetry={onRetry} /> : <Habits {...answer} days={days} own={own} onRetry={onRetry} />}
     </div>
   );
 }
 
+let last: { address: string; at: string; answer: Answer } | undefined;
+/** With "Back" the last answer is there at once: the page is as high as it was, so the browser finds the place. */
+const kept = (address?: string): Answer => (
+  last && wentBack() && last.address === address && Date.now() - Date.parse(last.at) < SCREEN_STALE_MS ? last.answer : {});
+
 /** address: missing while the browser restores the user's wallet, then the same page goes on. */
 export function WalletScreen({ address, tab, home = false }: { address?: string; tab?: string | string[]; home?: boolean }) {
   const { account } = useAccount();
-  const [answer, setAnswer] = useState<Answer>({});
+  const [answer, setAnswer] = useState(() => kept(address));
   const [attempt, setAttempt] = useState(0);
   const [asked, setAsked] = useState(address);
   if (asked !== address) {              // the user has switched the account: its sums must not stand under the new address
@@ -86,11 +91,13 @@ export function WalletScreen({ address, tab, home = false }: { address?: string;
   }
   useEffect(() => {
     let current = true;                 // a late answer of the previous attempt must not replace the new one
-    setAnswer({});
-    if (!address) return;
+    const before = attempt ? {} : kept(address);
+    setAnswer(before);
+    if (!address || before.report) return;
     void loadWallet(address, (next) => { if (current) setAnswer(next); });
     return () => { current = false; };
   }, [address, attempt]);
+  useEffect(() => { if (address && answer.report) last = { address, at: answer.report.stamp.at, answer }; }, [address, answer]);
   const hand = handOf(answer);
   const own = home || (!!account && !!address && normalizeSuiAddress(account) === normalizeSuiAddress(address));
   useOpened(address ? { what: own ? 'Your wallet' : 'Wallet', text: shortAddress(address), back: hand?.positions.length ? hand.handUsd : undefined, always: !own } : undefined);

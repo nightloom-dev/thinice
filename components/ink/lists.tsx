@@ -239,7 +239,8 @@ export function HoldingsTable({ rows, total = false, afterMs }: { rows: Holding[
         <thead>
           <tr>{['Coin', 'On paper', 'In hand', ...(why ? ['Why'] : [])].map((name) => <th key={name} scope="col">{name}</th>)}</tr>
         </thead>
-        <tbody>
+        {/* Rows without a name are the empty lines of the form. */}
+        <tbody aria-hidden={rows.every(({ token }) => !token.trim()) || undefined}>
           {rows.map((row) => {
             const { id, token, paperUsd, handUsd, why: reason, coins, waiting, room } = row;
             const none = waiting ? '\u00a0' : NOT_CHECKED;

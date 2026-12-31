@@ -11,7 +11,7 @@ import { Button, Pick, Triangle } from '../ink/forms.tsx';
 import { EventList, NOT_CHECKED, ScenarioList, type Scenario } from '../ink/lists.tsx';
 import { backText, cx, iceOf, inPen, percent, roundUsd, type Share, sharePct, usd, usdSmall, withTheirs } from '../ink/pen.ts';
 import { AmountRuler } from '../ink/ruler.tsx';
-import { Notice, Sum, Verdict } from '../ink/text.tsx';
+import { Notice, OneLine, Sum, Verdict } from '../ink/text.tsx';
 import { hours } from '../ink/time.tsx';
 import { Blank, type Box, Boxes, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
@@ -50,6 +50,9 @@ const penMs = { phrase: 860, rows: 650, chartAfter: 860, chart: 840, change: 300
 /** In seconds, how long each part of the check usually takes. */
 const usual = { token: 2, curve: 2, clusters: 11, quote: 2 };
 const PRELIMINARY = ' Preliminary: still checking linked wallets.';
+const noCapital = (words: string) => words.replace(/^If/, 'if');
+/** With the wallets the sentence gets a line longer: its space is kept, and the break-even stays below it. */
+const longest = (holding: boolean) => `−50% ${noCapital(withTheirs(outcomeText('linked', false, holding), { pct: 16.67 }))}.`;
 const rowName = (id: string | number) => (id === 'sui' ? `SUI falls ${SUI_DROP_PCT}%` : outcomeName(id as OutcomeId));
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
@@ -169,9 +172,9 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const kept = useCoins()?.find((coin) => coin.coinType === coinType);
   const bought = m.curves && m.decimals !== null ? (kept?.boughtAt && kept.tokens) || buy(m.curves, state.amountUsd) : null;
   const symbol = m.info?.symbol || coinType.split('::').at(-1)!;
-  const long = !buying || symbol.length > 5;
+  // The name in the coin's address can be another one: the real one takes its place and moves nothing.
   const coin = (
-    <>
+    <OneLine text={`${buying ? 'Buying' : 'Holding'} ${symbol}`}>
       {buying && bought === null ? <span className="ti-pick" style={{ pointerEvents: 'none' }}>Buying<span style={{ visibility: 'hidden' }}><Triangle /></span></span> : (
         <Pick label="Buying or holding" value={buying ? 'buying' : 'holding'} options={[{ id: 'buying', label: 'Buying' }, { id: 'holding', label: 'Holding' }]}
           onChange={(id) => onHolding(id === 'holding' ? bought! : undefined)} />
@@ -180,7 +183,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
         {symbol}<Triangle />
         <button type="button" aria-label="Check another token" onClick={({ currentTarget }) => currentTarget.closest('.ti-page')?.querySelector<HTMLElement>('.ti-topbar input')?.focus()} />
       </span>
-    </>
+    </OneLine>
   );
   const verb = buying ? 'for' : 'worth';
   const watch = (usd: number, tokens?: number) => <Watch coinType={coinType} symbol={symbol} amountUsd={usd} tokens={tokens} reports={state} />;
@@ -194,7 +197,7 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
   const told = inWords(events.filter((e) => !empty.has(e.id)));
   const story = unsellable ? 'because sales are blocked'
     : custom && told.length ? `if ${list.format([...(buying ? ['price returns to where it was before you bought'] : []), ...told])}`
-      : withTheirs(outcomeText(custom ? (events.length ? null : 'you') : answer.named && seller(answer.named), answer.analysedOnly, !buying), custom ? undefined : answer.share).replace(/^If/, 'if');
+      : noCapital(withTheirs(outcomeText(custom ? (events.length ? null : 'you') : answer.named && seller(answer.named), answer.analysedOnly, !buying), custom ? undefined : answer.share));
   // The phrase's amount is for state.amountUsd; a plan for another amount takes its
   // own from the curve. null: still loading.
   const order = scenario || lost ? {
@@ -234,11 +237,11 @@ export function TokenView({ coinType, state, ageMs = 0, own, onOwn, onAmount, on
     if (busy || (gesture && amountUsd !== null)) {
       // The wait and the answer are the same page. The phrase stays until the answer, the boxes say how far the check is.
       // Without them (one more quote for a check that is complete) the line runs under the phrase.
+      const rise = busy ? null : (amountUsd! / sum! - 1) * 100;
       const wait = { say: 'reading the pool', ...(form ? { next: 'Pool depth first, then the wallets.' } : { line: { usual: [usual.quote], got: Number(!busy) } }) };
       phrase = (
-        <Verdict title={coin} verb={verb} amount={amountUsd ?? undefined} back={busy ? undefined : sum!} atMost={!busy && atMost} state={gesture} onAmount={edit} live long={long} wait={wait}
-          breakEven={!buying || unsellable ? 0 : busy ? null : sum! > 0 ? (amountUsd! / sum! - 1) * 100 : 0}
-          reason={<>{story}.{!busy && sum === 0 && <span className="ti-even">A higher price changes nothing.</span>}</>} />
+        <Verdict title={coin} verb={verb} amount={amountUsd ?? undefined} back={busy ? undefined : sum!} atMost={!busy && atMost} state={gesture} onAmount={edit} live long={!buying} wait={wait}
+          breakEven={(buying && !unsellable) || rise === Infinity ? rise : 0} reason={`${story}.`} room={longest(!buying)} />
       );
     } else {
       const why = lost ?? (!custom ? (answer.shown === 'linked' && gap) || answer.reason

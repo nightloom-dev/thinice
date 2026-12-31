@@ -9,8 +9,14 @@ export function onNavigate(listener: Guide) {
   guide = listener;
   return () => { guide = undefined; };
 }
+let back = false;
+/** The last move was "Back" or "Forward". */
+export const wentBack = () => back;
 /** instrumentation-client.ts calls it: the router is about to ask the server for a page. */
-export const navigates = (href: string, type: string) => guide?.open(type === 'traverse' ? undefined : href);
+export function navigates(href: string, type: string) {
+  back = type === 'traverse';
+  guide?.open(back ? undefined : href);
+}
 /** Somebody is about to look for a coin, a wallet or a trade. */
 export const warm = () => guide?.warm();
 

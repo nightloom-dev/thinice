@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { navigates } from '../../components/early/here';
 import { WhatIfChart } from '../../components/ink/chart.tsx';
 import { Tabs } from '../../components/ink/forms.tsx';
 import { FactList, type FactRow, ScenarioList } from '../../components/ink/lists.tsx';
@@ -19,7 +20,7 @@ import { WalletScreen } from '../../components/wallet';
 import { Habits } from '../../components/wallet/habits';
 import { Hand } from '../../components/wallet/hand';
 import { curve, LOFI, token } from '../../e2e/mocks';
-import { SUI_DROP_PCT } from '../../lib/thresholds';
+import { SCREEN_STALE_MS, SUI_DROP_PCT } from '../../lib/thresholds';
 import type { Cluster, ClusterReport, Diagnosis, WalletReport } from '../../src/contracts';
 import { browser, type El } from './dom.ts';
 import { baseline, fontWidth } from './font.ts';
@@ -259,6 +260,20 @@ describe('token screen', () => {
     wait(30_000);
     await screen.gives('clusters');
     expect([screen.box.querySelector('.ti-boxes'), screen.box.querySelectorAll('.ti-progress').filter((el) => !('data-got' in el.attrs))]).toEqual([null, []]);
+  });
+
+  test('the line of the wait never stands still, and the script goes on with it as the styles have begun', () => {
+    const code = readFileSync('components/ink/wait.tsx', 'utf8'), css = readFileSync('components/ink/motion.css', 'utf8');
+    const way = JSON.parse(code.match(/^const way = (\[\[.*\]\]) as const;$/m)![1]!) as [number, number][], last = way.at(-1)!;
+    const frames = [...css.match(/^@keyframes ti-wait \{\n(.*?)\n\}/ms)![1]!.matchAll(/^ {2}(from|to|[\d.]+%) \{ clip-path: inset\(-1em calc\(100% - var\(--from\)(?: - (\.\d+) \* var\(--way\))?\) -1em -1em\); \}$/gm)]
+      .map(([, at, share]) => [at === 'from' ? 0 : at === 'to' ? 100 : parseFloat(at!), Number(share ?? 0)]);
+    expect(frames).toEqual([[0, 0], ...way.map(([times, share]) => [(times / last[0]) * 100, share])]);
+    expect(css).toContain(`animation: ti-wait calc(var(--usual) * ${last[0]}) var(--creep)`);
+    expect(css.match(/--creep: (.*?);/)![1]).toBe(code.match(/^const creep = '(.*)';$/m)![1]);
+    // Slower and slower, for longer than anybody waits, and the end stays free for the answer.
+    const speeds = way.map(([times, share], i) => (share - (way[i - 1]?.[1] ?? 0)) / (times - (way[i - 1]?.[0] ?? 0)));
+    expect(speeds.every((speed, i) => speed > 0 && speed < (speeds[i - 1] ?? Infinity))).toBe(true);
+    expect([last[0] >= 16, last[1] < 1]).toEqual([true, true]);
   });
 
   test('the line belongs to what is awaited now: the pen goes on with it where it is, and there is never more than one', async () => {
@@ -533,7 +548,7 @@ describe('post from X', () => {
   test('the amount from the post is in the same reading order; statuses that came before it are written once, together with it', () => {
     const aped = (state?: ScreenState) => post('LP is burned. Aped $500, nobody can sell', [['LP is burned', 'contradicted'], ['nobody can sell', 'supported']], true, state);
     const page = mount(aped());
-    expect(page.writing()).toBeUndefined();
+    expect(written(page.box)).toEqual(['checking the post']);
     expect(page.box.textContent).not.toMatch(/contradicted|supported/);
     page.show(aped(coinState));
     expect(page.writing()).toBe('on');
@@ -555,10 +570,10 @@ describe('post from X', () => {
     expect(page.writing()).toBeUndefined();
   });
 
-  test('waiting for the answer writes nothing; it arrived: written once; the same post again: in place at once', () => {
+  test('waiting for the answer: the pen writes only that; it arrived: written once; the same post again: in place at once', () => {
     const answer = (answered: boolean) => post('no one can mint', [['no one can mint', 'supported']], answered);
     const page = mount(answer(false));
-    expect(page.writing()).toBeUndefined();
+    expect(written(page.box)).toEqual(['checking the post']);
     page.show(answer(true));
     expect(page.writing()).toBe('on');
     wait(2_100);
@@ -963,6 +978,30 @@ describe('wallet', () => {
     await settle();
     expect(seen.at(-1)).toMatch(/0xb2b2…b2b2.*\$200 back/);
     expect(seen.filter((says) => says.includes('0xb2b2') && says.includes('$120'))).toEqual([]);
+  });
+
+  test('"Back" to a wallet: its last answer is on the first frame, so the page is as high as it was; any other visit asks again', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return Response.json({ ...wallet(new URLSearchParams(url.split('?')[1]).get('address')!, 3), stamp: { source: 'Sui GraphQL', at: new Date().toISOString() } });
+    });
+    const visit = async (address: string, how: 'push' | 'traverse') => {
+      navigates(`/w/${address}`, how);
+      asked.length = 0;
+      const page = mount(<WalletScreen address={address} />), frame = page.box.textContent.includes('$120 back');
+      for (let i = 0; i < 20; i++) await new Promise((done) => immediate(done));
+      expect(page.box.textContent).toContain('$120 back');
+      page.show(null);
+      return [frame ? 'there' : 'awaited', asked.length];
+    };
+    const [first, second] = ['c3', 'd4'].map((byte) => `0x${byte.repeat(32)}`) as [string, string];
+    expect(await visit(first, 'push')).toEqual(['awaited', 1]);
+    expect(await visit(first, 'traverse')).toEqual(['there', 0]);
+    expect(await visit(first, 'push')).toEqual(['awaited', 1]);
+    expect(await visit(second, 'traverse')).toEqual(['awaited', 1]);
+    wait(SCREEN_STALE_MS);
+    expect(await visit(second, 'traverse')).toEqual(['awaited', 1]);
   });
 
   test('back on the tab: the table is in place at once; the amount changed: it is written', () => {

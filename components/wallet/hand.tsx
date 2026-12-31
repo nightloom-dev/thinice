@@ -1,5 +1,6 @@
 import { CRACKING_LOSS_PCT, DEFAULT_AMOUNT_USD, EXIT_VOLUME_PCT, GRID_MIN_USD, QUEUE_PRESETS_PCT, WALLET_IS_MARKET_PCT } from '../../lib/thresholds';
 import type { PaperPosition, Position } from '../../src/contracts';
+import { Button } from '../ink/forms';
 import { type Holding, HoldingsTable } from '../ink/lists';
 import { count, iceState, sharePct, usd } from '../ink/pen';
 import { Verdict } from '../ink/text';
@@ -47,8 +48,8 @@ const wait = { usual: [1, 1.5], marks: [0.4, 1] };
 /** In ms. When all comes at once, the pen begins with the headline. */
 const penMs = { headline: 700, tableAfter: 300 };
 
-export function Hand({ address, own, ...answer }: Answer & { address?: string; own: boolean }) {
-  const { report, coins, positions = [], unpriced = [] } = answer;
+export function Hand({ address, own, onRetry, ...answer }: Answer & { address?: string; own: boolean; onRetry?: () => void }) {
+  const { report, error, coins, positions = [], unpriced = [] } = answer;
   const hand = handOf(answer), sold = hand?.positions ?? positions, skipped = hand?.unpriced ?? unpriced;
   // The order on the paper stays. Only an older report can have other coins.
   const listed = coins && (!hand || sold.every((one) => coins.some(({ coinType }) => coinType === one.coinType))) ? coins : sold;
@@ -84,9 +85,9 @@ export function Hand({ address, own, ...answer }: Answer & { address?: string; o
           <Verdict title={whose(own)} say={skipped.length > 0 ? 'not checked' : 'nothing to sell'}
             reason={skipped.length > 0 ? `${missing}: no price or no exit quote right now.` : 'No positions worth more than $1 found.'} />
         ) : (
-          <Verdict long title={whose(own)} verb="shows" amount={paperUsd} back={hand?.handUsd} room={`−50% ${sells}${rest} 10 coins not checked are ${left}`}
+          <Verdict long title={whose(own)} verb="shows" amount={paperUsd} back={hand?.handUsd} room={`−50% ${sells}${rest} 100 coins not checked are ${left}`}
             state={hand && iceState(hand.paperUsd, hand.handUsd, skipped.length > 0)}
-            wait={{ say: 'reading the coins', line: { ...wait, got: hand ? 2 : Number(!!coins) } }}
+            wait={{ say: 'reading the coins', next: 'The coins first, then what each of them sells for.', line: { ...wait, got: hand ? 2 : Number(!!coins) } }}
             reason={<>
               {sells}{(!hand || iceState(hand.paperUsd, hand.handUsd) !== 'holds') && rest}
               {!hand && !coins ? <> <Blank like="10 coins" /> not checked are {left}</> : skipped.length > 0 && <> <span className="ti-nowrap">{count(skipped.length, 'coin')}</span> not checked {skipped.length === 1 ? 'is' : 'are'} {left}</>}
@@ -99,7 +100,12 @@ export function Hand({ address, own, ...answer }: Answer & { address?: string; o
       {rows.length > 0 && <HoldingsTable rows={rows} afterMs={coins ? undefined : penMs.tableAfter} />}
       {listed.some((coin) => exitDays(coin) && sold.find(({ coinType }) => coinType === coin.coinType)?.note !== 'no exit market')
         && <p className="fine">Days to sell: at {EXIT_VOLUME_PCT}% of the coin’s daily volume a day.</p>}
-      {report && !none && <WalletCard address={report.address} />}
+      {!none && (report ? <WalletCard address={report.address} /> : error && (
+        <>
+          <p className="fine" role="status">The trades were not read, and the card to share needs them. {error.message}</p>
+          <div className="btns"><Button onClick={onRetry}>Try again</Button></div>
+        </>
+      ))}
     </>
   );
 }

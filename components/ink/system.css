@@ -77,13 +77,19 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
   .ti-verdict .ti-pen-tilt { height: calc(1.64 * var(--h) - .3em); margin-top: .3em; font-size: min(2.05em, calc(98cqw / var(--n))) !important; }
 }
 .ti-long.print-headline { --h: clamp(36px, 8.6cqw, 82px); }
+/* --n is the width of the line in em, --and what stays as wide when the letters get smaller: the triangles of a coin. */
+.one-line { display: inline-block; max-width: 100%; font-size: clamp(16px, calc((100cqw - var(--and, 0px)) / var(--n)), 1em); overflow-wrap: anywhere; }
+.one-line:has(.ti-pick) { --and: 60px; } .one-line .ti-pick { line-height: inherit; }
+@container (max-width: 560px) { .one-line:has(.ti-pick) { --and: 40px; } }
 .ti-even { display: block; margin-top: 8px; }
 .ti-even .pen-value { font-size: 1.75em; line-height: .5; vertical-align: -.1em; }
+/* On a phone the number has a line of its own, also when it is short: a longer one can come after it. */
+@container (max-width: 452px) { .ti-verdict .ti-even .ti-nowrap { display: block; } }
 /* The form: the page of the answer with empty lines. */
 .ti-blank { position: relative; display: inline-block; width: 2.9em; }
 .ti-blank::after { content: ""; position: absolute; left: 0; right: 0; bottom: .22em; border-bottom: var(--stroke-chart) solid var(--ink); }
 .ti-blank[data-like] { width: auto; } .ti-blank[data-like]::before { content: attr(data-like); visibility: hidden; }
-.print-headline .ti-blank { width: 4em; } .print-headline .ti-blank::after { bottom: .34em; }
+.print-headline .ti-blank { width: min(4em, 40cqw); } .print-headline .ti-blank::after { bottom: .34em; }
 /* The space of the longest text is kept, in the same cell and out of sight. */
 [data-room] { display: grid; grid-template-columns: minmax(0, 1fr); } [data-room]::after { content: attr(data-room); padding-right: .3em; visibility: hidden; }
 [data-room] > *, [data-room]::after { grid-area: 1 / 1; }

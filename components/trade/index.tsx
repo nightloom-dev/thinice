@@ -7,7 +7,7 @@ import { Button } from '../ink/forms.tsx';
 import { Pen, Struck } from '../ink/marks.tsx';
 import { Mistake } from '../ink/mistake.tsx';
 import { cx, iceState, inPen, percent, roundUsd, shortAddress, usd, usdSmall } from '../ink/pen.ts';
-import { Verdict } from '../ink/text.tsx';
+import { OneLine, Verdict } from '../ink/text.tsx';
 import { Blank, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { load, tradeUrl } from '../load';
@@ -149,7 +149,7 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
   const who = mine ? 'you' : 'it';
   const { say, note, cost, told } = finding(report, mine);
   const amount = swap?.usd ?? null;
-  const buy = swap?.side === 'buy';
+  const buy = swap?.side === 'buy', did = buy ? 'Bought' : 'Sold';
   const seen = swap && (
     <section className="seen" aria-label="Mistakes">
       <h2><Pen>what we see</Pen></h2>
@@ -167,11 +167,12 @@ export function Trade({ report, error, mine = false, onRetry }: Answer & { mine?
     `trade ${digest} ${say}`,
     swap ? (
       <Verdict
-        title={(
+        // Two lines, as in the form: the pen writes where it has waited.
+        title={amount === null ? <>{did} <br /><OneLine text={swap.symbol} /></> : (
           <>
-            {buy ? 'Bought' : 'Sold'} <span className="lost-name">{swap.symbol}</span>{' '}
-            {/* On a line of its own, as in the form: the pen writes where it has waited. There is a mistake, so no tick even if the loss is small. */}
-            {amount !== null && <><br /><span className="ti-nowrap">for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</span></>}
+            <OneLine text={`${did} ${swap.symbol}`} />{' '}<br />
+            {/* There is a mistake, so no tick even if the loss is small. */}
+            <span className="ti-nowrap">for {cost ? <Struck state={iceState(amount, amount - cost, true)}>{usdSmall(amount)}</Struck> : usdSmall(amount)}</span>
           </>
         )}
         say={say} reason={note} wait={wait}

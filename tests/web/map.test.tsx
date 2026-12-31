@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -14,6 +15,7 @@ import { queueUsd, sell } from '../../lib/curve.ts';
 import { curve, LOFI, token } from '../../e2e/mocks';
 import type { Check, Cluster, ClusterReport } from '../../src/contracts';
 import { elements } from './elements';
+import { fontWidth } from './font';
 import { SOURCE_LABEL, text } from './text.ts';
 
 const network = vi.fn();
@@ -71,6 +73,15 @@ const opened = (clusters?: ClusterReport | ScreenState['clusters'], part?: Parti
 const after = (tokens: number) => `${usd(queueUsd(curve, 1_000, tokens)!)} back`;
 
 describe('the map opened', () => {
+  test('on the narrowest phones "wallets sell first," is one line: the headline is as high as while the wallets are looked for', () => {
+    const [screens, system, tokens] = ['screens', 'system', 'tokens'].map((file) => readFileSync(`components/ink/${file}.css`, 'utf8')) as [string, string, string];
+    const [, upTo, share] = screens.match(/^@container \(max-width: (\d+)px\) \{ :is\(\.in-hand, \.holders\) \.ti-long\.print-headline \{ --h: ([\d.]+)cqw; \} \}$/m)!.map(Number) as [number, number, number];
+    const [, least, usual] = system.match(/^\.ti-long\.print-headline \{ --h: clamp\((\d+)px, ([\d.]+)cqw, \d+px\); \}$/m)!.map(Number) as [number, number, number];
+    const line = 'wallets sell first,', tight = Number(tokens.match(/^\.print-headline \{.* letter-spacing: -([\d.]+)em;/m)![1]);
+    const ems = fontWidth('public/fonts/besley-800.ttf')(line) - tight * line.length;
+    for (let width = 240; width <= 420; width++) expect((ems * (width <= upTo ? share * width : Math.max(least * 100, usual * width))) / 100, `${width}px`).toBeLessThanOrEqual(width);
+  });
+
   test('the largest linked group is crossed out: the amount and the row are the same as for the outcome the token screen opens with', () => {
     const map = opened(report({ clusters: [LINKED, { ...LINKED, id: 'linked-3', wallets: range(30, 3), tokens: coins(1_000_000), supplyPct: 1.7 }, CREATOR] }));
     const outcome = model(map.state).outcomes.find(({ id }) => id === 'linked')!;

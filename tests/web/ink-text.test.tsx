@@ -4,7 +4,7 @@ import { renderToStaticMarkup as html, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Button, Down, Field, Pick, Tabs } from '../../components/ink/forms.tsx';
 import { inPen, usdSmall } from '../../components/ink/pen.ts';
-import { Amount, Back, Notice, Sum, Verdict } from '../../components/ink/text.tsx';
+import { Amount, Back, Notice, OneLine, printed, Sum, Verdict } from '../../components/ink/text.tsx';
 import { fontWidth } from './font';
 import { gluedText, text } from './text';
 
@@ -150,6 +150,24 @@ describe('Verdict', () => {
     }
   });
 
+  test('a name of any length is on one line: the styles are told no less than its width, and not much more', () => {
+    const print = fontWidth('public/fonts/besley-800.ttf'), read = (file: string) => readFileSync(`components/ink/${file}.css`, 'utf8');
+    const tight = Number(read('tokens').match(/^\.print-headline \{.* letter-spacing: -([\d.]+)em;/m)![1]);
+    const real = (line: string) => print(line) - tight * line.length;
+    for (let code = 32; code < 127; code++) {
+      const char = String.fromCharCode(code);
+      expect(printed(char), char).toBeGreaterThanOrEqual(real(char) - 0.005);
+    }
+    for (const name of ['HIPPO', 'SUDENG', 'haSUI', 'MANIFEST', 'SPRING_SUI', 'SCALLOP_SUI', 'wUSDC']) expect(printed(`Buying ${name}`) / real(`Buying ${name}`), name).toBeLessThan(1.09);
+    expect(html(<OneLine text="Bought LOFI" />)).toBe(`<span class="one-line" style="--n:${printed('Bought LOFI').toFixed(2)}">Bought LOFI</span>`);
+    // The two triangles of a coin don't get smaller with the letters.
+    const css = read('system'), px = (rule: RegExp) => css.match(rule)!.slice(1).map(Number) as [number, number, number?];
+    expect(css).toContain('.one-line { display: inline-block; max-width: 100%; font-size: clamp(16px, calc((100cqw - var(--and, 0px)) / var(--n)), 1em);');
+    const [wide, gap] = px(/^\.print-headline \.ti-pick svg \{ width: (\d+)px; .*margin-left: (\d+)px;/m), [narrow, near] = px(/max-width: 560px\) \{ \.print-headline \.ti-pick svg \{ width: (\d+)px; .*margin-left: (\d+)px;/);
+    expect(px(/^\.one-line:has\(\.ti-pick\) \{ --and: (\d+)px; \}/m)).toEqual([2 * (wide + gap)]);
+    expect(px(/max-width: 560px\) \{ \.one-line:has\(\.ti-pick\) \{ --and: (\d+)px; \}/)).toEqual([2 * (narrow + near)]);
+  });
+
   test('in profit: how much the price may fall', () => {
     expect(text(html(<Verdict title="Holding LOFI" verb="worth" amount={2_000} back={1_990} breakEven={-4} />)))
       .toBe('Holding LOFI worth $2,000 $1,990 back You stay in profit until the price falls 4%');
@@ -159,7 +177,24 @@ describe('Verdict', () => {
     expect(text(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />))).toMatch(new RegExp(`${words}$`));
   });
 
-  test.each([0, 0.01, NaN, Infinity])('break-even %d is not shown, and there is no empty block under the heading', (by) => {
+  test('the longest reason has its space, and the break-even is under it: another reason does not move it', () => {
+    const under = (reason: string) => /<div class="print-lead">(.*)<\/div><\/div>$/.exec(html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={11} reason={reason} room="−50% if all of them sell first." />))![1]!;
+    const even = '<span class="ti-even">To break even, ';
+    expect(under('if you sell first.').split(even)[0]).toBe('<div data-room="−50% if all of them sell first."><div><b>−10%</b> if you sell first.</div></div>');
+    expect(under('if you sell first.').split(even)[1]).toBe(under('if all of them sell first.').split(even)[1]);
+  });
+
+  test('nothing comes back: no price is high enough', () => {
+    expect(text(html(<Verdict token="LOFI" amount={1_000} back={0} breakEven={Infinity} />))).toBe('Buying LOFI for $1,000 $0 back A higher price changes nothing.');
+  });
+
+  test('a screen reader gets the phrase of the wait once', () => {
+    const heard = (next?: string) => text(html(<Verdict title="This wallet" verb="shows" wait={{ say: 'reading the coins', next }} />).replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>.*?<\/\1>/g, ''));
+    expect(heard()).toBe('This wallet shows … reading the coins…');
+    expect(heard('The coins first, then their prices.')).toBe('This wallet shows … reading the coins The coins first, then their prices.');
+  });
+
+  test.each([0, 0.01, NaN])('break-even %d is not shown, and there is no empty block under the heading', (by) => {
     const markup = html(<Verdict token="LOFI" amount={1_000} back={900} breakEven={by} />);
     expect(text(markup)).toBe('Buying LOFI for $1,000 $900 back');
     expect(markup).not.toContain('print-lead');

@@ -4,7 +4,7 @@ import type { CardSnapshot } from '../../src/contracts';
 import { REASON_NAMES } from '../figures';
 import { Button } from '../ink/forms.tsx';
 import { type Ice, iceOf } from '../ink/pen.ts';
-import { Verdict } from '../ink/text.tsx';
+import { OneLine, Verdict } from '../ink/text.tsx';
 import { Blank, phraseMs } from '../ink/wait.tsx';
 import { Writing } from '../ink/writing.tsx';
 import { outcomeLevel } from '../token-screen/model';
@@ -80,6 +80,7 @@ export function figures(card: CardSnapshot): Figure[] {
 const postHref = (card: CardSnapshot, url: string) =>
   `https://x.com/intent/post?${new URLSearchParams({ text: summary(card), url })}`;
 
+const someCoin = `0x${'0'.repeat(64)}::coin::COIN`;
 /** The page of a card while it is being read: the same page with empty lines. */
 export function EmptySnapshot() {
   return (
@@ -94,6 +95,11 @@ export function EmptySnapshot() {
           <div key={note}><dt>{LABELS[i]}</dt><dd className="print-field"><Blank /></dd>{note && <dd className="fine">{note}</dd>}</div>
         ))}
       </dl>
+      {/* The space of what comes last, so the foot of the page stays where it is. */}
+      <div className="held" aria-hidden="true">
+        <p className="fine lost-name">Snapshot from <time>{day(new Date(0).toISOString())}</time>. The numbers do not update.<br /><code>{typeParts(someCoin)}</code></p>
+        <div className="btns after"><Button variant="primary">Post on X</Button><Button>Save image</Button><Button>Check again</Button></div>
+      </div>
     </>
   );
 }
@@ -118,8 +124,7 @@ export function Snapshot({ card, error, url }: Props) {
   const symbol = symbolOf(card);
   return (
     <>
-      <Verdict title={<>Buying <span className="lost-name">{symbol}</span></>} amount={card.amountUsd} back={sumUsd} state={state}
-        long={symbol.length > 7} reason={`${condition(card).trim()}.`} />
+      <Verdict title={<OneLine text={`Buying ${symbol}`} />} amount={card.amountUsd} back={sumUsd} state={state} reason={`${condition(card).trim()}.`} />
       <p className="level print-text" role="status" aria-label="Verdict"><b>{wordOf(card)}.</b> {namedReason(card)}</p>
       <dl className="figures">
         {figures(card).map(({ label, value, note }) => (

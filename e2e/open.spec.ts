@@ -73,6 +73,29 @@ test("a trade that was pasted, and the map of a coin: they do not wait for the s
   await expect(phrase(page)).toHaveCount(1);
 });
 
+test("a coin that was not found can be asked for again with another amount: the router alone would stay on 'not found'", async ({ page }) => {
+  let amountUsd = 1_000;
+  await mockApi(page);
+  await page.route("**/api/resolve", (route) => route.fulfill({ json: { kind: "token", coinType: COIN, amountUsd } }));
+  await page.route("**/api/token?*", (route) => (amountUsd === 500 ? route.fallback()
+    : route.fulfill({ status: 404, json: { error: { code: "TOKEN_NOT_FOUND", message: "No such token" } } })));
+  await page.goto("/check");
+  await field(page).fill(COIN);
+  await field(page).press("Enter");
+  await page.waitForURL(`**${tokenUrl()}`);
+  await expect(phrase(page).last()).toContainText("not found");
+  await expect(phrase(page)).toHaveCount(1);
+
+  amountUsd = 500;
+  await field(page).fill(`${COIN} 500`);
+  await field(page).press("Enter");
+  await page.waitForURL(`**${tokenUrl(500)}`);
+  await expect(phrase(page).last()).toContainText(/for \$500\s*\$\d+ back/);
+  await expect(phrase(page)).toHaveCount(1);
+  await page.goBack();
+  await page.waitForURL(`**${tokenUrl()}`);
+});
+
 test("while the question is asked, the pen underlines it: no popup, and the button does not fade", async ({ page }) => {
   await mockApi(page, { resolve: { kind: "unclear" } });
   const release = await hold(page, ({ pathname }) => pathname === "/api/resolve");

@@ -61,6 +61,8 @@ class Sheet extends Component<SheetProps> {
   box = createRef<HTMLDivElement>();
   static getDerivedStateFromError = () => ({ failed: true });
   componentDidCatch(error: unknown) { this.props.onError(error); }
+  /** The keys scroll what has the focus, and the old page has just lost it. */
+  componentDidMount() { if (this.props.early) this.box.current?.focus({ preventScroll: true }); }
   /** The page's own scroll becomes the window's. */
   getSnapshotBeforeUpdate({ early }: SheetProps) { return early && !this.props.early ? this.box.current?.scrollTop ?? null : null; }
   componentDidUpdate(...[, , top]: [SheetProps, object, number | null]) {
@@ -69,7 +71,7 @@ class Sheet extends Component<SheetProps> {
   render() {
     const { early, under, children } = this.props;
     return !this.state.failed && (
-      <div ref={this.box} className={early && 'ti-early'} inert={!!under} style={{ width: under }}><Inside early={early}>{children}</Inside></div>
+      <div ref={this.box} className={early && 'ti-early'} tabIndex={early && -1} inert={!!under} style={{ width: under }}><Inside early={early}>{children}</Inside></div>
     );
   }
 }
@@ -98,8 +100,12 @@ export function Early({ children }: { children: ReactNode }) {
       page?.draw().then((view) => {
         if (next.current !== page.at) return;
         const drawing = { at: page.at, url: url!, page: <Page at={page.at}>{view}</Page>, width: document.documentElement.clientWidth };
-        setState((s) => (page.at === s.here || s.drawn.some(({ at, arrived }) => at === page.at && !arrived) ? s
-          : { ...s, drawn: [...dropEarly(s).drawn.filter(stays(s.here)), drawing] }));
+        const same = ({ at, arrived }: Drawn) => at === page.at && !arrived;
+        setState((s) => {
+          if (page.at === s.here) return s;
+          // Another tab of an early page: the page stays, only its query is new.
+          return { ...s, drawn: s.drawn.some(same) ? s.drawn.map((one) => (same(one) ? { ...one, url: url! } : one)) : [...dropEarly(s).drawn.filter(stays(s.here)), drawing] };
+        });
       }, () => {});   // the router loads the same files, and its error is the one to show
     },
   }), []);

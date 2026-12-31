@@ -194,6 +194,16 @@ describe('trade breakdown', () => {
     expect(headline()).toContain('data-how="through"');
   });
 
+  test('the coin is on the first line and the answer after the second, as in the form, however long the name is', () => {
+    const lines = (markup: string) => /<h1.*?<\/h1>/.exec(markup)![0].split('<br/>').map((line) => text(line).trim());
+    const form = lines(html(<Trade />)), symbol = 'SUPERCALIFRAGILISTIC';
+    expect(form).toHaveLength(3);
+    expect(lines(markup({ swap: { symbol, side: 'buy', usd: 900 } }))).toEqual([`Bought ${symbol}`, 'for $900', '$420 lost to FOMO']);
+    expect(lines(markup({ swap: { symbol, side: 'sell', usd: null } })).slice(0, 2)).toEqual(['Sold', symbol]);
+    expect(headline({ swap: { symbol, side: 'buy', usd: 900 } })).toContain(`<span class="one-line" style="--n:`);
+    expect(headline({ swap: { symbol, side: 'sell', usd: null } })).toContain(`">${symbol}</span>`);
+  });
+
   test('fractional amounts: the heading and the receipt have the same number', () => {
     const diagnoses = [{ ...FOMO, costUsd: 11.4 }];
     const out = screen({ diagnoses, swap: { symbol: 'LOFI', side: 'buy', usd: 345.6 } });

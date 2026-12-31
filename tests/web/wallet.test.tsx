@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { toBase58 } from '@mysten/sui/utils';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup as html } from 'react-dom/server';
@@ -6,10 +7,12 @@ import type { Tabs } from '../../components/ink/forms';
 import { Wallet, WalletHome, WalletScreen } from '../../components/wallet';
 import { MEANS } from '../../components/wallet/diagnoses';
 import { Habits } from '../../components/wallet/habits';
+import { Hand } from '../../components/wallet/hand';
 import { type Answer, loadWallet } from '../../components/wallet/report';
 import { mistakesUsd } from '../../lib/wallet/diagnose';
 import type { PaperPosition, WalletHand, WalletLine, WalletReport } from '../../src/contracts';
 import { elements } from './elements';
+import { fontWidth } from './font';
 import { SOURCE_LABEL, text } from './text';
 
 // There is no router outside Next, and a browser extension provides the connected wallet: only these are replaced.
@@ -634,7 +637,7 @@ describe('wallet', () => {
     expect(out).toContain('role="status"');
     expect(text(out)).not.toMatch(/\$|%|Not checked/);
     // Room for the longest sentence, so the table below stays where it is.
-    expect(out).toContain('data-room="−50% if it sells everything now. The rest only exists on the screen. 10 coins not checked are not in these sums."');
+    expect(out).toContain('data-room="−50% if it sells everything now. The rest only exists on the screen. 100 coins not checked are not in these sums."');
     const trades = html(<Wallet address={ADDRESS} own tab="trades" />);
     expect(text(trades)).toContain('Your last 30 days reading the trades Your trades of the last 90 days, up to 300 transactions.');
     expect(trades).not.toMatch(/ti-mistake|"unseen/);
@@ -642,11 +645,32 @@ describe('wallet', () => {
     expect(text(trades)).not.toMatch(/\$|no mistakes|none found/i);
   });
 
+  test('on a laptop the longest sentence is one line: another font that comes late does not move the table', () => {
+    const room = html(<Wallet address={ADDRESS} own={false} />).match(/data-room="([^"]+)"/)![1]!;
+    const [, from, share] = readFileSync('components/ink/screens.css', 'utf8').match(/^@container \(min-width: (\d+)px\) \{ \.in-hand \.print-lead \{ font-size: min\(22px, ([\d.]+)cqw\); \} \}$/m)!.map(Number) as [number, number, number];
+    const ems = fontWidth('public/fonts/besley-400.ttf')(room) + 0.3;
+    for (const width of [from, 1_195, 1_400]) expect(ems * Math.min(22, (share * width) / 100), `${width}px`).toBeLessThanOrEqual(width);
+  });
+
   test('the source did not respond: no amounts and a retry', () => {
     const down = html(<Wallet address={ADDRESS} own={false} error={{ code: 'UPSTREAM_UNAVAILABLE', message: 'Sui timed out' }} />);
     expect(text(down)).toContain('This wallet not checked Sui timed out So we can’t say how much of it comes back.');
     expect(text(down)).toContain('Try again');
     expect(text(down)).not.toContain('$');
+  });
+
+  test('the trades fail after the sums: these stay, and in place of "Share" it says why there is no card, with a retry', () => {
+    const error = { code: 'UPSTREAM_UNAVAILABLE' as const, message: 'Sui timed out' }, onRetry = vi.fn();
+    const part = { address: ADDRESS, own: false, hand: REPORT, onRetry };
+    const out = text(html(<Wallet {...part} error={error} />));
+    expect(out).toContain('This wallet shows $5,300 $3,378 back');
+    expect(out).toMatch(/The trades were not read, and the card to share needs them\. Sui timed out Try again$/);
+    expect(out).not.toContain('Share');
+    elements(() => Hand({ ...part, error })).find(({ props }) => props.children === 'Try again')!.props.onClick!({} as never);
+    expect(onRetry).toHaveBeenCalledOnce();
+    // The trades are still on their way: neither.
+    expect(text(html(<Wallet {...part} />))).not.toMatch(/Share|Try again/);
+    expect(text(html(<Wallet {...part} report={REPORT} />))).toMatch(/Share$/);
   });
 
   test("'Try again' reads the wallet again", () => {

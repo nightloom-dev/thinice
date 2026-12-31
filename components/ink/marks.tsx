@@ -92,17 +92,17 @@ function withHand(children: ReactNode, id: string, upright: boolean) {
 export type PenSize = 'verdict' | 'amount' | 'total' | 'value' | 'note' | 'small' | 'now';
 /**
  * served: for the first screen, the text inside must be known letters. "upright": the upright of "$" is written last.
- * once: see `data-ink-once` in writing.tsx.
+ * once: see `data-ink-once` in writing.tsx. quiet: hidden from a screen reader, which gets the same words elsewhere.
  */
-export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, once, served, className, style, children }: {
-  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; ink?: boolean; once?: boolean; served?: true | 'upright'; className?: string; style?: CSSProperties; children: ReactNode;
+export function Pen({ as: As = 'span', size = 'note', tilt, ink = true, once, served, quiet, className, style, children }: {
+  as?: 'span' | 'p' | 'b' | 'em' | 'td' | 'div'; size?: PenSize; tilt?: boolean; ink?: boolean; once?: boolean; served?: true | 'upright'; quiet?: boolean; className?: string; style?: CSSProperties; children: ReactNode;
 }) {
   const id = useId();
   const text = (c: ReactNode): ReactNode => (typeof c === 'string' ? penText(c) : Array.isArray(c) ? c.map(text) : c);
   const drawn = served && withHand(children, id, served === 'upright');
   return (
     <As className={cx('ti-pen', `pen-${size}`, tilt && 'ti-pen-tilt', className)} data-ink={ink ? 'word' : undefined} data-ink-once={once ? '' : undefined} data-hand={drawn ? 'set' : undefined}
-      style={drawn ? { ...style, '--pace': drawn.pace } as CSSProperties : style}>{drawn ? drawn.put : text(children)}</As>
+      aria-hidden={quiet || undefined} style={drawn ? { ...style, '--pace': drawn.pace } as CSSProperties : style}>{drawn ? drawn.put : text(children)}</As>
   );
 }
 
